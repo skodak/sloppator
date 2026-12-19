@@ -386,6 +386,9 @@ dialog:has(.queue){width:min(680px,94vw)}
 .askbox .aireq:placeholder-shown+button{display:none}
 .aifile{display:flex;gap:14px;align-items:center;justify-content:center;cursor:pointer;padding:26px 18px;
   border:2px dashed var(--sep);border-radius:10px;color:var(--ink2);text-align:left;line-height:1.5}
+/* Only for a new prompt: gone with the first text or revision, without waiting
+   for a refresh of the bar. */
+.editor:has(.ed:not(:placeholder-shown)) .aifile,body:has(.vdel) .aifile{display:none}
 .aifile .big{font-size:30px}
 .aifile b{color:var(--ink)}
 .aifile:hover{background:var(--hov);border-color:var(--ink2)}

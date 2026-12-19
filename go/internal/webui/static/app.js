@@ -1005,7 +1005,12 @@ document.addEventListener('htmx:afterSwap', function (e) {
 // AI: describe an image file dropped on the AI bar, pasted anywhere, or
 // picked with the 📎 - only in a new, empty prompt (the bar has
 // data-upload). The answer is its proposal; the bar shows the job meanwhile.
-function aiBar() { var b = document.getElementById('aibar'); return b && b.hasAttribute('data-upload') ? b : null; }
+// Text in the editor or a revision hides the drop area at once (app.css): then
+// no file is taken either.
+function aiBar() {
+  var b = document.getElementById('aibar'), area = b && b.querySelector('.aifile');
+  return b && b.hasAttribute('data-upload') && !(area && !area.offsetWidth) ? b : null;
+}
 function describeFile(file) {
   var bar = aiBar();
   if (!bar || !file) return;
@@ -1020,10 +1025,10 @@ function describeFile(file) {
   }).then(function (r) {
     return r.text().then(function (t) {
       if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
-      var now = aiBar();
-      if (!now) return;
+      var now = document.getElementById('aibar');
+      if (!now || now.dataset.prompt !== bar.dataset.prompt) return; // another prompt meanwhile
       now.outerHTML = t;
-      htmx.process(aiBar());
+      htmx.process(document.getElementById('aibar'));
     });
   }, function () { toast('sloppator is not reachable.'); });
 }
@@ -1033,8 +1038,8 @@ document.addEventListener('change', function (e) {
 document.addEventListener('dragover', function (e) {
   var bar = e.target.closest && e.target.closest('#aibar[data-upload]');
   if (!bar || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
-  e.preventDefault();
-  bar.classList.add('dropping');
+  e.preventDefault(); // else the browser would leave the page for the file
+  if (aiBar()) bar.classList.add('dropping');
 });
 document.addEventListener('dragleave', function (e) {
   var bar = e.target.closest && e.target.closest('#aibar');
