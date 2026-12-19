@@ -773,6 +773,5 @@ func trigger2(w http.ResponseWriter, name string) {
 		_ = json.Unmarshal([]byte(cur), &m)
 	}
 	m[name] = nil
-	b, _ := json.Marshal(m)
-	w.Header().Set("HX-Trigger", string(b))
+	w.Header().Set("HX-Trigger", headerJSON(m))
 }

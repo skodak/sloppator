@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
@@ -405,5 +406,17 @@ func TestDiffAny(t *testing.T) {
 				t.Errorf("%d to %d lacks %q: %s", x.from, x.to, w, body)
 			}
 		}
+	}
+}
+
+func TestHeaderJSON(t *testing.T) {
+	const text = "one — two, café, 日本 🐿\n\"<b>\""
+	h := headerJSON(map[string]string{"text": text})
+	if strings.ContainsFunc(h, func(r rune) bool { return r < ' ' || r > '~' }) {
+		t.Errorf("not plain ASCII: %s", h)
+	}
+	var back map[string]string
+	if err := json.Unmarshal([]byte(h), &back); err != nil || back["text"] != text {
+		t.Errorf("%q %v", back["text"], err)
 	}
 }

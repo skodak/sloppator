@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -61,10 +62,28 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// headerJSON is JSON for a header. Browsers read headers as Latin-1, so
+// everything beyond ASCII is escaped: a "—" would arrive as three characters.
+func headerJSON(v any) string {
+	b, _ := json.Marshal(v)
+	var out strings.Builder
+	for _, r := range string(b) {
+		switch {
+		case r < 0x80:
+			out.WriteRune(r)
+		case r > 0xffff:
+			hi, lo := utf16.EncodeRune(r)
+			fmt.Fprintf(&out, `\u%04x\u%04x`, hi, lo)
+		default:
+			fmt.Fprintf(&out, `\u%04x`, r)
+		}
+	}
+	return out.String()
+}
+
 // trigger sets HX-Trigger with one event and its detail.
 func trigger(w http.ResponseWriter, name string, detail any) {
-	b, _ := json.Marshal(map[string]any{name: detail})
-	w.Header().Set("HX-Trigger", string(b))
+	w.Header().Set("HX-Trigger", headerJSON(map[string]any{name: detail}))
 }
 
 // navigate has the page load another selection (a full load: simplest, and
@@ -298,8 +317,7 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("HX-Trigger-After-Swap", "mig:moved")
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"mig:dlgclose": "", "mig:seldone": ""})
-	w.Header().Set("HX-Trigger", string(b))
+	w.Header().Set("HX-Trigger", headerJSON(map[string]any{"mig:dlgclose": "", "mig:seldone": ""}))
 	v := s.baseView(r)
 	if len(ds) > 0 {
 		v.Undo = s.undo.add(s.st, ds...)

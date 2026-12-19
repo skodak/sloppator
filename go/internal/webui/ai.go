@@ -266,8 +266,7 @@ func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
 		v.AI.Menu.OOB = true
 	}
 	// After the settle: content for the dialog would open it again.
-	b, _ := json.Marshal(map[string]any{"mig:dlgclose": nil})
-	w.Header().Set("HX-Trigger-After-Settle", string(b))
+	w.Header().Set("HX-Trigger-After-Settle", headerJSON(map[string]any{"mig:dlgclose": nil}))
 	s.render(w, http.StatusOK, "aimenusaved", v)
 }
 
@@ -506,8 +505,7 @@ func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
 	v.OOB = true
 	// After the swap: until then the proposal hides the editor, and a hidden
 	// field takes no undoable edit.
-	b, _ := json.Marshal(map[string]any{"mig:settext": map[string]string{"text": p.Text}})
-	w.Header().Set("HX-Trigger-After-Swap", string(b))
+	w.Header().Set("HX-Trigger-After-Swap", headerJSON(map[string]any{"mig:settext": map[string]string{"text": p.Text}}))
 	s.render(w, http.StatusOK, "aiaccepted", v)
 }
 

@@ -47,13 +47,13 @@
 {{- with .Queue}}
   {{if .Running}}<h3>Running</h3>{{end}}
   {{range .Running}}<div class="qrow run">{{with .PreviewURL}}<img src="{{.}}" alt="">{{end}}
-    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
+    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
     <span class="sp"></span><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
     <button type="button" data-stopjob="{{.ID}}" title="Stop this job now (nothing is saved)">Stop</button></div>{{end}}
   <h3>Waiting{{if .Total}} ({{.Total}}){{end}}</h3>
   {{range .Queued}}<div class="qrow">
     <span class="lane {{.Lane}}">{{.Lane}}</span>
-    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
+    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
     <span class="sp"></span>
     <button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"{{.Lane}}","first":"1"}' hx-swap="none" title="To the front of its lane">↑</button>
     {{if eq .Lane "priority"}}<button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"background"}' hx-swap="none" title="Move to background">bg</button>
@@ -64,7 +64,7 @@
   {{if .Recent}}<h3>Recent</h3>
   {{range .Recent}}<div class="qrow {{.State}}">
     <span class="lane">{{.State}}</span>
-    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
+    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
     <span class="sp"></span>
     {{if ne .State "done"}}<button type="button" hx-post="/jobs/{{.ID}}/retry" hx-swap="none">Retry</button>{{end}}
   </div>{{with .Error}}<div class="qerr">{{.}}</div>{{end}}{{end}}{{end}}

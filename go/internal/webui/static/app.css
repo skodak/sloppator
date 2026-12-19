@@ -357,8 +357,11 @@ dialog:has(.queue){width:min(680px,94vw)}
 .qrow{display:flex;gap:8px;align-items:center;padding:3px 4px;border-radius:6px}
 .qrow:hover{background:var(--hov)}
 .qrow img{width:40px;height:40px;border-radius:4px;object-fit:cover}
-.qrow a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
-.qrow small{color:var(--ink3);white-space:nowrap}
+/* the name keeps its place, what the job does gives way */
+.qrow>*{flex:none}
+.qrow a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.qrow small{flex:0 1 auto;min-width:0;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qrow .sp{flex:1 0 0}
 .qrow button{padding:1px 8px}
 .lane{font-size:11px;color:var(--ink3);min-width:62px}
 .lane.priority{color:var(--acc)}

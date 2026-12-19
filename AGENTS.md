@@ -180,6 +180,8 @@ Traps:
 - A region is replaced at any moment. State that must survive goes on `<html>`,
   in a CSS variable or in `app.js`, and is put back after the swap. Do not put a
   button into a region that an autosave swaps: it can vanish under a click.
+- Browsers read response headers as Latin-1: text in `HX-Trigger` goes through
+  `headerJSON`.
 - New `<img>` elements are blank until decoded, which flickers. `app.js` puts
   the old elements back after a swap and holds the old stage picture.
 - An instant answer can beat the region that waits for it (see `load delay` in
