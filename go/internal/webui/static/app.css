@@ -1,0 +1,379 @@
+/* sloppator: swamp greens, light/dark by the OS; nearly neutral around the
+   images, so that it does not colour how they look. --onacc and --onerr are
+   the text on --acc and --err. No inline styles anywhere: the CSP forbids
+   them. */
+:root{color-scheme:light dark;
+--win:light-dark(#fdfdfb,#191b16);--side:light-dark(#f1f3ec,#20231c);--ctl:light-dark(#e4e8dc,#31362a);--input:light-dark(#ffffff,#141611);
+--ink:light-dark(#22261c,#e7eadf);--ink2:light-dark(#59614f,#a8b09a);--ink3:light-dark(#697160,#8f9782);
+--sep:light-dark(#dbe0d1,#363b2e);--acc:light-dark(#47760b,#a6d13a);--onacc:light-dark(#ffffff,#1a2105);
+--sel:light-dark(rgb(60 90 10/.13),rgb(190 220 120/.13));--hov:light-dark(rgb(60 90 10/.06),rgb(190 220 120/.06));
+--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
+--warn:light-dark(#a04f00,#ffa95c);--err:light-dark(#c02a2a,#ff7a6b);--onerr:light-dark(#ffffff,#2c0805)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;overscroll-behavior-x:none}
+body{margin:0;accent-color:var(--acc);background:var(--win);color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--ctl);border:0;border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{filter:brightness(1.08)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:7px 12px}
+a{color:inherit;text-decoration:none}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.go{background:var(--acc);color:var(--onacc);padding:6px 16px;font-weight:600}
+.hint{color:var(--ink3);padding:4px 14px;margin:0}
+.err{color:var(--err);margin:0}
+
+/* columns */
+/* The editor stops growing at 920px; past that the image strip takes the room. */
+.app{display:grid;grid-template-columns:200px 200px minmax(0,920px) minmax(236px,1fr);height:100%}
+.col{border-right:1px solid var(--sep);overflow:auto;background:var(--side)}
+.colhead{position:sticky;top:0;z-index:1;background:inherit;padding:10px 12px 6px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;align-items:center;gap:6px;height:28px;margin:0 6px;padding:0 8px;border-radius:6px;white-space:nowrap}
+.row:hover{background:var(--hov)}.row.on{background:var(--sel)}
+.row .n{overflow:hidden;text-overflow:ellipsis;flex:1}
+.row .tag{font-size:11px;color:var(--ink3)}
+.d1{padding-left:22px}.d2{padding-left:36px}.d3{padding-left:50px}.d4{padding-left:64px}
+.d5{padding-left:78px}.d6{padding-left:92px}.d7{padding-left:106px}.d8{padding-left:120px}
+
+.plist{padding:0 8px 12px;display:grid;gap:8px}
+.pitem{border-radius:8px;padding:6px 8px}
+.pitem:hover{background:var(--hov)}.pitem.on{background:var(--sel)}
+.pitem .ptext{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pitem .cap{display:flex;justify-content:space-between;padding-top:4px;font-size:12px;color:var(--ink3)}
+
+main{display:flex;flex-direction:column;overflow:auto;background:var(--win)}
+.top{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--sep);white-space:nowrap}
+.top form{margin:0}.top .chk,.top button{flex:none}
+.sp{flex:1}
+.chip{background:var(--ctl);border-radius:999px;padding:2px 10px;color:var(--ink2);font-size:12px}
+.empty{flex:1;display:grid;place-items:center;color:var(--ink3)}
+.strip{border-left:1px solid var(--sep);border-right:0}
+
+/* login */
+body.login{display:grid;place-items:center;background:var(--side)}
+.loginbox{display:grid;gap:10px;width:280px;padding:24px;background:var(--win);border:1px solid var(--sep);border-radius:12px}
+.loginbox h1{margin:0 0 4px;font-size:17px}
+
+/* folders */
+.row .n{display:block;line-height:28px}
+/* ⋮ menus: on a folder row shown on hover, focus and for the selected one. */
+.kebab{background:none;padding:0 7px;color:var(--ink2);font-size:15px;line-height:22px;flex:none}
+.kebab:hover,.kebab[aria-expanded=true]{background:var(--ctl)}
+.row .kebab{opacity:0;margin-right:-5px}
+.row:hover .kebab,.row.on .kebab,.row .kebab:focus-visible,.row .kebab[aria-expanded=true]{opacity:1}
+.menu{position:fixed;inset:auto;margin:0;padding:5px;min-width:170px;background:var(--win);color:var(--ink);border:1px solid var(--sep);border-radius:8px;box-shadow:0 6px 24px rgb(0 0 0/.2)}
+.menu button{display:block;width:100%;text-align:left;background:none;padding:5px 10px;border-radius:5px;white-space:nowrap}
+.menu button:hover,.menu button:focus{background:var(--acc);color:var(--onacc);outline:none;filter:none}
+.menu .bad:not(:hover,:focus){color:var(--err)}
+.menu hr{border:0;border-top:1px solid var(--sep);margin:5px 8px}
+.hint button{margin-top:8px;color:var(--ink)}
+.badge{font-size:11px;font-variant-numeric:tabular-nums;border-radius:999px;padding:0 6px;line-height:16px}
+.badge.new{background:var(--acc);color:var(--onacc)}
+.badge.nw,.nw{color:var(--warn)}
+.colhead button{padding:0 7px;background:none;color:var(--ink2);font-size:15px}
+.menu form{margin:0}.menu .verlabel{padding:4px 10px 3px;color:var(--ink3);font-size:11px}
+.app-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stash{color:var(--ink2);font-weight:400}
+.left,.mid{position:relative;display:flex;flex-direction:column;border-right:1px solid var(--sep);background:var(--side);min-height:0}
+.left .folders,.mid .prompts{flex:1;border-right:0}
+.fpath{flex:1;color:var(--ink);overflow-wrap:anywhere}
+/* ☰ toggles the folder column: .nofold is on <html>. The button sits in the
+   heading of whichever column is first. */
+.foldbtn{position:fixed;left:6px;top:8px;z-index:2;background:none;padding:0 7px;color:var(--ink2);font-size:15px;line-height:22px}
+.foldbtn:hover{background:var(--ctl)}
+.left .colhead,.nofold .mid .colhead{padding-left:38px}
+.nofold .left{display:none}
+.nofold .app{grid-template-columns:200px minmax(0,920px) minmax(236px,1fr)}
+
+/* prompts */
+.pitem{display:block}
+.pitem img,.pitem .noimg{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:5px;background:var(--ctl)}
+.pitem .ptext{margin-top:4px;font-size:12px;color:var(--ink2)}
+.new{color:var(--acc)}
+
+/* drag and drop */
+.dragging{opacity:.4}
+.drop-before{box-shadow:inset 0 2px 0 var(--acc)}
+.drop-after{box-shadow:inset 0 -2px 0 var(--acc)}
+.drop-into{outline:2px solid var(--acc);outline-offset:-2px}
+
+/* prompt bar */
+.namelabel{flex:none;color:var(--ink2)}
+.top .namelabel+input.title{margin-left:-6px}
+.top input.title{flex:1 1 160px;max-width:360px;padding:3px 8px;border-color:transparent;background:none;font-weight:600}
+.top input.title::placeholder{font-weight:400;color:var(--ink3)}
+.top input.title:hover,.top input.title:focus{border-color:var(--sep);background:var(--input)}
+.top select{background:var(--ctl);border:0;border-radius:6px;padding:4px 6px;flex:none;max-width:240px}
+.chk{display:flex;gap:4px;align-items:center;color:var(--ink2)}
+
+/* stage */
+/* The stage takes the height the editor leaves; the divider between them
+   sets the editor's height (--edh, kept per browser). */
+.stagewrap{display:flex;flex-direction:column;padding:12px 18px 4px;flex:1 1 0}
+.stage{position:relative;flex:1 1 0;min-height:120px;overscroll-behavior-x:none;touch-action:pan-y}
+.stage a{position:absolute;inset:0;display:block}
+.stage img{width:100%;height:100%;object-fit:contain;display:block}
+/* The picture before stays until the new one is decoded (app.js). */
+.stage img.wait{visibility:hidden}.stage img.was{position:absolute;inset:0}
+.stage.empty{display:grid;place-items:center;color:var(--ink3);flex:none}
+.imgtoggle .show,.noimg .imgtoggle .hide{display:none}.noimg .imgtoggle .show{display:inline}
+.noimg .stage,.noimg .uuid,.noimg .split{display:none}.noimg .stagewrap{flex:none}
+.meta{display:flex;gap:10px;justify-content:center;color:var(--ink2);font-size:12px;padding:8px 0 2px;flex-wrap:wrap;align-items:center}
+.meta button{background:none;padding:0 4px;color:var(--ink2)}
+.meta :is(.seed,.info){padding:0;border-radius:3px}.meta :is(.seed,.info):hover{color:var(--acc);text-decoration:underline}
+.meta .fav{font-size:20px;line-height:20px}
+.meta .fav:hover,.meta .fav[aria-pressed=true]{color:var(--warn)}
+/* Delete and the star at the left end, Hide image at the right: apart from
+   the rest. */
+.meta .dl{margin-right:auto;padding:0 4px;font-size:18px;line-height:20px;color:var(--ink2);text-decoration:none}.meta .dl:hover{color:var(--acc)}.meta .imgtoggle{margin-left:auto}
+.uuid{text-align:center;color:var(--ink3);font:11px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all}
+
+/* editor */
+.split{flex:none;height:11px;margin:0 18px;cursor:row-resize;display:grid;place-items:center;touch-action:none}
+.split::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--sep)}
+.split:hover::before,.split.dragging::before,.split:focus-visible::before{background:var(--acc)}
+.split:focus-visible{outline:none}
+/* Never so tall that the image gets less than 160px. */
+.editor{padding:2px 18px 16px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,380px),calc(100% - 220px));min-height:260px}
+.noimg .editor{flex:1 0 260px}
+.ed{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:10px 12px;
+  font-size:14px;line-height:1.55;resize:none;width:100%;tab-size:4;flex:1 1 0;min-height:60px}
+.edbar{display:flex;gap:8px;align-items:center}
+.edstatus{color:var(--ink3);font-size:12px}.edstatus b{color:var(--warn);font-weight:500}
+.edbar{min-height:24px}
+.edbar button{font-size:12px;padding:1px 8px}
+.edstatus:not(.dirty)~button,.edstatus.first~#showbtn{display:none}
+button:disabled{opacity:.45;cursor:default;filter:none}
+
+/* diff */
+.diffpane:empty{display:none}
+.diffpane{flex:none;margin:4px 18px 0;border:1px solid var(--sep);border-radius:8px;background:var(--side)}
+/* An open diff takes the image's place above the divider (× brings the
+   image back); with the image hidden it gets the divider back. */
+#main:has(#diff .difftext) .stagewrap{display:none}
+#main:has(#diff .difftext) .diffpane{flex:1 1 0;min-height:120px;display:flex;flex-direction:column;margin-top:12px}
+#main:has(#diff .difftext) .diffpane .difftext{flex:1 1 0;max-height:none}
+.noimg #main:has(#diff .difftext) .split{display:grid}
+.noimg #main:has(#diff .difftext) .editor{flex:0 1 min(var(--edh,380px),calc(100% - 220px))}
+.diffhead{display:flex;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--sep);font-size:12px;color:var(--ink2)}
+.diffhead .mode{padding:2px 8px;border-radius:6px}.diffhead .mode.on{background:var(--sel);color:var(--ink)}
+.diffhead .close{font-size:16px;padding:0 4px}
+.difftext{padding:10px 12px;white-space:pre-wrap;font-size:14px;line-height:1.55;max-height:30vh;overflow:auto}
+ins{background:var(--ins);text-decoration:none;border-radius:3px}
+del{background:var(--del);border-radius:3px}
+.ws{color:var(--ink3)}
+
+/* film strip */
+.ver{margin:2px 6px 0;padding:6px 8px 4px;border-radius:6px;cursor:pointer}
+.ver.cur{cursor:default}
+.ver:hover{background:var(--hov)}.ver.on{background:var(--sel)}
+.ver .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
+.verwrap{position:relative}
+.vdel{position:absolute;top:5px;right:10px;background:none;padding:0 4px;color:var(--ink3);opacity:0}
+.verwrap:hover .vdel,.vdel:focus-visible{opacity:1}
+.ver .v{font-weight:600;font-variant-numeric:tabular-nums}
+.ver .src{font-size:11px;color:var(--ink3)}
+.ver .why{color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ver.cur .v::after{content:" current";font-weight:400;color:var(--acc);font-size:11px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:4px 14px 10px}
+.thumb{scroll-margin:84px 0 8px;position:relative;border-radius:5px;overflow:hidden;display:block}
+.thumb img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.thumb.on{outline:2px solid var(--acc);outline-offset:1px}
+/* Over the whole page thumbs are picked instead of opened. */
+.selbar{display:none}
+.wide .selbar{display:flex;gap:4px;align-items:center;margin:0 6px 6px;padding:5px 6px;border-radius:6px;background:var(--win);border:1px solid var(--sep);font-size:12px;white-space:nowrap}
+.selbar button{padding:2px 8px}
+.selbar .seln{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wide .thumb.on{outline:none}
+.thumb.picked img{opacity:1}
+.wide .thumb.picked{outline:3px solid var(--err);outline-offset:1px}
+.thumb.picked::after{content:"✓";position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;background:var(--err);color:var(--onerr);font-size:12px;line-height:18px;text-align:center}
+.striphead{position:sticky;top:0;z-index:1;background:var(--side)}
+.colhead .widebtn{font:inherit;padding:0 6px;margin-left:-6px}
+.wideicon{display:inline-block;width:1.1em;text-align:center}
+/* Whole page (⤢): the strip covers the other columns, which stay laid out
+   underneath (hidden, so Tab skips them) and keep their scroll positions.
+   Images show uncropped; --tile is the slider's size. */
+.tilesize,.widehint{display:none}
+.wide .foldbtn,.wide .left,.wide .mid,.wide main{visibility:hidden}
+.wide .strip{position:fixed;inset:0;z-index:5;border:0}
+.wide .colhead{justify-content:flex-start;gap:8px}
+.wide .tilesize{display:block;width:180px;padding:0;accent-color:var(--acc)}
+.wide .widehint{display:block;order:-1;flex:1;color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
+.wide .selbar .sp{display:none}.wide .selbar .seln{flex:none;min-width:7em}
+.wide .selbar .seln{order:-2}
+.wide .shots{grid-template-columns:repeat(auto-fill,minmax(min(var(--tile,240px),100%),1fr));gap:10px}
+.verexp,.vertext{display:none}
+.wide .verexp{display:block;background:none;padding:0 4px;color:var(--ink2);line-height:1}
+.wide .verwrap.open .verexp{transform:rotate(90deg)}
+.wide .ver,.wide .ver.cur{cursor:pointer}
+.wide .ver.on:not(:hover){background:none}
+.wide .verwrap.open .vertext{display:block;margin:0 14px 6px 36px;max-width:90ch;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;padding-bottom:4px}
+.wide .thumb{background:var(--ctl)}
+.wide .thumb img{object-fit:contain}
+.wide .thumb.picked img{opacity:.45}
+.wide .thumb:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.wide .thumb.picked:focus-visible{outline:3px solid var(--err);box-shadow:0 0 0 6px var(--acc)}
+.delone{display:flex;gap:16px;align-items:center;overflow-wrap:anywhere}.delone>div{display:grid;gap:6px;min-width:0}
+.delone img{width:160px;height:160px;object-fit:contain;flex:none}
+.delseed{font-size:20px}
+dialog:has(.delone){width:min(560px,94vw)}dialog:has(.delthumbs){width:min(860px,94vw)}
+.delthumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;max-height:60vh;overflow:auto}
+.delthumbs figure{margin:0;min-width:0}.delthumbs figcaption{font-size:12px;color:var(--ink2);overflow-wrap:anywhere}.delthumbs b{color:var(--ink);font-size:14px}
+.delthumbs img{width:100%;height:96px;object-fit:contain;display:block}
+.thumb .dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--win)}
+.thumb .star{position:absolute;bottom:2px;left:4px;color:var(--warn);font-style:normal;text-shadow:0 0 2px #000}
+
+/* dialog and toast */
+dialog{border:1px solid var(--sep);border-radius:12px;background:var(--win);color:var(--ink);padding:0;width:min(420px,90vw)}
+dialog::backdrop{background:rgb(0 0 0/.3)}
+.dlgform{display:grid;gap:12px;padding:18px 20px}
+.dlgform h2{margin:0;font-size:15px}
+.dlgform label{display:grid;gap:4px;color:var(--ink2);font-size:12px}
+.dlgform select{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:6px 8px}
+.dlgform p,.dlgform ul{margin:0}
+dialog:has(.requests){width:min(680px,94vw)}
+.requests textarea{width:100%;resize:vertical;line-height:1.5;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--input)}
+.requests summary{cursor:pointer;color:var(--ink2)}
+.requests pre{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pre-wrap;font:inherit;line-height:1.5;color:var(--ink2)}
+.warnbox{display:flex;gap:12px;align-items:center;padding:10px 14px;border:1px solid var(--warn);border-left-width:5px;border-radius:8px}
+.warnbox>span{font-size:26px;line-height:1}.warnbox>span,.warnbox b{color:var(--warn)}
+.btns{display:flex;gap:8px;align-items:center}
+.danger{background:var(--err);color:var(--onerr)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--win);
+  padding:8px 14px;border-radius:8px;display:none;gap:10px;align-items:center;max-width:80vw;z-index:10}
+.toast.show{display:flex}
+.toast button{background:none;color:var(--acc);font-weight:600}
+
+/* slideshow: black in both themes; the bar fades out until the pointer comes
+   near the bottom, but stays while one of its controls has the focus */
+#show{width:100vw;height:100vh;max-width:none;max-height:none;border:0;border-radius:0;background:#000;color:#eee;color-scheme:dark;overflow:hidden}
+.showbox{position:relative;width:100%;height:100%;background:#000;outline:none}
+.showbox>img{width:100%;height:100%;object-fit:contain;display:block}
+.showbar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;align-items:center;
+  max-width:calc(100vw - 24px);padding:6px 12px;border-radius:10px;background:rgb(30 30 32/.88);transition:opacity .25s}
+.showbox.quiet{cursor:none}
+.showbox.quiet .showbar:not(:focus-within){opacity:0;pointer-events:none}
+.showbar button{background:none;font-size:20px;line-height:24px;padding:2px 10px}
+.showbar button:hover{background:rgb(255 255 255/.14)}
+.showcount{min-width:5em;text-align:center;font-variant-numeric:tabular-nums}
+.showbar label{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.showbar input[type=number]{width:4.6em;padding:3px 6px}
+@media(prefers-reduced-motion:reduce){.showbar{transition:none}}
+
+/* status indicator */
+.status{flex:none;padding:6px 8px;border-top:1px solid var(--sep)}
+.statusbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--win);border:1px solid var(--sep);padding:5px 8px}
+.statusbtn.idle{background:none;border-color:transparent;color:var(--ink3)}
+.statusbtn img,.statusbtn .noprev{width:36px;height:36px;border-radius:4px;object-fit:cover;flex:none;background:var(--ctl)}
+.statusbtn .st{display:grid;overflow:hidden}
+.statusbtn b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbtn small{color:var(--ink2);font-size:11px}
+
+/* generate controls */
+.genbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.genbar select{background:var(--ctl);border:0;border-radius:6px;padding:4px 6px}
+.genbar input{padding:4px 8px}
+/* The × shows only while there is a seed to clear. */
+.seedbox{position:relative;display:inline-flex}.genbar .seedbox input{padding-right:26px}
+.seedbox button{position:absolute;right:4px;top:50%;translate:0 -50%;width:18px;height:18px;padding:0;border-radius:50%;line-height:16px;color:var(--ink2)}
+.seedbox input:placeholder-shown+button{display:none}
+.runcfg{display:contents}.genbar .gconfig{max-width:15em;text-overflow:ellipsis}
+.meta button{white-space:nowrap}
+
+/* jobs of the open prompt (strip top) */
+/* No box of its own, so that the running job can stick to the whole column,
+   below its heading (--striph, its height, from app.js). */
+.pjobs{display:contents}
+.pjobs>.pjob{margin:0 6px 4px}
+.pjrun{position:sticky;top:var(--striph,40px);z-index:1;background:var(--side);padding:0 6px 4px}
+.strip{scroll-padding-top:var(--striph,40px)}.strip:has(.pjrun){scroll-padding-top:calc(var(--striph,40px) + 84px)}
+.pjob{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;background:var(--win);border:1px solid var(--sep);font-size:12px}
+.pjob img,.pjob .noprev{width:64px;height:64px;border-radius:4px;object-fit:cover;background:var(--ctl);flex:none}
+.pjinfo{display:grid;gap:2px;flex:1}.pjinfo small{color:var(--ink3)}
+.pjob progress{accent-color:var(--acc);width:100%;height:4px}
+.pjob .x{background:none;padding:0 4px;color:var(--ink2)}
+.pprev{position:relative;flex:none}
+.stopjob{position:absolute;top:3px;right:3px;width:22px;height:22px;padding:0;border-radius:50%;line-height:20px;
+  background:rgb(0 0 0/.6);color:#fff;font-size:15px;box-shadow:0 0 0 1px rgb(255 255 255/.5)}
+.stopjob:hover{background:var(--err)}
+.pjcancel{display:block;margin:0 6px 4px auto;font-size:12px;padding:2px 8px}
+
+/* redraw dialog: models, size, what to play for, then the text the image was
+   made from (read only) */
+dialog:has(.rotext,.changes){width:min(860px,94vw)}
+.sizebox{display:flex;gap:8px}.sizebox select{width:260px}.sizebox .gcustom:not([hidden]){display:flex;gap:6px;align-items:center}.sizebox input{width:90px}
+/* tokens: a field with the chosen things as pills, and a list to add more */
+.tokens{position:relative;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--sep);border-radius:8px;background:var(--input);cursor:text}
+.tokens:focus-within{outline:2px solid var(--ink);outline-offset:-1px}
+.token{display:inline-flex;align-items:center;gap:2px;padding:2px 3px 2px 10px;border-radius:999px;background:var(--ctl);color:var(--ink);font-size:13px;cursor:default}
+.token:not(:has(:checked)){display:none}
+.token button{width:20px;height:20px;padding:0;border-radius:50%;background:none;color:var(--ink2);line-height:18px}.token button:hover{color:var(--err)}
+.dlgform .tokens input[type=text]{flex:1 1 130px;min-width:0;border:0;outline:0;background:none;padding:4px}
+.tokens ul{position:absolute;left:-1px;right:-1px;top:calc(100% + 4px);z-index:5;margin:0;padding:4px;list-style:none;max-height:240px;overflow:auto;border:1px solid var(--sep);border-radius:8px;background:var(--win);box-shadow:0 8px 24px rgb(0 0 0/.25)}
+.tokens li{padding:6px 10px;border-radius:6px;color:var(--ink);font-size:13px;cursor:pointer}.tokens li.on{background:var(--ctl)}.tokens li:not([role]){color:var(--ink2);cursor:default}
+/* the kinds of variation, as cards to click */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.dlgform .card{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:2px solid var(--sep);border-radius:12px;background:var(--input);cursor:pointer;position:relative;transition:transform .12s,border-color .12s}
+.card input{position:absolute;opacity:0;pointer-events:none}
+.card .pic{font-size:26px;line-height:34px}.card b{color:var(--ink);font-size:15px}
+.card .est{margin-top:auto;padding-top:6px;color:var(--ink);font-size:13px;min-height:26px}
+.card:hover{border-color:var(--acc);transform:translateY(-2px)}
+.card.hot b{color:var(--acc)}
+.card:has(:checked){border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.card:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
+.lottery .rotext{max-height:24vh}
+.vary input{width:60px;padding:3px 6px}
+.dlgform .chk{display:flex;gap:6px;color:var(--ink);font-size:13px}
+.ro{display:grid;gap:4px;color:var(--ink2);font-size:12px;min-width:0}
+.rotext{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:45vh;padding:10px 12px;border:1px solid var(--sep);border-radius:8px;color:var(--ink);font-size:14px;line-height:1.5}
+
+.changes{max-height:60vh;border:1px solid var(--sep);border-radius:8px}
+
+/* queue dialog */
+dialog:has(.queue){width:min(680px,94vw)}
+.qlist{display:grid;gap:2px;max-height:60vh;overflow:auto}
+.qlist h3{margin:8px 0 2px;font-size:12px;color:var(--ink2);font-weight:600}
+.qrow{display:flex;gap:8px;align-items:center;padding:3px 4px;border-radius:6px}
+.qrow:hover{background:var(--hov)}
+.qrow img{width:40px;height:40px;border-radius:4px;object-fit:cover}
+.qrow a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.qrow small{color:var(--ink3);white-space:nowrap}
+.qrow button{padding:1px 8px}
+.lane{font-size:11px;color:var(--ink3);min-width:62px}
+.lane.priority{color:var(--acc)}
+.qrow.failed .lane{color:var(--err)}
+.qerr{color:var(--err);font-size:12px;padding:0 4px 4px 74px;white-space:pre-wrap}
+
+/* AI bar, right above the editor */
+.aibar{display:grid;gap:6px}
+.aiask,.aiwork,.aihead{display:flex;gap:6px;align-items:center}
+.spark{flex:none}
+.aiask{align-items:flex-start}.aiask .spark{line-height:28px}
+/* The box has the border, so that the × is beside a long text's scrollbar. */
+.askbox{flex:1;min-width:0;display:flex;position:relative;padding-right:26px;border:1px solid var(--sep);border-radius:6px;background:var(--input)}
+.askbox:has(.aireq:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
+.askbox .aireq{flex:1;min-width:0;resize:none;line-height:1.4;padding:4px 8px;border:0;outline:0;background:none}
+.askbox button{position:absolute;right:4px;top:5px;width:18px;height:18px;padding:0;border-radius:50%;line-height:16px;color:var(--ink2)}
+.askbox .aireq:placeholder-shown+button{display:none}
+.aifile{display:flex;gap:14px;align-items:center;justify-content:center;cursor:pointer;padding:26px 18px;
+  border:2px dashed var(--sep);border-radius:10px;color:var(--ink2);text-align:left;line-height:1.5}
+.aifile .big{font-size:30px}
+.aifile b{color:var(--ink)}
+.aifile:hover{background:var(--hov);border-color:var(--ink2)}
+.aibar.dropping .aifile{border-color:var(--acc);background:var(--hov)}
+.aibar.dropping:not(:has(.aifile)){outline:2px dashed var(--acc);outline-offset:3px;border-radius:6px}
+.aiwork .st{font-weight:500}.aiwork small{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aiwork .x{background:none;padding:0 4px;color:var(--ink2)}
+.aipartial{color:var(--ink2);font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:30vh;overflow:auto;padding:8px 12px;border:1px dashed var(--sep);border-radius:8px}
+.ainone{padding:8px 12px;border:1px solid var(--sep);border-left:5px solid var(--acc);border-radius:8px;background:var(--hov)}
+.aierr{color:var(--err);font-size:12px}
+.aihead button{flex:none;white-space:nowrap}
+.aihead .t{min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aiwarn{font-size:12px;color:var(--warn);display:flex;gap:8px;align-items:center}
+/* A proposal takes the place of the textarea and its Save/Cancel line until
+   accepted or discarded; Generate is off meanwhile (app.js). */
+.editor:has(.aiprop) .aibar{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.aiprop{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.aidiff{background:var(--input);border:1px solid var(--acc);border-radius:8px;flex:1 1 0;min-height:60px;max-height:none}
+.editor:has(.aiprop) .ed,.editor:has(.aiprop) .edbar{display:none}

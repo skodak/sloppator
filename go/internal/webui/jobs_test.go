@@ -1,0 +1,441 @@
+package webui
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// fakeMLX records requests and answers with a PNG after one progress step
+// with a preview; during that step it runs during(), so a test can look at
+// the running job.
+type fakeMLX struct {
+	t      *testing.T
+	png    []byte
+	reqs   []mlx.ImageRequest
+	fail   error
+	during func()
+	late   bool // finish even when cancelled (the stop came too late)
+	// chat
+	chats  []mlx.ChatRequest
+	answer string
+}
+
+func (f *fakeMLX) Chat(ctx context.Context, req mlx.ChatRequest, on func(string)) (string, error) {
+	f.chats = append(f.chats, req)
+	if f.fail != nil {
+		return "", f.fail
+	}
+	if on != nil {
+		on(f.answer[:len(f.answer)/2])
+	}
+	if f.during != nil {
+		f.during()
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	return f.answer, nil
+}
+
+func (f *fakeMLX) GenerateImage(ctx context.Context, req mlx.ImageRequest, on func(mlx.Progress)) ([]byte, error) {
+	f.reqs = append(f.reqs, req)
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	on(mlx.Progress{Stage: "Generating", Step: 1, Total: 8, Preview: base64.StdEncoding.EncodeToString([]byte("JPEGDATA")), Mime: "image/jpeg"})
+	if f.during != nil {
+		f.during()
+	}
+	if ctx.Err() != nil && !f.late {
+		return nil, ctx.Err()
+	}
+	return f.png, nil
+}
+
+// drain runs queued jobs until none is left.
+func drain(s *Server) int {
+	n := 0
+	for {
+		j, ok := s.runner.next()
+		if !ok {
+			return n
+		}
+		s.runner.runJob(context.Background(), j)
+		n++
+	}
+}
+
+func TestGenerateQueue(t *testing.T) {
+	s, st := newTestServer(t)
+	g := 2.5
+	s.cfg.Endpoint = "http://mlx"
+	s.cfg.Configs = map[string]config.Preset{
+		"default": {Model: "qwen", DefaultSize: "768x768"},
+		"guided":  {Model: "qwen-g", GuidanceScale: &g, NegativePrompt: "blurry"},
+	}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	c := newClient(t, s.Handler())
+	c.login(t)
+
+	f, _ := st.MakeFolderPath("F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	pid := itoa(p.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	body := must(t, c.get("/"+q), 200, `768x768 (default)`, `id="genbtn"`, "Queue idle")
+	_ = body
+
+	// Empty text is refused; typed seeds win over the count.
+	if rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"  "}}); rec.Code != 400 {
+		t.Errorf("empty: %d", rec.Code)
+	}
+	rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a fox"}, "size": {"512x512"}, "count": {"8"}, "seeds": {"7, 8"}})
+	must(t, rec, 200, "rev1 saved")
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 images.") {
+		t.Errorf("toast: %v", rec.Header())
+	}
+	// The status shows the queue; the strip shows the prompt's waiting jobs.
+	must(t, c.get("/col/status"), 200, "2 waiting")
+	must(t, c.get("/col/pjobs"+q), 200, "default 512x512 seed 7", "default 512x512 seed 8")
+
+	// Run one; look at it while it runs.
+	var during, preview string
+	fake.during = func() {
+		during = c.get("/col/status").Body.String() + c.get("/col/pjobs"+q).Body.String()
+		jobs, _ := st.RunningJobs()
+		preview = c.get("/jobs/" + itoa(jobs[0].ID) + "/preview").Body.String()
+	}
+	if n := drain(s); n != 2 {
+		t.Fatalf("ran %d", n)
+	}
+	fake.during = nil
+	if !strings.Contains(during, "Sloppifying 1/8") || !strings.Contains(during, "/preview?n=1") || !strings.Contains(during, `class="pjob run"`) {
+		t.Errorf("status while running: %s", during)
+	}
+	if preview != "JPEGDATA" {
+		t.Errorf("preview %q", preview)
+	}
+	r0 := fake.reqs[0]
+	if r0.Model != "qwen" || r0.Size != "512x512" || r0.Seed != 7 || r0.Prompt != "a fox" || !r0.Preview || r0.PreviewMaxSide != 256 {
+		t.Errorf("request %+v", r0)
+	}
+	imgs, _ := st.Images(p.ID)
+	if len(imgs) != 2 || !imgs[0].JobID.Valid || imgs[1].Seed != 7 || strings.Contains(string(imgs[0].Request), "preview") {
+		t.Fatalf("images %+v", imgs)
+	}
+
+	// Generate with changed text makes v2 first; a prompt config wins.
+	st.SetPromptConfig(p.ID, "guided")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"1"}}), 200, "rev2 saved")
+	drain(s)
+	last := fake.reqs[len(fake.reqs)-1]
+	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "" || last.Prompt != "a red fox" {
+		t.Errorf("guided request %+v", last)
+	}
+
+	// Replay: the exact stored request, same seed, no matter today's config.
+	src := imgs[1] // seed 7, v1, default
+	must(t, c.act("/images/"+itoa(src.ID)+"/replay", nil), 204)
+	drain(s)
+	rp := fake.reqs[len(fake.reqs)-1]
+	if rp.Model != "qwen" || rp.Seed != 7 || rp.Prompt != "a fox" || rp.Size != "512x512" {
+		t.Errorf("replay %+v", rp)
+	}
+	must(t, c.act("/images/"+itoa(src.ID)+"/replay", url.Values{"seeds": {"99"}}), 204)
+	drain(s)
+	if rp := fake.reqs[len(fake.reqs)-1]; rp.Seed != 99 {
+		t.Errorf("replay seed %d", rp.Seed)
+	}
+
+	// Upscale: image-to-image from the PNG, bigger size, strength 0.5, the
+	// stored request referencing the source.
+	body = must(t, c.get("/"+q+"&image="+itoa(src.ID)), 200, `data-seed="7"`, "/dlg/image/"+itoa(src.ID)+"/redraw", ">rev1</button>", `download="`+src.UUID+`.png"`)
+	must(t, c.get("/dlg/version/"+itoa(src.VersionID)+"/prompt"), 200, "<h2>Prompt rev1</h2>", `">a fox</div>`, "data-copyprompt")
+	if rec := c.get("/dlg/version/9999/prompt"); rec.Code != 404 {
+		t.Errorf("unknown version: %d", rec.Code)
+	}
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="768x768">`, `value="1024x1024"`, "default (same)", `name="config" value="guided"`, `aria-label="Prompt">a fox</div>`)
+	if strings.Contains(body, "/replay") {
+		t.Error("replay button is back")
+	}
+	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {"bad"}}); rec.Code != 400 {
+		t.Errorf("bad upscale size: %d", rec.Code)
+	}
+	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
+	drain(s)
+	up := fake.reqs[len(fake.reqs)-1]
+	if up.Image != base64.StdEncoding.EncodeToString(pngBytes(t)) || up.Strength == nil || *up.Strength != 0.5 || up.Size != "1024x1024" || up.Seed != 7 {
+		t.Errorf("upscale %+v", up.Size)
+	}
+	imgs, _ = st.Images(p.ID)
+	if imgs[0].Origin != "upscale" || imgs[0].SourceImageID.Int64 != src.ID || !strings.Contains(string(imgs[0].Request), `"image":{"image_id":`+itoa(src.ID)+`}`) {
+		t.Errorf("upscaled image %+v %s", imgs[0].Origin, imgs[0].Request)
+	}
+	// With another model: its settings, the same version and start image.
+	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"config": {"nope"}}); rec.Code != 400 {
+		t.Errorf("unknown config: %d", rec.Code)
+	}
+	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {"guided"}}), 204)
+	must(t, c.get("/col/pjobs"+q), 200, "redraw #"+itoa(src.ID)+" at 512x512 with guided")
+	drain(s)
+	up = fake.reqs[len(fake.reqs)-1]
+	if up.Model != "qwen-g" || up.GuidanceScale == nil || up.NegativePrompt != "blurry" || up.Image == "" || up.Size != "512x512" || up.Seed != 7 {
+		t.Errorf("redraw with another model: %s %s", up.Model, up.Size)
+	}
+	if im, _ := st.Images(p.ID); im[0].ConfigName != "guided" || im[0].Model != "qwen-g" || im[0].VersionID != src.VersionID || im[0].SourceImageID.Int64 != src.ID {
+		t.Errorf("redrawn image %+v", im[0])
+	}
+	// Pixel variations: the same seed and start image in growing sizes.
+	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {""}, "vary": {"size"}, "vcount": {"5"}, "vstep": {"32"}}), 204)
+	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"config": {""}, "vary": {"size"}, "vcount": {"5"}, "vstep": {"7"}}); rec.Code != 400 {
+		t.Errorf("odd step: %d", rec.Code)
+	}
+	first := len(fake.reqs)
+	if n := drain(s); n != 5 {
+		t.Fatalf("%d variations", n)
+	}
+	got := map[string]bool{}
+	for _, rq := range fake.reqs[first:] {
+		got[rq.Size] = true
+		if rq.Seed != 7 || rq.Image == "" {
+			t.Errorf("variation %s: seed %d", rq.Size, rq.Seed)
+		}
+	}
+	if len(got) != 5 || !got["512x512"] || !got["544x544"] || !got["640x640"] {
+		t.Errorf("variation sizes %v", got)
+	}
+	// A custom size comes as two fields; ASAP unticked queues in the background.
+	rec = c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {"custom"}, "cw": {"640"}, "ch": {"704"}, "config": {""}})
+	if must(t, rec, 204); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 1 image in the background.") {
+		t.Errorf("toast: %v", rec.Header())
+	}
+	drain(s)
+	if rq := fake.reqs[len(fake.reqs)-1]; rq.Size != "640x704" {
+		t.Errorf("custom size %s", rq.Size)
+	}
+	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {"custom"}, "cw": {""}, "ch": {"704"}, "config": {""}}); rec.Code != 400 {
+		t.Errorf("half a custom size: %d", rec.Code)
+	}
+	// Random seeds: the same size and start image, the same seeds per model.
+	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {"", "guided"}, "vary": {"seed"}, "vcount": {"3"}}), 204)
+	first = len(fake.reqs)
+	if n := drain(s); n != 6 {
+		t.Fatalf("%d seed variations", n)
+	}
+	seeds := map[int64]int{}
+	for _, rq := range fake.reqs[first:] {
+		seeds[rq.Seed]++
+		if rq.Size != src.Size || rq.Image == "" || rq.Seed == 7 {
+			t.Errorf("seed variation %s %d", rq.Size, rq.Seed)
+		}
+	}
+	if im, _ := st.Images(p.ID); len(seeds) != 3 || seeds[im[0].Seed] != 2 {
+		t.Errorf("seeds %v", seeds)
+	}
+	// Several models: an image each; none is an error.
+	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}}); rec.Code != 400 {
+		t.Errorf("no model: %d", rec.Code)
+	}
+	rec = c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {"", "guided", "guided"}, "asap": {"1"}})
+	if must(t, rec, 204); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 images.") {
+		t.Errorf("toast: %v", rec.Header())
+	}
+	if n := drain(s); n != 2 {
+		t.Errorf("%d jobs for two models", n)
+	}
+	// Replaying the upscale sends the same source PNG again.
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/replay", nil), 204)
+	drain(s)
+	if rp := fake.reqs[len(fake.reqs)-1]; rp.Image == "" || rp.Size != "1024x1024" {
+		t.Errorf("replayed upscale %+v", rp.Size)
+	}
+
+	// Failures are kept with their error and can be retried.
+	fake.fail = errors.New("503 Service Unavailable: Not enough memory to load model")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"1"}}), 200)
+	drain(s)
+	dlg := must(t, c.get("/dlg/queue"), 200, "Not enough memory", "Retry")
+	_ = dlg
+	recent, _ := st.RecentJobs(1)
+	fake.fail = nil
+	must(t, c.act("/jobs/"+itoa(recent[0].ID)+"/retry", nil), 204)
+	if n := drain(s); n != 1 {
+		t.Errorf("retry ran %d", n)
+	}
+
+	// Queue actions: move to priority, cancel, clear.
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"2"}}), 200)
+	queued, _ := st.QueuedJobs()
+	must(t, c.act("/jobs/"+itoa(queued[1].ID)+"/move", url.Values{"lane": {"priority"}}), 204)
+	queued, _ = st.QueuedJobs()
+	if queued[0].Lane != store.LanePriority {
+		t.Errorf("moved %+v", queued[0])
+	}
+	must(t, c.get("/dlg/queue"), 200, "Waiting (2)", ">prio<", ">bg<")
+	must(t, c.act("/jobs/"+itoa(queued[0].ID)+"/cancel", nil), 204)
+	must(t, c.act("/queue/clear", url.Values{"lane": {"background"}}), 204)
+	if n := drain(s); n != 0 {
+		t.Errorf("ran %d after cancelling", n)
+	}
+	// Cancel this prompt's waiting jobs only.
+	other, _, _ := st.CreatePrompt(f.ID, "other", "edit")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"3"}}), 200)
+	must(t, c.act("/prompts/"+itoa(other.ID)+"/generate?prompt="+itoa(other.ID), url.Values{"asap": {"1"}, "text": {"other"}, "count": {"1"}}), 200)
+	must(t, c.get("/col/pjobs"+q), 200, "Cancel 3 waiting")
+	rec = c.act("/prompts/"+pid+"/cancel-queued", nil)
+	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cancelled 3 waiting jobs.") {
+		t.Errorf("cancel prompt: %d %v", rec.Code, rec.Header())
+	}
+	if left, _ := st.QueuedJobs(); len(left) != 1 || left[0].PromptID.Int64 != other.ID {
+		t.Errorf("left %+v", left)
+	}
+	st.CancelQueued("")
+
+	// Cancel all waiting, every lane.
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"2"}}), 200)
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"3"}}), 200)
+	must(t, c.get("/dlg/queue"), 200, "Cancel all waiting")
+	rec = c.act("/queue/clear", nil)
+	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cancelled 5 waiting jobs.") {
+		t.Errorf("clear all: %d %v", rec.Code, rec.Header())
+	}
+	if n := drain(s); n != 0 {
+		t.Errorf("ran %d after cancelling all", n)
+	}
+	if rec := c.act("/queue/clear", url.Values{"lane": {"nope"}}); rec.Code != 400 {
+		t.Errorf("bad lane: %d", rec.Code)
+	}
+}
+
+func TestBatch(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "moss"}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	a, _ := st.MakeFolderPath("A")
+	b, _ := st.MakeFolderPath("A/B")
+	st.UpdateFolder(b.ID, "B", "other")
+	p1, _, _ := st.CreatePrompt(a.ID, "one", "edit")
+	p2, _, _ := st.CreatePrompt(b.ID, "two", "edit")
+	st.UpdatePrompt(p2.ID, "", true)
+
+	must(t, c.get("/dlg/folder/"+itoa(a.ID)+"/batch"), 200, "2 prompts with text", "1 marked needs work")
+	must(t, c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"recursive": {"1"}, "count": {"2"}, "size": {"512x512"}}), 204)
+	queued, _ := st.QueuedJobs()
+	if len(queued) != 4 || queued[0].Lane != store.LaneBackground {
+		t.Fatalf("queued %d", len(queued))
+	}
+	// Model grouping: after a moss job, the other moss job goes next.
+	drain(s)
+	models := ""
+	for _, r := range fake.reqs {
+		models += r.Model + " "
+	}
+	if models != "qwen qwen moss moss " {
+		t.Errorf("order %s", models)
+	}
+	must(t, c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"recursive": {"1"}, "needs_work": {"1"}, "count": {"1"}}), 204)
+	queued, _ = st.QueuedJobs()
+	if len(queued) != 1 || queued[0].PromptID.Int64 != p2.ID {
+		t.Errorf("needs-work batch %+v", queued)
+	}
+	if rec := c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"count": {"64"}, "recursive": {"1"}}); rec.Code != 204 {
+		t.Errorf("128 images: %d", rec.Code)
+	}
+	_ = p1
+}
+
+func TestGenerateLane(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.MakeFolderPath("F")
+	p, _, _ := st.CreatePrompt(f.ID, "x", "edit")
+	q := "?prompt=" + itoa(p.ID)
+	must(t, c.get("/"+q), 200, `name="asap" value="1" checked`)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"x"}}), 200)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"x"}, "asap": {"1"}}), 200)
+	jobs, _ := st.QueuedJobs()
+	if len(jobs) != 2 || jobs[0].Lane != store.LanePriority || jobs[1].Lane != store.LaneBackground {
+		t.Errorf("lanes %+v", jobs)
+	}
+}
+
+func TestStopRunningJob(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		s, st := newTestServer(t)
+		s.cfg.Endpoint = "http://mlx"
+		s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+		fake := &fakeMLX{t: t, png: pngBytes(t), late: late}
+		s.SetClient(fake)
+		c := newClient(t, s.Handler())
+		c.login(t)
+		f, _ := st.MakeFolderPath("F")
+		p, _, _ := st.CreatePrompt(f.ID, "a cat", "edit")
+		q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cat"}, "size": {"512x512"}, "count": {"1"}, "asap": {"1"}}), 200)
+		js, _ := st.QueuedJobs()
+		if len(js) != 1 {
+			t.Fatalf("queued %d", len(js))
+		}
+		id := itoa(js[0].ID)
+		fake.during = func() {
+			must(t, c.get("/col/pjobs"+q), 200, `data-stopjob="`+id+`"`)
+			must(t, c.act("/jobs/"+id+"/cancel", nil), 204)
+		}
+		drain(s)
+		j, _ := st.Job(js[0].ID)
+		if j.State != store.JobCancelled {
+			t.Errorf("late=%v: state %s, want cancelled", late, j.State)
+		}
+		if imgs, _ := st.Images(p.ID); len(imgs) != 0 {
+			t.Errorf("late=%v: %d images saved from a stopped job", late, len(imgs))
+		}
+		if s.runner.current() != nil {
+			t.Errorf("late=%v: runner still busy", late)
+		}
+		// Nothing runs any more: cancel says so.
+		if rec := c.act("/jobs/"+id+"/cancel", nil); rec.Code != 400 {
+			t.Errorf("late=%v: cancel a finished job: %d", late, rec.Code)
+		}
+	}
+}
+
+func TestRedrawEstimate(t *testing.T) {
+	s, st := newTestServer(t)
+	g := 2.5
+	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8}, "guided": {Model: "qwen", Steps: 8, GuidanceScale: &g}}
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	add := func(origin string, secs int) *store.Image {
+		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Model: "qwen", Steps: 8,
+			Size: "1024x1024", Origin: origin, Duration: time.Duration(secs) * time.Second}
+		if err := st.AddImage(img, pngBytes(t)); err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	src := add("generate", 60)
+	url := "/dlg/image/" + itoa(src.ID) + "/estimate?size=1024x1024&config="
+	// Only whole images known: a redraw runs half of their steps.
+	must(t, c.get(url), 200, ">1 image in about 30 seconds<", ">5 images in about 3 minutes<")
+	add("upscale", 40)
+	must(t, c.get(url+"&vcount=10"), 200, ">1 image in about 40 seconds<", ">10 images in about 7 minutes<", `id="est-size" hx-swap-oob="true"`)
+	// Guidance doubles the work: other settings say nothing.
+	must(t, c.get(url+"&config=guided"), 200, ">2 images, no idea yet how long<")
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?size=custom&cw=&ch=9&config="), 200, `hx-swap-oob="true"></span>`)
+}

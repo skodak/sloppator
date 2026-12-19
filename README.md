@@ -1,1 +1,94 @@
-# migwebui
+# Sloppator
+
+A vibe-coded tool for creating slop for personal consumption, created by a
+nerd who knew nothing about AI, but hated Python.
+
+In practice: a web UI image generator for mlx-serve, written in Go.
+
+## Install
+
+You need an Apple Silicon Mac running
+[mlx-serve](https://github.com/ddalcu/mlx-serve#install). Its app will do, or its
+command line tool:
+
+    mlx-serve pull ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit    # makes the images
+    mlx-serve pull ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit           # optional: "Ask AI"
+    mlx-serve serve
+
+Both models are big. Smaller ones work too: put their names into
+`~/.sloppator/config.json` after the first start.
+
+Then build Sloppator, on that Mac or on any Mac or Linux machine that can reach
+it. Install Go from [go.dev](https://go.dev/dl/), and:
+
+    git clone https://github.com/skodak/sloppator.git
+    cd sloppator
+    make install
+    ~/.local/bin/sloppator --web
+
+Open <http://localhost:8090>. `sloppator --web` is enough if `~/.local/bin` is in
+your `PATH`. If mlx-serve runs on another machine, add
+`--endpoint=http://THAT-MACHINE:11234`, or change `endpoint` in `config.json`.
+
+### Password
+
+On your own machine you do not need one. If somebody else uses it too, start once
+with `sloppator --web=PASSWORD`; it is remembered. To get rid of it, delete the
+file `~/.sloppator/password`.
+
+To open Sloppator from other machines, or to run it in a container, a password is
+required:
+
+    sloppator --web=PASSWORD --host=0.0.0.0:8090
+
+There is no HTTPS, so do that only in a network you trust. In a container, keep
+the stash on a volume and point `--endpoint` at the Mac: `127.0.0.1` is the
+container itself there.
+
+### Ready-made program
+
+No Go needed. In a terminal on the Mac:
+
+    curl -fLo sloppator https://github.com/skodak/sloppator/releases/latest/download/sloppator-darwin-arm64
+    chmod +x sloppator
+    ./sloppator --web
+
+For Linux take `sloppator-linux-amd64` or `sloppator-linux-arm64`. The Mac
+program is not signed by Apple. That does not matter with `curl`, but macOS
+blocks it when downloaded with a browser; if you trust it, allow it once with
+`xattr -d com.apple.quarantine FILE`.
+
+## Stashes
+
+Everything sloppator makes lives in one folder, your stash: prompts, images,
+settings and web password. The default one is `~/.sloppator`. Want another one for
+the things you don't show people?
+
+    sloppator --stash=~/private --web=secret    # first time: sets its password
+    sloppator --stash=~/private --web
+
+To move a stash, move the folder. To open two at once, give the second its own
+port: `--host=127.0.0.1:8091`, or in its `config.json`
+`"web": {"listen": "127.0.0.1:8091"}`. A stash is
+separate, not encrypted: whoever can read the folder can see the images.
+
+Optionally, open the stash in an incognito window.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The libraries in it: [NOTICE](NOTICE).
+
+## Thanks
+
+To David Dalcu for [mlx-serve](https://github.com/ddalcu/mlx-serve), which does
+all the actual work here, for the ideas, and above all for the motivation: the
+prompt box in its app is so bad that you cannot even search in it. One Cmd+F
+would have made me abandon this project after 2 hours.
+
+## Note from the author
+
+I hope I will not go down in history as The Sloppator, so please do not tell
+anybody you use it. And most of all: no stars on GitHub! You would not want to
+ruin my professional career, right?
+
+What you make in your stash is your business. Just don't share your slop.

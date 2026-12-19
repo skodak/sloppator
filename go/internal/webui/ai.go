@@ -1,0 +1,550 @@
+package webui
+
+// The AI bar above the editor: Ask (write a prompt from an idea, or
+// improve the text as asked) and Describe (an image of the prompt, or an
+// uploaded file). Answers to Ask are proposals shown as a diff with
+// Accept/Discard; a description becomes a new prompt after this one (or
+// a proposal on an empty prompt). The jobs run in the queue's chat lane.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"image"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// aiNote is the ai event's data: what became of an AI job.
+type aiNote struct {
+	Prompt int64  `json:"prompt"`
+	Folder int64  `json:"folder,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+func aiWhat(sp ai.Spec) string {
+	switch sp.Task {
+	case ai.Write:
+		return "AI write: " + firstWords(ai.Title(sp.Request), 40)
+	case ai.Improve:
+		return "AI change: " + firstWords(ai.Title(sp.Request), 40)
+	case ai.Describe:
+		if sp.UploadName != "" {
+			return "AI describe " + firstWords(sp.UploadName, 40)
+		}
+		return "AI describe image"
+	}
+	return "AI"
+}
+
+// ---- the runner side
+
+// runChat runs one chat job (runJob's chat branch).
+func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
+	text, err := r.chat(jctx, sp)
+	if ctx.Err() != nil {
+		return // shutting down: queued again at the next start
+	}
+	r.mu.Lock()
+	stopped := r.stopped
+	r.mu.Unlock()
+	note := aiNote{Prompt: job.PromptID.Int64}
+	switch {
+	case stopped:
+		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
+			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
+		}
+	default:
+		if err == nil {
+			note, err = r.s.deliverAI(job.PromptID.Int64, sp, text)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
+			note.Prompt, note.Error = job.PromptID.Int64, err.Error()
+		}
+		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
+			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
+		}
+	}
+	if sp.Upload != "" {
+		os.Remove(filepath.Join(r.s.uploadsDir(), sp.Upload))
+	}
+	r.mu.Lock()
+	r.cur, r.stopCur, r.stopped = nil, nil, false
+	r.lastModel = r.s.cfg.Chat.Model
+	r.mu.Unlock()
+	b, _ := json.Marshal(note)
+	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob}, event{Topic: evAI, Data: string(b)})
+	r.s.settle()
+}
+
+// slopWords say that the chat model is thinking, one picked for each job.
+var slopWords = []string{
+	"Sloppulating", "Slopantering", "Slopitating", "Slopsorbing", "Slopthesizing",
+	"Slopercolating", "Slopfermenting", "Slopstirring", "Slopnosticating", "Slopsplaining",
+	"Slopifying", "Slopimagining", "Slopbrewing", "Slopwrangling", "Slopinating",
+	"Sloptimizing", "Slopologizing", "Slopcrastinating", "Slopdiving", "Slopsmithing",
+}
+
+// chat sends the job to the chat model, streaming the answer into the
+// running job's progress.
+func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
+	if r.s.cfg.Chat.Model == "" {
+		return "", errors.New("no chat model in config.json (chat.model)")
+	}
+	var img string
+	if sp.Task == ai.Describe {
+		var data []byte
+		var err error
+		if sp.Upload != "" {
+			data, err = os.ReadFile(filepath.Join(r.s.uploadsDir(), sp.Upload))
+		} else {
+			var im store.Image
+			if im, err = r.s.st.Image(sp.ImageID); err == nil {
+				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(im.File)))
+			}
+		}
+		if err != nil {
+			return "", fmt.Errorf("the image to describe: %w", err)
+		}
+		if img, err = ai.ImageDataURL(data); err != nil {
+			return "", err
+		}
+	}
+	r.mu.Lock()
+	if r.cur != nil {
+		r.cur.Stage = slopWords[rand.IntN(len(slopWords))]
+	}
+	r.mu.Unlock()
+	r.s.hub.notify(event{Topic: evJob})
+	return ai.Run(ctx, r.client, r.s.cfg.Chat.Model, r.s.instrDir, sp, img, func(text string) {
+		r.mu.Lock()
+		if r.cur == nil {
+			r.mu.Unlock()
+			return
+		}
+		r.cur.Partial = text // the slop word stays
+		emit := time.Since(r.lastEvent) >= jobGap
+		if emit {
+			r.lastEvent = time.Now()
+		}
+		r.mu.Unlock()
+		if emit {
+			r.s.hub.notify(event{Topic: evJob})
+		}
+	})
+}
+
+// deliverAI stores an answer as the prompt's proposal: the AI bar shows it
+// against the editor text, Accept makes it the next version.
+func (s *Server) deliverAI(promptID int64, sp ai.Spec, text string) (aiNote, error) {
+	note := aiNote{Prompt: promptID}
+	p, err := s.st.Prompt(promptID)
+	if err != nil {
+		return note, err
+	}
+	note.Folder = p.FolderID
+	meta := store.ProposalMeta{Task: sp.Task, Request: sp.Request, BaseText: sp.BaseText, ImageID: sp.ImageID}
+	if sp.Task == ai.Describe {
+		meta.Source = describedFrom(s.st, sp)
+	}
+	return note, s.st.SetProposal(promptID, text, meta)
+}
+
+// blankPrompt tells whether a prompt is new: no version, no draft text
+// and no images. Only such a prompt takes an image file to describe.
+func (s *Server) blankPrompt(p store.Prompt) (bool, error) {
+	if strings.TrimSpace(p.DraftText.String) != "" {
+		return false, nil
+	}
+	if _, err := s.st.LatestVersion(p.ID); err == nil {
+		return false, nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return false, err
+	}
+	ims, err := s.st.Images(p.ID)
+	return len(ims) == 0, err
+}
+
+func describedFrom(st *store.Store, sp ai.Spec) string {
+	if sp.Upload != "" {
+		return "upload " + sp.UploadName
+	}
+	if im, err := st.Image(sp.ImageID); err == nil {
+		return "image " + im.UUID
+	}
+	return fmt.Sprintf("image #%d", sp.ImageID)
+}
+
+// ---- the AI bar
+
+// aiView is what the AI bar shows: the job working on it, the pending
+// proposal, or the Ask form.
+type aiView struct {
+	Job      *jobItem // a waiting or running chat job of this prompt
+	Proposal *store.Proposal
+	Diff     template.HTML
+	Changed  bool // the editor text is not what the proposal answers
+	ImageID  int64
+	Blank    bool // a new prompt: an image file can be described into it
+	Error    string
+	Same     bool   // the answer is the text asked about: nothing to accept
+	Title    string // the proposal's request in one line
+	Menu     aiMenu
+}
+
+// aiMenu is the ⋮ menu beside the Ask field: ready-made requests, describe.
+type aiMenu struct {
+	Builtin, Own []ai.Ready
+	OOB          bool
+}
+
+// aiMenu reads the own requests each time, so edits of the file apply at
+// once. A file broken by hand shows none; the dialog tells why.
+func (s *Server) aiMenu() aiMenu {
+	var m aiMenu
+	m.Builtin, _ = ai.ParseRequests(ai.BuiltinRequests())
+	if own, err := ai.OwnRequests(s.instrDir); err == nil {
+		m.Own, _ = ai.ParseRequests(own)
+	}
+	return m
+}
+
+// requestsDialog edits the user's own requests.
+type requestsDialog struct {
+	Text, Builtin, Error string
+}
+
+func (s *Server) handleRequestsDialog(w http.ResponseWriter, r *http.Request) {
+	own, err := ai.OwnRequests(s.instrDir)
+	if err != nil {
+		serverError(w, err) // never an empty field to save over them
+		return
+	}
+	d := requestsDialog{Text: own, Builtin: ai.BuiltinRequests()}
+	if _, err := ai.ParseRequests(own); err != nil {
+		d.Error = capitalize(err.Error()) + "."
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "requestsdialog", v)
+}
+
+func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
+	text := formText(r)
+	if err := ai.SaveOwnRequests(s.instrDir, text); err != nil {
+		v := s.baseView(r)
+		v.Dialog = requestsDialog{Text: text, Builtin: ai.BuiltinRequests(), Error: capitalize(err.Error()) + "."}
+		s.render(w, http.StatusOK, "requestsdialog", v)
+		return
+	}
+	// Only the menu is replaced: the Ask field may hold something typed.
+	v, err := s.aiBarView(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if v.AI != nil {
+		v.AI.Menu.OOB = true
+	}
+	// After the settle: content for the dialog would open it again.
+	b, _ := json.Marshal(map[string]any{"mig:dlgclose": nil})
+	w.Header().Set("HX-Trigger-After-Settle", string(b))
+	s.render(w, http.StatusOK, "aimenusaved", v)
+}
+
+func (s *Server) aiView(v *view) error {
+	if v.Prompt == nil {
+		return nil
+	}
+	a := &aiView{Menu: s.aiMenu()}
+	if v.Image != nil {
+		a.ImageID = v.Image.ID
+	}
+	blank, err := s.blankPrompt(*v.Prompt)
+	if err != nil {
+		return err
+	}
+	a.Blank = blank
+	jobs, err := s.st.PromptJobs(v.Prompt.ID)
+	if err != nil {
+		return err
+	}
+	var chat []store.Job
+	for _, j := range jobs {
+		if j.Lane == store.LaneChat && (j.State == store.JobQueued || j.State == store.JobRunning) {
+			chat = append(chat, j)
+		}
+	}
+	if len(chat) > 0 {
+		it := s.jobItems(chat[:1])[0]
+		if run := s.runningItem(); run != nil && run.ID == it.ID {
+			it = *run
+		}
+		a.Job = &it
+	}
+	if p, err := s.st.GetProposal(v.Prompt.ID); err == nil {
+		a.Proposal, a.Title = &p, firstWords(ai.Title(p.Meta.Request), 50)
+		// Clean trims the answer, so that is no change of the model's.
+		a.Same = strings.TrimSpace(p.Text) == strings.TrimSpace(p.Meta.BaseText)
+		// Only line breaks or spaces changed: mark them, or it looks like nothing.
+		a.Diff = diffHTML(p.Meta.BaseText, p.Text, v.Sel.Exact || !a.Same && sameWords(p.Meta.BaseText, p.Text))
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	v.AI = a
+	return nil
+}
+
+// aiSection renders the AI bar alone: it refreshes on every job event, so
+// it loads only what it shows.
+func (s *Server) aiSection(w http.ResponseWriter, r *http.Request) {
+	s.renderAI(w, r, "", false)
+}
+
+// aiBarView loads what the AI bar needs of the selection.
+func (s *Server) aiBarView(r *http.Request) (view, error) {
+	v := s.baseView(r)
+	if v.Sel.Prompt != 0 {
+		p, err := s.st.Prompt(v.Sel.Prompt)
+		if err != nil {
+			return v, err
+		}
+		v.Prompt = &p
+		if v.Sel.Image != 0 {
+			if im, err := s.st.Image(v.Sel.Image); err == nil && im.PromptID == p.ID {
+				v.Image = &im
+			}
+		}
+		if v.Image == nil {
+			if ims, err := s.st.Images(p.ID); err == nil && len(ims) > 0 {
+				v.Image = &ims[0]
+			}
+		}
+	}
+	return v, s.aiView(&v)
+}
+
+func (s *Server) renderAI(w http.ResponseWriter, r *http.Request, errMsg string, changed bool) {
+	v, err := s.aiBarView(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if v.AI != nil {
+		v.AI.Error, v.AI.Changed = errMsg, changed
+	}
+	s.render(w, http.StatusOK, "aibar", v)
+}
+
+func (s *Server) enqueueAI(promptID int64, sp ai.Spec) error {
+	if err := sp.Valid(); err != nil {
+		return err
+	}
+	if _, err := s.st.Enqueue(store.LaneChat, []store.NewJob{{PromptID: promptID, Params: sp}}); err != nil {
+		return err
+	}
+	s.runner.poke()
+	s.hub.notify(event{Topic: evQueue})
+	return nil
+}
+
+// handleAIAsk: with text in the editor the AI changes it as asked; with
+// none it writes a prompt from the idea typed.
+func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.st.Prompt(id); err != nil {
+		fail(w, err)
+		return
+	}
+	text := formText(r)
+	sp := ai.Spec{Task: ai.Improve, Request: strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("request"), "\r\n", "\n")), BaseText: text}
+	if strings.TrimSpace(text) == "" {
+		sp.Task = ai.Write
+	}
+	if err := s.enqueueAI(id, sp); err != nil {
+		s.renderAI(w, r, capitalize(err.Error())+".", false)
+		return
+	}
+	s.renderAI(w, r, "", false)
+}
+
+// maxUpload caps an image uploaded to be described.
+const maxUpload = 40 << 20
+
+// handleAIDescribe describes an uploaded file (multipart "file") or else
+// the image shown (?image=, else the prompt's newest).
+func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.Prompt(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sp := ai.Spec{Task: ai.Describe, BaseText: formText(r)}
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		if err := r.ParseMultipartForm(8 << 20); err != nil {
+			http.Error(w, "The upload is too big (40 MB at most) or broken.", http.StatusBadRequest)
+			return
+		}
+	}
+	if f, hdr, err := r.FormFile("file"); err == nil {
+		defer f.Close()
+		if blank, err := s.blankPrompt(p); err != nil {
+			serverError(w, err)
+			return
+		} else if !blank {
+			http.Error(w, "Describe an image file in a new, empty prompt.", http.StatusBadRequest)
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxUpload+1))
+		if err != nil || len(data) > maxUpload {
+			http.Error(w, "The upload is too big (40 MB at most).", http.StatusBadRequest)
+			return
+		}
+		if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
+			http.Error(w, "That file is not an image this can read (PNG, JPEG, GIF or WebP).", http.StatusBadRequest)
+			return
+		}
+		if err := os.MkdirAll(s.uploadsDir(), 0o700); err != nil {
+			serverError(w, err)
+			return
+		}
+		sp.Upload = uuid.NewString()
+		sp.UploadName = filepath.Base(hdr.Filename)
+		if err := os.WriteFile(filepath.Join(s.uploadsDir(), sp.Upload), data, 0o600); err != nil {
+			serverError(w, err)
+			return
+		}
+	} else {
+		sel := parseSel(r.URL.Query())
+		if sel.Image != 0 {
+			if im, err := s.st.Image(sel.Image); err == nil && im.PromptID == id {
+				sp.ImageID = im.ID
+			}
+		}
+		if sp.ImageID == 0 {
+			if ims, err := s.st.Images(id); err == nil && len(ims) > 0 {
+				sp.ImageID = ims[0].ID
+			}
+		}
+		if sp.ImageID == 0 {
+			http.Error(w, "No image to describe.", http.StatusBadRequest)
+			return
+		}
+	}
+	if err := s.enqueueAI(id, sp); err != nil {
+		if sp.Upload != "" {
+			os.Remove(filepath.Join(s.uploadsDir(), sp.Upload))
+		}
+		fail(w, err)
+		return
+	}
+	s.renderAI(w, r, "", false)
+}
+
+// handleAIAccept makes the proposal the prompt's new version and puts it into
+// the editor (an undoable edit). Edits not saved yet become a version before
+// it. It asks first when the editor text changed since the question, because
+// the answer does not know those changes.
+func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.GetProposal(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if r.PostFormValue("force") != "1" && formText(r) != p.Meta.BaseText {
+		s.renderAI(w, r, "", true)
+		return
+	}
+	source, note := "ai", ai.Title(p.Meta.Request)
+	if p.Meta.Task == ai.Describe {
+		source, note = "describe", "described from "+p.Meta.Source
+	}
+	if err := s.st.AcceptProposal(id, formText(r), p.Text, source, note); err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	v, err := s.fullView(r)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	v.OOB = true
+	// After the swap: until then the proposal hides the editor, and a hidden
+	// field takes no undoable edit.
+	b, _ := json.Marshal(map[string]any{"mig:settext": map[string]string{"text": p.Text}})
+	w.Header().Set("HX-Trigger-After-Swap", string(b))
+	s.render(w, http.StatusOK, "aiaccepted", v)
+}
+
+func (s *Server) handleAIDiscard(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.st.ClearProposal(id); err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	s.renderAI(w, r, "", false)
+}
+
+// handleAIRetry asks the same question again.
+func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.GetProposal(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sp := ai.Spec{Task: p.Meta.Task, Request: p.Meta.Request, BaseText: p.Meta.BaseText, ImageID: p.Meta.ImageID}
+	if sp.Task == ai.Describe && sp.ImageID == 0 {
+		http.Error(w, "The uploaded image is gone: drop it onto the AI bar again.", http.StatusBadRequest)
+		return
+	}
+	if err := s.enqueueAI(id, sp); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.st.ClearProposal(id); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.settle()
+	s.renderAI(w, r, "", false)
+}

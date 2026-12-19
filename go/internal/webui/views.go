@@ -1,0 +1,519 @@
+package webui
+
+import (
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// Handler is the whole UI: the mux under the guard and security headers.
+//
+// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&exact=1,
+// so reload, back and links work. Each column is also addressable alone
+// (/col/<name>?same query) for htmx to refresh it.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(staticFS, "static")
+	mux.Handle("GET /static/", http.StripPrefix("/static/", staticCache(http.FileServerFS(static))))
+	mux.HandleFunc("GET /login", s.handleLoginPage)
+	mux.HandleFunc("POST /login", s.handleLogin)
+	p := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.private(h)) }
+	p("POST /logout", s.handleLogout)
+	p("GET /events", s.handleEvents)
+	p("GET /{$}", s.handleHome)
+	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "unseen"} {
+		p("GET /col/"+name, s.section(name))
+	}
+	p("GET /img/{uuid}", s.handleImageFile)
+
+	p("GET /dlg/folder", s.handleFolderDialog)
+	p("POST /folders", s.handleFolderSave)
+	p("POST /folders/{id}/move", s.handleFolderMove)
+	p("GET /dlg/folder/{id}/delete", s.handleFolderDeleteDialog)
+	p("POST /folders/{id}/delete", s.handleFolderDelete)
+
+	p("POST /prompts", s.handlePromptNew)
+	p("POST /prompts/{id}", s.handlePromptUpdate)
+	p("POST /prompts/{id}/config", s.handlePromptConfig)
+	p("POST /prompts/{id}/draft", s.handlePromptDraft)
+	p("POST /prompts/{id}/save", s.handlePromptSave)
+	p("POST /dlg/prompt/{id}/changes", s.handleChangesDialog)
+	p("POST /prompts/{id}/discard", s.handlePromptDiscard)
+	p("GET /col/aibar", s.aiSection)
+	p("GET /dlg/requests", s.handleRequestsDialog)
+	p("POST /requests", s.handleRequestsSave)
+	p("POST /prompts/{id}/ai/ask", s.handleAIAsk)
+	p("POST /prompts/{id}/ai/describe", s.handleAIDescribe)
+	p("POST /prompts/{id}/ai/accept", s.handleAIAccept)
+	p("POST /prompts/{id}/ai/discard", s.handleAIDiscard)
+	p("POST /prompts/{id}/ai/retry", s.handleAIRetry)
+	p("POST /prompts/{id}/move", s.handlePromptMove)
+	p("POST /prompts/{id}/copy", s.handlePromptCopy)
+	p("GET /dlg/prompt/{id}/delete", s.handlePromptDeleteDialog)
+	p("POST /prompts/{id}/delete", s.handlePromptDelete)
+	p("POST /versions/{id}/restore", s.handleVersionRestore)
+	p("GET /dlg/version/{id}/prompt", s.handleVersionPromptDialog)
+	p("GET /dlg/version/{id}/delete", s.handleVersionDeleteDialog)
+	p("POST /versions/{id}/delete", s.handleVersionDelete)
+
+	p("GET /col/status", s.queueSection("status"))
+	p("GET /col/pjobs", s.queueSection("pjobs"))
+	p("GET /jobs/{id}/preview", s.handleJobPreview)
+	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
+	p("POST /images/{id}/replay", s.handleImageReplay)
+	p("GET /dlg/image/{id}/redraw", s.handleRedrawDialog)
+	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
+	p("POST /images/{id}/upscale", s.handleImageUpscale)
+	p("GET /dlg/queue", s.handleQueueDialog)
+	p("POST /jobs/{id}/cancel", s.handleJobCancel)
+	p("POST /jobs/{id}/retry", s.handleJobRetry)
+	p("POST /jobs/{id}/move", s.handleJobMove)
+	p("POST /queue/clear", s.handleQueueClear)
+	p("POST /prompts/{id}/cancel-queued", s.handlePromptCancelQueued)
+	p("GET /dlg/folder/{id}/batch", s.handleBatchDialog)
+	p("POST /folders/{id}/batch", s.handleBatch)
+
+	p("POST /images/{id}/favorite", s.handleImageFavorite)
+	p("GET /dlg/images/delete", s.handleImagesDeleteDialog)
+	p("POST /images/delete", s.handleImagesDelete)
+	p("POST /undo/{token}", s.handleUndo)
+	return secureHeaders(s.guard(mux))
+}
+
+// staticCache lets the browser revalidate embedded files cheaply; they change
+// only with a new binary.
+func staticCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sel is the selection read from the URL.
+type sel struct {
+	Folder, Prompt, Image, Diff int64
+	Exact                       bool
+}
+
+func parseSel(q url.Values) sel {
+	id := func(k string) int64 {
+		n, _ := strconv.ParseInt(q.Get(k), 10, 64)
+		return max(n, 0)
+	}
+	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Diff: id("diff"), Exact: q.Get("exact") == "1"}
+}
+
+// Query renders the selection back as a query string; the With* helpers
+// change one part, for links. It is a template.URL because html/template
+// treats any attribute named *url* (hx-push-url) or href as a URL and would
+// otherwise percent-encode the whole query; the values here are numbers.
+func (s sel) Query() template.URL {
+	q := url.Values{}
+	set := func(k string, v int64) {
+		if v != 0 {
+			q.Set(k, strconv.FormatInt(v, 10))
+		}
+	}
+	set("folder", s.Folder)
+	set("prompt", s.Prompt)
+	set("image", s.Image)
+	set("diff", s.Diff)
+	if s.Exact {
+		q.Set("exact", "1")
+	}
+	return template.URL(q.Encode())
+}
+
+func (s sel) URL() string { return "/?" + string(s.Query()) }
+
+func (s sel) WithImage(id int64) sel { s.Image = id; return s }
+func (s sel) WithDiff(id int64) sel  { s.Diff = id; return s }
+func (s sel) WithExact(on bool) sel  { s.Exact = on; return s }
+
+// view is what every template gets.
+type view struct {
+	Version string
+	Stash   string // the --stash folder; "" for the default one
+	Epoch   string
+	CSRF    string
+	Open    bool // no password set: nothing to log out of
+	Error   string
+	Sel     sel
+	Configs []string
+	Unseen  int
+
+	FolderPath string
+	Folders    []folderRow
+	Prompts    []store.PromptSummary
+
+	Prompt     *store.Prompt
+	Inherited  string // the config the prompt inherits when it sets none
+	Versions   []versionItem
+	OOB        bool           // the editor status comes along with another part
+	Current    *store.Version // nil: no saved text yet
+	EditorText string
+	Dirty      bool
+	Image      *store.Image // the one on the stage
+	ImageVer   int          // the number of its version
+	Diff       *diffView
+
+	Dialog any // dialog-specific data
+	Undo   string
+
+	Queue       *queueView
+	AI          *aiView  // the AI bar
+	Sizes       []string // size presets
+	DefaultSize string   // the prompt's config's default_size
+	Size        string   // the size selected: a preset or "custom"
+	CustomSize  string
+}
+
+// folderRow is one line of the flattened folder tree.
+type folderRow struct {
+	store.Folder
+	Depth     int
+	Index     int // among its siblings
+	Selected  bool
+	Unseen    int // in it and below
+	NeedsWork int
+}
+
+// versionItem is one version in the film strip with its images.
+type versionItem struct {
+	store.Version
+	Current        bool
+	WhitespaceOnly bool // differs from the version before only in whitespace
+	Images         []store.Image
+}
+
+type diffView struct {
+	From, To store.Version
+	HTML     template.HTML
+	Empty    bool // nothing shown in this mode
+}
+
+func (s *Server) baseView(r *http.Request) view {
+	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Sel: parseSel(r.URL.Query()), Sizes: s.cfg.SizeList()}
+	for name := range s.cfg.Configs {
+		v.Configs = append(v.Configs, name)
+	}
+	sort.Strings(v.Configs)
+	return v
+}
+
+// fullView loads everything the selection shows. A selection that names
+// something gone (deleted in another tab) quietly falls back.
+func (s *Server) fullView(r *http.Request) (view, error) {
+	v := s.baseView(r)
+	var err error
+	if v.Unseen, err = s.st.UnseenTotal(); err != nil {
+		return v, err
+	}
+	if v.Sel.Prompt != 0 {
+		p, err := s.st.Prompt(v.Sel.Prompt)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			v.Sel.Prompt, v.Sel.Image, v.Sel.Diff = 0, 0, 0
+		case err != nil:
+			return v, err
+		default:
+			v.Prompt = &p
+			v.Sel.Folder = p.FolderID
+		}
+	}
+	all, err := s.st.AllFolders()
+	if err != nil {
+		return v, err
+	}
+	counts, err := s.st.AllFolderCounts()
+	if err != nil {
+		return v, err
+	}
+	v.Folders = flattenFolders(all, counts, v.Sel.Folder)
+	if v.Sel.Folder != 0 {
+		v.FolderPath, err = s.st.FolderPath(v.Sel.Folder)
+		if errors.Is(err, store.ErrNotFound) {
+			v.Sel = sel{}
+			v.Prompt = nil
+		} else if err != nil {
+			return v, err
+		} else if v.Prompts, err = s.st.Prompts(v.Sel.Folder); err != nil {
+			return v, err
+		}
+	}
+	var promptID int64
+	if v.Prompt != nil {
+		if err := s.promptView(&v); err != nil {
+			return v, err
+		}
+		promptID = v.Prompt.ID
+	}
+	if v.Queue, err = s.queue(false, promptID); err != nil {
+		return v, err
+	}
+	return v, nil
+}
+
+// promptView fills the prompt columns: versions with images, the editor
+// text, the stage image and the diff.
+func (s *Server) promptView(v *view) error {
+	p := v.Prompt
+	var err error
+	if !p.ConfigName.Valid {
+		if v.Inherited, err = s.st.InheritedConfig(p.ID); err != nil {
+			return err
+		}
+		if v.Inherited == "" {
+			v.Inherited = "default"
+		}
+	}
+	versions, err := s.st.Versions(p.ID)
+	if err != nil {
+		return err
+	}
+	images, err := s.st.Images(p.ID)
+	if err != nil {
+		return err
+	}
+	byVersion := map[int64][]store.Image{}
+	for _, img := range images {
+		byVersion[img.VersionID] = append(byVersion[img.VersionID], img)
+	}
+	for i, ver := range versions {
+		it := versionItem{Version: ver, Current: i == 0, Images: byVersion[ver.ID]}
+		if i+1 < len(versions) {
+			prev := versions[i+1].Text
+			it.WhitespaceOnly = prev != ver.Text && sameWords(prev, ver.Text)
+		}
+		v.Versions = append(v.Versions, it)
+	}
+	if len(versions) > 0 {
+		v.Current = &versions[0]
+		v.EditorText = versions[0].Text
+	}
+	if p.DraftText.Valid {
+		v.EditorText, v.Dirty = p.DraftText.String, true
+	}
+	for i := range images {
+		if images[i].ID == v.Sel.Image {
+			v.Image = &images[i]
+		}
+	}
+	if v.Image == nil {
+		v.Sel.Image = 0
+		if len(images) > 0 {
+			v.Image = &images[0]
+		}
+	}
+	if v.Sel.Diff != 0 && v.Current != nil {
+		for _, ver := range versions {
+			if ver.ID == v.Sel.Diff {
+				d := &diffView{From: ver, To: *v.Current, HTML: diffHTML(ver.Text, v.Current.Text, v.Sel.Exact)}
+				d.Empty = ver.Text == v.Current.Text || (!v.Sel.Exact && sameWords(ver.Text, v.Current.Text))
+				v.Diff = d
+			}
+		}
+	}
+	if v.Diff == nil {
+		v.Sel.Diff = 0
+	}
+	cfgName, err := s.effectiveConfig(*p)
+	if err != nil {
+		return err
+	}
+	if preset, ok := s.cfg.Configs[cfgName]; ok {
+		v.DefaultSize = preset.DefaultSize
+	}
+	if v.DefaultSize != "" && !slices.Contains(v.Sizes, v.DefaultSize) {
+		v.Sizes = append([]string{v.DefaultSize}, v.Sizes...)
+	}
+	v.Size = v.DefaultSize
+	if v.Image != nil {
+		ver, err := s.st.Version(v.Image.VersionID)
+		if err != nil {
+			return err
+		}
+		v.ImageVer = ver.Number
+	}
+	return s.aiView(v)
+}
+
+// flattenFolders orders folders depth-first, children in their manual
+// order (all is already sorted by position), adding up counts from below.
+func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, selected int64) []folderRow {
+	kids := map[int64][]store.Folder{}
+	for _, f := range all {
+		kids[f.ParentID.Int64] = append(kids[f.ParentID.Int64], f)
+	}
+	var out []folderRow
+	var walk func(parent int64, depth int) (unseen, needs int)
+	walk = func(parent int64, depth int) (unseen, needs int) {
+		for i, f := range kids[parent] {
+			at := len(out)
+			c := counts[f.ID]
+			out = append(out, folderRow{Folder: f, Depth: depth, Index: i, Selected: f.ID == selected})
+			u, n := walk(f.ID, depth+1)
+			out[at].Unseen, out[at].NeedsWork = c.Unseen+u, c.NeedsWork+n
+			unseen += out[at].Unseen
+			needs += out[at].NeedsWork
+		}
+		return
+	}
+	walk(0, 0)
+	return out
+}
+
+func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	v, err := s.fullView(r)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	// The image on the stage is the one looked at: it is marked seen, the
+	// others keep their dot until they are shown. The counts are reloaded
+	// so this page renders them current — it would miss its own event,
+	// which fires before its stream connects — and settle tells the other
+	// tabs.
+	if s.markShown(v) {
+		if v, err = s.fullView(r); err != nil {
+			serverError(w, err)
+			return
+		}
+		defer s.settle()
+	}
+	s.render(w, http.StatusOK, "page", v)
+}
+
+// reloadCounts refreshes what shows new-image counts: the title, the folder
+// badges and the prompt list.
+func (s *Server) reloadCounts(v *view) error {
+	var err error
+	if v.Unseen, err = s.st.UnseenTotal(); err != nil {
+		return err
+	}
+	all, err := s.st.AllFolders()
+	if err != nil {
+		return err
+	}
+	counts, err := s.st.AllFolderCounts()
+	if err != nil {
+		return err
+	}
+	v.Folders = flattenFolders(all, counts, v.Sel.Folder)
+	if v.Sel.Folder != 0 {
+		v.Prompts, err = s.st.Prompts(v.Sel.Folder)
+	}
+	return err
+}
+
+func (s *Server) section(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, err := s.fullView(r)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		// The stage shows an image: that is seeing it. Other tabs, the
+		// prompt list and the title update from the seen event; this
+		// page's strip drops the dot itself (app.js).
+		// A stage that refreshes itself (HX-Trigger names the element) and
+		// shows a new image only because it is the newest does not count:
+		// nobody opened it, and a batch would never show as new anywhere.
+		auto := r.Header.Get("HX-Trigger") == "stage" && v.Sel.Image == 0
+		if name == "stage" && !auto && s.markShown(v) {
+			defer s.settle()
+		}
+		s.render(w, http.StatusOK, name, v)
+	}
+}
+
+// markShown marks the image on the stage seen; true if it was new.
+func (s *Server) markShown(v view) bool {
+	if v.Image == nil || v.Image.Seen {
+		return false
+	}
+	n, err := s.st.MarkImageSeen(v.Image.ID)
+	return err == nil && n > 0
+}
+
+// queueSection renders a queue-only region: these refresh on every
+// progress step, so they load the queue and nothing else.
+func (s *Server) queueSection(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v := s.baseView(r)
+		q, err := s.queue(false, v.Sel.Prompt)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		v.Queue = q
+		s.render(w, http.StatusOK, name, v)
+	}
+}
+
+func serverError(w http.ResponseWriter, err error) {
+	fmt.Fprintln(os.Stderr, "sloppator:", err)
+	http.Error(w, err.Error(), http.StatusInternalServerError)
+}
+
+func (s *Server) render(w http.ResponseWriter, status int, name string, v view) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := page.ExecuteTemplate(w, name, v); err != nil {
+		fmt.Fprintf(os.Stderr, "sloppator: template %s: %v\n", name, err)
+	}
+}
+
+// funcs are the template helpers.
+var funcs = template.FuncMap{
+	"base": filepath.Base,
+	"label": func(p store.PromptSummary) string {
+		if p.Title != "" {
+			return p.Title
+		}
+		if t := strings.TrimSpace(p.Latest.Text); t != "" {
+			return t
+		}
+		if p.DraftText.Valid && strings.TrimSpace(p.DraftText.String) != "" {
+			return p.DraftText.String
+		}
+		return "(empty prompt)"
+	},
+	"depth": func(d int) int { return min(d, 8) },
+	"since": func(rfc string) string {
+		t, err := time.Parse(time.RFC3339Nano, rfc)
+		if err != nil {
+			return rfc
+		}
+		return t.Local().Format("2 Jan 15:04")
+	},
+	"when": func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
+	"secs": func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },
+	"model": func(m string) string {
+		if i := strings.LastIndex(m, "/"); i >= 0 {
+			return m[i+1:]
+		}
+		return m
+	},
+	"deref":  func(f *float64) float64 { return *f },
+	"derefi": func(n *int64) int64 { return *n },
+	"pct": func(step, total int) int {
+		if total <= 0 {
+			return 0
+		}
+		return step * 100 / total
+	},
+}

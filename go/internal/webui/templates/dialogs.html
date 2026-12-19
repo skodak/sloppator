@@ -1,0 +1,164 @@
+{{define "folderdialog"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/folders" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>{{if .Folder.ID}}Settings of folder {{.Folder.Name}}{{else}}New folder{{end}}</h2>
+  <input type="hidden" name="id" value="{{.Folder.ID}}">
+  {{if not .Folder.ID}}<label>Inside
+    <select name="parent"><option value="0">(top level)</option>
+      {{range .Parents}}<option value="{{.ID}}" class="d{{depth .Depth}}"{{if .Selected}} selected{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}</option>{{end}}
+    </select></label>{{else}}<input type="hidden" name="parent" value="{{.ParentID}}">{{end}}
+  <label>Name <input name="name" value="{{.Folder.Name}}" required maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*" autofocus autocomplete="off"
+    title="letters, digits, _ and -, starting with a letter or digit"></label>
+  {{if .Folder.ID}}<label>Model for everything inside
+    <select name="config"><option value="">(inherit)</option>
+      {{range $.Configs}}<option value="{{.}}"{{if eq . $.Dialog.Folder.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}
+    </select></label>{{end}}
+  {{with .Error}}<p class="err">{{.}}</p>{{end}}
+  <div class="btns">
+    <span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">{{if .Folder.ID}}Save{{else}}Create{{end}}</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "deletedialog"}}{{with .Dialog}}
+<form class="dlgform" hx-post="{{.Action}}" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>Delete {{.Kind}} {{.Name}}?</h2>
+  <p>This deletes, with no undo:</p>
+  <ul>
+    {{if eq .Kind "folder"}}<li>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} inside it</li><li>{{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}}</li>{{else}}<li>{{.Versions}} revision{{if ne .Versions 1}}s{{end}} of its text</li>{{end}}
+    <li>{{.Images}} image{{if ne .Images 1}}s{{end}} (the files too)</li>
+  </ul>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger">Delete</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "versiondialog"}}{{with .Dialog}}
+{{if .Only}}<div class="dlgform">
+  <h2>Delete rev{{.Number}}?</h2>
+  <p>It is the prompt's only revision. To get rid of it, delete the whole prompt (Delete prompt, at the top).</p>
+  <div class="btns"><span class="sp"></span><button type="button" data-dlgclose>Close</button></div>
+</div>{{else}}<form class="dlgform" hx-post="/versions/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>Delete rev{{.Number}}?</h2>
+  <p>This deletes, with no undo:</p>
+  <ul>
+    <li>the text of rev{{.Number}}{{if .Current}} (the current revision: the one before it becomes current){{end}}</li>
+    <li>{{.Images}} image{{if ne .Images 1}}s{{end}} made from it (the files too)</li>
+    {{if .Queued}}<li>{{.Queued}} waiting job{{if ne .Queued 1}}s{{end}} for it (taken off the queue)</li>{{end}}
+  </ul>
+  <p>The other revisions keep their numbers.</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger">Delete rev{{.Number}}</button>
+  </div>
+</form>{{end}}
+{{end}}{{end}}
+
+{{define "imagesdialog"}}{{with .Dialog}}{{$n := len .Images}}
+<form class="dlgform" hx-post="/images/delete?{{$.Sel.Query}}" hx-target="#toast" hx-swap="innerHTML">
+  <h2>Delete {{if eq $n 1}}this image{{else}}{{$n}} images{{end}}?</h2>
+  {{/* Seed, prompt revision, model and size: enough to make it again. */}}
+  {{if eq $n 1}}{{range .Images}}<div class="delone"><img src="/img/{{.UUID}}.thumb" alt=""><div>
+    <div class="delseed">seed <b>{{.Seed}}</b></div>
+    <div>Prompt #{{.PromptID}} <b>rev{{.Ver}}</b>{{with .Title}} ({{.}}){{end}}</div>
+    <div><b>{{.ConfigName}}</b> <span class="hint">{{.Model}}</span></div>
+    <div>{{.Size}}{{if eq .Origin "upscale"}}, redrawn from another image{{end}}</div>
+    <input type="hidden" name="id" value="{{.ID}}"></div></div>{{end}}
+  {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Ver}} {{$img.ConfigName}}<br>{{$img.Size}}{{if eq $img.Origin "upscale"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
+    {{if gt $n 24}}<span class="hint">and {{len (slice .Images 24)}} more</span>{{end}}</div>{{end}}
+  <p>You can undo it for a few minutes from the notice that follows.</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger" autofocus>Delete{{if gt $n 1}} {{$n}} images{{end}}</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "deleted"}}{{with .Dialog}}{{if .Deleted}}{{if eq .Deleted 1}}Image deleted.{{else}}{{.Deleted}} images deleted.{{end}}
+<button type="button" hx-post="/undo/{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
+
+{{define "redrawdialog"}}{{with .Dialog}}{{$d := .}}
+<form class="dlgform lottery" hx-post="/images/{{.Image.ID}}/upscale" hx-swap="none">
+  <h2>Try your luck - image redraw lottery</h2>
+  {{/* Every model is here as a token with its checkbox; app.js shows the
+       ticked ones, the field adds others. One image for each. */}}
+  <div class="ro"><label for="addmodel">Models</label>
+    <div class="tokens">
+      <span class="token"><input type="checkbox" name="config" value="" checked hidden><span>{{.Image.ConfigName}} (same)</span><button type="button" aria-label="Remove {{.Image.ConfigName}}">×</button></span>
+      {{range $.Configs}}{{if ne . $d.Image.ConfigName}}<span class="token"><input type="checkbox" name="config" value="{{.}}" hidden><span>{{.}}</span><button type="button" aria-label="Remove {{.}}">×</button></span>{{end}}{{end}}
+      <input type="text" id="addmodel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="modellist" placeholder="Add a model…" autocomplete="off" spellcheck="false"{{if eq .Pick "model"}} autofocus{{end}}>
+      <ul id="modellist" role="listbox" aria-label="Models" hidden></ul>
+    </div></div>
+  <div class="ro"><label for="redrawsize">Size</label><div class="sizebox">
+    <select name="size" id="redrawsize" class="gsize"{{if ne .Pick "model"}} autofocus{{end}}>
+      <option value="{{.Image.Size}}">{{.Image.Size}} (same)</option>
+      {{range .Sizes}}<option value="{{.}}">{{.}}</option>{{end}}
+      <option value="custom">Custom…</option>
+    </select>
+    <span class="gcustom" hidden><input type="number" name="cw" value="{{.W}}" min="16" max="8192" required disabled aria-label="Width"> ×
+      <input type="number" name="ch" value="{{.H}}" min="16" max="8192" required disabled aria-label="Height"></span>
+  </div></div>
+  <div class="cards" role="radiogroup" aria-label="What to play for">
+    <label class="card"><input type="radio" name="vary" value="" checked><span class="pic" aria-hidden="true">🖼️</span><b>Single ticket</b><span>One more try.</span><span class="est" id="est-"></span></label>
+    <label class="card hot"><input type="radio" name="vary" value="size"><span class="pic" aria-hidden="true">🙂😏😮</span><b>Pixel bumps</b><span>Facial expressions, hair and minor details.</span><span class="est" id="est-size"></span></label>
+    <label class="card"><input type="radio" name="vary" value="seed"><span class="pic" aria-hidden="true">🎲🎲🎲</span><b>New seeds</b><span>Major changes. Anything can happen.</span><span class="est" id="est-seed"></span></label>
+  </div>
+  {{/* Fills in the cards' estimates; the delay lets app.js switch fields first. */}}
+  <span hidden hx-get="/dlg/image/{{.Image.ID}}/estimate" hx-include="closest form" hx-swap="none" hx-sync="this:replace"
+    hx-trigger="load, change from:closest form delay:50ms, input from:closest form delay:300ms"></span>
+  {{/* app.js shows what the choice needs. */}}
+  <div class="vary" data-vary="size seed" hidden><input type="number" name="vcount" value="5" min="2" max="20" required disabled aria-label="How many images"> images<span data-vary="size" hidden>, each
+    <input type="number" name="vstep" value="32" min="16" max="256" step="16" required disabled aria-label="Step in pixels" title="Qwen-Image needs steps of 32"> px bigger</span></div>
+  <div class="ro">Prompt <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div></div>
+  <p>Starts from this image and its text: the composition stays, details change. You get one image (or a row of variations) for each model, beside this one in History. Bigger sizes need more memory.</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
+    <button class="go">Redraw</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "promptdialog"}}{{with .Dialog}}
+<div class="dlgform">
+  <h2>Prompt rev{{.Number}}</h2>
+  <div class="rotext" tabindex="0" role="region" aria-label="Prompt rev{{.Number}}">{{.Text}}</div>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Close</button>
+    <button type="button" class="go" data-copyprompt autofocus title="Put this text into the editor (Ctrl/Cmd+Z there brings yours back)">Copy to prompt</button>
+  </div>
+</div>
+{{end}}{{end}}
+
+{{define "changesdialog"}}{{with .Dialog}}
+<div class="dlgform">
+  <h2>Changes since rev{{.Number}}</h2>
+  <div class="difftext changes" tabindex="0" role="region" aria-label="Changes since rev{{.Number}}">{{if .HTML}}{{.HTML}}{{else}}<span class="hint">No changes.</span>{{end}}</div>
+  <div class="btns"><span class="sp"></span>
+    {{if .HTML}}<button type="button" hx-post="/prompts/{{.PromptID}}/discard?{{$.Sel.Query}}" hx-target="#edstatus" hx-swap="outerHTML"
+      title="Put back rev{{.Number}}'s text (Ctrl/Cmd+Z in the editor brings your changes back)">Revert changes</button>{{end}}
+    <button type="button" class="go" data-dlgclose autofocus>Close</button>
+  </div>
+</div>
+{{end}}{{end}}
+
+{{/* The newline after <textarea> protects a leading newline of the text. */}}
+{{define "requestsdialog"}}{{with .Dialog}}
+<form class="dlgform requests" data-withsel hx-post="/requests" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>My AI requests</h2>
+  <p>They show in the ⋮ menu beside the Ask field and fill it when picked. Each is a line with ## and a name, and below it what to ask.</p>
+  <textarea name="text" rows="14" autofocus spellcheck="false" aria-label="My AI requests" placeholder="## Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.">
+{{.Text}}</textarea>
+  {{with .Error}}<p class="err">{{.}}</p>{{end}}
+  <details><summary>The built-in ones, to borrow from</summary><pre tabindex="0">{{.Builtin}}</pre></details>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">Save</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "estimates"}}{{range .Dialog}}<span class="est" id="{{.ID}}" hx-swap-oob="true">{{.Text}}</span>{{end}}{{end}}

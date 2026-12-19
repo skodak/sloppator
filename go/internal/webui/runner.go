@@ -1,0 +1,263 @@
+package webui
+
+// The queue runner: one goroutine sending mlx-serve one request at a time
+// (the Mac runs one image or chat job at a time). Jobs live in SQLite, so a
+// batch survives a restart; a job left running by a stopped process is
+// queued again at startup (store.RecoverJobs).
+//
+// Order: lanes chat, priority, background; within a lane, a waiting job on
+// the model that ran last goes first (fewer model loads — a hint only: the
+// queue cannot see what mlx-serve has loaded). A running job can be
+// stopped (stop): its request is dropped, and mlx-serve aborts the render
+// when the connection closes.
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// jobGap throttles progress events: a preview per denoise step is plenty,
+// more would only cost refetches.
+var jobGap = 250 * time.Millisecond
+
+type runner struct {
+	s      *Server
+	client mlxClient
+	wake   chan struct{}
+
+	mu        sync.Mutex
+	cur       *progress // the running job, nil when idle
+	stopCur   context.CancelFunc
+	stopped   bool // the running job was stopped by the user
+	lastModel string
+	lastEvent time.Time
+}
+
+// progress is what the page shows of the running job.
+type progress struct {
+	Job      store.Job
+	Spec     gen.Spec
+	Stage    string
+	Step     int
+	Total    int
+	Preview  []byte
+	Mime     string
+	Previews int // how many previews so far: the preview URL's cache buster
+	Started  time.Time
+	AI       ai.Spec // chat jobs
+	Partial  string  // chat jobs: the answer so far
+}
+
+func newRunner(s *Server, client mlxClient) *runner {
+	return &runner{s: s, client: client, wake: make(chan struct{}, 1)}
+}
+
+// poke tells the runner the queue changed.
+func (r *runner) poke() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// current returns a copy of the running job's progress, or nil.
+func (r *runner) current() *progress {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur == nil {
+		return nil
+	}
+	c := *r.cur
+	return &c
+}
+
+// stop cancels the running job if it is id; false if id is not running.
+func (r *runner) stop(id int64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur == nil || r.cur.Job.ID != id || r.stopCur == nil {
+		return false
+	}
+	r.stopped = true
+	r.cur.Stage = "Stopping"
+	r.stopCur()
+	return true
+}
+
+func (r *runner) run(ctx context.Context) {
+	for {
+		job, ok := r.next()
+		if !ok {
+			select {
+			case <-ctx.Done():
+				return
+			case <-r.wake:
+				continue
+			}
+		}
+		r.runJob(ctx, job)
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// next picks the job to run: the first lane with waiting jobs, preferring
+// the model that ran last.
+func (r *runner) next() (store.Job, bool) {
+	jobs, err := r.s.st.QueuedJobs()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sloppator: queue:", err)
+		return store.Job{}, false
+	}
+	var lane []store.Job
+	for _, j := range jobs {
+		if len(lane) > 0 && j.Lane != lane[0].Lane {
+			break
+		}
+		lane = append(lane, j)
+	}
+	if len(lane) == 0 {
+		return store.Job{}, false
+	}
+	r.mu.Lock()
+	last := r.lastModel
+	r.mu.Unlock()
+	if last != "" {
+		for _, j := range lane {
+			if r.modelOf(j) == last {
+				return j, true
+			}
+		}
+	}
+	return lane[0], true
+}
+
+// modelOf is the model a waiting image job will use ("" if unknown).
+func (r *runner) modelOf(j store.Job) string {
+	if j.Lane == store.LaneChat {
+		return r.s.cfg.Chat.Model
+	}
+	var sp gen.Spec
+	if json.Unmarshal(j.Params, &sp) != nil {
+		return ""
+	}
+	if sp.SourceImageID != 0 && sp.ConfigName == "" {
+		if img, err := r.s.st.Image(sp.SourceImageID); err == nil {
+			return img.Model
+		}
+		return ""
+	}
+	if p, ok := r.s.cfg.Configs[sp.ConfigName]; ok {
+		return p.Model
+	}
+	return ""
+}
+
+func (r *runner) runJob(ctx context.Context, job store.Job) {
+	ok, err := r.s.st.StartJob(job.ID)
+	if err != nil || !ok {
+		return // cancelled meanwhile
+	}
+	job.State, job.Attempts = store.JobRunning, job.Attempts+1
+	var sp gen.Spec
+	var as ai.Spec
+	if job.Lane == store.LaneChat {
+		_ = json.Unmarshal(job.Params, &as)
+	} else {
+		_ = json.Unmarshal(job.Params, &sp)
+	}
+	jctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	r.mu.Lock()
+	r.cur = &progress{Job: job, Spec: sp, AI: as, Stage: "Starting", Started: time.Now()}
+	r.stopCur, r.stopped = cancel, false
+	r.mu.Unlock()
+	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob})
+
+	if job.Lane == store.LaneChat {
+		r.runChat(ctx, jctx, job, as)
+		return
+	}
+	img, err := r.generate(jctx, job, sp)
+	if ctx.Err() != nil {
+		// Shutting down: the job stays running and is queued again at the
+		// next start.
+		return
+	}
+	r.mu.Lock()
+	stopped := r.stopped
+	r.mu.Unlock()
+	switch {
+	case stopped:
+		// Stopped by the user: no image, even if it had just finished.
+		if img != nil {
+			if d, derr := r.s.st.DeleteImage(img.ID); derr == nil {
+				r.s.st.ForgetDeleted(d)
+			}
+			img = nil
+		}
+		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
+			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
+		}
+	default:
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
+		}
+		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
+			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
+		}
+	}
+	r.mu.Lock()
+	r.cur, r.stopCur, r.stopped = nil, nil, false
+	if img != nil {
+		r.lastModel = img.Model
+	}
+	r.mu.Unlock()
+	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob})
+	r.s.settle() // the new image
+}
+
+func (r *runner) generate(ctx context.Context, job store.Job, sp gen.Spec) (*store.Image, error) {
+	prep, err := gen.Prepare(r.s.cfg, r.s.st, sp)
+	if err != nil {
+		return nil, err
+	}
+	return prep.Run(ctx, r.client, r.s.st, job.ID, true, func(p mlx.Progress) {
+		r.mu.Lock()
+		c := r.cur
+		if c == nil {
+			r.mu.Unlock()
+			return
+		}
+		c.Stage, c.Step, c.Total = p.Stage, p.Step, p.Total
+		if strings.EqualFold(p.Stage, "generating") {
+			c.Stage = "Sloppifying" // other stages (loading a model) say something useful
+		}
+		if p.Preview != "" {
+			if b, err := base64.StdEncoding.DecodeString(p.Preview); err == nil {
+				c.Preview, c.Mime = b, p.Mime
+				c.Previews++
+			}
+		}
+		emit := time.Since(r.lastEvent) >= jobGap
+		if emit {
+			r.lastEvent = time.Now()
+		}
+		r.mu.Unlock()
+		if emit {
+			r.s.hub.notify(event{Topic: evJob})
+		}
+	})
+}

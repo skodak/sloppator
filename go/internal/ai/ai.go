@@ -1,0 +1,213 @@
+// Package ai runs the chat model jobs: write a prompt from an idea,
+// improve a prompt as asked, describe an image as a prompt. Every call is
+// stateless: an instruction file as the system message (the fixed prefix
+// mlx-serve's prefix cache reuses), then the request.
+package ai
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/gif" // decoders for uploads
+	"image/jpeg"
+	_ "image/png"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
+
+	"github.com/skodak/sloppator/go/internal/mlx"
+)
+
+// Tasks.
+const (
+	Write    = "write"
+	Improve  = "improve"
+	Describe = "describe"
+)
+
+// Spec is a chat job's parameters (jobs.params).
+type Spec struct {
+	Task     string `json:"task"`
+	Request  string `json:"request,omitempty"`
+	BaseText string `json:"base,omitempty"` // write/improve: the editor text asked about
+	ImageID  int64  `json:"image_id,omitempty"`
+	Upload   string `json:"upload,omitempty"` // file name in <data>/uploads
+	// UploadName is the uploaded file's own name, for the version note.
+	UploadName string `json:"upload_name,omitempty"`
+}
+
+// Valid reports whether the spec names a known task with what it needs.
+func (sp Spec) Valid() error {
+	switch sp.Task {
+	case Write:
+		if strings.TrimSpace(sp.Request) == "" && strings.TrimSpace(sp.BaseText) == "" {
+			return errors.New("type an idea for the AI to write about")
+		}
+	case Improve:
+		if strings.TrimSpace(sp.Request) == "" {
+			return errors.New("type what the AI should change")
+		}
+	case Describe:
+		if sp.ImageID == 0 && sp.Upload == "" {
+			return errors.New("no image to describe")
+		}
+	default:
+		return fmt.Errorf("unknown AI task %q", sp.Task)
+	}
+	return nil
+}
+
+// Client is the mlx-serve chat API.
+type Client interface {
+	Chat(ctx context.Context, req mlx.ChatRequest, onDelta func(text string)) (string, error)
+}
+
+//go:embed instructions/*.md
+var defaults embed.FS
+
+// InstructionsDir is where the editable instruction files live.
+func InstructionsDir(configDir string) string { return filepath.Join(configDir, "instructions") }
+
+// EnsureInstructions writes the default instruction files that are missing.
+func EnsureInstructions(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for _, task := range []string{Write, Improve, Describe} {
+		path := filepath.Join(dir, task+".md")
+		if _, err := os.Stat(path); err == nil {
+			continue
+		}
+		b, _ := defaults.ReadFile("instructions/" + task + ".md")
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Instructions reads a task's instruction file, falling back to the
+// built-in default; read on every call so edits apply at once.
+func Instructions(dir, task string) string {
+	if b, err := os.ReadFile(filepath.Join(dir, task+".md")); err == nil && len(bytes.TrimSpace(b)) > 0 {
+		return string(b)
+	}
+	b, _ := defaults.ReadFile("instructions/" + task + ".md")
+	return string(b)
+}
+
+// Messages builds the chat messages for a spec. img is the image to
+// describe as a data: URL ("" for write/improve).
+func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
+	msgs := []mlx.ChatMessage{{Role: "system", Content: system}}
+	switch sp.Task {
+	case Write:
+		var b strings.Builder
+		b.WriteString("Write the image prompt for this idea:\n\n")
+		if r := strings.TrimSpace(sp.Request); r != "" {
+			b.WriteString(r)
+		} else {
+			b.WriteString(strings.TrimSpace(sp.BaseText))
+		}
+		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: b.String()})
+	case Improve:
+		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: "Current prompt:\n<<<\n" + sp.BaseText +
+			"\n>>>\n\nChange: " + strings.TrimSpace(sp.Request)})
+	case Describe:
+		text := "Write the prompt for this image."
+		if r := strings.TrimSpace(sp.Request); r != "" {
+			text += "\n\nAlso: " + r
+		}
+		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: []mlx.ContentPart{
+			{Type: "text", Text: text},
+			{Type: "image_url", ImageURL: &mlx.ImageURL{URL: img}},
+		}})
+	}
+	return msgs
+}
+
+// Run sends one chat job and returns the cleaned answer. img is the image
+// for describe (a data: URL, see ImageDataURL).
+func Run(ctx context.Context, c Client, model, instrDir string, sp Spec, img string, onDelta func(string)) (string, error) {
+	if err := sp.Valid(); err != nil {
+		return "", err
+	}
+	text, err := c.Chat(ctx, mlx.ChatRequest{
+		Model:     model,
+		Messages:  Messages(Instructions(instrDir, sp.Task), sp, img),
+		MaxTokens: 2048,
+	}, onDelta)
+	if err != nil {
+		return "", err
+	}
+	text = Clean(text)
+	if text == "" {
+		return "", errors.New("the model answered with no text")
+	}
+	return text, nil
+}
+
+// Clean strips what models wrap answers in despite the instructions: a
+// code fence, a "Prompt:" label, quotes around the whole text.
+func Clean(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "```") {
+		s = strings.TrimPrefix(s, "```")
+		if i := strings.IndexByte(s, '\n'); i >= 0 && !strings.Contains(s[:i], " ") {
+			s = s[i+1:] // a language tag
+		}
+		s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "```"))
+	}
+	// A stray fence at the end (small models), and the <<< >>> the
+	// question marks the current prompt with, echoed back.
+	s = strings.TrimSpace(strings.TrimSuffix(s, "```"))
+	s = strings.TrimSpace(strings.TrimPrefix(s, "<<<"))
+	s = strings.TrimSpace(strings.TrimSuffix(s, ">>>"))
+	for _, label := range []string{"Prompt:", "**Prompt:**", "Image prompt:"} {
+		if len(s) > len(label) && strings.EqualFold(s[:len(label)], label) {
+			s = strings.TrimSpace(s[len(label):])
+		}
+	}
+	for _, q := range [][2]string{{`"`, `"`}, {"“", "”"}} {
+		if strings.HasPrefix(s, q[0]) && strings.HasSuffix(s, q[1]) && len(s) > 2 &&
+			!strings.Contains(s[len(q[0]):len(s)-len(q[1])], q[0]) {
+			s = strings.TrimSpace(s[len(q[0]) : len(s)-len(q[1])])
+		}
+	}
+	return s
+}
+
+// MaxSide is the longest side an image is sent to the chat model at.
+const MaxSide = 1024
+
+// ImageDataURL decodes an image (PNG, JPEG, GIF, WebP), shrinks it to
+// MaxSide and returns it as a JPEG data: URL.
+func ImageDataURL(data []byte) (string, error) {
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("not an image this can read (PNG, JPEG, GIF or WebP): %w", err)
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w == 0 || h == 0 {
+		return "", errors.New("empty image")
+	}
+	if s := max(w, h); s > MaxSide {
+		w, h = max(1, w*MaxSide/s), max(1, h*MaxSide/s)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src) // transparency on white
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Over, nil)
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 90}); err != nil {
+		return "", err
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(out.Bytes()), nil
+}

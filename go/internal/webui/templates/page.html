@@ -1,0 +1,79 @@
+{{define "page"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+{{/* htmx sends the CSRF token as a header on every request it makes. */}}
+<body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}' hx-inherit="hx-headers" data-csrf="{{.CSRF}}">
+<div id="menu" class="menu" role="menu" popover></div>
+<div class="app">
+  {{/* Shows and hides the folders (app.js, a class on <html>), always in the
+       same corner. Outside the regions, so that a refresh cannot take it
+       away under a click. */}}
+  <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders">☰</button>
+  <div class="left">{{template "folders" .}}</div>
+  <div class="mid">
+    {{template "prompts" .}}{{template "status" .}}
+  </div>
+  <main id="main">
+  {{if .Prompt}}
+    {{template "promptbar" .}}
+    {{template "stage" .}}
+    {{template "diff" .}}
+    <div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-split
+      title="Drag to share the height between image and editor (double-click: default)"></div>
+    <div class="editor">
+      {{template "aibar" .}}
+      {{/* The newline after <textarea> protects a leading newline of the
+           text (the HTML parser drops one). hx-preserve plus the per-prompt
+           id keep the field and its undo stack through every swap. */}}
+      <textarea id="editor-{{.Prompt.ID}}" class="ed" name="text" hx-preserve="true"
+        hx-post="/prompts/{{.Prompt.ID}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
+        hx-target="#edstatus" hx-swap="outerHTML" hx-sync="this:queue last"
+        spellcheck="true" autocorrect="off" autocapitalize="off" autocomplete="off"
+        placeholder="Describe the image, or ask AI above to write it from an idea.">
+{{.EditorText}}</textarea>
+      <div class="edbar">
+        {{template "edstatus" .}}
+        {{/* Shown only with unsaved changes (app.css), Show changes only
+             when there is a revision to compare with. Outside the status line,
+             so that an autosave cannot swap them away under a click. */}}
+        <button type="button" id="showbtn" hx-post="/dlg/prompt/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
+          hx-target="#dlgbody" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
+        <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). Generate does it too.">Save changes</button>
+      </div>
+      <div class="genbar" id="genctl">
+        {{template "runcfg" .}}
+        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="random seeds" size="14" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one image per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
+        <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+        <span class="sp"></span>
+        <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
+        <button type="button" class="go" id="genbtn" hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">Generate</button>
+      </div>
+    </div>
+  {{else}}
+    <div class="empty">{{if .Sel.Folder}}Select a prompt, or add one from the folder's ⋮ menu.{{else}}Select a folder.{{end}}</div>
+  {{end}}
+  </main>
+  {{template "strip" .}}
+</div>
+<dialog id="dlg"><div id="dlgbody"></div></dialog>
+{{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}
+<dialog id="show" aria-label="Slideshow"><div class="showbox" tabindex="-1">
+  <img alt="">
+  <div class="showbar">
+    <button type="button" data-showstep="-1" title="Previous (←)" aria-label="Previous">‹</button>
+    <span class="showcount" aria-live="polite"></span>
+    <button type="button" data-showstep="1" title="Next (Space, →)" aria-label="Next">›</button>
+    <label title="Go on by itself, and start over at the end (A)"><input type="checkbox" id="showauto"> Auto-advance every</label>
+    <label><input type="number" id="showsecs" min="1" max="600" step="1" value="5" aria-label="Seconds per image"> s</label>
+    <button type="button" data-showfull title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
+    <button type="button" data-showclose title="Close (Esc)" aria-label="Close">×</button>
+  </div>
+</div></dialog>
+<div id="toast" class="toast" role="status"></div>
+{{template "unseen" .}}
+</body>
+</html>{{end}}
+
+{{define "unseen"}}<span id="unseen" hidden data-count="{{.Unseen}}" hx-get="/col/unseen" hx-trigger="mig:seen from:body" hx-swap="outerHTML"></span>{{end}}

@@ -1,0 +1,26 @@
+{{define "promptbar"}}<form class="top" id="promptbar" hx-post="/prompts/{{.Prompt.ID}}?{{.Sel.Query}}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML">
+  <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">Prompt:</label>
+  <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type your name here" maxlength="200" autocomplete="off">
+  <span class="sp"></span>
+  <label class="chk" title="Mark for rework"><input type="checkbox" name="needs_work" value="1"{{if .Prompt.NeedsWork}} checked{{end}}> Needs work</label>
+  <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
+  <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
+    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the images">Copy to new prompt</button>
+  </template></button>
+</form>{{end}}
+
+{{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .Current}} first{{end}}">{{if .Dirty}}<b>Unsaved changes</b> (draft kept){{else if .Current}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
+
+{{/* Model and size of the next images. The size list follows the config. */}}
+{{define "runcfg"}}<span id="runcfg" class="runcfg">
+  <select name="config" class="gconfig" title="Model and its settings (a config from config.json); kept with this prompt"
+    hx-post="/prompts/{{.Prompt.ID}}/config?{{.Sel.Query}}" hx-include="#runcfg" hx-target="#runcfg" hx-swap="outerHTML">
+    <option value="">{{.Inherited}} (inherited)</option>
+    {{range .Configs}}<option value="{{.}}"{{if eq . $.Prompt.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="size" class="gsize" title="Size">
+    {{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}{{if eq . $.DefaultSize}} (default){{end}}</option>{{end}}
+    <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
+  </select>
+  <input name="custom" class="gcustom" placeholder="WxH" size="9" value="{{.CustomSize}}"{{if ne .Size "custom"}} hidden{{end}} autocomplete="off">
+</span>{{end}}

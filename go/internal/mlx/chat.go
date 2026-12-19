@@ -1,0 +1,133 @@
+package mlx
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// ChatMessage is one message of a chat request. Content is a string, or
+// []ContentPart for a message with an image.
+type ChatMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+// ContentPart is a text or image_url part of a message.
+type ContentPart struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *ImageURL `json:"image_url,omitempty"`
+}
+
+// ImageURL carries an image, here always a data: URL.
+type ImageURL struct {
+	URL string `json:"url"`
+}
+
+// ChatRequest is a /v1/chat/completions request (OpenAI shape, with
+// mlx-serve's enable_thinking).
+type ChatRequest struct {
+	Model          string        `json:"model"`
+	Messages       []ChatMessage `json:"messages"`
+	MaxTokens      int           `json:"max_tokens,omitempty"`
+	Temperature    *float64      `json:"temperature,omitempty"`
+	EnableThinking bool          `json:"enable_thinking"`
+	Stream         bool          `json:"stream"`
+}
+
+// Chat streams one chat completion and returns its text. onDelta, if not
+// nil, gets the text so far after each chunk.
+func (c *Client) Chat(ctx context.Context, req ChatRequest, onDelta func(text string)) (string, error) {
+	req.Stream = true
+	body, err := json.Marshal(req)
+	if err != nil {
+		return "", err
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		strings.TrimRight(c.Endpoint, "/")+"/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	hr.Header.Set("Content-Type", "application/json")
+	hr.Header.Set("Accept", "text/event-stream")
+	if c.APIKey != "" {
+		hr.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
+	hc := c.HTTP
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	res, err := hc.Do(hr)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", errorFrom(res)
+	}
+	var text strings.Builder
+	sc := bufio.NewScanner(res.Body)
+	sc.Buffer(make([]byte, 0, 64<<10), 16<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(line[5:])
+		if data == "[DONE]" {
+			return text.String(), nil
+		}
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content string `json:"content"`
+				} `json:"delta"`
+				FinishReason *string `json:"finish_reason"`
+			} `json:"choices"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			return "", fmt.Errorf("bad SSE chunk: %w", err)
+		}
+		if chunk.Error != nil {
+			return "", fmt.Errorf("chat failed: %s", chunk.Error.Message)
+		}
+		for _, ch := range chunk.Choices {
+			if ch.Delta.Content != "" {
+				text.WriteString(ch.Delta.Content)
+				if onDelta != nil {
+					onDelta(text.String())
+				}
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return "", err
+	}
+	if text.Len() > 0 {
+		return text.String(), nil // a server that ends without [DONE]
+	}
+	return "", fmt.Errorf("stream ended without an answer")
+}
+
+// errorFrom turns a non-200 answer into an error with the server's message.
+func errorFrom(res *http.Response) error {
+	msg, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(msg, &e) == nil && e.Error.Message != "" {
+		return fmt.Errorf("%s: %s", res.Status, e.Error.Message)
+	}
+	return fmt.Errorf("%s: %s", res.Status, strings.TrimSpace(string(msg)))
+}

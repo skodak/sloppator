@@ -1,0 +1,75 @@
+package store
+
+import (
+	"crypto/sha256"
+	"time"
+)
+
+// Login sessions. The browser holds a random token; only its sha256 is
+// stored, so a copy of the database does not log anyone in.
+
+func tokenHash(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// CreateSession records token as logged in until now+ttl.
+func (s *Store) CreateSession(token string, ttl time.Duration) error {
+	t := time.Now().UTC()
+	_, err := s.DB.Exec(`INSERT INTO sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)`,
+		tokenHash(token), t.Format(time.RFC3339Nano), t.Add(ttl).Format(time.RFC3339Nano))
+	return err
+}
+
+// SessionValid reports whether token is a live session.
+func (s *Store) SessionValid(token string) (bool, error) {
+	var n int
+	err := s.DB.QueryRow(`SELECT count(*) FROM sessions WHERE token_hash = ? AND expires_at > ?`,
+		tokenHash(token), now()).Scan(&n)
+	return n > 0, err
+}
+
+// DeleteSession logs token out.
+func (s *Store) DeleteSession(token string) error {
+	_, err := s.DB.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenHash(token))
+	return err
+}
+
+// DeleteSessions logs everyone out (a new password) and drops expired rows.
+func (s *Store) DeleteSessions(all bool) error {
+	if all {
+		_, err := s.DB.Exec(`DELETE FROM sessions`)
+		return err
+	}
+	_, err := s.DB.Exec(`DELETE FROM sessions WHERE expires_at <= ?`, now())
+	return err
+}
+
+// Stamp is a cheap fingerprint of the database content the web UI shows. The
+// web UI's watcher compares it once a second, so changes made by another
+// process (the CLI) reach open pages too. Drafts are left out on purpose:
+// typing must not refresh anything.
+type Stamp struct {
+	// Images: count, max id, which ones are starred (the sum of their ids:
+	// moving a star changes it) — what the strip, stage and tiles show.
+	Images, ImagesMax, Favorites int64
+	// Unseen: new-image counts only (folder badges, the tab title).
+	Unseen int64
+	// Prompts: versions, prompts and folders, with their last edits.
+	Versions, Prompts, Folders   int64
+	PromptsEdited, FoldersEdited string
+}
+
+// Stamp reads the current fingerprint.
+func (s *Store) Stamp() (Stamp, error) {
+	var st Stamp
+	err := s.DB.QueryRow(`SELECT
+		(SELECT count(*) FROM images), (SELECT ifnull(max(id), 0) FROM images),
+		(SELECT ifnull(sum(id * favorite), 0) FROM images), (SELECT count(*) FROM images WHERE seen = 0),
+		(SELECT ifnull(max(id), 0) FROM prompt_versions),
+		(SELECT count(*) FROM prompts), (SELECT count(*) FROM folders),
+		(SELECT ifnull(max(updated_at), '') FROM prompts), (SELECT ifnull(max(updated_at), '') FROM folders)`).
+		Scan(&st.Images, &st.ImagesMax, &st.Favorites, &st.Unseen, &st.Versions, &st.Prompts, &st.Folders,
+			&st.PromptsEdited, &st.FoldersEdited)
+	return st, err
+}

@@ -1,0 +1,346 @@
+// Package gen turns what the user asks for (a prompt version with a config,
+// size and seed; a replay; an upscale) into an mlx-serve request, runs it,
+// and records the image. The CLI and the web queue both use it.
+package gen
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"math"
+	"math/big"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// DefaultStrength is the image-to-image strength of an upscale: 0.5 keeps the
+// composition and adds detail (tested 2026-12-18; 0.3 was visibly softer).
+const DefaultStrength = 0.5
+
+// Origins of an image.
+const (
+	Generate = "generate"
+	Replay   = "replay"
+	Upscale  = "upscale"
+)
+
+// Spec is one image to make. It is also what an image job stores as params.
+//   - generate: VersionID, ConfigName, Size, Seed;
+//   - replay: SourceImageID, Seed (nil = the source's own);
+//   - upscale: SourceImageID, Size, Strength, Seed (nil = the source's own),
+//     ConfigName ("" = the source's own settings). The UI calls it "redraw": the size may stay the same.
+type Spec struct {
+	Origin        string   `json:"origin,omitempty"` // "" = generate
+	VersionID     int64    `json:"version_id,omitempty"`
+	ConfigName    string   `json:"config_name,omitempty"`
+	Size          string   `json:"size,omitempty"`
+	Seed          *int64   `json:"seed,omitempty"`
+	SourceImageID int64    `json:"source_image_id,omitempty"`
+	Strength      *float64 `json:"strength,omitempty"`
+}
+
+// RandomSeed is a fresh seed in mlx-serve's range.
+func RandomSeed() int64 {
+	n, err := rand.Int(rand.Reader, big.NewInt(1<<31))
+	if err != nil {
+		panic(err)
+	}
+	return n.Int64()
+}
+
+// Job is a prepared generation: the request to send and the image record
+// to save it under.
+type Job struct {
+	Req   mlx.ImageRequest
+	Image store.Image // without ID/UUID/File; filled by Run
+}
+
+// Prepare resolves a spec against today's config (generate) or the source
+// image's stored request (replay, upscale). Nothing is sent.
+func Prepare(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
+	switch sp.Origin {
+	case "", Generate:
+		return prepareGenerate(cfg, st, sp)
+	case Replay, Upscale:
+		return prepareFromImage(cfg, st, sp)
+	}
+	return nil, fmt.Errorf("unknown origin %q", sp.Origin)
+}
+
+func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
+	v, err := st.Version(sp.VersionID)
+	if err != nil {
+		return nil, fmt.Errorf("prompt revision: %w", err)
+	}
+	preset, err := cfg.Preset(sp.ConfigName)
+	if err != nil {
+		return nil, err
+	}
+	size := sp.Size
+	if size == "" {
+		size = preset.DefaultSize
+	}
+	if size != "" && !config.ValidSize(size) {
+		return nil, fmt.Errorf("bad size %q: expected WxH, e.g. 512x512", size)
+	}
+	seed := RandomSeed()
+	if sp.Seed != nil {
+		seed = *sp.Seed
+	}
+	// Templates come in a later step: the version text is sent as is.
+	j := &Job{Req: mlx.ImageRequest{Prompt: v.Text, Size: size, Seed: seed}, Image: store.Image{
+		PromptID:  v.PromptID,
+		VersionID: v.ID,
+		Origin:    Generate,
+		Endpoint:  cfg.Endpoint,
+		Prompt:    v.Text,
+		Size:      size,
+		Seed:      seed,
+	}}
+	if err := j.usePreset(cfg, sp.ConfigName, preset); err != nil {
+		return nil, err
+	}
+	return j, nil
+}
+
+// usePreset sets everything a config decides, in the request and the record.
+func (j *Job) usePreset(cfg *config.Config, name string, p config.Preset) error {
+	resolved, err := cfg.ResolveLoRAs(p)
+	if err != nil {
+		return err
+	}
+	r, img := &j.Req, &j.Image
+	r.Model, r.Steps, r.GuidanceScale, r.NegativePrompt = p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
+	img.ConfigName, img.Model, img.Steps, img.GuidanceScale, img.NegativePrompt = name, p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
+	r.LoRAPaths, r.LoRAScales, img.LoRAs = nil, nil, nil
+	for _, l := range resolved {
+		r.LoRAPaths = append(r.LoRAPaths, l.Path)
+		r.LoRAScales = append(r.LoRAScales, l.Scale)
+		img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
+	}
+	return nil
+}
+
+// prepareFromImage resends a stored request: as is with maybe another seed
+// (replay), or as image-to-image from the image's own PNG at another size
+// (upscale). Today's config.json plays no part, except for an upscale that
+// asks for another config.
+func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
+	src, err := st.Image(sp.SourceImageID)
+	if err != nil {
+		return nil, fmt.Errorf("source image: %w", err)
+	}
+	req, refID, err := mlx.ParseStored(src.Request)
+	if err != nil {
+		return nil, fmt.Errorf("source image #%d request: %w", src.ID, err)
+	}
+	img := src
+	img.ID, img.UUID, img.File = 0, "", ""
+	img.CreatedAt, img.Duration = time.Time{}, 0
+	img.Favorite, img.Seen = false, false
+	img.JobID.Valid = false
+	img.Origin = sp.Origin
+	img.SourceImageID.Int64, img.SourceImageID.Valid = src.ID, true
+
+	switch sp.Origin {
+	case Replay:
+		if refID != 0 { // replaying an upscale: the same source again
+			if req.Image, err = pngBase64(st, refID); err != nil {
+				return nil, err
+			}
+			img.SourceImageID.Int64 = refID
+		}
+		if sp.Seed != nil {
+			req.Seed = *sp.Seed
+		}
+	case Upscale:
+		if !config.ValidSize(sp.Size) {
+			return nil, fmt.Errorf("bad size %q: expected WxH, e.g. 1024x1024", sp.Size)
+		}
+		req.Size = sp.Size
+		if sp.Seed != nil {
+			req.Seed = *sp.Seed
+		}
+		strength := DefaultStrength
+		if sp.Strength != nil {
+			strength = *sp.Strength
+		}
+		req.Strength = &strength
+		if req.Image, err = pngBase64(st, src.ID); err != nil {
+			return nil, err
+		}
+	}
+	img.Seed, img.Size = req.Seed, req.Size
+	img.Endpoint = cfg.Endpoint
+	j := &Job{Req: req, Image: img}
+	if sp.Origin == Upscale && sp.ConfigName != "" {
+		preset, err := cfg.Preset(sp.ConfigName)
+		if err != nil {
+			return nil, err
+		}
+		if err := j.usePreset(cfg, sp.ConfigName, preset); err != nil {
+			return nil, err
+		}
+	}
+	return j, nil
+}
+
+func pngBase64(st *store.Store, imageID int64) (string, error) {
+	img, err := st.Image(imageID)
+	if err != nil {
+		return "", fmt.Errorf("source image #%d: %w", imageID, err)
+	}
+	b, err := os.ReadFile(filepath.Join(st.Dir, filepath.FromSlash(img.File)))
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(b), nil
+}
+
+// Client sends image requests; *mlx.Client is the real one.
+type Client interface {
+	GenerateImage(ctx context.Context, req mlx.ImageRequest, onProgress func(mlx.Progress)) ([]byte, error)
+}
+
+// Run sends the request, streaming progress (with previews when preview is
+// set), and records the image. jobID links the image to its queue job (0 =
+// none, the CLI).
+func (j *Job) Run(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
+	req := j.Req
+	if preview {
+		req.Preview, req.PreviewMaxSide = true, 256
+	}
+	stored, err := req.StoredJSON(j.Image.SourceImageID.Int64)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	png, err := client.GenerateImage(ctx, req, onProgress)
+	if err != nil {
+		return nil, err
+	}
+	img := j.Image
+	img.Request = stored
+	img.Duration = time.Since(start)
+	if jobID != 0 {
+		img.JobID.Int64, img.JobID.Valid = jobID, true
+	}
+	if err := st.AddImage(&img, png); err != nil {
+		return nil, err
+	}
+	return &img, nil
+}
+
+// ParseSeeds reads a seeds field: "" = none, else numbers separated by
+// commas or spaces.
+func ParseSeeds(s string) ([]int64, error) {
+	var out []int64
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+		n, err := strconv.ParseInt(f, 10, 64)
+		if err != nil || n < 0 || n >= 1<<53 {
+			return nil, fmt.Errorf("seed %q is not a whole number", f)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// UpscaleSizes are the sizes offered to redraw an image of this size bigger,
+// smallest first: 1.5 and 2 times the sides (in steps of 16, as the models
+// need) and those of sizes with the same aspect ratio (within 2%).
+func UpscaleSizes(sizes []string, size string) []string {
+	w, h, ok := dims(size)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, f := range []float64{1.5, 2} {
+		side := func(n int) int { return int(math.Round(float64(n)*f/16)) * 16 }
+		if s := fmt.Sprintf("%dx%d", side(w), side(h)); config.ValidSize(s) {
+			out = append(out, s)
+		}
+	}
+	for _, p := range sizes {
+		pw, ph, _ := dims(p)
+		if pw*ph <= w*h || slices.Contains(out, p) {
+			continue
+		}
+		r, pr := float64(w)/float64(h), float64(pw)/float64(ph)
+		if pr/r > 1.02 || r/pr > 1.02 {
+			continue
+		}
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		wi, hi, _ := dims(out[i])
+		wj, hj, _ := dims(out[j])
+		return wi*hi < wj*hj
+	})
+	return out
+}
+
+// maxSide is the longest side Qwen-Image makes.
+const maxSide = 2048
+
+// VariationSizes are n sizes of about the same shape: size itself, then the
+// short side growing by step pixels each time. Where that would pass maxSide,
+// the rest are smaller than size instead. The same image at slightly different
+// sizes comes out with other details (a face changes its expression). Models
+// snap sizes to a grid, Qwen-Image to 32 pixels: with smaller steps some of
+// its images come out the same.
+func VariationSizes(size string, n, step int) []string {
+	w, h, ok := dims(size)
+	if !ok || step <= 0 {
+		return nil
+	}
+	grid := 16
+	if step%32 == 0 {
+		grid = 32
+	}
+	short, long := min(w, h), max(w, h)
+	at := func(k int) (string, int) {
+		s := short/grid*grid + k*step
+		l := int(math.Round(float64(long)*float64(s)/float64(short)/float64(grid))) * grid
+		if w > h {
+			return fmt.Sprintf("%dx%d", l, s), l
+		}
+		return fmt.Sprintf("%dx%d", s, l), l
+	}
+	out := []string{size}
+	for k := 1; len(out) < n; k++ {
+		s, l := at(k)
+		if !config.ValidSize(s) || (l > maxSide && long <= maxSide) {
+			break
+		}
+		out = append(out, s)
+	}
+	for k := -1; len(out) < n; k-- {
+		s, _ := at(k)
+		if !config.ValidSize(s) {
+			break
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func dims(s string) (int, int, bool) {
+	a, b, ok := strings.Cut(s, "x")
+	w, err1 := strconv.Atoi(a)
+	h, err2 := strconv.Atoi(b)
+	return w, h, ok && err1 == nil && err2 == nil && w > 0 && h > 0
+}
+
+// ErrNoText is returned when a prompt has no saved text to generate from.
+var ErrNoText = errors.New("the prompt has no text yet")

@@ -1,0 +1,13 @@
+{{define "login"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="login">
+<form method="post" action="/login" class="loginbox">
+  <h1>sloppator</h1>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required>
+  {{with .Error}}<p class="err">{{.}}</p>{{end}}
+  <button class="go">Log in</button>
+</form>
+</body>
+</html>{{end}}

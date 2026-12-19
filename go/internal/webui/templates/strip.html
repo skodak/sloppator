@@ -1,0 +1,47 @@
+{{define "strip"}}<aside class="col strip" id="strip" hx-get="/col/strip" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML">
+  <div class="striphead">
+  <div class="colhead">{{if .Image}}<button type="button" class="widebtn" data-wide title="Sort through the images over the whole page">History <span class="wideicon" aria-hidden="true">⤢</span></button><span class="sp"></span>
+    <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Image size" title="Image size (+ and -)">
+    <button type="button" data-show title="Slideshow, from the image shown" aria-label="Slideshow">▶&#xFE0E;</button>{{else}}History{{end}}</div>
+  {{if .Image}}<div class="selbar">
+    <span class="seln">Pick images</span><span class="sp"></span>
+    <button type="button" data-seldone disabled>Clear</button>
+    <button type="button" class="danger" data-seldelete disabled>Delete…</button>
+    <span class="widehint">Click or Space picks, Shift+click a range, Delete deletes, double-click or Enter opens, Esc goes back.</span>
+  </div>{{end}}
+  </div>
+  {{if .Prompt}}{{template "pjobs" .}}{{end}}
+  {{range .Versions}}
+  <div class="verwrap" data-version="{{.ID}}">
+  <div class="ver{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
+    {{if not .Current}}hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff .ID).Query}}" title="Compare with the current revision"{{end}}>
+    <div class="h"><button type="button" class="verexp" aria-expanded="false" aria-label="Show the prompt of rev{{.Number}}">▸</button><span class="v">rev{{.Number}}</span><span class="src">{{.Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
+    {{with .Note}}<div class="why">{{.}}</div>{{end}}
+  </div>
+  {{/* A sibling, not inside .ver: a click on it must not also open the diff. */}}
+  <button type="button" class="vdel" hx-get="/dlg/version/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…">🗑</button>
+  {{/* Shown over the whole page only, once opened. */}}
+  <div class="vertext">{{.Text}}</div>
+  </div>
+  {{if .Images}}<div class="shots">
+    {{range .Images}}<a class="thumb{{if $.Image}}{{if eq .ID $.Image.ID}} on{{end}}{{end}}" href="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}"
+      hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}">
+      <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}</a>{{end}}
+  </div>{{end}}
+  {{else}}{{if .Prompt}}<p class="hint">No revisions yet: Save the text.</p>{{end}}{{end}}
+</aside>{{end}}
+
+{{define "diff"}}<div id="diff" class="diffpane" hx-get="/col/diff" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
+{{- with .Diff}}
+  <div class="diffhead">
+    <span>rev{{.From.Number}} → rev{{.To.Number}} (current)</span>
+    <span class="sp"></span>
+    <a href="/?{{($.Sel.WithExact false).Query}}" hx-get="/col/diff?{{($.Sel.WithExact false).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithExact false).Query}}" class="mode{{if not $.Sel.Exact}} on{{end}}">Ignore whitespace</a>
+    <a href="/?{{($.Sel.WithExact true).Query}}" hx-get="/col/diff?{{($.Sel.WithExact true).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithExact true).Query}}" class="mode{{if $.Sel.Exact}} on{{end}}">Exact</a>
+    <button type="button" hx-post="/versions/{{.From.ID}}/restore?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="innerHTML" title="Make rev{{.From.Number}}'s text the new current revision">Restore rev{{.From.Number}}</button>
+    <button type="button" hx-get="/dlg/version/{{.From.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.From.Number}} and its images…">Delete rev{{.From.Number}}…</button>
+    <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="close" title="Close">×</a>
+  </div>
+  <div class="difftext">{{if .Empty}}<span class="hint">{{if $.Sel.Exact}}Same text.{{else}}Only whitespace differs (switch to Exact).{{end}}</span>{{else}}{{.HTML}}{{end}}</div>
+{{end -}}
+</div>{{end}}

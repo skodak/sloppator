@@ -1,0 +1,1168 @@
+// sloppator's only script. Handlers are delegated and the markup carries
+// data-* attributes, never on* handlers: the CSP allows nothing inline.
+
+// Live updates (events.go): one EventSource per page, opened with the epoch
+// the page was rendered by. Every server event is re-dispatched as
+// "mig:<topic>" on <body>; regions listen with
+// hx-trigger="mig:<topic> from:body" and refetch themselves. An event
+// that comes while a region's refetch is loading is lost to htmx (the
+// region is replaced, and its queue with it), so the region would keep an
+// answer older than the event: such a region refetches once more after
+// its swap (see "missed" below). Nothing here
+// runs on a timer: new live UI must listen to a hub event.
+var TOPICS = ['job', 'queue', 'images', 'seen', 'prompts', 'ai'];
+var es = null, esOpened = false, esRetry = null;
+var loading = {}, missed = {};
+function fire(topic, data) {
+  document.querySelectorAll('[hx-trigger*="mig:' + topic + ' "]').forEach(function (el) {
+    if (el.id && loading[el.id]) missed[el.id] = true;
+  });
+  document.body.dispatchEvent(new CustomEvent('mig:' + topic, { detail: { data: data || '' } }));
+}
+// The selection in the URL changed without a click (a delete moved it on).
+document.addEventListener('mig:moved', function () { fire('images'); });
+function liveRegion(e) {
+  var el = e.detail.elt;
+  return el && el.id && el.getAttribute('hx-trigger') && el.getAttribute('hx-trigger').indexOf('from:body') >= 0 ? el : null;
+}
+document.addEventListener('htmx:beforeRequest', function (e) {
+  var el = liveRegion(e);
+  if (el) loading[el.id] = true;
+});
+// Loading lasts until the replacement has settled (htmx binds its
+// triggers then): an event between the answer and that is lost too.
+function regionDone(id) {
+  loading[id] = false;
+  if (!missed[id]) return;
+  missed[id] = false;
+  var now = document.getElementById(id);
+  if (now) htmx.ajax('GET', now.getAttribute('hx-get'), { source: now, target: now, swap: 'outerHTML' });
+}
+document.addEventListener('htmx:afterRequest', function (e) {
+  var el = liveRegion(e);
+  if (el && !e.detail.successful) regionDone(el.id); // no swap follows
+});
+document.addEventListener('htmx:afterSettle', function (e) {
+  var el = liveRegion(e);
+  if (el && loading[el.id]) setTimeout(function () { regionDone(el.id); }, 0);
+});
+function connectEvents() {
+  var m = document.querySelector('meta[name="mig-epoch"]');
+  if (es || !m || !window.EventSource || document.body.classList.contains('login')) return;
+  es = new EventSource('/events?e=' + encodeURIComponent(m.content));
+  TOPICS.forEach(function (t) { es.addEventListener(t, function (e) { fire(t, e.data); }); });
+  // A new server process: the page may be from an older binary.
+  es.addEventListener('reload', function () { location.reload(); });
+  es.onopen = function () {
+    // A reconnect may have missed events; every fetch is idempotent, so
+    // replay them all.
+    if (esOpened) TOPICS.forEach(function (t) { fire(t); });
+    esOpened = true;
+  };
+  es.onerror = function () {
+    // CLOSED: the browser gave up (a non-200: logged out, or the stream cap).
+    // Reloading lands on /login when the session is gone.
+    if (es && es.readyState === EventSource.CLOSED) {
+      es = null;
+      esRetry = setTimeout(function () { location.reload(); }, 3000);
+    }
+  };
+}
+function disconnectEvents() { clearTimeout(esRetry); if (es) { es.close(); es = null; } }
+document.addEventListener('DOMContentLoaded', connectEvents);
+// A hidden tab drops its stream (browsers cap connections per origin over
+// HTTP/1.1) and catches up on return via the onopen replay.
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) disconnectEvents(); else connectEvents();
+});
+
+// Column refreshes (hx-get="/col/<name>" with no query) ask for the
+// selection the page is showing now, which is the URL: a strip click or a
+// diff toggle pushes a new one without re-rendering every column.
+document.addEventListener('htmx:configRequest', function (e) {
+  var p = e.detail.path;
+  if (p.indexOf('/col/') === 0 && p.indexOf('?') < 0) e.detail.path = p + location.search;
+  // data-withsel: the request is about what the page shows now (the image
+  // a strip click put on the stage), which only the URL knows.
+  else if (e.detail.elt && e.detail.elt.hasAttribute && e.detail.elt.hasAttribute('data-withsel')) e.detail.path = p.split('?')[0] + location.search;
+});
+
+// The tab title shows the number of new images: (4) sloppator.
+function showUnseen() {
+  var u = document.getElementById('unseen');
+  if (!u) return;
+  var n = parseInt(u.dataset.count, 10) || 0;
+  document.title = (n ? '(' + n + ') ' : '') + 'sloppator';
+}
+document.addEventListener('DOMContentLoaded', showUnseen);
+document.addEventListener('htmx:afterSettle', showUnseen);
+
+// Toast: errors from any action (plain-text 4xx/5xx), and notices like Undo.
+var toastTimer = null;
+function toast(html, ms) {
+  var t = document.getElementById('toast');
+  if (!t) return;
+  if (html !== null) t.textContent = html;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 8000);
+}
+document.addEventListener('htmx:responseError', function (e) {
+  toast((e.detail.xhr.responseText || 'Request failed').trim());
+});
+document.addEventListener('htmx:sendError', function () { toast('sloppator is not reachable.'); });
+document.addEventListener('htmx:afterSwap', function (e) {
+  var t = e.detail.target;
+  if (t && t.id === 'toast') { if (!t.textContent.trim()) t.classList.remove('show'); else toast(null, 15000); }
+});
+document.addEventListener('htmx:oobAfterSwap', function (e) {
+  var t = e.detail.target || e.target;
+  if (t && t.id === 'toast') toast(null, 15000);
+});
+
+// Dialog: content arrives in #dlgbody; mig:dlgclose (HX-Trigger) or a
+// [data-dlgclose] button closes it. Opened after settle, once htmx has bound
+// the new form: before that, a quick Enter would submit it natively.
+document.addEventListener('htmx:afterSettle', function (e) {
+  if (e.detail.target && e.detail.target.id === 'dlgbody') {
+    var d = document.getElementById('dlg');
+    if (!d.open) d.showModal();
+    var f = d.querySelector('[autofocus]');
+    if (f) f.focus();
+  }
+});
+function closeDialog() {
+  var d = document.getElementById('dlg');
+  if (d && d.open) d.close();
+}
+document.addEventListener('mig:dlgclose', closeDialog);
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-dlgclose]')) closeDialog();
+  else if (e.target.id === 'dlg') closeDialog(); // backdrop
+});
+document.addEventListener('close', function (e) {
+  if (e.target.id === 'dlg') document.getElementById('dlgbody').innerHTML = '';
+}, true);
+
+// ⋮ menus. All share one popover outside the columns, so that a column's
+// refresh does not close an open menu; it is filled from the <template> in
+// the button. The browser closes it (click elsewhere, Esc).
+var menuBtn = null, menuWas = null;
+function menuEl() { return document.getElementById('menu'); }
+function openMenu(b) {
+  var m = menuEl(), r = b.getBoundingClientRect();
+  m.replaceChildren(b.querySelector('template').content.cloneNode(true));
+  htmx.process(m);
+  if (menuBtn) menuBtn.removeAttribute('aria-expanded'); // straight from another menu
+  menuBtn = b;
+  b.setAttribute('aria-expanded', 'true');
+  m.showPopover();
+  var w = m.offsetWidth, h = m.offsetHeight;
+  var x = r.left + w + 8 > window.innerWidth ? r.right - w : r.left;
+  var y = r.bottom + h + 8 > window.innerHeight ? r.top - h - 2 : r.bottom + 2;
+  m.style.setProperty('left', Math.max(8, x) + 'px');
+  m.style.setProperty('top', Math.max(8, y) + 'px');
+  m.querySelector('button').focus();
+}
+// A press outside an open menu closes it before the click comes. That click
+// does nothing more (it would open the image or folder that happens to be
+// there), except on another menu's button.
+document.addEventListener('pointerdown', function (e) {
+  var m = menuEl();
+  menuWas = m && m.matches(':popover-open') ? menuBtn : null;
+}, true);
+document.addEventListener('click', function (e) {
+  var was = menuWas, b = e.target.closest('[data-menu]');
+  menuWas = null;
+  if (!was || !e.detail || e.target.closest('#menu') || (b && b !== was)) return; // detail 0: from the keyboard
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-menu]');
+  if (b) openMenu(b);
+  else if (e.target.closest('#menu button')) menuEl().hidePopover();
+});
+document.addEventListener('toggle', function (e) {
+  if (e.target.id !== 'menu' || e.newState !== 'closed' || !menuBtn) return;
+  if (!menuEl().matches(':popover-open')) { menuBtn.removeAttribute('aria-expanded'); menuBtn = null; }
+}, true);
+// The mouse moves the focus along, so that only one item is highlighted and
+// the arrows go on from there.
+document.addEventListener('pointermove', function (e) {
+  var b = e.target.closest && e.target.closest('#menu button');
+  if (b && b !== document.activeElement) b.focus({ preventScroll: true });
+});
+// Capture phase: the arrows move in the menu, not through the images.
+document.addEventListener('keydown', function (e) {
+  if (!e.target.closest || !e.target.closest('#menu')) return;
+  var all = Array.prototype.slice.call(menuEl().querySelectorAll('button')), i = all.indexOf(e.target);
+  var to = { ArrowDown: (i + 1) % all.length, ArrowUp: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  e.stopPropagation();
+  all[to].focus();
+}, true);
+
+// The editor. New text (Restore, AI Accept) goes in by selecting all
+// and inserting, never by setting .value, so Cmd+Z undoes it.
+// While an AI proposal hides the editor, nothing may act on the hidden text:
+// it has to be accepted or discarded first.
+function proposal() { return document.querySelector('.aiprop'); }
+function syncProposal() {
+  var b = document.getElementById('genbtn');
+  if (!b) return;
+  if (!b.dataset.title) b.dataset.title = b.title;
+  b.disabled = !!proposal();
+  b.title = b.disabled ? 'Accept or discard the proposal first' : b.dataset.title;
+}
+document.addEventListener('DOMContentLoaded', syncProposal);
+document.addEventListener('htmx:afterSwap', syncProposal);
+function editor() { return document.querySelector('textarea.ed'); }
+document.addEventListener('mig:settext', function (e) {
+  var ed = editor();
+  if (!ed) return;
+  ed.focus();
+  ed.select();
+  var text = e.detail.text;
+  if (!document.execCommand(text === '' ? 'delete' : 'insertText', false, text)) {
+    ed.value = text; // no execCommand: no undo, but the right text
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+});
+// "Copy to prompt" in the dialog of an image's prompt: its text becomes an
+// unsaved change in the editor, which a proposal would hide.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copyprompt]');
+  if (!b) return;
+  if (proposal()) { toast('Accept or discard the AI proposal first.', 4000); return; }
+  var text = b.closest('.dlgform').querySelector('.rotext').textContent;
+  closeDialog();
+  document.dispatchEvent(new CustomEvent('mig:settext', { detail: { text: text } }));
+});
+document.addEventListener('keydown', function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+    var b = document.getElementById('savebtn');
+    if (b) { e.preventDefault(); if (!proposal()) b.click(); }
+  }
+});
+
+// Picking: over the whole page (below) a click on a thumbnail picks it for a
+// bulk delete instead of opening it. The picks live here, by image id, and
+// are put back on the strip after each refresh (new images arriving redraw it).
+var picking = { ids: [], last: null };
+function wide() { return document.documentElement.classList.contains('wide'); }
+function syncPicking() {
+  var strip = document.getElementById('strip');
+  if (!strip) return;
+  var bar = strip.querySelector('.selbar');
+  var present = [];
+  strip.querySelectorAll('.thumb').forEach(function (t) {
+    var on = picking.ids.indexOf(t.dataset.image) >= 0;
+    t.classList.toggle('picked', on);
+    if (on) present.push(t.dataset.image);
+  });
+  picking.ids = present; // forget images that went
+  if (!bar) return;
+  bar.querySelector('[data-seldone]').disabled = !picking.ids.length;
+  var n = picking.ids.length;
+  bar.querySelector('.seln').textContent = n ? n + ' selected' : 'Pick images';
+  var del = bar.querySelector('[data-seldelete]');
+  del.disabled = !n;
+  del.textContent = n > 1 ? 'Delete ' + n + '…' : 'Delete…';
+}
+function clearPicks() { picking = { ids: [], last: null }; syncPicking(); }
+document.addEventListener('htmx:afterSettle', function (e) {
+  if (e.detail.target && e.detail.target.id === 'strip') syncPicking();
+});
+// A refreshed strip stays scrolled where it was.
+var stripTop = 0;
+document.addEventListener('htmx:beforeSwap', function (e) {
+  if (e.detail.target && e.detail.target.id === 'strip') stripTop = e.detail.target.scrollTop;
+});
+document.addEventListener('htmx:afterSwap', function (e) {
+  if (!e.detail.target || e.detail.target.id !== 'strip') return;
+  syncPicking();
+  syncVers(); // before the scroll position: opened texts take height
+  syncWide();
+  document.getElementById('strip').scrollTop = stripTop;
+});
+// The height of the strip's heading: what sticks below it needs to know.
+var headSize = new ResizeObserver(function (es) {
+  document.documentElement.style.setProperty('--striph', es[es.length - 1].target.offsetHeight + 'px');
+});
+function watchHead() {
+  var h = document.querySelector('#strip .striphead');
+  headSize.disconnect();
+  if (h) headSize.observe(h);
+}
+document.addEventListener('DOMContentLoaded', watchHead);
+document.addEventListener('htmx:afterSwap', function (e) {
+  if (e.detail.target && e.detail.target.contains && (e.detail.target.id === 'strip' || !e.detail.target.isConnected || e.detail.target.querySelector('#strip'))) watchHead();
+});
+document.addEventListener('mig:seldone', clearPicks);
+// Capture phase: over the whole page a thumb click must not reach htmx (which
+// would open the image).
+document.addEventListener('click', function (e) {
+  if (!wide()) return;
+  var a = e.target.closest('#strip .thumb');
+  if (!a) return;
+  e.preventDefault();
+  e.stopPropagation();
+  pick(a, e.shiftKey);
+}, true);
+// pick toggles one image; with range, everything from the last one picked.
+function pick(a, range) {
+  var id = a.dataset.image, i = picking.ids.indexOf(id);
+  var all = thumbs().map(function (t) { return t.dataset.image; });
+  var from = range ? all.indexOf(picking.last) : -1;
+  if (from >= 0) {
+    var to = all.indexOf(id);
+    all.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(function (x) {
+      if (picking.ids.indexOf(x) < 0) picking.ids.push(x);
+    });
+  } else if (i >= 0) picking.ids.splice(i, 1);
+  else picking.ids.push(id);
+  picking.last = id;
+  syncPicking();
+}
+function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb')); }
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-seldone]')) clearPicks();
+  else if (e.target.closest('[data-seldelete]') && picking.ids.length) {
+    var q = location.search ? location.search + '&' : '?';
+    htmx.ajax('GET', '/dlg/images/delete' + q + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
+      { target: '#dlgbody', swap: 'innerHTML' });
+  }
+});
+document.addEventListener('keydown', function (e) {
+  var d = document.getElementById('dlg');
+  if (e.key !== 'Escape' || !wide() || (d && d.open)) return;
+  if (!picking.ids.length) setWide(false); else clearPicks();
+});
+
+// The strip over the whole page, to sort through many images: they are
+// bigger, a click picks them, and the keyboard moves between them. The
+// class is on <html>, so it outlives refreshes; a reload ends it.
+function tileSize() { return parseInt(document.documentElement.style.getPropertyValue('--tile'), 10) || 240; }
+function setTile(px) {
+  px = Math.max(140, Math.min(600, px));
+  document.documentElement.style.setProperty('--tile', px + 'px');
+  try { localStorage.setItem('mig.tile', String(px)); } catch (_) {}
+  syncWide();
+}
+try { var tile0 = +localStorage.getItem('mig.tile'); if (tile0) document.documentElement.style.setProperty('--tile', tile0 + 'px'); } catch (_) {}
+var wideAt = 0; // index of the image last focused, to go on from after a delete
+function setWide(on) {
+  var cur = document.querySelector(on ? '#strip .thumb.on' : '#strip .thumb:focus');
+  if (on && !thumbs().length) return;
+  document.documentElement.classList.toggle('wide', on);
+  clearPicks();
+  syncWide();
+  if (!cur) cur = document.querySelector('#strip .thumb.on');
+  if (cur) { cur.focus({ preventScroll: true }); cur.scrollIntoView({ block: 'nearest' }); }
+}
+// syncWide redoes what a refreshed strip lost: the slider, the full images
+// (thumbnails are 256 px, too small for big tiles) and the button's label.
+function syncWide() {
+  var strip = document.getElementById('strip');
+  if (!strip) return;
+  strip.querySelectorAll('.ver[title], .ver[data-title]').forEach(function (v) {
+    if (!v.dataset.title) v.dataset.title = v.title;
+    v.title = wide() ? '' : v.dataset.title;
+  });
+  var on = wide(), s = strip.querySelector('.tilesize'), b = strip.querySelector('[data-wide]');
+  if (s) s.value = tileSize();
+  if (b) { b.querySelector('.wideicon').textContent = on ? '×' : '⤢'; b.title = on ? 'Back to the prompt (Esc)' : 'Sort through the images over the whole page'; b.setAttribute('aria-expanded', on); }
+  if (on && tileSize() * (window.devicePixelRatio || 1) > 280) {
+    strip.querySelectorAll('.thumb img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
+  }
+}
+document.addEventListener('htmx:afterSettle', function (e) {
+  if (!wide() || !e.detail.target || e.detail.target.id !== 'strip') return;
+  var all = thumbs();
+  if (!all.length) { setWide(false); return; }
+  if (document.activeElement === document.body) all[Math.min(wideAt, all.length - 1)].focus({ preventScroll: true });
+});
+document.addEventListener('focusin', function (e) {
+  var t = wide() && e.target.closest && e.target.closest('#strip .thumb');
+  if (t) wideAt = thumbs().indexOf(t);
+});
+document.addEventListener('input', function (e) { if (e.target.matches('.tilesize')) setTile(+e.target.value); });
+// openFromWide goes back to the prompt with this image on the stage.
+function openFromWide(t) { setWide(false); t.click(); t.scrollIntoView({ block: 'nearest' }); }
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-wide]')) setWide(!wide());
+});
+// Over the whole page a version opens its text in place. Capture phase: the
+// click must not reach htmx, which would load the diff into the prompt
+// underneath. Only the heading toggles: the text can be selected.
+var openVers = {};
+function syncVers() {
+  document.querySelectorAll('#strip .verwrap').forEach(function (w) {
+    var on = !!openVers[w.dataset.version], b = w.querySelector('.verexp');
+    w.classList.toggle('open', on);
+    if (b) b.setAttribute('aria-expanded', String(on));
+  });
+}
+document.addEventListener('click', function (e) {
+  if (!wide() || !e.target.closest) return;
+  var w = e.target.closest('#strip .verwrap');
+  if (!w || !e.target.closest('.ver')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openVers[w.dataset.version] = !openVers[w.dataset.version];
+  syncVers();
+}, true);
+document.addEventListener('dblclick', function (e) {
+  var t = wide() && e.target.closest('#strip .thumb');
+  if (t) openFromWide(t);
+});
+// The image above or below t: the nearest column in the next row that way.
+function rowStep(all, t, down) {
+  var r = t.getBoundingClientRect(), best = null, row = null;
+  (down ? all.slice(all.indexOf(t) + 1) : all.slice(0, all.indexOf(t)).reverse()).some(function (x) {
+    var q = x.getBoundingClientRect();
+    if (Math.abs(q.top - r.top) < 2) return false;
+    if (row === null) row = q.top;
+    if (Math.abs(q.top - row) > 2) return true;
+    if (!best || Math.abs(q.left - r.left) < Math.abs(best.getBoundingClientRect().left - r.left)) best = x;
+    return false;
+  });
+  return best;
+}
+document.addEventListener('keydown', function (e) {
+  if (!wide() || e.metaKey || e.ctrlKey || e.altKey) return;
+  var d = document.getElementById('dlg');
+  if ((d && d.open) || e.target.closest('input, button')) return;
+  if (e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); setTile(tileSize() + (e.key === '-' ? -40 : 40)); return; }
+  var all = thumbs(), t = e.target.closest('#strip .thumb'), next = null;
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    var del = document.querySelector('#strip [data-seldelete]');
+    if (del && !del.disabled) del.click();
+  } else if (t && e.key === 'Enter') { e.preventDefault(); openFromWide(t); }
+  else if (t && e.key === ' ') { e.preventDefault(); pick(t, e.shiftKey); }
+  else if (/^Arrow/.test(e.key)) {
+    e.preventDefault();
+    if (!t) next = all[Math.min(wideAt, all.length - 1)];
+    else if (e.key === 'ArrowLeft') next = all[all.indexOf(t) - 1];
+    else if (e.key === 'ArrowRight') next = all[all.indexOf(t) + 1];
+    else next = rowStep(all, t, e.key === 'ArrowDown');
+    if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' }); }
+  }
+});
+
+// Film strip: an image click swaps only the stage, so mark it here. Showing
+// the image marks it seen on the server, so its "new" dot goes too.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('.strip .thumb');
+  if (!a) return;
+  document.querySelectorAll('.strip .thumb.on').forEach(function (x) { x.classList.remove('on'); });
+  a.classList.add('on');
+  imgHidden(false); // picking an image is asking to see it
+  // ...so an open diff (shown in the image's place) closes; the link's URL
+  // already leaves it out.
+  var diff = document.getElementById('diff');
+  if (diff) diff.innerHTML = '';
+  var dot = a.querySelector('.dot');
+  if (dot) dot.remove();
+});
+
+// Drag and drop. Folders: drop on a folder's top or bottom quarter to put it
+// before or after, on the middle to move it inside; on the Folders heading
+// for the top level. Prompts: drop on a prompt to reorder, on a folder to
+// move it there. The server is told the new parent and the index among the
+// new siblings; the event stream refreshes the columns.
+var drag = null;
+function post(url, values) {
+  var body = new URLSearchParams(values);
+  return fetch(url, {
+    method: 'POST', body: body, credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': document.body.dataset.csrf }
+  }).then(function (r) {
+    if (!r.ok) return r.text().then(function (t) { toast(t.trim() || 'Move failed'); });
+  }, function () { toast('sloppator is not reachable.'); });
+}
+function clearDrop() {
+  document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(function (x) {
+    x.classList.remove('drop-before', 'drop-after', 'drop-into');
+  });
+}
+// zone is where on target the pointer is: before | after | into.
+function zone(e, target, kind) {
+  var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+  if (target.dataset.drop === 'top') return 'into';
+  if (target.dataset.kind === 'prompt') return y < 0.5 ? 'before' : 'after';
+  if (kind === 'prompt') return 'into'; // a prompt onto a folder
+  return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into';
+}
+function dropTarget(e) {
+  if (!drag) return null;
+  var t = e.target.closest('[data-kind], [data-drop]');
+  if (!t || t === drag.el) return null;
+  if (drag.kind === 'folder' && t.dataset.kind === 'prompt') return null;
+  return t;
+}
+document.addEventListener('dragstart', function (e) {
+  var el = e.target.closest && e.target.closest('[draggable="true"][data-kind]');
+  if (!el) return;
+  drag = { el: el, kind: el.dataset.kind, id: el.dataset.id };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', el.dataset.kind + ':' + el.dataset.id);
+  el.classList.add('dragging');
+});
+document.addEventListener('dragend', function () {
+  if (drag) drag.el.classList.remove('dragging');
+  if (drag && drag.opened) showFolders(false);
+  drag = null;
+  clearDrop();
+});
+document.addEventListener('dragover', function (e) {
+  var t = dropTarget(e);
+  clearDrop();
+  if (!t) return;
+  e.preventDefault();
+  t.classList.add('drop-' + zone(e, t, drag.kind));
+});
+// siblingIndex: where among the rows matching sel (minus the dragged one)
+// the target sits.
+function siblingIndex(sel, target) {
+  var rows = Array.prototype.filter.call(document.querySelectorAll(sel), function (x) { return x !== drag.el; });
+  return rows.indexOf(target);
+}
+document.addEventListener('drop', function (e) {
+  var t = dropTarget(e);
+  clearDrop();
+  if (!t) return;
+  e.preventDefault();
+  var z = zone(e, t, drag.kind), d = drag;
+  if (d.kind === 'folder') {
+    var parent, index;
+    if (t.dataset.drop === 'top') { parent = 0; index = 1e6; }
+    else if (z === 'into') { parent = t.dataset.id; index = 1e6; }
+    else {
+      parent = t.dataset.parent;
+      index = siblingIndex('.folders [data-kind="folder"][data-parent="' + parent + '"]', t) + (z === 'after' ? 1 : 0);
+    }
+    if (String(parent) === d.id) return;
+    post('/folders/' + d.id + '/move', { parent: parent, index: index });
+  } else if (t.dataset.kind === 'folder') {
+    post('/prompts/' + d.id + '/move', { folder: t.dataset.id, index: 1e6 });
+  } else if (t.dataset.kind === 'prompt') {
+    var i = siblingIndex('.prompts [data-kind="prompt"]', t) + (z === 'after' ? 1 : 0);
+    post('/prompts/' + d.id + '/move', { folder: t.dataset.folder, index: i });
+  }
+});
+
+// ☰ shows and hides the folder column (.nofold on <html>, remembered). A
+// prompt dragged onto ☰ shows it until the drop.
+var rootClass = document.documentElement.classList;
+try { if (localStorage.getItem('mig.nofold')) rootClass.add('nofold'); } catch (_) {}
+function showFolders(on) {
+  rootClass.toggle('nofold', !on);
+  syncFoldBtn();
+}
+function syncFoldBtn() {
+  var b = document.querySelector('[data-folders]');
+  if (b) b.setAttribute('aria-expanded', String(!rootClass.contains('nofold')));
+}
+document.addEventListener('htmx:afterSettle', syncFoldBtn);
+// With nothing selected there is nothing else to do than pick a folder.
+document.addEventListener('DOMContentLoaded', function () {
+  if (document.getElementById('prompts') && !document.querySelector('#prompts .plist')) showFolders(true);
+  else syncFoldBtn();
+});
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('[data-folders]')) return;
+  var on = rootClass.contains('nofold');
+  showFolders(on);
+  try { localStorage.setItem('mig.nofold', on ? '' : '1'); } catch (_) {}
+});
+document.addEventListener('dragenter', function (e) {
+  if (!drag || !rootClass.contains('nofold') || !e.target.closest || !e.target.closest('[data-folders]')) return;
+  drag.opened = true;
+  showFolders(true);
+});
+
+// Actions announce themselves with HX-Trigger: {"mig:toast": {"text": …}}.
+document.addEventListener('mig:toast', function (e) { toast(e.detail.text, 4000); });
+
+// Generate controls: "Custom…" size shows a WxH field; a click on an
+// image's seed types it (it stays until cleared, so one seed can be compared
+// across versions); Ctrl/Cmd+Enter generates.
+document.addEventListener('change', function (e) {
+  if (!e.target.matches('select.gsize')) return;
+  var c = e.target.parentNode.querySelector('.gcustom');
+  if (!c) return;
+  c.hidden = e.target.value !== 'custom';
+  var f = c.matches('input') ? [c] : c.querySelectorAll('input'); // one WxH, or width and height
+  f.forEach(function (i) { i.disabled = c.hidden; });
+  if (!c.hidden) { f[0].focus(); f[0].select(); }
+});
+// The redraw dialog's variations: only the numbers the choice needs show. The
+// others are disabled, as a bad number nobody sees would block the form.
+document.addEventListener('change', function (e) {
+  if (!e.target.matches('input[name=vary]')) return;
+  e.target.form.querySelectorAll('[data-vary]').forEach(function (x) {
+    x.hidden = x.dataset.vary.split(' ').indexOf(e.target.value) < 0;
+  });
+  e.target.form.querySelectorAll('[data-vary] input').forEach(function (i) { i.disabled = !!i.closest('[hidden]'); });
+});
+// Stop the running job. The card it sits on is redrawn several times a
+// second with progress, which can swallow a click (press and release on
+// different elements), so a mouse acts on press; the keyboard on click.
+function stopJob(b) {
+  if (b.disabled) return;
+  b.disabled = true;
+  htmx.ajax('POST', '/jobs/' + b.dataset.stopjob + '/cancel', { source: b, swap: 'none' });
+}
+document.addEventListener('pointerdown', function (e) {
+  var b = e.target.closest('[data-stopjob]');
+  if (b && e.button === 0) { e.preventDefault(); stopJob(b); }
+});
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-stopjob]');
+  if (b && e.detail === 0) stopJob(b);
+});
+
+// Hide image: the stage collapses to its info row so the editor gets the
+// room. The class is on <html>, which no swap replaces, and is remembered.
+// Picking an image in the strip (click or arrows) shows it again.
+function imgHidden(on) {
+  document.documentElement.classList.toggle('noimg', on);
+  try { localStorage.setItem('mig.noimg', on ? '1' : ''); } catch (_) {}
+}
+// The divider between the image and the editor sets the editor height
+// (--edh on <html>, so it outlives swaps; kept per browser). The CSS caps
+// it so the image keeps some room whatever the window size.
+function setEdh(px) {
+  var root = document.documentElement;
+  if (px == null) { root.style.removeProperty('--edh'); try { localStorage.removeItem('mig.edh'); } catch (_) {} return; }
+  px = Math.max(260, Math.round(px));
+  root.style.setProperty('--edh', px + 'px');
+  try { localStorage.setItem('mig.edh', String(px)); } catch (_) {}
+}
+try { var edh0 = +localStorage.getItem('mig.edh'); if (edh0) document.documentElement.style.setProperty('--edh', edh0 + 'px'); } catch (_) {}
+document.addEventListener('pointerdown', function (e) {
+  var sp = e.target.closest && e.target.closest('[data-split]');
+  if (!sp || e.button !== 0) return;
+  e.preventDefault();
+  var main = document.getElementById('main');
+  var ed = main.querySelector('.editor');
+  var bottom = main.getBoundingClientRect().bottom;
+  var max = main.clientHeight - 220;
+  var off = e.clientY - ed.getBoundingClientRect().top; // where on the divider it was grabbed
+  sp.classList.add('dragging');
+  sp.setPointerCapture(e.pointerId);
+  function move(ev) { setEdh(Math.min(max, bottom - ev.clientY + off)); }
+  function up() {
+    sp.classList.remove('dragging');
+    sp.removeEventListener('pointermove', move);
+    sp.removeEventListener('pointerup', up);
+    sp.removeEventListener('pointercancel', up);
+  }
+  sp.addEventListener('pointermove', move);
+  sp.addEventListener('pointerup', up);
+  sp.addEventListener('pointercancel', up);
+});
+document.addEventListener('dblclick', function (e) {
+  if (e.target.closest && e.target.closest('[data-split]')) setEdh(null);
+});
+document.addEventListener('keydown', function (e) {
+  if (!e.target.matches || !e.target.matches('[data-split]')) return;
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  var ed = document.querySelector('#main .editor');
+  var main = document.getElementById('main');
+  setEdh(Math.min(main.clientHeight - 220, ed.getBoundingClientRect().height + (e.key === 'ArrowUp' ? 40 : -40)));
+});
+try { if (localStorage.getItem('mig.noimg')) document.documentElement.classList.add('noimg'); } catch (_) {}
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-imgtoggle]')) imgHidden(!document.documentElement.classList.contains('noimg'));
+});
+// Typed seeds make one image each: the count is hidden while there are any.
+function syncCount() {
+  var s = document.getElementById('gseeds'), c = document.getElementById('gcount');
+  if (s && c) c.hidden = s.value.trim() !== '';
+}
+document.addEventListener('input', function (e) { if (e.target.id === 'gseeds') syncCount(); });
+// Enter in a field of the generate bar (seeds, custom size) generates.
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (!e.target.matches || !e.target.matches('#genctl input[type=text], #genctl input:not([type])')) return;
+  var b = document.getElementById('genbtn');
+  if (b) { e.preventDefault(); b.click(); }
+});
+document.addEventListener('DOMContentLoaded', syncCount);
+document.addEventListener('htmx:afterSettle', syncCount);
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-seed], [data-seedclear]');
+  if (!b) return;
+  var s = document.getElementById('gseeds');
+  if (s) { s.value = b.dataset.seed || ''; syncCount(); s.focus(); }
+});
+document.addEventListener('keydown', function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    var b = document.getElementById('genbtn');
+    if (b) { e.preventDefault(); b.click(); }
+  }
+});
+
+// Image navigation: ↑/← newer, ↓/→ older (the strip's order, newest first),
+// and a horizontal swipe on the large image (Magic Mouse, trackpad): swipe
+// left for the next (older) image, right for the previous — like a photo
+// viewer. Keys are ignored while typing or with a dialog open.
+function stepImage(delta) {
+  if (wide()) return false;
+  var thumbs = Array.prototype.slice.call(document.querySelectorAll('#strip .thumb'));
+  if (!thumbs.length) return false;
+  var i = thumbs.findIndex(function (t) { return t.classList.contains('on'); });
+  var next = thumbs[Math.max(0, Math.min(thumbs.length - 1, (i < 0 ? 0 : i + delta)))];
+  if (!next || next.classList.contains('on')) return false;
+  next.click();
+  // Focus follows the selection: a clicked thumbnail keeps focus, and its
+  // focus ring would stay behind as a second highlight.
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#strip')) next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+document.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  var t = e.target;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable], [data-split]')) return;
+  var d = document.getElementById('dlg');
+  if (d && d.open) return;
+  var delta = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+  if (delta && stepImage(delta)) e.preventDefault();
+  // Delete (Backspace is the Mac's Delete key) asks about the marked image;
+  // the stage can still be a moment behind it.
+  var on = document.querySelector('#strip .thumb.on');
+  if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat || wide() || showOn() || !on) return;
+  e.preventDefault();
+  htmx.ajax('GET', '/dlg/images/delete' + (location.search ? location.search + '&' : '?') + 'id=' + on.dataset.image,
+    { target: '#dlgbody', swap: 'innerHTML' });
+});
+// A swipe is a burst of horizontal wheel events followed by momentum events
+// that keep coming, slowing down, for a second or more. One swipe = one
+// step; after a step the rest of the gesture is ignored until a new one
+// starts: after a pause, a change of direction, or when the recent deltas
+// are clearly bigger than the ones before (momentum only decays; averaging
+// 8 events keeps its jitter from looking like a new swipe). Steps are at
+// least 300 ms apart. The selection follows the finger: swipe left goes to
+// the image on the left in the strip (newer), right to the older one.
+// The pointer position is checked, not the event target: the image under
+// the pointer is replaced by each step.
+var swipe = { acc: 0, locked: false, last: 0, stepAt: 0, dir: 0, buf: [] };
+function mean(a) { return a.reduce(function (s, x) { return s + x; }, 0) / a.length; }
+window.addEventListener('wheel', function (e) {
+  var st = showOn() ? document.getElementById('show') : document.querySelector('#stage .stage');
+  if (!st) return;
+  var r = st.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  var dx = e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+  if (Math.abs(dx) <= Math.abs(e.deltaY) || dx === 0) return;
+  e.preventDefault(); // no browser back/forward swipe over the image
+  var now = performance.now(), dir = dx > 0 ? 1 : -1;
+  if (now - swipe.last > 150) { swipe.buf = []; swipe.locked = false; swipe.acc = 0; }
+  swipe.last = now;
+  swipe.buf.push(Math.abs(dx));
+  if (swipe.buf.length > 16) swipe.buf.shift();
+  if (swipe.locked && now - swipe.stepAt > 300) {
+    var b = swipe.buf;
+    if (dir !== swipe.dir || (b.length === 16 && mean(b.slice(8)) > mean(b.slice(0, 8)) * 1.3)) {
+      swipe.locked = false;
+      swipe.acc = 0;
+      swipe.buf = [];
+    }
+  }
+  if (swipe.locked) return;
+  if (swipe.acc !== 0 && (swipe.acc > 0) !== (dx > 0)) swipe.acc = 0;
+  swipe.acc += dx;
+  if (Math.abs(swipe.acc) > 60) {
+    swipe.locked = true;
+    swipe.stepAt = now;
+    swipe.dir = swipe.acc > 0 ? 1 : -1;
+    (showOn() ? showStep : stepImage)(swipe.acc > 0 ? -1 : 1);
+  }
+}, { passive: false, capture: true });
+
+// Slideshow: the strip's images one after another, starting with the one on
+// the stage (or focused, over the whole page). The strip is read anew at
+// each step, so images that arrive meanwhile join in. The bar behaves like
+// mod_mudeck's: shown at the start, then when the pointer nears the bottom.
+var show = { id: null, timer: null, hide: null };
+function showOn() { var d = document.getElementById('show'); return !!(d && d.open); }
+function showEl(sel) { return document.querySelector('#show ' + sel); }
+function showAt() { return thumbs().findIndex(function (t) { return t.dataset.image === show.id; }); }
+function fullSrc(t) { return t.querySelector('img').getAttribute('src').replace(/\.thumb$/, ''); }
+function showSecs() { return Math.max(1, Math.min(600, parseFloat(showEl('#showsecs').value) || 5)); }
+function openShow() {
+  var all = thumbs(), d = document.getElementById('show');
+  if (!all.length || d.open) return;
+  var t = (wide() && all[wideAt]) || all.find(function (x) { return x.classList.contains('on'); }) || all[0];
+  try {
+    showEl('#showauto').checked = localStorage.getItem('mig.showauto') === '1';
+    showEl('#showsecs').value = +localStorage.getItem('mig.showsecs') || 5;
+  } catch (_) {}
+  d.showModal();
+  showEl('.showbox').focus();
+  showImage(t);
+  showBar(3000);
+}
+// showImage keeps the old picture until the new one has loaded; the time
+// for auto-advance counts from then.
+function showImage(t) {
+  var all = thumbs(), i = all.indexOf(t), img = showEl('img'), src = fullSrc(t), auto = showEl('#showauto').checked;
+  show.id = t.dataset.image;
+  clearTimeout(show.timer);
+  showEl('.showcount').textContent = (i + 1) + ' / ' + all.length;
+  showEl('[data-showstep="-1"]').disabled = i === 0;
+  showEl('[data-showstep="1"]').disabled = i === all.length - 1 && !auto;
+  var load = new Image(), id = show.id;
+  load.onload = load.onerror = function () {
+    if (!showOn() || show.id !== id) return;
+    img.src = src;
+    showArm();
+    var next = thumbs()[showAt() + 1];
+    if (next) new Image().src = fullSrc(next);
+    // Looked at: no longer new. Asking for the stage is what marks it.
+    var dot = t.querySelector('.dot');
+    if (dot) { dot.remove(); fetch(t.getAttribute('hx-get'), { credentials: 'same-origin', headers: { 'HX-Request': 'true' } }).catch(function () {}); }
+  };
+  load.src = src;
+}
+function showArm() {
+  clearTimeout(show.timer);
+  if (!showOn() || !showEl('#showauto').checked || thumbs().length < 2) return;
+  show.timer = setTimeout(function () {
+    if (document.hidden) { showArm(); return; } // nobody is looking
+    showStep(1);
+  }, showSecs() * 1000);
+}
+// showStep stops at both ends, except that auto-advance starts over.
+function showStep(delta) {
+  var all = thumbs(), i = showAt() + delta;
+  if (!all.length) { document.getElementById('show').close(); return; }
+  if (i >= all.length && showEl('#showauto').checked) i = 0;
+  if (i >= 0 && i < all.length) showImage(all[i]);
+}
+function showBar(ms) { // ms: how long; null = until told otherwise
+  clearTimeout(show.hide);
+  var box = showEl('.showbox');
+  box.classList.remove('quiet');
+  if (ms !== null) show.hide = setTimeout(function () { box.classList.add('quiet'); }, ms);
+}
+function showFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else showEl('.showbox').requestFullscreen().catch(function () {});
+}
+function showAutoChanged() {
+  var i = showAt();
+  try { localStorage.setItem('mig.showauto', showEl('#showauto').checked ? '1' : ''); localStorage.setItem('mig.showsecs', String(showSecs())); } catch (_) {}
+  showEl('[data-showstep="1"]').disabled = i === thumbs().length - 1 && !showEl('#showauto').checked;
+  showArm();
+}
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-show]')) { openShow(); return; }
+  if (!showOn() || !e.target.closest('#show')) return;
+  var step = e.target.closest('[data-showstep]');
+  if (step) showStep(+step.dataset.showstep);
+  else if (e.target.closest('[data-showfull]')) showFull();
+  else if (e.target.closest('[data-showclose]')) { document.getElementById('show').close(); return; }
+  else if (!e.target.closest('.showbar')) { // the picture: its outer quarters step
+    var x = e.clientX / window.innerWidth;
+    if (x < 0.25) showStep(-1); else if (x > 0.75) showStep(1); else showBar(2500);
+  }
+  // Back to the picture, so that Space goes forward again.
+  if (!e.target.closest('label')) showEl('.showbox').focus();
+});
+document.addEventListener('change', function (e) {
+  if (e.target.id !== 'showauto' && e.target.id !== 'showsecs') return;
+  if (e.target.id === 'showsecs') e.target.value = showSecs();
+  showAutoChanged();
+  if (e.target.id === 'showauto') showEl('.showbox').focus();
+});
+document.addEventListener('pointermove', function (e) {
+  if (!showOn()) return;
+  if (e.clientY >= window.innerHeight * 0.85) showBar(null); else if (!showEl('.showbox').classList.contains('quiet')) showBar(1000);
+});
+// First in line (window, capture), and no key reaches the page underneath.
+window.addEventListener('keydown', function (e) {
+  if (!showOn()) return;
+  e.stopPropagation();
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  var num = e.target.id === 'showsecs', act = null;
+  if (num) { if (e.key === 'Enter') { e.target.blur(); showEl('.showbox').focus(); } return; }
+  if (e.key === ' ' && e.target.closest('button, input')) return; // Space presses a focused control
+  if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') act = function () { showStep(1); };
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') act = function () { showStep(-1); };
+  else if (e.key === 'Home') act = function () { showImage(thumbs()[0]); };
+  else if (e.key === 'End') act = function () { showImage(thumbs().pop()); };
+  else if (e.key === 'f' || e.key === 'F') act = showFull;
+  else if (e.key === 'a' || e.key === 'A') act = function () { var c = showEl('#showauto'); c.checked = !c.checked; showAutoChanged(); showBar(1500); };
+  if (act) { e.preventDefault(); act(); }
+}, true);
+// Closed: go on with the image it ended at.
+document.addEventListener('close', function (e) {
+  if (e.target.id !== 'show') return;
+  clearTimeout(show.timer);
+  clearTimeout(show.hide);
+  if (document.fullscreenElement) document.exitFullscreen();
+  showEl('img').removeAttribute('src');
+  var t = thumbs()[showAt()];
+  if (!t) return;
+  if (wide()) t.focus({ preventScroll: true });
+  else if (!t.classList.contains('on')) t.click();
+  t.scrollIntoView({ block: 'nearest' });
+}, true);
+
+// The Ask field grows with its text. Enter sends, Shift+Enter makes a line.
+function growAsk(f) {
+  f.rows = 1;
+  while (f.rows < 12 && f.scrollHeight > f.clientHeight + 2) f.rows++;
+}
+function fillAsk(f, text) { f.value = text; growAsk(f); }
+document.addEventListener('input', function (e) {
+  if (e.target.matches && e.target.matches('.aireq')) growAsk(e.target);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target.matches || !e.target.matches('.aireq')) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
+});
+// A ready-made request from the ⋮ menu is only put there, to be changed or sent.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-fillask]'), f = document.querySelector('.aireq');
+  if (!b || !f) return;
+  if (b.hasAttribute('data-needstext') && editor() && !editor().value.trim()) { toast('There is no prompt to change yet.'); return; }
+  f.focus();
+  f.select();
+  // Undoable, as it may replace something typed.
+  if (!document.execCommand('insertText', false, b.dataset.fillask)) f.value = b.dataset.fillask;
+  growAsk(f);
+  f.setSelectionRange(0, 0);
+  f.scrollTop = 0;
+});
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-askclear]'), f = b && b.parentNode.querySelector('.aireq');
+  if (!f) return;
+  f.focus();
+  f.select();
+  if (!document.execCommand('delete')) f.value = ''; // undoable, as above
+  growAsk(f);
+});
+// What was asked comes back into the field when its answer is discarded or
+// fails, to be tried in other words; an accepted one is done.
+var asked = null;
+document.addEventListener('htmx:beforeRequest', function (e) {
+  var f = e.target.matches && e.target.matches('.aiask') && e.target.querySelector('.aireq');
+  if (f) asked = { prompt: document.getElementById('aibar').dataset.prompt, text: f.value, field: f };
+});
+document.addEventListener('htmx:afterSwap', function (e) {
+  var info = e.detail.requestConfig;
+  if (info && /\/ai\/accept/.test(info.path) && !proposal()) asked = null;
+  var bar = document.getElementById('aibar'), f = bar && bar.querySelector('.aireq');
+  if (f && asked && f !== asked.field && asked.prompt === bar.dataset.prompt) {
+    if (!f.value) fillAsk(f, asked.text);
+    asked = null;
+  }
+});
+
+// AI: describe an image file dropped on the AI bar, pasted anywhere, or
+// picked with the 📎 - only in a new, empty prompt (the bar has
+// data-upload). The answer is its proposal; the bar shows the job meanwhile.
+function aiBar() { var b = document.getElementById('aibar'); return b && b.hasAttribute('data-upload') ? b : null; }
+function describeFile(file) {
+  var bar = aiBar();
+  if (!bar || !file) return;
+  if (!/^image\//.test(file.type)) { toast('That is not an image.'); return; }
+  var fd = new FormData();
+  fd.append('file', file, file.name || 'pasted image');
+  var ta = document.getElementById('editor-' + bar.dataset.prompt);
+  fd.append('text', ta ? ta.value : '');
+  fetch('/prompts/' + bar.dataset.prompt + '/ai/describe' + location.search, {
+    method: 'POST', body: fd, credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+  }).then(function (r) {
+    return r.text().then(function (t) {
+      if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
+      var now = aiBar();
+      if (!now) return;
+      now.outerHTML = t;
+      htmx.process(aiBar());
+    });
+  }, function () { toast('sloppator is not reachable.'); });
+}
+document.addEventListener('change', function (e) {
+  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) describeFile(e.target.files[0]);
+});
+document.addEventListener('dragover', function (e) {
+  var bar = e.target.closest && e.target.closest('#aibar[data-upload]');
+  if (!bar || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
+  e.preventDefault();
+  bar.classList.add('dropping');
+});
+document.addEventListener('dragleave', function (e) {
+  var bar = e.target.closest && e.target.closest('#aibar');
+  if (bar && !bar.contains(e.relatedTarget)) bar.classList.remove('dropping');
+});
+document.addEventListener('drop', function (e) {
+  var bar = e.target.closest && e.target.closest('#aibar[data-upload]');
+  if (!bar || !e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  bar.classList.remove('dropping');
+  describeFile(e.dataTransfer.files[0]);
+});
+document.addEventListener('paste', function (e) {
+  if (!aiBar() || !e.clipboardData) return;
+  var items = e.clipboardData.items || [];
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
+      e.preventDefault();
+      describeFile(items[i].getAsFile());
+      return;
+    }
+  }
+});
+// What became of an AI job: tell about an error (an answer shows in the bar).
+// (app.js is deferred: <body> exists; the mig:* events do not bubble.)
+document.body.addEventListener('mig:ai', function (e) {
+  var n;
+  try { n = JSON.parse(e.detail.data || '{}'); } catch (_) { return; }
+  var bar = document.getElementById('aibar');
+  if (!bar || String(n.prompt) !== bar.dataset.prompt) return;
+  if (n.error) { toast('AI: ' + n.error, 15000); return; }
+});
+
+// No flicker: a swapped region comes with new <img> elements, which stay
+// blank until loaded and decoded. An image that was there before keeps its old
+// element; on the stage, the old picture stays until the new one is ready.
+// (Observers run after the swap, before anything is painted.)
+function imgsIn(records, key) {
+  var out = [];
+  records.forEach(function (r) {
+    r[key].forEach(function (n) {
+      if (n.nodeType !== 1) return;
+      if (n.matches('img')) out.push(n);
+      else out.push.apply(out, n.querySelectorAll('img'));
+    });
+  });
+  return out;
+}
+var imgKeeper = new MutationObserver(function (records) {
+  var old = imgsIn(records, 'removedNodes').filter(function (i) { return !i.isConnected && i.complete && i.naturalWidth; });
+  if (!old.length) return;
+  var bySrc = new Map(), was = null;
+  old.forEach(function (i) {
+    if (i.classList.contains('full') && !i.classList.contains('wait')) was = i;
+    else bySrc.set(i.src, i);
+  });
+  imgsIn(records, 'addedNodes').forEach(function (n) {
+    if (!n.isConnected || old.indexOf(n) >= 0) return;
+    if (!n.classList.contains('full')) {
+      var o = bySrc.get(n.src);
+      if (o) { bySrc.delete(n.src); n.replaceWith(o); }
+      return;
+    }
+    if (!was) return;
+    var keep = was;
+    was = null;
+    keep.classList.remove('was');
+    if (keep.src === n.src) { n.replaceWith(keep); return; }
+    keep.classList.add('was');
+    n.classList.add('wait');
+    n.after(keep);
+    function show() { n.classList.remove('wait'); if (keep.parentNode === n.parentNode) keep.remove(); }
+    n.decode().then(show, show);
+  });
+  imgKeeper.takeRecords(); // its own changes: not to be undone in turn
+});
+imgKeeper.observe(document.body, { childList: true, subtree: true });
+
+// Token field (after tool_mulib's autocompletemany): the ticked things are
+// pills in front of a text input; typing, a click or an arrow lists the
+// others. Each pill holds its checkbox, so the form needs nothing from here.
+function tokInput(box) { return box.querySelector('input[type=text]'); }
+function tokLeft(box, q) {
+  return Array.prototype.filter.call(box.querySelectorAll('.token'), function (t) {
+    return !t.querySelector('input').checked && t.children[1].textContent.toLowerCase().indexOf(q.trim().toLowerCase()) >= 0;
+  });
+}
+function tokClose(box, keep) {
+  var i = tokInput(box);
+  box.querySelector('ul').hidden = true;
+  i.setAttribute('aria-expanded', 'false');
+  i.removeAttribute('aria-activedescendant');
+  if (!keep) i.value = ''; // not chosen: it must not look like a value
+}
+function tokActive(box, n) {
+  var all = box.querySelectorAll('li[role]'), i = tokInput(box);
+  all.forEach(function (l, k) { l.classList.toggle('on', k === n); l.setAttribute('aria-selected', String(k === n)); });
+  if (all[n]) { i.setAttribute('aria-activedescendant', all[n].id); all[n].scrollIntoView({ block: 'nearest' }); }
+  else i.removeAttribute('aria-activedescendant');
+}
+function tokOpen(box) {
+  var ul = box.querySelector('ul'), i = tokInput(box), left = tokLeft(box, i.value);
+  ul.replaceChildren.apply(ul, left.map(function (t, n) {
+    var li = document.createElement('li');
+    li.id = ul.id + '-' + n;
+    li.setAttribute('role', 'option');
+    li.textContent = t.children[1].textContent;
+    li.token = t;
+    return li;
+  }));
+  if (!left.length) {
+    var none = document.createElement('li');
+    none.textContent = i.value.trim() ? 'Nothing like that.' : 'All of them are in.';
+    ul.append(none);
+  }
+  ul.hidden = false;
+  i.setAttribute('aria-expanded', 'true');
+  tokActive(box, 0);
+}
+function tokSet(box, token, on) {
+  var i = tokInput(box);
+  token.querySelector('input').checked = on;
+  if (on) i.before(token); // in the order they were added
+  i.setCustomValidity(box.querySelector('.token :checked') ? '' : 'Add at least one.');
+  tokClose(box);
+  i.focus();
+  box.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.addEventListener('mousedown', function (e) {
+  if (e.target.closest('.tokens li')) e.preventDefault(); // the field keeps the focus
+});
+document.addEventListener('click', function (e) {
+  var box = e.target.closest('.tokens');
+  if (!box) return;
+  var li = e.target.closest('li'), b = e.target.closest('.token button');
+  if (li) { if (li.token) tokSet(box, li.token, true); }
+  else if (b) tokSet(box, b.closest('.token'), false);
+  else if (!e.target.closest('.token')) { tokInput(box).focus(); tokOpen(box); }
+});
+document.addEventListener('input', function (e) {
+  if (e.target.matches && e.target.matches('.tokens input[type=text]')) tokOpen(e.target.closest('.tokens'));
+});
+document.addEventListener('focusout', function (e) {
+  if (e.target.matches && e.target.matches('.tokens input[type=text]')) tokClose(e.target.closest('.tokens'));
+});
+document.addEventListener('keydown', function (e) {
+  if (!e.target.matches || !e.target.matches('.tokens input[type=text]') || e.isComposing) return;
+  var box = e.target.closest('.tokens'), open = !box.querySelector('ul').hidden;
+  var all = Array.prototype.slice.call(box.querySelectorAll('li[role]')), n = all.findIndex(function (l) { return l.classList.contains('on'); });
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!open) tokOpen(box);
+    else if (all.length) tokActive(box, (n + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length);
+  } else if (e.key === 'Enter' && open) {
+    e.preventDefault();
+    if (all[n]) tokSet(box, all[n].token, true);
+  } else if (e.key === 'Escape' && open) {
+    e.preventDefault(); // only the list closes, the dialog stays
+    tokClose(box);
+  } else if (e.key === 'Backspace' && !e.target.value && !e.repeat) {
+    var on = box.querySelectorAll('.token:has(:checked)');
+    if (on.length) tokSet(box, on[on.length - 1], false);
+  }
+});

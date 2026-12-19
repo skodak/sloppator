@@ -1,0 +1,88 @@
+{{define "status"}}<div id="status" class="status" hx-get="/col/status" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
+{{- with .Queue}}
+  <button type="button" class="statusbtn{{if not (or .Running .Total)}} idle{{end}}" hx-get="/dlg/queue" hx-target="#dlgbody" hx-swap="innerHTML" title="Queue">
+  {{- if .Running}}
+    {{with .Running.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
+    <span class="st"><b>{{.Running.Label}}</b><small>{{.Running.Stage}}{{if .Running.Total}} {{.Running.Step}}/{{.Running.Total}}{{end}}{{if .Total}} · {{.Total}} waiting{{end}}</small></span>
+  {{- else if .Total}}<span class="st"><b>{{.Total}} waiting</b><small>starting…</small></span>
+  {{- else}}<span class="st"><small>Queue idle</small></span>{{end -}}
+  </button>
+{{- end}}
+</div>{{end}}
+
+{{/* The running job stays in view when the column scrolls (.pjrun is sticky),
+     the waiting ones scroll away. */}}
+{{define "pjobs"}}<div id="pjobs" class="pjobs" hx-get="/col/pjobs" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
+{{- with .Queue}}{{range .Prompt}}{{if and (ne .Lane "chat") (eq .State "running")}}
+  <div class="pjrun"><div class="pjob run">
+    <div class="pprev">{{with .PreviewURL}}<img src="{{.}}" alt="preview">{{else}}<div class="noprev"></div>{{end}}
+      <button type="button" class="stopjob" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)">×</button></div>
+    <div class="pjinfo"><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
+      <small>{{.What}}</small>
+      {{if .Total}}<progress max="{{.Total}}" value="{{.Step}}"></progress>{{end}}</div>
+  </div></div>{{end}}{{end}}
+  {{- if gt .Waiting 1}}{{with index .Prompt 0}}
+  <button type="button" class="pjcancel" hx-post="/prompts/{{.PromptID.Int64}}/cancel-queued" hx-swap="none" title="Cancel this prompt's waiting jobs (stop the running one with its ×)">Cancel {{$.Queue.Waiting}} waiting</button>
+  {{- end}}{{end}}{{range .Prompt}}{{if and (ne .Lane "chat") (ne .State "running")}}
+  <div class="pjob">
+    <div class="pjinfo"><span>waiting{{if eq .Lane "background"}} (bg){{end}}</span>
+      <small>{{.What}}</small></div>
+    {{if eq .State "queued"}}<button type="button" class="x" hx-post="/jobs/{{.ID}}/cancel" hx-swap="none" title="Cancel">×</button>{{end}}
+  </div>{{end}}
+{{- end}}{{end -}}
+</div>{{end}}
+
+{{define "queuedialog"}}<div class="dlgform queue">
+  <h2>Queue</h2>
+  {{template "queuelist" .}}
+  <div class="btns">
+    <button type="button" class="danger" hx-post="/queue/clear" hx-swap="none" title="Cancel every waiting job; the running one goes on (Stop it above)">Cancel all waiting</button>
+    <button type="button" hx-post="/queue/clear" hx-vals='{"lane":"background"}' hx-swap="none">Cancel background only</button>
+    <span class="sp"></span>
+    <button type="button" data-dlgclose>Close</button>
+  </div>
+</div>{{end}}
+
+{{define "queuelist"}}<div id="queuelist" class="qlist" hx-get="/dlg/queue?inner=1" hx-trigger="mig:queue from:body, mig:job from:body" hx-swap="outerHTML">
+{{- with .Queue}}
+  {{with .Running}}<h3>Running</h3>
+  <div class="qrow run">{{with .PreviewURL}}<img src="{{.}}" alt="">{{end}}
+    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
+    <span class="sp"></span><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
+    <button type="button" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)">Stop</button></div>{{end}}
+  <h3>Waiting{{if .Total}} ({{.Total}}){{end}}</h3>
+  {{range .Queued}}<div class="qrow">
+    <span class="lane {{.Lane}}">{{.Lane}}</span>
+    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
+    <span class="sp"></span>
+    <button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"{{.Lane}}","first":"1"}' hx-swap="none" title="To the front of its lane">↑</button>
+    {{if eq .Lane "priority"}}<button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"background"}' hx-swap="none" title="Move to background">bg</button>
+    {{else}}<button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"priority"}' hx-swap="none" title="Move to priority">prio</button>{{end}}
+    <button type="button" hx-post="/jobs/{{.ID}}/cancel" hx-swap="none" title="Cancel">×</button>
+  </div>{{else}}<p class="hint">Nothing waiting.</p>{{end}}
+  {{if .Hidden}}<p class="hint">and {{.Hidden}} more</p>{{end}}
+  {{if .Recent}}<h3>Recent</h3>
+  {{range .Recent}}<div class="qrow {{.State}}">
+    <span class="lane">{{.State}}</span>
+    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
+    <span class="sp"></span>
+    {{if ne .State "done"}}<button type="button" hx-post="/jobs/{{.ID}}/retry" hx-swap="none">Retry</button>{{end}}
+  </div>{{with .Error}}<div class="qerr">{{.}}</div>{{end}}{{end}}{{end}}
+{{- end}}
+</div>{{end}}
+
+{{define "batchdialog"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/folders/{{.FolderID}}/batch" hx-swap="none">
+  <h2>Batch: {{.Path}}</h2>
+  <div class="warnbox"><span aria-hidden="true">⚠</span><div><b>Warning</b><br>This feature is very addictive. Are you sure you want to risk it?</div></div>
+  <p>{{.All}} prompt{{if ne .All 1}}s{{end}} with text here and below, {{.Needs}} marked needs work. Each uses its own config and current revision; the jobs run in the background lane.</p>
+  <label class="chk"><input type="checkbox" name="needs_work" value="1"{{if .Needs}} checked{{end}}> Only prompts that need work</label>
+  <label class="chk"><input type="checkbox" name="recursive" value="1" checked> Include subfolders</label>
+  <label>Images per prompt <select name="count"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></label>
+  <label>Size <select name="size">{{range .Sizes}}<option{{if eq . "512x512"}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">Queue</button>
+  </div>
+</form>
+{{end}}{{end}}

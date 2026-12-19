@@ -1,0 +1,213 @@
+# Sloppator: notes for agents (and the odd human)
+
+Single-user web UI and CLI for making images with
+[mlx-serve](https://github.com/ddalcu/mlx-serve): write and version prompts,
+generate many seeds cheaply, keep the good ones, rerun the weak ones later.
+Go, SQLite, htmx, one small script. This file holds the rules, the design and
+the plan; keep it true when you change something it describes.
+
+## Rules
+
+- **Never lose the user's data.** A stash (below) is never wiped. A change of
+  `schema.sql` needs a step in `go/internal/store/upgrade.go`; a released step
+  is never edited.
+- **Never test on the default stash.** Use `--stash=` with a scratch folder, or
+  a scratch `HOME`, its own `web.listen` port and a fake mlx-serve. Try schema
+  upgrades on a copy of a real database.
+- **Prompt text is sacred.** No trimming, reflowing or normalizing between
+  editor and model: one line break changes the image. The only conversion is
+  `\r\n` to `\n` where text enters.
+- **History is immutable.** Versions are only added (or deleted by the user);
+  an image records everything it was made from, so later edits of config,
+  prompts or snippets never change what an old image says.
+- **Nothing inline in HTML.** The CSP forbids inline script and style. Set CSS
+  variables from `app.js` when a value is dynamic.
+- **No build step, no CDN, no new JavaScript library** without asking. Same for
+  new Go modules; pure Go only (no cgo).
+- Linux and macOS, both required. No Windows.
+- Leave committing to the user unless asked.
+
+## Commands
+
+    make build      # bin/sloppator
+    make install    # build, and link it into ~/.local/bin
+    make test vet fmt-check
+    make build-static   # dist/: Linux amd64/arm64, macOS arm64, with LICENSE and NOTICE
+
+A new or updated Go module, or htmx: update `NOTICE` with its license.
+
+## Code
+
+    go/cmd/sloppator/    CLI, --web, --stash; oldhome.go moves ~/.migwebui (the old name)
+    go/internal/config/  config.json
+    go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
+    go/internal/mlx/     HTTP client of mlx-serve (images, chat)
+    go/internal/gen/     one image: config + prompt to request, replay, upscale
+    go/internal/ai/      chat tasks and their instruction files
+    go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
+
+`mig:` events and `mig.` localStorage keys come from the old name and stay.
+
+## Words
+
+- **Stash**: one folder with everything: `config.json`, `password`,
+  `instructions/`, `database.sqlite`, `images/`. Default `~/.sloppator`, another
+  with `--stash=DIR` on any command. Stashes are independent; cookies carry the
+  listen port so that two can be open at once.
+- **Folder**: nested to any depth, ordered by hand. Its only inherited setting
+  is the config (nearest set one wins). Names are path segments
+  (`[a-zA-Z0-9][a-zA-Z0-9_-]*`, 64 at most, unique among siblings ignoring
+  case). Users name the levels; the app gives them no meaning.
+- **Prompt**: an item in a folder, shown as its image. Has versions, images, a
+  draft, a needs-work flag and optionally its own config. Addressed by id; the
+  title is only for show.
+- **Version** ("revision" and "rev7" in everything the user sees; `version` in
+  code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
+  `restore`, `cli`, `copy`) and a note. Made by "Save changes", by Generate when
+  the text differs, by Accept and by Restore. Typing only autosaves the draft.
+- **Image**: belongs to one prompt and the version it was made from. Named by a
+  UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
+  the PNG; the uuid is the link back. One star per prompt picks its tile.
+- **Config** ("model" in the UI): a named entry of `config.json`: model, LoRAs,
+  default size, steps, guidance, negative prompt.
+
+## How it works
+
+**Queue.** The Mac does one thing at a time, so everything goes through one
+stored queue (`jobs`) and one request at a time. Lanes, in order: chat, priority
+(Generate), background (many images, ASAP unticked). Within a lane, jobs of the
+same model run together. Jobs found running at startup are queued again. The
+CLI bypasses the queue on purpose and just fails when something is wrong.
+
+**AI.** Write (empty editor), improve, describe an image. Every answer is a
+proposal shown as a diff. Accept saves unsaved edits as a version and then the
+answer as the next one; Discard leaves the draft alone. While a proposal shows,
+Save, Show changes and Generate are off, as they would act on text it hides. Calls
+are stateless; the fixed instructions come first to keep mlx-serve's prefix
+cache useful; reasoning is off.
+Ready-made requests (`ai/requests.md`, `## Name` and the text below) and the
+user's own (`instructions/requests.md` in the stash, "My AI requests…") are in the
+⋮ menu beside the Ask field, with "Describe image". They only fill the field, to be changed before
+sending. A discarded or failed request comes back into it. Titles and version
+notes take a request's first line, so start one with a short line.
+
+**Generating.** Seeds are random or typed; a typed seed stays until cleared, to
+compare versions. Sizes come from `sizes` in the config file. Changing the model
+moves a size left at the default to the new default. Redraw (`upscale` in code
+and database; a click on an image's size or model) is image-to-image from the
+stored PNG at strength 0.5, in another size, with other models (one image each)
+or both; the result belongs to the same version. It can make a row of
+variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which change
+expressions, hair and other small details, or random seeds, which the user finds often
+give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
+images. "rev7" beside them shows the text; "Copy to prompt" puts it into
+the editor as an unsaved change. Replay (resend the exact stored request) has a
+route but no button for now: it confused people.
+
+**Live updates.** One SSE stream per page (`/events`). Events are hints without
+content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch
+themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai`, `reload`. A change
+calls `settle()`, which also notices changes made by the CLI.
+
+**Access.** Password login, CSRF cookie and token, Origin and Fetch Metadata
+checks, a Host allow-list (`web.hosts`), strict CSP. Listens on loopback
+(`web.listen`), also behind a local HTTPS proxy; `--host=ADDR[:PORT]` changes it
+for one run, as `--endpoint=URL` does for mlx-serve. A password is required
+beyond loopback. On loopback it is optional: without a `password` file there is
+no login, but only `localhost` and loopback addresses are answered and proxied
+requests are refused.
+
+## Web UI
+
+Columns: folders, prompts, the prompt itself, history. Selecting replaces only
+what is to the right, and the selection is in the URL. The prompts column is
+headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
+☰, always in the top left corner, shows and hides the folders (kept per
+browser); dragging a prompt onto it shows them until the drop. The queue status
+sits under the prompts, to be visible in both cases.
+
+- A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
+- Adding and rare actions live in ⋮ menus, not in headings. A menu is the
+  `<template>` inside its button, shown in the shared `#menu` popover, so that a
+  refresh of the column does not close it. A click that closes a menu does
+  nothing else.
+- Bulk picking exists only in the whole-page history, never on the main page.
+- Buttons say what they do ("Delete prompt", "Save changes") and hide when they
+  have nothing to do.
+- "Show changes" compares the editor with the current version, whitespace
+  always marked: there is no mode to hide a changed line break.
+- Colours are the tokens at the top of `app.css`: swamp greens, nearly neutral
+  around images, text contrast at least 4.5:1 in light and dark.
+- English only, desktop browser first.
+
+Traps:
+
+- The editor is a plain `<textarea>`, and its undo stack must survive. It is
+  `hx-preserve`d and never inside a refreshed region. New text goes in with
+  `execCommand('insertText')` (`mig:settext`), never `.value`, and only while
+  the field is visible.
+- Templates write `<textarea>` plus a newline before the text: the HTML parser
+  drops the first newline.
+- A region is replaced at any moment. State that must survive goes on `<html>`,
+  in a CSS variable or in `app.js`, and is put back after the swap. Do not put a
+  button into a region that an autosave swaps: it can vanish under a click.
+- New `<img>` elements are blank until decoded, which flickers. `app.js` puts
+  the old elements back after a swap and holds the old stage picture.
+- An instant answer can beat the region that waits for it (see `load delay` in
+  `ai.html`).
+- In browser tests, wait until htmx has bound the swapped content; a click
+  right after it appears is lost.
+
+## Learned about the models
+
+Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
+
+- A seed repeats an image only with everything else equal. Another size or
+  guidance gives an unrelated picture; resending the same request gives the same
+  bytes.
+- One added line break keeps the layout but changes details. Markdown or prose
+  matters less than line breaks, and markup is not drawn into the image.
+- The negative prompt acts only with guidance above 1, and even then barely.
+  Turbo models run without guidance, so there is no field for it.
+- Upscaling at strength 0.5 is sharper than 0.3 and keeps the composition.
+
+## Plan
+
+Data model, web shell, browsing and editing, queue and generation, and AI are
+done. Next:
+
+1. **Snippets**, reusable text. Tables exist (`snippets`, `template_values`) but
+   predate this design and will need an upgrade step.
+   - An item in a folder beside prompts, with a name and one Markdown text,
+     versioned like a prompt. Prompts are Mustache templates
+     (`cbroglie/mustache`, no escaping): `{{> Rooftop/hero}}`.
+   - Headings address parts: `{{> Rooftop/hero#outfit/winter}}` is the text
+     directly under that heading, up to the next heading of any level. Without
+     `#`: the text before the first heading. A snippet's heading lines are not
+     sent. Two equal sibling headings are an error on save.
+   - Names work like symlinks: renaming does not touch references, so a new
+     snippet under the old name replaces the content everywhere. The rename
+     dialog says where it is used and offers to update.
+   - `{{> Rooftop/hero@128#outfit}}` pins a revision; it covers that snippet's
+     own text only.
+   - A cache table of which text uses which path and heading, by path and not by
+     id, refreshed on save and rebuildable.
+   - Filled in when Generate is pressed. A missing one is marked and turns
+     Generate off; a literal `{{…}}` never reaches the model. Old versions and
+     names are kept, so missing text can be found again.
+   - Proposed: no separate values, only on/off switches (`{{#rain}}…{{/rain}}`).
+     No lambdas, no set-delimiter tags.
+   - The AI must keep tags as they are; a dropped or new tag is flagged.
+   - The dialog behind an image's "rev7" shows the text with its tags; a
+     checkbox there shows it filled in, as it was sent with that image.
+2. **Search** through all versions, snippets, titles and folder names (the FTS5
+   index is already filled); an image uuid or file name jumps to its image.
+3. **Models page**: users build their own virtual models (today's configs) with
+   New, Duplicate, Edit, Delete, "Try it". Referred to by name, like snippets.
+   Proposed: in the database, imported once from `config.json`. To check: can
+   mlx-serve list its models and LoRAs?
+4. **Decks**: an ordered list of images from any prompt, as an item in folders,
+   filled from picks in the whole-page history and read like manga: endless
+   scroll or pages.
+5. Later: backup (`VACUUM INTO` for the database, never a copy of the file in
+   use), image upload to vary or edit, a view of all starred images.

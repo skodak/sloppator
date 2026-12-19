@@ -1,0 +1,125 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/skodak/sloppator/go/internal/mlx"
+)
+
+type fake struct {
+	req    mlx.ChatRequest
+	answer string
+}
+
+func (f *fake) Chat(_ context.Context, req mlx.ChatRequest, on func(string)) (string, error) {
+	f.req = req
+	if on != nil {
+		on(f.answer)
+	}
+	return f.answer, nil
+}
+
+func TestClean(t *testing.T) {
+	for in, want := range map[string]string{
+		"  A cat.  ":                     "A cat.",
+		"```\nA cat.\n```":               "A cat.",
+		"```text\nA cat on a roof.\n```": "A cat on a roof.",
+		"Prompt: A cat.":                 "A cat.",
+		`"A cat."`:                       "A cat.",
+		"“A cat.”":                       "A cat.",
+		`"A" cat and a "dog"`:            `"A" cat and a "dog"`,
+		"A sign that reads \"OPEN\".":    "A sign that reads \"OPEN\".",
+		"<<<\nA cat at night.\n>>>\n```": "A cat at night.",
+		"A cat.\n```":                    "A cat.",
+	} {
+		if got := Clean(in); got != want {
+			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestInstructions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "instructions")
+	if err := EnsureInstructions(dir); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "improve.md"), []byte("MY RULES"), 0o600)
+	if err := EnsureInstructions(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := Instructions(dir, Improve); got != "MY RULES" {
+		t.Errorf("edited file not used: %q", got)
+	}
+	if got := Instructions(dir, Write); !strings.Contains(got, "Answer with the prompt text only") {
+		t.Errorf("default write: %q", got)
+	}
+	os.Remove(filepath.Join(dir, "describe.md"))
+	if got := Instructions(dir, Describe); !strings.Contains(got, "recreate it") {
+		t.Errorf("fallback: %q", got)
+	}
+}
+
+func TestRun(t *testing.T) {
+	f := &fake{answer: "```\nA cat at night.\n```"}
+	dir := t.TempDir()
+	got, err := Run(context.Background(), f, "chat-model", dir, Spec{Task: Improve, Request: "at night", BaseText: "A cat."}, "", nil)
+	if err != nil || got != "A cat at night." {
+		t.Fatalf("%q %v", got, err)
+	}
+	if f.req.Model != "chat-model" || f.req.EnableThinking || len(f.req.Messages) != 2 {
+		t.Errorf("request %+v", f.req)
+	}
+	if u := f.req.Messages[1].Content.(string); !strings.Contains(u, "<<<\nA cat.\n>>>") || !strings.Contains(u, "Change: at night") {
+		t.Errorf("user message %q", u)
+	}
+	if _, err := Run(context.Background(), f, "m", dir, Spec{Task: Improve, BaseText: "x"}, "", nil); err == nil {
+		t.Error("improve without a request")
+	}
+	if _, err := Run(context.Background(), f, "m", dir, Spec{Task: Write}, "", nil); err == nil {
+		t.Error("write without anything")
+	}
+	f.answer = "  "
+	if _, err := Run(context.Background(), f, "m", dir, Spec{Task: Write, Request: "a cat"}, "", nil); err == nil {
+		t.Error("empty answer")
+	}
+	f.answer = "A red square."
+	if _, err := Run(context.Background(), f, "m", dir, Spec{Task: Describe, ImageID: 3}, "data:image/jpeg;base64,AA==", nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(f.req.Messages[1])
+	if !strings.Contains(string(raw), `"type":"image_url"`) {
+		t.Errorf("describe message %s", raw)
+	}
+}
+
+func TestImageDataURL(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 3000, 1500))
+	for x := 0; x < 3000; x++ {
+		src.Set(x, 10, color.NRGBA{255, 0, 0, 255})
+	}
+	var b bytes.Buffer
+	png.Encode(&b, src)
+	u, err := ImageDataURL(b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(u, "data:image/jpeg;base64,"))
+	img, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil || img.Bounds().Dx() != 1024 || img.Bounds().Dy() != 512 {
+		t.Fatalf("%v %v", img.Bounds(), err)
+	}
+	if _, err := ImageDataURL([]byte("not an image")); err == nil {
+		t.Error("garbage accepted")
+	}
+}

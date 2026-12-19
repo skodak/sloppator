@@ -1,0 +1,373 @@
+package webui
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// act posts like htmx does: CSRF header, same origin.
+func (c *client) act(path string, form url.Values) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("X-CSRF-Token", c.cookies[csrfCookie])
+	req.Header.Set("Origin", "https://"+c.host)
+	return c.do(req)
+}
+
+func must(t *testing.T, rec *httptest.ResponseRecorder, code int, contains ...string) string {
+	t.Helper()
+	body := rec.Body.String()
+	if rec.Code != code {
+		t.Fatalf("status %d, want %d: %s", rec.Code, code, body)
+	}
+	for _, s := range contains {
+		if !strings.Contains(body, s) {
+			t.Fatalf("response lacks %q:\n%s", s, body)
+		}
+	}
+	return body
+}
+
+func pngBytes(t *testing.T) []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestBrowseAndEdit(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg.Configs = map[string]config.Preset{"default": {}, "fast": {}}
+	c := newClient(t, s.Handler())
+	c.login(t)
+
+	// Folders: dialog, create (bad name re-renders), nested create.
+	must(t, c.get("/dlg/folder?parent=0"), 200, "New folder", `name="name"`)
+	must(t, c.act("/folders", url.Values{"name": {"bad name"}, "parent": {"0"}}), 200, "Folder names are letters")
+	rec := c.act("/folders", url.Values{"name": {"Comic"}, "parent": {"0"}})
+	if rec.Code != 204 || !strings.HasPrefix(rec.Header().Get("HX-Redirect"), "/?folder=") {
+		t.Fatalf("create folder: %d %v", rec.Code, rec.Header())
+	}
+	comic, _ := st.FolderByPath("Comic")
+	must(t, c.act("/folders", url.Values{"name": {"ch1"}, "parent": {itoa(comic.ID)}}), 204)
+	ch1, _ := st.FolderByPath("Comic/ch1")
+	must(t, c.get("/dlg/folder?parent="+itoa(ch1.ID)), 200, "  ch1")
+	// Rename + config.
+	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "config": {"fast"}}), 204)
+	if f, _ := st.Folder(ch1.ID); f.Name != "Ch1" || f.ConfigName.String != "fast" {
+		t.Errorf("folder update: %+v", f)
+	}
+
+	// Prompt: new, draft, save twice, title/config/needs-work.
+	rec = c.act("/prompts", url.Values{"folder": {itoa(ch1.ID)}})
+	if rec.Code != 204 {
+		t.Fatalf("new prompt: %d %s", rec.Code, rec.Body)
+	}
+	ps, _ := st.Prompts(ch1.ID)
+	pid := itoa(ps[0].ID)
+	q := "?folder=" + itoa(ch1.ID) + "&prompt=" + pid
+	body := must(t, c.get("/"+q), 200, "No text yet", `id="editor-`+pid+`"`, "fast (inherited)")
+	if !strings.Contains(body, "<textarea") || !strings.Contains(body, "\n</textarea>") {
+		t.Error("textarea must start with a newline")
+	}
+	must(t, c.act("/prompts/"+pid+"/draft"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "Unsaved changes")
+	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "rev1 saved")
+	if v, _ := st.LatestVersion(ps[0].ID); v.Text != "\nA cat\n on a roof" {
+		t.Errorf("stored %q", v.Text)
+	}
+	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
+	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<")
+	_ = body
+	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}, "needs_work": {"1"}}), 200, `value="Cat"`, "checked")
+	must(t, c.act("/prompts/"+pid+"/config"+q, url.Values{"config": {"default"}}), 200, `id="runcfg"`, `value="default" selected`)
+	if rec := c.act("/prompts/"+pid+"/config"+q, url.Values{"config": {"nope"}}); rec.Code != 400 {
+		t.Errorf("unknown config: %d", rec.Code)
+	}
+
+	// Diff v1 -> current, both modes, then Restore.
+	v1, _ := st.Versions(ps[0].ID)
+	v1id := itoa(v1[1].ID)
+	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "rev1 → rev2", "<ins>black </ins>")
+	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&exact=1"), 200, `<span class="ws">·</span>`)
+	rec = c.act("/versions/"+v1id+"/restore"+q, nil)
+	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), `"mig:settext"`) {
+		t.Fatalf("restore: %d %v", rec.Code, rec.Header())
+	}
+	if v, _ := st.LatestVersion(ps[0].ID); v.Number != 3 || v.Source != "restore" || v.Text != "\nA cat\n on a roof" {
+		t.Errorf("restored %+v", v)
+	}
+
+	// Images: listed new once, then seen; favorite; delete + undo; files.
+	vs, _ := st.Versions(ps[0].ID)
+	img := &store.Image{PromptID: ps[0].ID, VersionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 77}
+	if err := st.AddImage(img, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	img2 := &store.Image{PromptID: ps[0].ID, VersionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 78}
+	if err := st.AddImage(img2, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, "2 new", "/img/"+img2.UUID+".thumb")
+	// The page shows the newest image: only that one is seen.
+	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="dot"`) != 1 || !strings.Contains(body, "seed 78") {
+		t.Errorf("page: want one dot and seed 78:\n%s", body)
+	}
+	if n, _ := st.UnseenTotal(); n != 1 {
+		t.Errorf("unseen after page = %d, want 1", n)
+	}
+	// Showing the other on the stage sees it too.
+	must(t, c.get("/col/stage"+q+"&image="+itoa(img.ID)), 200, "seed 77")
+	if body := c.get("/col/strip" + q).Body.String(); strings.Contains(body, `class="dot"`) {
+		t.Error("still new after showing both")
+	}
+	if _, err := st.DeleteImage(img2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := c.get("/img/" + img.UUID); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("png: %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if rec := c.get("/img/" + img.UUID + ".thumb"); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Errorf("thumb: %d", rec.Code)
+	}
+	for _, bad := range []string{"../database.sqlite", "01234567-89ab-cdef-0123-456789abcdef"} {
+		if rec := c.get("/img/" + url.PathEscape(bad)); rec.Code != 404 {
+			t.Errorf("img %q: %d", bad, rec.Code)
+		}
+	}
+	iq := q + "&image=" + itoa(img.ID)
+	must(t, c.act("/images/"+itoa(img.ID)+"/favorite"+iq, url.Values{"on": {"1"}}), 200, `aria-pressed="true"`, "★")
+	must(t, c.get("/"+iq), 200, `hx-get="/dlg/images/delete?`, "&amp;id="+itoa(img.ID))
+	must(t, c.get("/dlg/images/delete"+iq+"&id="+itoa(img.ID)), 200, "Delete this image?", `name="id" value="`+itoa(img.ID)+`"`)
+	rec = c.act("/images/delete"+iq, url.Values{"id": {itoa(img.ID)}})
+	body = must(t, rec, 200, "Image deleted.", "Undo")
+	if rec.Header().Get("HX-Push-Url") != "/"+q || !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:seldone") {
+		t.Errorf("delete headers: %v", rec.Header())
+	}
+	must(t, c.get("/col/stage"+q), 200, "No images yet.")
+	token := body[strings.Index(body, "/undo/")+6:]
+	token = token[:strings.Index(token, `"`)]
+	must(t, c.act("/undo/"+token, nil), 200)
+	if back, err := st.Image(img.ID); err != nil || !back.Favorite {
+		t.Errorf("undo: %+v %v", back, err)
+	}
+	if rec := c.act("/undo/"+token, nil); rec.Code != http.StatusGone {
+		t.Errorf("second undo: %d", rec.Code)
+	}
+
+	// Copy, move, reorder.
+	rec = c.act("/prompts/"+pid+"/copy", nil)
+	if rec.Code != 204 {
+		t.Fatalf("copy: %d", rec.Code)
+	}
+	ps, _ = st.Prompts(ch1.ID)
+	if len(ps) != 2 || ps[1].Latest.Source != "copy" || ps[1].Images != 0 {
+		t.Fatalf("after copy: %+v", ps)
+	}
+	must(t, c.act("/prompts/"+itoa(ps[1].ID)+"/move", url.Values{"folder": {itoa(comic.ID)}, "index": {"0"}}), 204)
+	must(t, c.act("/folders/"+itoa(ch1.ID)+"/move", url.Values{"parent": {"0"}, "index": {"0"}}), 204)
+	if rec := c.act("/folders/"+itoa(comic.ID)+"/move", url.Values{"parent": {itoa(comic.ID)}}); rec.Code != 400 {
+		t.Errorf("folder into itself: %d", rec.Code)
+	}
+	if names := c.get("/col/folders").Body.String(); strings.Index(names, ">Ch1<") > strings.Index(names, ">Comic<") {
+		t.Error("Ch1 not first")
+	}
+
+	// Delete prompt and folder with their confirmations.
+	must(t, c.get("/dlg/prompt/"+pid+"/delete"), 200, "3 revisions", "1 image ")
+	rec = c.act("/prompts/"+pid+"/delete", nil)
+	if rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/?folder="+itoa(ch1.ID) {
+		t.Fatalf("delete prompt: %d %v", rec.Code, rec.Header())
+	}
+	must(t, c.get("/dlg/folder/"+itoa(comic.ID)+"/delete"), 200, "0 folders", "1 prompt<")
+	must(t, c.act("/folders/"+itoa(comic.ID)+"/delete", nil), 204)
+	// A selection naming deleted things falls back instead of failing.
+	must(t, c.get("/?folder="+itoa(comic.ID)+"&prompt="+pid), 200, "Select a folder")
+}
+
+func TestSelectionURLsNotEscaped(t *testing.T) {
+	s, st := newTestServer(t)
+	f, _ := st.MakeFolderPath("A")
+	p, _, _ := st.CreatePrompt(f.ID, "one", "edit")
+	st.SaveText(p.ID, "two", "edit", "")
+	c := newClient(t, s.Handler())
+	c.login(t)
+	body := c.get("/?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)).Body.String()
+	if strings.Contains(body, "%3d") || strings.Contains(body, "%26") {
+		t.Errorf("selection query percent-encoded in page")
+	}
+	if !strings.Contains(body, `hx-push-url="/?diff=`) {
+		t.Errorf("no plain push url")
+	}
+}
+
+func TestDeleteVersion(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "only revision")
+	if rec := c.act("/versions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 400 {
+		t.Errorf("deleting the only version: %d", rec.Code)
+	}
+	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
+	img := &store.Image{PromptID: p.ID, VersionID: v2.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
+	if err := st.AddImage(img, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.get("/"+q), 200, "/dlg/version/"+itoa(v2.ID)+"/delete", "/dlg/version/"+itoa(v1.ID)+"/delete")
+	must(t, c.get("/dlg/version/"+itoa(v2.ID)+"/delete"), 200, "Delete rev2?", "the current revision", "1 image made")
+	rec := c.act("/versions/"+itoa(v2.ID)+"/delete", nil)
+	if rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/"+q {
+		t.Fatalf("delete: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if cur, _ := st.LatestVersion(p.ID); cur.ID != v1.ID {
+		t.Errorf("current is v%d", cur.Number)
+	}
+	if _, err := st.Image(img.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("image: %v", err)
+	}
+	must(t, c.get("/"+q+"&diff="+itoa(v2.ID)+"&image="+itoa(img.ID)), 200, "\none</textarea>")
+}
+
+func TestBulkImageDelete(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	var ids []string
+	for i := 0; i < 3; i++ {
+		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: int64(i)}
+		if err := st.AddImage(img, pngBytes(t)); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, itoa(img.ID))
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	lo := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16",
+		LoRAs: []store.LoRA{{Path: "/l/a", Scale: 1}, {Path: "/l/b", Scale: 0.8}}}
+	if err := st.AddImage(lo, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/col/stage"+q+"&image="+itoa(lo.ID)), 200, `<span title="/l/a ×1, /l/b ×0.8">LoRA ×1×0.8</span>`)
+	if _, err := st.DeleteImage(lo.ID); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/col/strip"+q), 200, "data-wide", "data-seldelete")
+	must(t, c.get("/dlg/images/delete"+q+"&id="+ids[0]+"&id="+ids[2]+"&id=99999"), 200, "Delete 2 images?", "<b>0</b><br>rev1 default<br>16x16", "<b>2</b><br>rev1 default<br>16x16")
+	must(t, c.get("/dlg/images/delete"+q+"&id="+ids[2]), 200, "seed <b>2</b>", "Prompt #"+itoa(p.ID)+" <b>rev1</b>", "<b>default</b>", "<div>16x16</div>")
+	if rec := c.get("/dlg/images/delete" + q); rec.Code != 400 {
+		t.Errorf("nothing picked: %d", rec.Code)
+	}
+	body := must(t, c.act("/images/delete"+q, url.Values{"id": {ids[0], ids[2]}}), 200, "2 images deleted.")
+	if imgs, _ := st.Images(p.ID); len(imgs) != 1 || itoa(imgs[0].ID) != ids[1] {
+		t.Fatalf("left: %+v", imgs)
+	}
+	token := body[strings.Index(body, "/undo/")+6:]
+	token = token[:strings.Index(token, `"`)]
+	must(t, c.act("/undo/"+token, nil), 200)
+	if imgs, _ := st.Images(p.ID); len(imgs) != 3 {
+		t.Errorf("after undo: %d images", len(imgs))
+	}
+}
+
+func TestDiscardDraft(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _, _ := st.CreatePrompt(f.ID, "saved text", "edit")
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/draft"+q, url.Values{"text": {"edited"}}), 200, `class="edstatus dirty"`, "Unsaved changes")
+	// The dialog compares the editor's text, not the draft; whitespace counts.
+	show := "/dlg/prompt/" + itoa(p.ID) + "/changes" + q
+	must(t, c.act(show, url.Values{"text": {"saved text\n"}}), 200, "Changes since rev1", `<ins><span class="ws">↵</span>`, "Revert changes")
+	if b := must(t, c.act(show, url.Values{"text": {"saved text"}}), 200, "No changes."); strings.Contains(b, "Revert changes") {
+		t.Error("revert offered without changes")
+	}
+	empty, _ := st.CreateEmptyPrompt(f.ID)
+	if rec := c.act("/dlg/prompt/"+itoa(empty.ID)+"/changes"+q, url.Values{"text": {"x"}}); rec.Code != 404 {
+		t.Errorf("changes of a prompt without versions: %d", rec.Code)
+	}
+	rec := c.act("/prompts/"+itoa(p.ID)+"/discard"+q, nil)
+	body := must(t, rec, 200, `class="edstatus"`, "rev1 saved")
+	if strings.Contains(body, "dirty") || !strings.Contains(rec.Header().Get("HX-Trigger"), `"text":"saved text"`) {
+		t.Errorf("discard: %s %v", body, rec.Header())
+	}
+	if pr, _ := st.Prompt(p.ID); pr.DraftText.Valid {
+		t.Error("draft kept")
+	}
+}
+
+func TestDeleteMovesToNextImage(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
+	add := func(v int64) string {
+		img := &store.Image{PromptID: p.ID, VersionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		if err := st.AddImage(img, pngBytes(t)); err != nil {
+			t.Fatal(err)
+		}
+		return itoa(img.ID)
+	}
+	b, a, late := add(v2.ID), add(v2.ID), add(v1.ID) // History: a b | late
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	del := func(shown string, ids ...string) string {
+		return c.act("/images/delete"+q+"&image="+shown, url.Values{"id": ids}).Header().Get("HX-Push-Url")
+	}
+	if u := del(b, b); !strings.Contains(u, "image="+late) {
+		t.Errorf("after the middle one: %q", u)
+	}
+	if u := del(late, late); !strings.Contains(u, "image="+a) {
+		t.Errorf("after the last one: %q", u)
+	}
+	if u := del(a, a); u == "" || strings.Contains(u, "image=") {
+		t.Errorf("after the only one: %q", u)
+	}
+}
+
+func TestAutoShownImageStaysNew(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+	if err := st.AddImage(img, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	look := func(url, trigger string) int {
+		t.Helper()
+		r := httptest.NewRequest("GET", url, nil)
+		if trigger != "" {
+			r.Header.Set("HX-Trigger", trigger)
+		}
+		must(t, c.do(r), 200, img.UUID)
+		n, _ := st.UnseenTotal()
+		return n
+	}
+	if n := look("/col/stage"+q, "stage"); n != 1 {
+		t.Errorf("a refresh marked the newest image seen")
+	}
+	if n := look("/col/stage"+q+"&image="+itoa(img.ID), ""); n != 0 {
+		t.Errorf("opening the image left it new")
+	}
+}

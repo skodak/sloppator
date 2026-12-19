@@ -1,0 +1,771 @@
+package webui
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// maxBatch bounds one click: prompts × seeds.
+const maxBatch = 500
+
+// jobItem is a job as the queue views show it.
+type jobItem struct {
+	store.Job
+	Spec     gen.Spec
+	AI       ai.Spec // chat jobs
+	Label    string  // the prompt's title or first words
+	FolderID int64
+	// Running job only:
+	Stage      string
+	Step       int
+	Total      int
+	PreviewURL string
+	Partial    string // chat: the answer so far
+}
+
+// What describes the job: "generate 512x512 seed 7", "redraw #3 at 2048x2048".
+func (j jobItem) What() string {
+	if j.Lane == store.LaneChat {
+		return aiWhat(j.AI)
+	}
+	sp := j.Spec
+	switch sp.Origin {
+	case gen.Replay:
+		if sp.Seed != nil {
+			return fmt.Sprintf("replay #%d, seed %d", sp.SourceImageID, *sp.Seed)
+		}
+		return fmt.Sprintf("replay #%d", sp.SourceImageID)
+	case gen.Upscale:
+		s := fmt.Sprintf("redraw #%d at %s", sp.SourceImageID, sp.Size)
+		if sp.ConfigName != "" {
+			s += " with " + sp.ConfigName
+		}
+		if sp.Seed != nil {
+			s += fmt.Sprintf(", seed %d", *sp.Seed)
+		}
+		return s
+	}
+	s := sp.ConfigName
+	if sp.Size != "" {
+		s += " " + sp.Size
+	}
+	if sp.Seed != nil {
+		s += fmt.Sprintf(" seed %d", *sp.Seed)
+	}
+	return s
+}
+
+// queueView is the status indicator and the queue dialog.
+type queueView struct {
+	Running  *jobItem
+	Queued   []jobItem
+	Recent   []jobItem
+	Counts   map[string]int
+	Total    int
+	Hidden   int // queued jobs beyond what is listed
+	Prompt   []jobItem
+	Waiting  int // of Prompt, how many are queued
+	Failures int // recent failures shown
+}
+
+// jobItems labels jobs with their prompts (one lookup per prompt).
+func (s *Server) jobItems(jobs []store.Job) []jobItem {
+	labels := map[int64]store.Prompt{}
+	out := make([]jobItem, 0, len(jobs))
+	for _, j := range jobs {
+		it := jobItem{Job: j}
+		if j.Lane == store.LaneChat {
+			_ = json.Unmarshal(j.Params, &it.AI)
+		} else {
+			_ = json.Unmarshal(j.Params, &it.Spec)
+		}
+		if j.PromptID.Valid {
+			p, ok := labels[j.PromptID.Int64]
+			if !ok {
+				p, _ = s.st.Prompt(j.PromptID.Int64)
+				labels[j.PromptID.Int64] = p
+			}
+			it.FolderID = p.FolderID
+			it.Label = p.Title
+			if it.Label == "" {
+				if v, err := s.st.LatestVersion(p.ID); err == nil {
+					it.Label = firstWords(v.Text, 60)
+				}
+			}
+			if it.Label == "" {
+				it.Label = "#" + strconv.FormatInt(p.ID, 10)
+			}
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+func firstWords(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) <= n {
+		return s
+	}
+	cut := strings.LastIndex(s[:n], " ")
+	if cut < n/2 {
+		cut = n
+	}
+	return strings.ToValidUTF8(s[:cut], "") + "…" // not half a letter
+}
+
+// runningItem is the running job with its live progress.
+func (s *Server) runningItem() *jobItem {
+	c := s.runner.current()
+	if c == nil {
+		return nil
+	}
+	it := s.jobItems([]store.Job{c.Job})[0]
+	it.Stage, it.Step, it.Total, it.Partial = c.Stage, c.Step, c.Total, c.Partial
+	if c.Previews > 0 {
+		it.PreviewURL = fmt.Sprintf("/jobs/%d/preview?n=%d", c.Job.ID, c.Previews)
+	}
+	return &it
+}
+
+// queue loads the queue; full adds the waiting list and recent jobs.
+func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
+	q := &queueView{Running: s.runningItem()}
+	var err error
+	if q.Counts, err = s.st.QueueCounts(); err != nil {
+		return nil, err
+	}
+	for _, n := range q.Counts {
+		q.Total += n
+	}
+	if promptID != 0 {
+		jobs, err := s.st.PromptJobs(promptID)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range s.jobItems(jobs) {
+			if q.Running != nil && it.ID == q.Running.ID {
+				it = *q.Running
+			}
+			if it.State == store.JobQueued {
+				q.Waiting++
+			}
+			q.Prompt = append(q.Prompt, it)
+		}
+	}
+	if !full {
+		return q, nil
+	}
+	queued, err := s.st.QueuedJobs()
+	if err != nil {
+		return nil, err
+	}
+	if len(queued) > 100 {
+		q.Hidden = len(queued) - 100
+		queued = queued[:100]
+	}
+	q.Queued = s.jobItems(queued)
+	recent, err := s.st.RecentJobs(20)
+	if err != nil {
+		return nil, err
+	}
+	q.Recent = s.jobItems(recent)
+	return q, nil
+}
+
+// handleJobPreview serves the running job's latest preview JPEG.
+func (s *Server) handleJobPreview(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	c := s.runner.current()
+	if c == nil || c.Job.ID != id || len(c.Preview) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	mime := c.Mime
+	if mime == "" {
+		mime = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	w.Write(c.Preview)
+}
+
+// queued tells the page what was queued: a toast, and the queue topic.
+func (s *Server) queued(w http.ResponseWriter, n int, lane string) {
+	s.runner.poke()
+	s.hub.notify(event{Topic: evQueue})
+	what := "1 image"
+	if n != 1 {
+		what = strconv.Itoa(n) + " images"
+	}
+	if lane == store.LaneBackground {
+		what += " in the background"
+	}
+	trigger(w, "mig:toast", map[string]string{"text": "Queued " + what + "."})
+}
+
+// effectiveConfig is the config a prompt generates with.
+func (s *Server) effectiveConfig(p store.Prompt) (string, error) {
+	if p.ConfigName.Valid {
+		return p.ConfigName.String, nil
+	}
+	name, err := s.st.InheritedConfig(p.ID)
+	if name == "" {
+		name = "default"
+	}
+	return name, err
+}
+
+// seedsFrom reads the seeds controls: typed seeds win, else count random.
+func seedsFrom(r *http.Request) ([]int64, error) {
+	seeds, err := gen.ParseSeeds(r.PostFormValue("seeds"))
+	if err != nil {
+		return nil, err
+	}
+	if len(seeds) > 0 {
+		return seeds, nil
+	}
+	n, _ := strconv.Atoi(r.PostFormValue("count"))
+	n = max(1, min(n, 64))
+	for range n {
+		seeds = append(seeds, gen.RandomSeed())
+	}
+	return seeds, nil
+}
+
+func sizeFrom(r *http.Request) (string, error) {
+	size := strings.TrimSpace(r.FormValue("size"))
+	if size == "custom" {
+		size = strings.ReplaceAll(strings.TrimSpace(r.FormValue("custom")), "×", "x")
+		if size == "" { // the redraw dialog's two fields
+			size = strings.TrimSpace(r.FormValue("cw")) + "x" + strings.TrimSpace(r.FormValue("ch"))
+		}
+	}
+	if size != "" && !config.ValidSize(size) {
+		return "", fmt.Errorf("size %q is not WxH, e.g. 768x1344", size)
+	}
+	return size, nil
+}
+
+// handlePromptGenerate saves the editor text as a version when it differs
+// (every image's version is the exact text it was made from), then queues
+// one job per seed.
+func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.Prompt(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	text := formText(r)
+	if strings.TrimSpace(text) == "" {
+		http.Error(w, "Write the prompt first.", http.StatusBadRequest)
+		return
+	}
+	size, err := sizeFrom(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	seeds, err := seedsFrom(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// The config the page shows, even if its own save is still on the way.
+	if r.PostForm.Has("config") {
+		if err := s.promptConfig(&p, r.PostForm.Get("config")); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	cfgName, err := s.effectiveConfig(p)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if _, err := s.cfg.Preset(cfgName); err != nil {
+		fail(w, err)
+		return
+	}
+	v, _, err := s.st.SaveText(id, text, "edit", "")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// ASAP (ticked by default) is the priority lane; unticked queues
+	// behind it, in the background lane with batches.
+	lane := store.LaneBackground
+	if r.PostFormValue("asap") == "1" {
+		lane = store.LanePriority
+	}
+	var jobs []store.NewJob
+	for _, seed := range seeds {
+		seed := seed
+		jobs = append(jobs, store.NewJob{PromptID: id, Params: gen.Spec{VersionID: v.ID, ConfigName: cfgName, Size: size, Seed: &seed}})
+	}
+	if _, err := s.st.Enqueue(lane, jobs); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.settle() // a new version, if the text changed
+	s.queued(w, len(jobs), lane)
+	s.section("edstatus")(w, r)
+}
+
+// handleImageReplay resends an image's stored request, with typed seeds if
+// any (else its own seed).
+func (s *Server) handleImageReplay(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	seeds, err := gen.ParseSeeds(r.PostFormValue("seeds"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var jobs []store.NewJob
+	if len(seeds) == 0 {
+		jobs = append(jobs, store.NewJob{PromptID: img.PromptID, Params: gen.Spec{Origin: gen.Replay, SourceImageID: id}})
+	}
+	for _, seed := range seeds {
+		seed := seed
+		jobs = append(jobs, store.NewJob{PromptID: img.PromptID, Params: gen.Spec{Origin: gen.Replay, SourceImageID: id, Seed: &seed}})
+	}
+	if _, err := s.st.Enqueue(store.LanePriority, jobs); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.queued(w, len(jobs), store.LanePriority)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// redrawDialog asks for the size and model of a redraw.
+type redrawDialog struct {
+	Image store.Image
+	W, H  string   // of the image, to start a custom size from
+	Sizes []string // bigger ones
+	Pick  string   // "model" when the click was on the model: the focus goes there
+}
+
+func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v := s.baseView(r)
+	iw, ih, _ := strings.Cut(img.Size, "x")
+	v.Dialog = redrawDialog{Image: img, W: iw, H: ih, Sizes: gen.UpscaleSizes(s.cfg.SizeList(), img.Size), Pick: r.URL.Query().Get("pick")}
+	s.render(w, http.StatusOK, "redrawdialog", v)
+}
+
+// redrawSpecs reads the redraw dialog's form: the images to make from img at
+// the chosen size, one for each config (or a row of variations for each).
+func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]gen.Spec, error) {
+	size, err := sizeFrom(r)
+	if err != nil {
+		return nil, err
+	}
+	if size == "" {
+		size = img.Size
+	}
+	names := r.Form["config"]
+	if len(names) == 0 {
+		return nil, errors.New("Tick at least one model.")
+	}
+	// Variations: a row of sizes with the image's seed, or of random seeds.
+	specs := []gen.Spec{{Size: size}}
+	if vary != "" {
+		n, err := strconv.Atoi(r.Form.Get("vcount"))
+		if err != nil || n < 2 || n > 20 {
+			return nil, errors.New("Make 2 to 20 variations.")
+		}
+		specs = nil
+		switch vary {
+		case "size":
+			step, err := strconv.Atoi(r.Form.Get("vstep"))
+			if err != nil || step < 16 || step > 256 || step%16 != 0 {
+				return nil, errors.New("The size step is 16 to 256 pixels, a multiple of 16.")
+			}
+			for _, sz := range gen.VariationSizes(size, n, step) {
+				specs = append(specs, gen.Spec{Size: sz})
+			}
+		case "seed":
+			for range n {
+				seed := gen.RandomSeed()
+				specs = append(specs, gen.Spec{Size: size, Seed: &seed})
+			}
+		default:
+			return nil, errors.New("Unknown kind of variation.")
+		}
+	}
+	var out []gen.Spec
+	for i, name := range names {
+		if slices.Contains(names[:i], name) {
+			continue
+		}
+		if name != "" { // "" = the image's own settings
+			if _, err := s.cfg.Preset(name); err != nil {
+				return nil, err
+			}
+		}
+		for _, sp := range specs { // the same seeds for every model, to compare
+			sp.Origin, sp.SourceImageID, sp.ConfigName = gen.Upscale, img.ID, name
+			out = append(out, sp)
+		}
+	}
+	return out, nil
+}
+
+// handleImageUpscale queues a redraw: image-to-image from the stored PNG, with
+// the image's own settings or other configs.
+func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	specs, err := s.redrawSpecs(r, img, r.Form.Get("vary"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var jobs []store.NewJob
+	for _, sp := range specs {
+		jobs = append(jobs, store.NewJob{PromptID: img.PromptID, Params: sp})
+	}
+	lane := store.LaneBackground
+	if r.PostForm.Get("asap") != "" {
+		lane = store.LanePriority
+	}
+	if _, err := s.st.Enqueue(lane, jobs); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.queued(w, len(jobs), lane)
+	trigger2(w, "mig:dlgclose")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// estimate is what one card of the redraw dialog promises.
+type estimate struct{ ID, Text string }
+
+// handleRedrawEstimate answers the redraw dialog as it is filled in: how many
+// images each card makes and how long that took before.
+func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	// The numbers of a card not chosen are not sent.
+	if r.Form.Get("vcount") == "" {
+		r.Form.Set("vcount", "5")
+	}
+	if r.Form.Get("vstep") == "" {
+		r.Form.Set("vstep", "32")
+	}
+	earlier := map[string][]store.Timing{}
+	half := map[string]bool{} // only whole images known: a redraw runs half the steps
+	var out []estimate
+	for _, vary := range []string{"", "size", "seed"} {
+		e := estimate{ID: "est-" + vary}
+		specs, err := s.redrawSpecs(r, img, vary)
+		if err != nil { // being filled in: say nothing
+			out = append(out, e)
+			continue
+		}
+		var total time.Duration
+		known := true
+		for _, sp := range specs {
+			ts, ok := earlier[sp.ConfigName]
+			if !ok {
+				model, steps, guidance := img.Model, img.Steps, img.GuidanceScale
+				if p, ok := s.cfg.Configs[sp.ConfigName]; ok && sp.ConfigName != "" {
+					model, steps, guidance = p.Model, p.Steps, p.GuidanceScale
+				}
+				if ts, err = s.st.Timings(model, steps, guidance, true); err == nil && len(ts) == 0 {
+					half[sp.ConfigName] = true
+					ts, err = s.st.Timings(model, steps, guidance, false)
+				}
+				if err != nil {
+					serverError(w, err)
+					return
+				}
+				earlier[sp.ConfigName] = ts
+			}
+			d, ok := gen.Estimate(ts, sp.Size)
+			if half[sp.ConfigName] {
+				d = time.Duration(float64(d) * gen.DefaultStrength)
+			}
+			known = known && ok
+			total += d
+		}
+		e.Text = "1 image"
+		if len(specs) != 1 {
+			e.Text = strconv.Itoa(len(specs)) + " images"
+		}
+		if known {
+			e.Text += " in " + roughly(total)
+		} else {
+			e.Text += ", no idea yet how long"
+		}
+		out = append(out, e)
+	}
+	v := s.baseView(r)
+	v.Dialog = out
+	s.render(w, http.StatusOK, "estimates", v)
+}
+
+// roughly words a duration without false precision.
+func roughly(d time.Duration) string {
+	switch s := d.Seconds(); {
+	case s < 2:
+		return "about a second"
+	case s < 20:
+		return fmt.Sprintf("about %.0f seconds", s)
+	case s < 90:
+		return fmt.Sprintf("about %.0f seconds", math.Round(s/5)*5)
+	case s < 90*60:
+		return fmt.Sprintf("about %.0f minutes", math.Round(s/60))
+	default:
+		return fmt.Sprintf("about %.1f hours", s/3600)
+	}
+}
+
+// ---- queue dialog and actions
+
+func (s *Server) handleQueueDialog(w http.ResponseWriter, r *http.Request) {
+	v := s.baseView(r)
+	q, err := s.queue(true, 0)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	v.Queue = q
+	name := "queuedialog"
+	if r.URL.Query().Get("inner") == "1" {
+		name = "queuelist"
+	}
+	s.render(w, http.StatusOK, name, v)
+}
+
+func (s *Server) jobAction(do func(id int64) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if err := do(id); err != nil {
+			fail(w, err)
+			return
+		}
+		s.runner.poke()
+		s.hub.notify(event{Topic: evQueue})
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// handleJobCancel cancels a waiting job or stops the running one.
+func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) {
+	s.jobAction(func(id int64) error {
+		if s.runner.stop(id) {
+			return nil
+		}
+		return s.st.CancelJob(id)
+	})(w, r)
+}
+
+func (s *Server) handleJobRetry(w http.ResponseWriter, r *http.Request) {
+	s.jobAction(s.st.RetryJob)(w, r)
+}
+
+func (s *Server) handleJobMove(w http.ResponseWriter, r *http.Request) {
+	s.jobAction(func(id int64) error {
+		return s.st.MoveJob(id, r.PostFormValue("lane"), r.PostFormValue("first") == "1")
+	})(w, r)
+}
+
+func (s *Server) handleQueueClear(w http.ResponseWriter, r *http.Request) {
+	lane := r.PostFormValue("lane")
+	if lane != "" && lane != store.LanePriority && lane != store.LaneBackground && lane != store.LaneChat {
+		http.Error(w, "No lane "+lane+".", http.StatusBadRequest)
+		return
+	}
+	n, err := s.st.CancelQueued(lane)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.cancelled(w, n)
+}
+
+// handlePromptCancelQueued cancels the open prompt's waiting jobs.
+func (s *Server) handlePromptCancelQueued(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	n, err := s.st.CancelPromptQueued(id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.cancelled(w, n)
+}
+
+func (s *Server) cancelled(w http.ResponseWriter, n int64) {
+	s.hub.notify(event{Topic: evQueue})
+	plural := "s"
+	if n == 1 {
+		plural = ""
+	}
+	trigger(w, "mig:toast", map[string]string{"text": fmt.Sprintf("Cancelled %d waiting job%s.", n, plural)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- batch
+
+type batchDialog struct {
+	FolderID   int64
+	Path       string
+	All, Needs int // prompts with text below, and those needing work
+	Sizes      []string
+	Error      string
+}
+
+func (s *Server) handleBatchDialog(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	path, err := s.st.FolderPath(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	all, err := s.st.BatchPrompts(id, true, false)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	d := batchDialog{FolderID: id, Path: path, All: len(all), Sizes: s.cfg.SizeList()}
+	for _, p := range all {
+		if p.NeedsWork {
+			d.Needs++
+		}
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "batchdialog", v)
+}
+
+// handleBatch queues prompts × seeds in the background lane, each prompt
+// with its own config and current version.
+func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	prompts, err := s.st.BatchPrompts(id, r.PostFormValue("recursive") == "1", r.PostFormValue("needs_work") == "1")
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if len(prompts) == 0 {
+		http.Error(w, "No prompts with text match.", http.StatusBadRequest)
+		return
+	}
+	size, err := sizeFrom(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	n, _ := strconv.Atoi(r.PostFormValue("count"))
+	n = max(1, min(n, 64))
+	if len(prompts)*n > maxBatch {
+		http.Error(w, fmt.Sprintf("That is %d images; one batch is at most %d.", len(prompts)*n, maxBatch), http.StatusBadRequest)
+		return
+	}
+	var jobs []store.NewJob
+	for _, p := range prompts {
+		cfgName, err := s.effectiveConfig(p.Prompt)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		for range n {
+			seed := gen.RandomSeed()
+			jobs = append(jobs, store.NewJob{PromptID: p.ID, Params: gen.Spec{VersionID: p.Latest.ID, ConfigName: cfgName, Size: size, Seed: &seed}})
+		}
+	}
+	if _, err := s.st.Enqueue(store.LaneBackground, jobs); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.queued(w, len(jobs), store.LaneBackground)
+	trigger2(w, "mig:dlgclose")
+	w.Header().Set("HX-Reswap", "none")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// trigger2 adds an event without detail to HX-Trigger, keeping one already set.
+func trigger2(w http.ResponseWriter, name string) {
+	m := map[string]any{}
+	if cur := w.Header().Get("HX-Trigger"); cur != "" {
+		_ = json.Unmarshal([]byte(cur), &m)
+	}
+	m[name] = nil
+	b, _ := json.Marshal(m)
+	w.Header().Set("HX-Trigger", string(b))
+}

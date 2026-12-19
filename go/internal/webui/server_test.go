@@ -1,0 +1,311 @@
+package webui
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+func newTestServer(t *testing.T) (*Server, *store.Store) {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	pw := filepath.Join(dir, "password")
+	if err := SetPassword(pw, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Web: config.Web{Hosts: []string{"*.mpd.test", "exact.example"}}}
+	return New(cfg, st, "test", pw), st
+}
+
+// client is a cookie-keeping browser stand-in.
+type client struct {
+	t       *testing.T
+	h       http.Handler
+	host    string
+	cookies map[string]string
+}
+
+func newClient(t *testing.T, h http.Handler) *client {
+	return &client{t: t, h: h, host: "sloppator.222.mpd.test", cookies: map[string]string{}}
+}
+
+func (c *client) do(req *http.Request) *httptest.ResponseRecorder {
+	req.Host = c.host
+	for k, v := range c.cookies {
+		req.AddCookie(&http.Cookie{Name: k, Value: v})
+	}
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	for _, ck := range rec.Result().Cookies() {
+		if ck.MaxAge < 0 {
+			delete(c.cookies, ck.Name)
+		} else {
+			c.cookies[ck.Name] = ck.Value
+		}
+	}
+	return rec
+}
+
+func (c *client) get(path string) *httptest.ResponseRecorder {
+	return c.do(httptest.NewRequest("GET", path, nil))
+}
+
+func (c *client) post(path string, form url.Values, origin string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	return c.do(req)
+}
+
+func (c *client) login(t *testing.T) {
+	t.Helper()
+	c.get("/login")
+	rec := c.post("/login", url.Values{"csrf": {c.cookies[csrfCookie]}, "password": {"secret"}}, "https://"+c.host)
+	if rec.Code != http.StatusSeeOther || c.cookies[sessionCookie] == "" {
+		t.Fatalf("login: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestHostAllowList(t *testing.T) {
+	s, _ := newTestServer(t)
+	for host, want := range map[string]bool{
+		"127.0.0.1:8090":          true,
+		"[::1]:8090":              true,
+		"localhost:8090":          true,
+		"sloppator.222.mpd.test":  true,
+		"SLOPPATOR.222.MPD.TEST.": true,
+		"exact.example":           true,
+		"sub.exact.example":       false,
+		"mpd.test":                false,
+		"evil.example":            false,
+		"evilmpd.test":            false,
+		"":                        false,
+	} {
+		if got := s.hostAllowed(host); got != want {
+			t.Errorf("hostAllowed(%q) = %v, want %v", host, got, want)
+		}
+	}
+	c := newClient(t, s.Handler())
+	c.host = "evil.example"
+	if rec := c.get("/login"); rec.Code != http.StatusForbidden {
+		t.Errorf("foreign host: %d", rec.Code)
+	}
+}
+
+func TestLoginFlow(t *testing.T) {
+	s, _ := newTestServer(t)
+	c := newClient(t, s.Handler())
+
+	if rec := c.get("/"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("anonymous /: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	req := httptest.NewRequest("GET", "/col/folders", nil)
+	req.Header.Set("HX-Request", "true")
+	if rec := c.do(req); rec.Code != http.StatusUnauthorized || rec.Header().Get("HX-Redirect") != "/login" {
+		t.Fatalf("anonymous htmx: %d %q", rec.Code, rec.Header().Get("HX-Redirect"))
+	}
+
+	rec := c.get("/login")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `name="csrf" value="`+c.cookies[csrfCookie]+`"`) {
+		t.Fatalf("login page: %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "script-src 'self'") {
+		t.Error("no CSP")
+	}
+
+	// Wrong CSRF, then wrong password, then right.
+	if rec := c.post("/login", url.Values{"csrf": {"x"}, "password": {"secret"}}, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("bad csrf: %d", rec.Code)
+	}
+	if rec := c.post("/login", url.Values{"csrf": {c.cookies[csrfCookie]}, "password": {"nope"}}, ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("bad password: %d", rec.Code)
+	}
+	c.login(t)
+
+	rec = c.get("/")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `hx-headers='{"X-CSRF-Token":"`+c.cookies[csrfCookie]+`"}'`) {
+		t.Fatalf("home: %d %s", rec.Code, rec.Body)
+	}
+
+	// Cross-site logout is refused; same-site works and ends the session.
+	if rec := c.post("/logout", url.Values{"csrf": {c.cookies[csrfCookie]}}, "https://evil.example"); rec.Code != http.StatusForbidden {
+		t.Errorf("cross-site logout: %d", rec.Code)
+	}
+	token := c.cookies[sessionCookie]
+	if rec := c.post("/logout", url.Values{"csrf": {c.cookies[csrfCookie]}}, "https://"+c.host); rec.Code != http.StatusSeeOther {
+		t.Errorf("logout: %d", rec.Code)
+	}
+	c.cookies[sessionCookie] = token // a stolen copy no longer works
+	if rec := c.get("/"); rec.Code != http.StatusSeeOther {
+		t.Errorf("after logout: %d", rec.Code)
+	}
+}
+
+func TestColumns(t *testing.T) {
+	s, st := newTestServer(t)
+	f, err := st.MakeFolderPath("Comic/ch1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.CreatePrompt(f.ID, "A <b>lighthouse</b>", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, s.Handler())
+	c.login(t)
+	body := c.get("/?folder=" + itoa(f.ID)).Body.String()
+	for _, want := range []string{"Comic/ch1", `class="row d1 on"`, "A &lt;b&gt;lighthouse&lt;/b&gt;", "0 img"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("home lacks %q", want)
+		}
+	}
+	if rec := c.get("/?folder=999"); rec.Code != 200 {
+		t.Errorf("unknown folder: %d", rec.Code)
+	}
+	if rec := c.get("/static/htmx.min.js"); rec.Code != 200 {
+		t.Errorf("static: %d", rec.Code)
+	}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func TestEventsStream(t *testing.T) {
+	s, st := newTestServer(t)
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	// Log in through the recorder client, then reuse its cookies.
+	c := newClient(t, s.Handler())
+	c.host = strings.TrimPrefix(srv.URL, "http://")
+	c.login(t)
+
+	w := newWatcher(s.hub, st.Stamp)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/events?e="+s.epoch, nil)
+	req.Header.Set("Accept", "text/event-stream")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.cookies[sessionCookie]})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("events: %d", resp.StatusCode)
+	}
+	sc := bufio.NewScanner(resp.Body)
+	sc.Scan() // retry:
+	sc.Scan() // blank
+
+	// A change made "by the CLI" reaches the stream through the watcher.
+	if _, err := st.MakeFolderPath("New"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50 && len(s.hub.subs) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	w.tick()
+	if !sc.Scan() || sc.Text() != "event: prompts" {
+		t.Fatalf("got %q", sc.Text())
+	}
+
+	// Without a login: 401.
+	req2, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/events", nil)
+	req2.Header.Set("Accept", "text/event-stream")
+	if resp2, err := http.DefaultClient.Do(req2); err != nil || resp2.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous events: %v %v", err, resp2.StatusCode)
+	}
+}
+
+// Two servers on one host with different ports, one browser: cookies are
+// shared between ports, so a login must not end the other's.
+func TestTwoPortsTwoLogins(t *testing.T) {
+	a, sa := newTestServer(t)
+	b, sb := newTestServer(t)
+	a.cfg.Web.Listen, b.cfg.Web.Listen = "127.0.0.1:8090", "[::1]:8091"
+	c := newClient(t, a.Handler())
+	for _, s := range []*Server{a, b} {
+		c.h = s.Handler()
+		c.get("/login")
+		rec := c.post("/login", url.Values{"csrf": {c.cookies[s.cookie(csrfCookie)]}, "password": {"secret"}}, "https://"+c.host)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("login: %d", rec.Code)
+		}
+	}
+	for _, name := range []string{"sloppator_session_8090", "sloppator_session_8091", "sloppator_csrf_8090", "sloppator_csrf_8091"} {
+		if c.cookies[name] == "" {
+			t.Errorf("no cookie %s", name)
+		}
+	}
+	for s, st := range map[*Server]*store.Store{a: sa, b: sb} {
+		c.h = s.Handler()
+		// Also: the page names the folder, as it is not the default one.
+		if rec := c.get("/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `class="stash" title="`+st.Dir+`"`) {
+			t.Errorf("port %s: %d", s.cfg.Web.Listen, rec.Code)
+		}
+	}
+	t.Setenv("HOME", "/nowhere")
+	if a.st.Dir = "/nowhere/.sloppator"; a.stash() != "" {
+		t.Error("the default folder is named")
+	}
+}
+
+// Without a password the UI is open, but only on loopback and to localhost.
+func TestNoPassword(t *testing.T) {
+	s, _ := newTestServer(t)
+	s.loopback = true
+	local := newClient(t, s.Handler())
+	local.host = "localhost:8090"
+	if rec := local.get("/"); rec.Code != http.StatusSeeOther {
+		t.Errorf("loopback with a password: %d, want the login", rec.Code)
+	}
+	if err := os.Remove(s.passwordFile); err != nil {
+		t.Fatal(err)
+	}
+	if rec := local.get("/"); rec.Code != 200 || strings.Contains(rec.Body.String(), "/logout") {
+		t.Errorf("no password: %d, or a logout button", rec.Code)
+	}
+	form := url.Values{"name": {"Comic"}, "parent": {"0"}}
+	if rec := local.post("/folders", form, "http://localhost:8090"); rec.Code != http.StatusForbidden {
+		t.Errorf("no CSRF token: %d", rec.Code)
+	}
+	if rec := newClient(t, s.Handler()).get("/"); rec.Code != http.StatusForbidden {
+		t.Errorf("proxy host name: %d", rec.Code)
+	}
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("X-Forwarded-For", "192.0.2.1")
+	if rec := local.do(req); rec.Code != http.StatusForbidden {
+		t.Errorf("proxied to localhost: %d", rec.Code)
+	}
+	local.host = "192.0.2.1:8090"
+	if rec := local.get("/"); rec.Code != http.StatusForbidden {
+		t.Errorf("other address: %d", rec.Code)
+	}
+
+	s.loopback = false
+	local.host = "localhost:8090"
+	if rec := local.get("/"); rec.Code != http.StatusSeeOther {
+		t.Errorf("no password beyond loopback: %d, want the login", rec.Code)
+	}
+	if err := s.Serve(io.Discard, "0.0.0.0:0"); err == nil || !strings.Contains(err.Error(), "required") {
+		t.Errorf("Serve on every network without a password: %v", err)
+	}
+}

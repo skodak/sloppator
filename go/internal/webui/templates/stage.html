@@ -1,0 +1,25 @@
+{{define "stage"}}<div id="stage" class="stagewrap" hx-get="/col/stage" hx-trigger="mig:images from:body" hx-swap="outerHTML">
+{{with .Image}}
+  <div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="image {{.UUID}}"></a></div>
+  <div class="meta">
+    {{/* First, away from the image's other actions. */}}
+    <button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this image… (Delete key)">🗑</button>
+    <button type="button" class="fav" aria-pressed="{{.Favorite}}" hx-post="/images/{{.ID}}/favorite?{{($.Sel.WithImage .ID).Query}}"
+      hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-target="#stage" hx-swap="outerHTML" title="{{if .Favorite}}This is the prompt's tile image: click to go back to the newest one{{else}}Use this image as the prompt's tile{{end}}" aria-label="Prompt tile image">{{if .Favorite}}★{{else}}☆{{end}}</button>
+    <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">⤓</a>
+    {{/* Then the order of the line with Generate. */}}
+    <button type="button" class="info" hx-get="/dlg/version/{{.VersionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageVer}}</button>
+    <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=model" hx-target="#dlgbody" hx-swap="innerHTML" title="{{.Model}}: redraw this image with another model…">{{.ConfigName}}</button>
+    <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#dlgbody" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>
+    <button type="button" class="seed" data-seed="{{.Seed}}" title="Use this seed for the next Generate">seed {{.Seed}}</button>
+    {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}
+    {{if .LoRAs}}<span title="{{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}}">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</span>{{end}}
+    <span>{{secs .Duration}}</span><span>{{when .CreatedAt}}</span>
+    {{if ne .Origin "generate"}}<span>{{if eq .Origin "upscale"}}redrawn{{else}}{{.Origin}}{{end}}</span>{{end}}
+    <button type="button" class="imgtoggle" data-imgtoggle title="Hide or show the image to make room for the editor"><span class="hide">Hide image</span><span class="show">Show image</span></button>
+  </div>
+  <div class="uuid" title="paste into search to find this image">{{.UUID}}</div>
+{{else}}
+  <div class="stage empty">No images yet.</div>
+{{end}}
+</div>{{end}}
