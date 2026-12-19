@@ -171,6 +171,16 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Fatalf("after copy: %+v", ps)
 	}
 	must(t, c.act("/prompts/"+itoa(ps[1].ID)+"/move", url.Values{"folder": {itoa(comic.ID)}, "index": {"0"}}), 204)
+	// The same from the dialog, back and forth: last in the folder, and opened there.
+	moved := ps[1].ID
+	must(t, c.get("/dlg/prompt/"+itoa(moved)+"/move"), 200, "Move prompt #"+itoa(moved), "Comic (here now)", `<option value="`+itoa(ch1.ID)+`"`)
+	for _, to := range []int64{ch1.ID, comic.ID} {
+		rec := c.act("/prompts/"+itoa(moved)+"/move", url.Values{"folder": {itoa(to)}, "open": {"1"}})
+		if in, _ := st.Prompts(to); rec.Code != 204 || in[len(in)-1].ID != moved ||
+			rec.Header().Get("HX-Redirect") != "/?folder="+itoa(to)+"&prompt="+itoa(moved) {
+			t.Errorf("moved to %d: %d %v", to, rec.Code, rec.Header())
+		}
+	}
 	must(t, c.act("/folders/"+itoa(ch1.ID)+"/move", url.Values{"parent": {"0"}, "index": {"0"}}), 204)
 	if rec := c.act("/folders/"+itoa(comic.ID)+"/move", url.Values{"parent": {itoa(comic.ID)}}); rec.Code != 400 {
 		t.Errorf("folder into itself: %d", rec.Code)

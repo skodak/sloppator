@@ -5,6 +5,7 @@
   <label class="chk" title="Mark for rework"><input type="checkbox" name="needs_work" value="1"{{if .Prompt.NeedsWork}} checked{{end}}> Needs work</label>
   <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
+    <button type="button" role="menuitem" hx-get="/dlg/prompt/{{.Prompt.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
     <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the images">Copy to new prompt</button>
   </template></button>
 </form>{{end}}

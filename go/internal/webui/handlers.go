@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -638,18 +639,65 @@ func (s *Server) handlePromptSave(w http.ResponseWriter, r *http.Request) {
 	s.section("edstatus")(w, r)
 }
 
+// moveDialog chooses another folder for a prompt.
+type moveDialog struct {
+	ID      int64
+	Name    string
+	Folders []folderRow // Selected: where it is now
+}
+
+func (s *Server) handlePromptMoveDialog(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.Prompt(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	all, err := s.st.AllFolders()
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = moveDialog{ID: id, Name: promptName(p), Folders: flattenFolders(all, nil, p.FolderID)}
+	s.render(w, http.StatusOK, "movedialog", v)
+}
+
+// promptName names a prompt in a dialog.
+func promptName(p store.Prompt) string {
+	name := "#" + strconv.FormatInt(p.ID, 10)
+	if p.Title != "" {
+		name += " " + p.Title
+	}
+	return name
+}
+
+// handlePromptMove puts a prompt into a folder: dragged there, at an index, or
+// from the dialog, which puts it last and opens it there.
 func (s *Server) handlePromptMove(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	folder, open := formID(r, "folder"), r.PostFormValue("open") == "1"
 	index, _ := strconv.Atoi(r.PostFormValue("index"))
-	if err := s.st.MovePrompt(id, formID(r, "folder"), index); err != nil {
+	if open {
+		index = math.MaxInt
+	}
+	if err := s.st.MovePrompt(id, folder, index); err != nil {
 		fail(w, err)
 		return
 	}
 	s.settle()
+	if open {
+		navigate(w, sel{Folder: folder, Prompt: id})
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -684,12 +732,8 @@ func (s *Server) handlePromptDeleteDialog(w http.ResponseWriter, r *http.Request
 		serverError(w, err)
 		return
 	}
-	name := "#" + strconv.FormatInt(id, 10)
-	if p.Title != "" {
-		name += " " + p.Title
-	}
 	v := s.baseView(r)
-	v.Dialog = deleteDialog{Kind: "prompt", Name: name, Action: "/prompts/" + strconv.FormatInt(id, 10) + "/delete",
+	v.Dialog = deleteDialog{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/delete",
 		Contents: store.Contents{Images: images}, Versions: versions}
 	s.render(w, http.StatusOK, "deletedialog", v)
 }

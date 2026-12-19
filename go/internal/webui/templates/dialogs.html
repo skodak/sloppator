@@ -36,6 +36,22 @@
 </form>
 {{end}}{{end}}
 
+{{define "movedialog"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/prompts/{{.ID}}/move" hx-swap="none">
+  <h2>Move prompt {{.Name}}</h2>
+  {{if gt (len .Folders) 1}}<input type="hidden" name="open" value="1">
+  <label>To folder
+    <select name="folder" required autofocus><option value="">Choose…</option>
+      {{range .Folders}}<option value="{{.ID}}" class="d{{depth .Depth}}"{{if .Selected}} disabled{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}{{if .Selected}} (here now){{end}}</option>{{end}}
+    </select></label>
+  {{else}}<p>There is no other folder yet. Add one with "+ Add folder" under the folders.</p>{{end}}
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    {{if gt (len .Folders) 1}}<button class="go">Move prompt</button>{{end}}
+  </div>
+</form>
+{{end}}{{end}}
+
 {{define "versiondialog"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/versions/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>Delete rev{{.Number}}?</h2>
