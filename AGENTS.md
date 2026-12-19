@@ -159,6 +159,9 @@ sits under the prompts, to be visible in both cases.
   prompt to generate, one with contradictions for the AI to fix, and an empty one
   for it to write. `/` opens the first prompt while the stash has no images, so a
   new user's first click can be Generate. Deleted, they stay deleted.
+- The picture on the stage opens in a new window with a click and, dragged down or
+  up, gets bigger or smaller, as with the divider. The white beside it does
+  nothing.
 - Other adding and rare actions live in ⋮ menus, not in headings. A menu is the
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does

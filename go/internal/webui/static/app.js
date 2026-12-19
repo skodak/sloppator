@@ -681,6 +681,65 @@ document.addEventListener('pointerdown', function (e) {
   sp.addEventListener('pointerup', up);
   sp.addEventListener('pointercancel', up);
 });
+// Dragging the image itself does the same: down is bigger, up smaller. A press that hardly moves stays a click, which opens the image.
+// <html> takes the pointer, as the stage can be replaced meanwhile.
+// The link fills the stage; the white beside the picture is no part of it.
+var sized = false; // the click at the end of such a drag does nothing
+function stageLink(e) { return e.target.closest && e.target.closest('#stage .stage a'); }
+function onPicture(a, e) {
+  var i = a.querySelector('img.full'), r = i.getBoundingClientRect();
+  if (!i.naturalWidth) return true;
+  var k = Math.min(r.width / i.naturalWidth, r.height / i.naturalHeight) / 2;
+  return Math.abs(e.clientX - r.left - r.width / 2) <= i.naturalWidth * k && Math.abs(e.clientY - r.top - r.height / 2) <= i.naturalHeight * k;
+}
+document.addEventListener('pointermove', function (e) {
+  var a = stageLink(e);
+  if (!a) return;
+  var on = onPicture(a, e);
+  a.classList.toggle('beside', !on);
+  a.title = on ? 'Click: open in a new window. Drag down or up: bigger or smaller.' : '';
+});
+['click', 'auxclick'].forEach(function (type) { // aux: the middle button opens too
+  document.addEventListener(type, function (e) {
+    var a = stageLink(e);
+    if (a && e.detail && !onPicture(a, e)) e.preventDefault(); // detail 0: from the keyboard
+  });
+});
+document.addEventListener('pointerdown', function (e) {
+  sized = false;
+  if (e.button !== 0 || e.pointerType === 'touch' || !stageLink(e) || !onPicture(stageLink(e), e)) return;
+  var root = document.documentElement, main = document.getElementById('main');
+  var from = e.clientY, height = main.querySelector('.editor').getBoundingClientRect().height;
+  function move(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!sized) {
+      if (Math.abs(ev.clientY - from) < 6) return;
+      sized = true;
+      root.setPointerCapture(e.pointerId);
+      root.classList.add('sizing');
+    }
+    setEdh(Math.min(main.clientHeight - 220, height + from - ev.clientY));
+  }
+  function up(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    root.classList.remove('sizing');
+    root.removeEventListener('pointermove', move);
+    root.removeEventListener('pointerup', up);
+    root.removeEventListener('pointercancel', up);
+  }
+  root.addEventListener('pointermove', move);
+  root.addEventListener('pointerup', up);
+  root.addEventListener('pointercancel', up);
+});
+document.addEventListener('click', function (e) {
+  if (!sized || !e.detail) return; // detail 0: from the keyboard
+  sized = false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener('dragstart', function (e) {
+  if (e.target.closest && e.target.closest('#stage .stage')) e.preventDefault();
+});
 document.addEventListener('dblclick', function (e) {
   if (e.target.closest && e.target.closest('[data-split]')) setEdh(null);
 });

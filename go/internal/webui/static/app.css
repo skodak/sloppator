@@ -115,7 +115,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
    sets the editor's height (--edh, kept per browser). */
 .stagewrap{display:flex;flex-direction:column;padding:12px 18px 4px;flex:1 1 0}
 .stage{position:relative;flex:1 1 0;min-height:120px;overscroll-behavior-x:none;touch-action:pan-y}
-.stage a{position:absolute;inset:0;display:block}
+.stage a{position:absolute;inset:0;display:block}.stage a.beside{cursor:default}
 .stage img{width:100%;height:100%;object-fit:contain;display:block}
 /* The picture before stays until the new one is decoded (app.js). */
 .stage img.wait{visibility:hidden}.stage img.was{position:absolute;inset:0}
@@ -138,6 +138,8 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .split::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--sep)}
 .split:hover::before,.split.dragging::before,.split:focus-visible::before{background:var(--acc)}
 .split:focus-visible{outline:none}
+/* While the image is dragged bigger or smaller (app.js). */
+.sizing,.sizing *{cursor:ns-resize!important;user-select:none}
 /* Never so tall that the image gets less than 160px. */
 /* The room at the bottom is for the link address browsers draw there. */
 .editor{padding:2px 18px 36px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:280px}
