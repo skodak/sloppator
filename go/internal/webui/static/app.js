@@ -395,6 +395,7 @@ var wideAt = 0; // index of the image last focused, to go on from after a delete
 function setWide(on) {
   var cur = document.querySelector(on ? '#strip .thumb.on' : '#strip .thumb:focus');
   if (on && !thumbs().length) return;
+  setBig(false);
   document.documentElement.classList.toggle('wide', on);
   clearPicks();
   syncWide();
@@ -454,11 +455,11 @@ document.addEventListener('click', function (e) {
   syncVers();
 }, true);
 // A double click over the whole page opens the image. In the column, where the
-// first click shows it, it gets all the room: the editor as low as it can be.
+// first click shows it, it makes the stage big (below).
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');
   if (t && wide()) openFromWide(t);
-  else if (t) setEdh(0);
+  else if (t) setBig(true);
 });
 // The image above or below t: the nearest column in the next row that way.
 function rowStep(all, t, down) {
@@ -713,6 +714,35 @@ document.addEventListener('pointerdown', function (e) {
   sp.addEventListener('pointerup', up);
   sp.addEventListener('pointercancel', up);
 });
+// The big image: the stage covers everything but the history (.big on <html>),
+// which goes on working: clicks, arrows and swipes change the image. A click on
+// it or Esc closes it. What it covers is hidden, so no key gets there.
+function big() { return document.documentElement.classList.contains('big'); }
+function setBig(on) {
+  var strip = document.getElementById('strip');
+  if (on === big() || on && !strip) return;
+  if (on) document.documentElement.style.setProperty('--stripw', strip.offsetWidth + 'px');
+  document.documentElement.classList.toggle('big', on);
+}
+window.addEventListener('resize', function () {
+  if (big()) document.documentElement.style.setProperty('--stripw', document.getElementById('strip').offsetWidth + 'px');
+});
+var bigShut = -1e9; // when a click closed it: the rest of a double click does nothing
+window.addEventListener('click', function (e) {
+  if (big() && stageLink(e)) { setBig(false); bigShut = e.timeStamp; }
+  else if (!(e.detail > 1 && e.timeStamp - bigShut < 600)) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && big() && !document.querySelector('dialog[open], :popover-open')) { e.preventDefault(); setBig(false); }
+});
+// The last image is gone, or a comparison opened in its place.
+['htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
+  document.addEventListener(type, function () {
+    if (big() && (!document.querySelector('#stage .stage a') || document.querySelector('#diff .difftext'))) setBig(false);
+  });
+});
 // Dragging the image itself does the same: down is bigger, up smaller. A press that hardly moves stays a click, which opens the image.
 // <html> takes the pointer, as the stage can be replaced meanwhile.
 // The link fills the stage; the white beside the picture is no part of it.
@@ -727,9 +757,9 @@ function onPicture(a, e) {
 document.addEventListener('pointermove', function (e) {
   var a = stageLink(e);
   if (!a) return;
-  var on = onPicture(a, e);
+  var on = big() || onPicture(a, e);
   a.classList.toggle('beside', !on);
-  a.title = on ? 'Click: open in a new window. Drag down or up: bigger or smaller.' : '';
+  a.title = big() ? '' : on ? 'Click: open in a new window. Drag down or up: bigger or smaller.' : '';
 });
 ['click', 'auxclick'].forEach(function (type) { // aux: the middle button opens too
   document.addEventListener(type, function (e) {
@@ -739,7 +769,7 @@ document.addEventListener('pointermove', function (e) {
 });
 document.addEventListener('pointerdown', function (e) {
   sized = false;
-  if (e.button !== 0 || e.pointerType === 'touch' || !stageLink(e) || !onPicture(stageLink(e), e)) return;
+  if (big() || e.button !== 0 || e.pointerType === 'touch' || !stageLink(e) || !onPicture(stageLink(e), e)) return;
   var root = document.documentElement, main = document.getElementById('main');
   var from = e.clientY, height = main.querySelector('.editor').getBoundingClientRect().height;
   function move(ev) {
