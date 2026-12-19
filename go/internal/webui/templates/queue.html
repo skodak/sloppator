@@ -15,8 +15,8 @@
 {{define "pjobs"}}<div id="pjobs" class="pjobs" hx-get="/col/pjobs" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
 {{- with .Queue}}{{range .Prompt}}{{if and (ne .Lane "chat") (eq .State "running")}}
   <div class="pjrun"><div class="pjob run">
-    <div class="pprev">{{with .PreviewURL}}<img src="{{.}}" alt="preview">{{else}}<div class="noprev"></div>{{end}}
-      <button type="button" class="stopjob" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)">×</button></div>
+    <div class="pprev">{{with .PreviewURL}}<img src="{{.}}" alt="preview">{{else}}<div class="noprev"></div>{{end}}</div>
+    <button type="button" class="stopjob" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)" aria-label="Stop">×</button>
     <div class="pjinfo"><span>{{with .Rev}}<b>rev{{.}}</b> - {{end}}{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
       <small>{{.What}}</small>
       {{if .Total}}<progress max="{{.Total}}" value="{{.Step}}"></progress>{{end}}</div>
@@ -27,7 +27,7 @@
   <div class="pjob">
     <div class="pjinfo"><span>{{with .Rev}}<b>rev{{.}}</b> - {{end}}waiting{{if eq .Lane "background"}} (bg){{end}}</span>
       <small>{{.What}}</small></div>
-    {{if eq .State "queued"}}<button type="button" class="x" hx-post="/jobs/{{.ID}}/cancel" hx-swap="none" title="Cancel">×</button>{{end}}
+    {{if eq .State "queued"}}<button type="button" class="stopjob" hx-post="/jobs/{{.ID}}/cancel" hx-swap="none" title="Cancel this waiting image" aria-label="Cancel">×</button>{{end}}
   </div>{{end}}
 {{- end}}{{end -}}
 </div>{{end}}
