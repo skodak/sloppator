@@ -453,9 +453,12 @@ document.addEventListener('click', function (e) {
   openVers[w.dataset.version] = !openVers[w.dataset.version];
   syncVers();
 }, true);
+// A double click over the whole page opens the image. In the column, where the
+// first click shows it, it gets all the room: the editor as low as it can be.
 document.addEventListener('dblclick', function (e) {
-  var t = wide() && e.target.closest('#strip .thumb');
-  if (t) openFromWide(t);
+  var t = e.target.closest('#strip .thumb');
+  if (t && wide()) openFromWide(t);
+  else if (t) setEdh(0);
 });
 // The image above or below t: the nearest column in the next row that way.
 function rowStep(all, t, down) {
