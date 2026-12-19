@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -118,15 +119,28 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest, onDelta func(text st
 	return "", fmt.Errorf("stream ended without an answer")
 }
 
+// ErrNoRoom: mlx-serve cannot load the model beside what it is busy with.
+var ErrNoRoom = errors.New("no memory for the model")
+
+// noRoom is mlx-serve's own message, recognized as ErrNoRoom.
+type noRoom string
+
+func (e noRoom) Error() string      { return string(e) }
+func (noRoom) Is(target error) bool { return target == ErrNoRoom }
+
 // errorFrom turns a non-200 answer into an error with the server's message.
 func errorFrom(res *http.Response) error {
 	msg, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	var e struct {
 		Error struct {
 			Message string `json:"message"`
+			Type    string `json:"type"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(msg, &e) == nil && e.Error.Message != "" {
+		if e.Error.Type == "out_of_memory" {
+			return noRoom(res.Status + ": " + e.Error.Message)
+		}
 		return fmt.Errorf("%s: %s", res.Status, e.Error.Message)
 	}
 	return fmt.Errorf("%s: %s", res.Status, strings.TrimSpace(string(msg)))

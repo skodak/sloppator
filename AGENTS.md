@@ -39,7 +39,8 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 ## Code
 
     go/cmd/sloppator/    CLI, --web, --stash; oldhome.go moves ~/.migwebui (the old name)
-    go/internal/config/  config.json
+    go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
+    go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
     go/internal/mlx/     HTTP client of mlx-serve (images, chat)
     go/internal/gen/     one image: config + prompt to request, replay, upscale
@@ -52,8 +53,9 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 
 - **Stash**: one folder with everything: `config.json`, `password`,
   `instructions/`, `database.sqlite`, `images/`. Default `~/.sloppator`, another
-  with `--stash=DIR` on any command. Stashes are independent; cookies carry the
-  listen port so that two can be open at once.
+  with `--stash=DIR` on any command. Stashes are independent; cookies are named
+  after the port and a mark from the password hash, so that logins do not replace
+  each other and the name tells nothing about the stash.
 - **Folder**: nested to any depth, ordered by hand. Its only inherited setting
   is the config (nearest set one wins). Names are path segments
   (`[a-zA-Z0-9][a-zA-Z0-9_-]*`, 64 at most, unique among siblings ignoring
@@ -64,20 +66,39 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 - **Version** ("revision" and "rev7" in everything the user sees; `version` in
   code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
   `restore`, `cli`, `copy`) and a note. Made by "Save changes", by Generate when
-  the text differs, by Accept and by Restore. Typing only autosaves the draft.
+  the text differs and by Accept (`restore` is from older builds). An old one comes back
+  with "Copy to prompt", as an unsaved change. Typing only autosaves the draft.
 - **Image**: belongs to one prompt and the version it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
-- **Config** ("model" in the UI): a named entry of `config.json`: model, LoRAs,
-  default size, steps, guidance, negative prompt.
+- **Config** ("image model" in the UI, `Preset` in code): a named entry of
+  `config.json`: model, LoRAs, default size, steps, guidance, negative prompt.
+  `default` names the one used where no folder or prompt sets one.
 
 ## How it works
 
-**Queue.** The Mac does one thing at a time, so everything goes through one
-stored queue (`jobs`) and one request at a time. Lanes, in order: chat, priority
-(Generate), background (many images, ASAP unticked). Within a lane, jobs of the
-same model run together. Jobs found running at startup are queued again. The
-CLI bypasses the queue on purpose and just fails when something is wrong.
+**Queue.** One stored queue (`jobs`) with two runners, each sending one request at
+a time: "Ask AI" (lane chat) and images (lanes priority, for Generate, then
+background: many images, ASAP unticked). mlx-serve answers chat between the steps
+of an image, but makes images one after another, so more image runners would gain
+nothing. When it has no memory for both models (503 `out_of_memory`), the refused
+job waits until it can run alone, before anything new starts (`gate.go`). Within
+a lane, jobs of the same model run together. Jobs found running at startup are
+queued again. The CLI bypasses the queue on purpose and just fails when something
+is wrong.
+
+**Settings.** Nobody edits `config.json` by hand; the dialog does, at once and without a
+restart (`Config.Update`, which keeps what it does not know, the file before as
+`config.json.bak`, and `--host` and `--endpoint` in force). Code reads `s.cfg()` each time
+and never keeps it. A new config holds only the usual address of mlx-serve. While there
+are no image models, the page opens Settings, which asks `/v1/models` and makes a config
+of every model in `setup.go` that is there: the smallest is the default, or a bigger one
+when the Mac says it has the memory. The CLI does the same. If nothing answers, the user
+types the address. An API key is never sent to another address than its own. LoRAs are
+full paths on the machine of mlx-serve, so only their form is checked; their order is kept, as it
+changes the image slightly (same seed, tested 2026-12-19); newer versions of
+mlx-serve take them only from their own machine (403). Renaming an image model renames
+it in folders, prompts and waiting jobs; images keep the old name.
 
 **AI.** Write (empty editor), improve, describe an image. Every answer is a
 proposal shown as a diff. Accept saves unsaved edits as a version and then the
@@ -85,7 +106,7 @@ answer as the next one; Discard leaves the draft alone. While a proposal shows,
 Save, Show changes and Generate are off, as they would act on text it hides. Calls
 are stateless; the fixed instructions come first to keep mlx-serve's prefix
 cache useful; reasoning is off.
-Ready-made requests (`ai/requests.md`, `## Name` and the text below) and the
+Ready-made requests (`ai/requests.md`, `# Name` and the text below) and the
 user's own (`instructions/requests.md` in the stash, "My AI requests…") are in the
 ⋮ menu beside the Ask field, with "Describe image". They only fill the field, to be changed before
 sending. A discarded or failed request comes back into it. Titles and version
@@ -93,7 +114,8 @@ notes take a request's first line, so start one with a short line.
 
 **Generating.** Seeds are random or typed; a typed seed stays until cleared, to
 compare versions. Sizes come from `sizes` in the config file. Changing the model
-moves a size left at the default to the new default. Redraw (`upscale` in code
+moves a size left at the default to the new default. Tiles in the
+history name their config when a prompt's images have several. Redraw (`upscale` in code
 and database; a click on an image's size or model) is image-to-image from the
 stored PNG at strength 0.5, in another size, with other models (one image each)
 or both; the result belongs to the same version. It can make a row of
@@ -122,12 +144,19 @@ requests are refused.
 Columns: folders, prompts, the prompt itself, history. Selecting replaces only
 what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
-☰, always in the top left corner, shows and hides the folders (kept per
+The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. The queue status
 sits under the prompts, to be visible in both cases.
 
 - A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
-- Adding and rare actions live in ⋮ menus, not in headings. A menu is the
+- "+ Add folder" and "+ Add prompt" stand under their lists. What belongs to the
+  whole stash (Settings, AI requests, log out) is at the bottom of the folder column:
+  visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
+- `--web` gives a new stash the folder "Experiments" (`store/example.go`): a
+  prompt to generate, one with contradictions for the AI to fix, and an empty one
+  for it to write. `/` opens the first prompt while the stash has no images, so a
+  new user's first click can be Generate. Deleted, they stay deleted.
+- Other adding and rare actions live in ⋮ menus, not in headings. A menu is the
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does
   nothing else.
@@ -202,12 +231,8 @@ done. Next:
      checkbox there shows it filled in, as it was sent with that image.
 2. **Search** through all versions, snippets, titles and folder names (the FTS5
    index is already filled); an image uuid or file name jumps to its image.
-3. **Models page**: users build their own virtual models (today's configs) with
-   New, Duplicate, Edit, Delete, "Try it". Referred to by name, like snippets.
-   Proposed: in the database, imported once from `config.json`. To check: can
-   mlx-serve list its models and LoRAs?
-4. **Decks**: an ordered list of images from any prompt, as an item in folders,
+3. **Decks**: an ordered list of images from any prompt, as an item in folders,
    filled from picks in the whole-page history and read like manga: endless
    scroll or pages.
-5. Later: backup (`VACUUM INTO` for the database, never a copy of the file in
+4. Later: backup (`VACUUM INTO` for the database, never a copy of the file in
    use), image upload to vary or edit, a view of all starred images.

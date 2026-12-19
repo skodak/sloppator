@@ -108,28 +108,21 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		Size:      size,
 		Seed:      seed,
 	}}
-	if err := j.usePreset(cfg, sp.ConfigName, preset); err != nil {
-		return nil, err
-	}
+	j.usePreset(sp.ConfigName, preset)
 	return j, nil
 }
 
 // usePreset sets everything a config decides, in the request and the record.
-func (j *Job) usePreset(cfg *config.Config, name string, p config.Preset) error {
-	resolved, err := cfg.ResolveLoRAs(p)
-	if err != nil {
-		return err
-	}
+func (j *Job) usePreset(name string, p config.Preset) {
 	r, img := &j.Req, &j.Image
 	r.Model, r.Steps, r.GuidanceScale, r.NegativePrompt = p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
 	img.ConfigName, img.Model, img.Steps, img.GuidanceScale, img.NegativePrompt = name, p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
 	r.LoRAPaths, r.LoRAScales, img.LoRAs = nil, nil, nil
-	for _, l := range resolved {
+	for _, l := range p.LoRAs {
 		r.LoRAPaths = append(r.LoRAPaths, l.Path)
 		r.LoRAScales = append(r.LoRAScales, l.Scale)
 		img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 	}
-	return nil
 }
 
 // prepareFromImage resends a stored request: as is with maybe another seed
@@ -189,9 +182,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 		if err != nil {
 			return nil, err
 		}
-		if err := j.usePreset(cfg, sp.ConfigName, preset); err != nil {
-			return nil, err
-		}
+		j.usePreset(sp.ConfigName, preset)
 	}
 	return j, nil
 }

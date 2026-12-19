@@ -13,6 +13,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/setup"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -26,6 +27,12 @@ func generate(cfg *config.Config, st *store.Store, o options, text string) error
 		v   store.Version
 		err error
 	)
+	if len(cfg.Configs) == 0 {
+		if cfg, err = setup.Auto(context.Background(), cfg); err != nil {
+			return fmt.Errorf("no image model is set, and none could be chosen: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "chose the image model %s\n", cfg.DefaultName())
+	}
 	if o.folder != "" {
 		f, err := st.FolderByPath(o.folder)
 		if errors.Is(err, store.ErrNotFound) {
@@ -58,7 +65,7 @@ func generate(cfg *config.Config, st *store.Store, o options, text string) error
 			return err
 		}
 		if presetName == "" {
-			presetName = "default"
+			presetName = cfg.DefaultName()
 		}
 	}
 	sp := gen.Spec{VersionID: v.ID, ConfigName: presetName, Size: o.size}

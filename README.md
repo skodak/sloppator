@@ -15,8 +15,12 @@ command line tool:
     mlx-serve pull ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit           # optional: "Ask AI"
     mlx-serve serve
 
-Both models are big. Smaller ones work too: put their names into
-`~/.sloppator/config.json` after the first start.
+Both models are big. On a Mac with 24 GB take these instead:
+
+    mlx-serve pull Runpod/FLUX.2-klein-4B-mflux-4bit
+    mlx-serve pull prism-ml/Ternary-Bonsai-2-27B-mlx-2bit
+
+Sloppator finds the models by itself. Others, and LoRAs, are added in Settings.
 
 Then build Sloppator, on that Mac or on any Mac or Linux machine that can reach
 it. Install Go from [go.dev](https://go.dev/dl/), and:
@@ -27,8 +31,8 @@ it. Install Go from [go.dev](https://go.dev/dl/), and:
     ~/.local/bin/sloppator --web
 
 Open <http://localhost:8090>. `sloppator --web` is enough if `~/.local/bin` is in
-your `PATH`. If mlx-serve runs on another machine, add
-`--endpoint=http://THAT-MACHINE:11234`, or change `endpoint` in `config.json`.
+your `PATH`. If mlx-serve runs on another machine, Settings opens and asks for its
+address.
 
 ### Password
 

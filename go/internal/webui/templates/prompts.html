@@ -1,6 +1,6 @@
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body" hx-swap="outerHTML">
   <div class="colhead"><span class="fpath">{{with .FolderPath}}{{.}}{{else}}No folder selected{{end}}</span>
-    {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Add, settings, delete…">⋮<template>{{template "foldermenu" .Sel.Folder}}</template></button>{{end}}</div>
+    {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Generate many, settings, delete…">⋮<template>{{template "folderedit" .Sel.Folder}}</template></button>{{end}}</div>
   {{if .Sel.Folder}}<div class="plist">
   {{range $i, $p := .Prompts}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}" hx-boost="true"
       draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}" data-index="{{$i}}">
@@ -8,6 +8,6 @@
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}{{if $p.Proposal.Valid}} <span class="aimark" title="An AI answer is waiting">✨</span>{{end}}</span>
       <span>{{if $p.NeedsWork}}<b class="nw" title="needs work">●</b> {{end}}{{if $p.Unseen}}<b class="new">{{$p.Unseen}} new</b>{{else}}{{$p.Images}} img{{end}}</span></div>
-  </a>{{else}}<p class="hint">No prompts here.<br><button type="button" hx-post="/prompts" hx-vals='{"folder":"{{$.Sel.Folder}}"}' hx-swap="none">Add prompt</button></p>{{end}}
+  </a>{{else}}<p class="hint">No prompts here.</p>{{end}}
   </div>{{end}}
 </section>{{end}}

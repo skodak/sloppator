@@ -30,6 +30,7 @@ var ErrNotFound = errors.New("not found")
 type Store struct {
 	DB  *sql.DB
 	Dir string
+	New bool // Open has just created the database
 }
 
 // Open opens (creating if needed) the database in dir.
@@ -39,15 +40,20 @@ func Open(dir string) (*Store, error) {
 	}
 	path := filepath.Join(dir, "database.sqlite")
 	db, err := sql.Open("sqlite", "file:"+path+
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
+		"?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
-	if err := initSchema(db, path, schema, upgrades); err != nil {
+	var version int // 0 before the schema is there
+	err = db.QueryRow(`PRAGMA user_version`).Scan(&version)
+	if err == nil {
+		err = initSchema(db, path, schema, upgrades)
+	}
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{DB: db, Dir: dir}, nil
+	return &Store{DB: db, Dir: dir, New: version == 0}, nil
 }
 
 // initSchema creates the schema in an empty database, or runs the upgrade

@@ -37,24 +37,20 @@
 {{end}}{{end}}
 
 {{define "versiondialog"}}{{with .Dialog}}
-{{if .Only}}<div class="dlgform">
-  <h2>Delete rev{{.Number}}?</h2>
-  <p>It is the prompt's only revision. To get rid of it, delete the whole prompt (Delete prompt, at the top).</p>
-  <div class="btns"><span class="sp"></span><button type="button" data-dlgclose>Close</button></div>
-</div>{{else}}<form class="dlgform" hx-post="/versions/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">
+<form class="dlgform" hx-post="/versions/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>Delete rev{{.Number}}?</h2>
   <p>This deletes, with no undo:</p>
   <ul>
-    <li>the text of rev{{.Number}}{{if .Current}} (the current revision: the one before it becomes current){{end}}</li>
+    <li>the text of rev{{.Number}}{{if and .Current (not .Only)}} (the current revision: the one before it becomes current){{end}}</li>
     <li>{{.Images}} image{{if ne .Images 1}}s{{end}} made from it (the files too)</li>
     {{if .Queued}}<li>{{.Queued}} waiting job{{if ne .Queued 1}}s{{end}} for it (taken off the queue)</li>{{end}}
   </ul>
-  <p>The other revisions keep their numbers.</p>
+  <p>{{if not .Only}}The other revisions keep their numbers.{{else if .Draft}}It is the only revision. The prompt stays, with your unsaved text in the editor.{{else}}It is the only revision. The prompt stays and is empty then.{{end}}</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <button class="danger">Delete rev{{.Number}}</button>
   </div>
-</form>{{end}}
+</form>
 {{end}}{{end}}
 
 {{define "imagesdialog"}}{{with .Dialog}}{{$n := len .Images}}
@@ -149,8 +145,8 @@
 {{define "requestsdialog"}}{{with .Dialog}}
 <form class="dlgform requests" data-withsel hx-post="/requests" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>My AI requests</h2>
-  <p>They show in the ⋮ menu beside the Ask field and fill it when picked. Each is a line with ## and a name, and below it what to ask.</p>
-  <textarea name="text" rows="14" autofocus spellcheck="false" aria-label="My AI requests" placeholder="## Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.">
+  <p>They show in the ⋮ menu beside the Ask field and fill it when picked. Each is a line with # and a name, and below it what to ask.</p>
+  <textarea name="text" rows="14" autofocus spellcheck="false" aria-label="My AI requests" placeholder="# Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.">
 {{.Text}}</textarea>
   {{with .Error}}<p class="err">{{.}}</p>{{end}}
   <details><summary>The built-in ones, to borrow from</summary><pre tabindex="0">{{.Builtin}}</pre></details>

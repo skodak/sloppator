@@ -1,11 +1,13 @@
 package webui
 
-// The queue runner: one goroutine sending mlx-serve one request at a time
-// (the Mac runs one image or chat job at a time). Jobs live in SQLite, so a
+// The queue runners: one goroutine for images and one for chat, each sending
+// mlx-serve one request at a time. mlx-serve answers chat between the steps
+// of an image, but makes images one after another. When it has no memory for
+// both models, the refused job is sent again alone (gate.go). Jobs live in SQLite, so a
 // batch survives a restart; a job left running by a stopped process is
 // queued again at startup (store.RecoverJobs).
 //
-// Order: lanes chat, priority, background; within a lane, a waiting job on
+// Order of images: lanes priority, background; within a lane, a waiting job on
 // the model that ran last goes first (fewer model loads — a hint only: the
 // queue cannot see what mlx-serve has loaded). A running job can be
 // stopped (stop): its request is dropped, and mlx-serve aborts the render
@@ -15,6 +17,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -35,6 +38,8 @@ type runner struct {
 	s      *Server
 	client mlxClient
 	wake   chan struct{}
+	chats  bool // runs the chat lane, else the image lanes
+	pass   pass
 
 	mu        sync.Mutex
 	cur       *progress // the running job, nil when idle
@@ -59,8 +64,8 @@ type progress struct {
 	Partial  string  // chat jobs: the answer so far
 }
 
-func newRunner(s *Server, client mlxClient) *runner {
-	return &runner{s: s, client: client, wake: make(chan struct{}, 1)}
+func newRunner(s *Server, client mlxClient, g *gate, chats bool) *runner {
+	return &runner{s: s, client: client, chats: chats, pass: pass{g: g}, wake: make(chan struct{}, 1)}
 }
 
 // poke tells the runner the queue changed.
@@ -97,7 +102,7 @@ func (r *runner) stop(id int64) bool {
 
 func (r *runner) run(ctx context.Context) {
 	for {
-		job, ok := r.next()
+		_, ok := r.next()
 		if !ok {
 			select {
 			case <-ctx.Done():
@@ -106,11 +111,43 @@ func (r *runner) run(ctx context.Context) {
 				continue
 			}
 		}
-		r.runJob(ctx, job)
+		if r.pass.enter(ctx) != nil {
+			return
+		}
+		if job, ok := r.next(); ok { // again: the queue may have changed meanwhile
+			r.runJob(ctx, job)
+		}
+		r.pass.leave()
 		if ctx.Err() != nil {
 			return
 		}
 	}
+}
+
+// fit sends a request, and once more, alone, if mlx-serve had no room for its
+// model. r.pass holds the place; stage is shown while it waits.
+func (r *runner) fit(ctx context.Context, stage string, send func() error) error {
+	err := send()
+	if !errors.Is(err, mlx.ErrNoRoom) {
+		return err
+	}
+	old := r.setStage(stage)
+	if err := r.pass.enterAlone(ctx); err != nil {
+		return err
+	}
+	r.setStage(old)
+	return send()
+}
+
+// setStage changes what the page shows of the running job.
+func (r *runner) setStage(stage string) (old string) {
+	r.mu.Lock()
+	if r.cur != nil {
+		old, r.cur.Stage = r.cur.Stage, stage
+	}
+	r.mu.Unlock()
+	r.s.hub.notify(event{Topic: evJob})
+	return old
 }
 
 // next picks the job to run: the first lane with waiting jobs, preferring
@@ -123,6 +160,9 @@ func (r *runner) next() (store.Job, bool) {
 	}
 	var lane []store.Job
 	for _, j := range jobs {
+		if (j.Lane == store.LaneChat) != r.chats {
+			continue
+		}
 		if len(lane) > 0 && j.Lane != lane[0].Lane {
 			break
 		}
@@ -147,7 +187,7 @@ func (r *runner) next() (store.Job, bool) {
 // modelOf is the model a waiting image job will use ("" if unknown).
 func (r *runner) modelOf(j store.Job) string {
 	if j.Lane == store.LaneChat {
-		return r.s.cfg.Chat.Model
+		return r.s.cfg().Chat.Model
 	}
 	var sp gen.Spec
 	if json.Unmarshal(j.Params, &sp) != nil {
@@ -159,7 +199,7 @@ func (r *runner) modelOf(j store.Job) string {
 		}
 		return ""
 	}
-	if p, ok := r.s.cfg.Configs[sp.ConfigName]; ok {
+	if p, ok := r.s.cfg().Configs[sp.ConfigName]; ok {
 		return p.Model
 	}
 	return ""
@@ -170,6 +210,7 @@ func (r *runner) runJob(ctx context.Context, job store.Job) {
 	if err != nil || !ok {
 		return // cancelled meanwhile
 	}
+	defer r.pass.leave()
 	job.State, job.Attempts = store.JobRunning, job.Attempts+1
 	var sp gen.Spec
 	var as ai.Spec
@@ -230,34 +271,42 @@ func (r *runner) runJob(ctx context.Context, job store.Job) {
 }
 
 func (r *runner) generate(ctx context.Context, job store.Job, sp gen.Spec) (*store.Image, error) {
-	prep, err := gen.Prepare(r.s.cfg, r.s.st, sp)
+	prep, err := gen.Prepare(r.s.cfg(), r.s.st, sp)
 	if err != nil {
 		return nil, err
 	}
-	return prep.Run(ctx, r.client, r.s.st, job.ID, true, func(p mlx.Progress) {
-		r.mu.Lock()
-		c := r.cur
-		if c == nil {
-			r.mu.Unlock()
-			return
-		}
-		c.Stage, c.Step, c.Total = p.Stage, p.Step, p.Total
-		if strings.EqualFold(p.Stage, "generating") {
-			c.Stage = "Sloppifying" // other stages (loading a model) say something useful
-		}
-		if p.Preview != "" {
-			if b, err := base64.StdEncoding.DecodeString(p.Preview); err == nil {
-				c.Preview, c.Mime = b, p.Mime
-				c.Previews++
-			}
-		}
-		emit := time.Since(r.lastEvent) >= jobGap
-		if emit {
-			r.lastEvent = time.Now()
-		}
-		r.mu.Unlock()
-		if emit {
-			r.s.hub.notify(event{Topic: evJob})
-		}
+	var img *store.Image
+	err = r.fit(ctx, "Waiting for the AI", func() (err error) {
+		img, err = prep.Run(ctx, r.client, r.s.st, job.ID, true, r.onProgress)
+		return err
 	})
+	return img, err
+}
+
+// onProgress shows the progress of the running image.
+func (r *runner) onProgress(p mlx.Progress) {
+	r.mu.Lock()
+	c := r.cur
+	if c == nil {
+		r.mu.Unlock()
+		return
+	}
+	c.Stage, c.Step, c.Total = p.Stage, p.Step, p.Total
+	if strings.EqualFold(p.Stage, "generating") {
+		c.Stage = "Sloppifying" // other stages (loading a model) say something useful
+	}
+	if p.Preview != "" {
+		if b, err := base64.StdEncoding.DecodeString(p.Preview); err == nil {
+			c.Preview, c.Mime = b, p.Mime
+			c.Previews++
+		}
+	}
+	emit := time.Since(r.lastEvent) >= jobGap
+	if emit {
+		r.lastEvent = time.Now()
+	}
+	r.mu.Unlock()
+	if emit {
+		r.s.hub.notify(event{Topic: evJob})
+	}
 }

@@ -303,9 +303,6 @@ func (s *Store) UnseenTotal() (n int, err error) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// ErrOnlyVersion is returned when deleting a prompt's only version.
-var ErrOnlyVersion = errors.New("this is the prompt's only revision: delete the prompt instead")
-
 // VersionContents counts what deleting a version takes with it: its images
 // and the jobs still waiting to generate from it.
 func (s *Store) VersionContents(id int64) (images, queued int, err error) {
@@ -318,18 +315,12 @@ func (s *Store) VersionContents(id int64) (images, queued int, err error) {
 // DeleteVersion deletes one version of a prompt's text with its images
 // (the files too) and its jobs, so waiting ones never run. The
 // other versions keep their numbers; the newest left becomes the current
-// one. A prompt's only version cannot go (ErrOnlyVersion).
+// one. Without its only version a prompt is empty, like a new one. Unsaved text
+// stays a draft.
 func (s *Store) DeleteVersion(id int64) (Version, error) {
 	v, err := s.Version(id)
 	if err != nil {
 		return Version{}, err
-	}
-	var n int
-	if err := s.DB.QueryRow(`SELECT count(*) FROM prompt_versions WHERE prompt_id = ?`, v.PromptID).Scan(&n); err != nil {
-		return Version{}, err
-	}
-	if n < 2 {
-		return Version{}, ErrOnlyVersion
 	}
 	return v, s.deleteWithImages(`SELECT file FROM images WHERE prompt_version_id = ?`, id, func(tx querier) error {
 		// Its jobs go too, waiting or done: SQLite may give the version's
@@ -351,7 +342,7 @@ func (s *Store) DeleteVersion(id int64) (Version, error) {
 		}
 		// A draft that matches the new current version is no draft.
 		_, err := tx.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?1 AND draft_text =
-			(SELECT text FROM prompt_versions WHERE prompt_id = ?1 ORDER BY number DESC LIMIT 1)`, v.PromptID)
+			ifnull((SELECT text FROM prompt_versions WHERE prompt_id = ?1 ORDER BY number DESC LIMIT 1), '')`, v.PromptID)
 		return err
 	})
 }

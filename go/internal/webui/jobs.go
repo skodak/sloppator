@@ -69,7 +69,7 @@ func (j jobItem) What() string {
 
 // queueView is the status indicator and the queue dialog.
 type queueView struct {
-	Running  *jobItem
+	Running  []jobItem // an image, a chat job or both, in this order
 	Queued   []jobItem
 	Recent   []jobItem
 	Counts   map[string]int
@@ -125,9 +125,9 @@ func firstWords(s string, n int) string {
 	return strings.ToValidUTF8(s[:cut], "") + "…" // not half a letter
 }
 
-// runningItem is the running job with its live progress.
-func (s *Server) runningItem() *jobItem {
-	c := s.runner.current()
+// runningItem is a runner's job with its live progress.
+func (s *Server) runningItem(r *runner) *jobItem {
+	c := r.current()
 	if c == nil {
 		return nil
 	}
@@ -141,7 +141,12 @@ func (s *Server) runningItem() *jobItem {
 
 // queue loads the queue; full adds the waiting list and recent jobs.
 func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
-	q := &queueView{Running: s.runningItem()}
+	q := &queueView{}
+	for _, r := range []*runner{s.runner, s.chatRunner} {
+		if it := s.runningItem(r); it != nil {
+			q.Running = append(q.Running, *it)
+		}
+	}
 	var err error
 	if q.Counts, err = s.st.QueueCounts(); err != nil {
 		return nil, err
@@ -155,8 +160,10 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 			return nil, err
 		}
 		for _, it := range s.jobItems(jobs) {
-			if q.Running != nil && it.ID == q.Running.ID {
-				it = *q.Running
+			for _, run := range q.Running {
+				if it.ID == run.ID {
+					it = run
+				}
 			}
 			if it.State == store.JobQueued {
 				q.Waiting++
@@ -203,7 +210,7 @@ func (s *Server) handleJobPreview(w http.ResponseWriter, r *http.Request) {
 
 // queued tells the page what was queued: a toast, and the queue topic.
 func (s *Server) queued(w http.ResponseWriter, n int, lane string) {
-	s.runner.poke()
+	s.poke()
 	s.hub.notify(event{Topic: evQueue})
 	what := "1 image"
 	if n != 1 {
@@ -222,7 +229,7 @@ func (s *Server) effectiveConfig(p store.Prompt) (string, error) {
 	}
 	name, err := s.st.InheritedConfig(p.ID)
 	if name == "" {
-		name = "default"
+		name = s.cfg().DefaultName()
 	}
 	return name, err
 }
@@ -299,7 +306,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if _, err := s.cfg.Preset(cfgName); err != nil {
+	if _, err := s.cfg().Preset(cfgName); err != nil {
 		fail(w, err)
 		return
 	}
@@ -383,7 +390,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.baseView(r)
 	iw, ih, _ := strings.Cut(img.Size, "x")
-	v.Dialog = redrawDialog{Image: img, W: iw, H: ih, Sizes: gen.UpscaleSizes(s.cfg.SizeList(), img.Size), Pick: r.URL.Query().Get("pick")}
+	v.Dialog = redrawDialog{Image: img, W: iw, H: ih, Sizes: gen.UpscaleSizes(s.cfg().SizeList(), img.Size), Pick: r.URL.Query().Get("pick")}
 	s.render(w, http.StatusOK, "redrawdialog", v)
 }
 
@@ -433,7 +440,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 			continue
 		}
 		if name != "" { // "" = the image's own settings
-			if _, err := s.cfg.Preset(name); err != nil {
+			if _, err := s.cfg().Preset(name); err != nil {
 				return nil, err
 			}
 		}
@@ -527,7 +534,7 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 			ts, ok := earlier[sp.ConfigName]
 			if !ok {
 				model, steps, guidance := img.Model, img.Steps, img.GuidanceScale
-				if p, ok := s.cfg.Configs[sp.ConfigName]; ok && sp.ConfigName != "" {
+				if p, ok := s.cfg().Configs[sp.ConfigName]; ok && sp.ConfigName != "" {
 					model, steps, guidance = p.Model, p.Steps, p.GuidanceScale
 				}
 				if ts, err = s.st.Timings(model, steps, guidance, true); err == nil && len(ts) == 0 {
@@ -607,7 +614,7 @@ func (s *Server) jobAction(do func(id int64) error) http.HandlerFunc {
 			fail(w, err)
 			return
 		}
-		s.runner.poke()
+		s.poke()
 		s.hub.notify(event{Topic: evQueue})
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -616,7 +623,7 @@ func (s *Server) jobAction(do func(id int64) error) http.HandlerFunc {
 // handleJobCancel cancels a waiting job or stops the running one.
 func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) {
 	s.jobAction(func(id int64) error {
-		if s.runner.stop(id) {
+		if s.runner.stop(id) || s.chatRunner.stop(id) {
 			return nil
 		}
 		return s.st.CancelJob(id)
@@ -698,7 +705,7 @@ func (s *Server) handleBatchDialog(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	d := batchDialog{FolderID: id, Path: path, All: len(all), Sizes: s.cfg.SizeList()}
+	d := batchDialog{FolderID: id, Path: path, All: len(all), Sizes: s.cfg().SizeList()}
 	for _, p := range all {
 		if p.NeedsWork {
 			d.Needs++

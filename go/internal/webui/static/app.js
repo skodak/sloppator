@@ -136,6 +136,13 @@ function closeDialog() {
   if (d && d.open) d.close();
 }
 document.addEventListener('mig:dlgclose', closeDialog);
+document.addEventListener('click', function (e) { // a LoRA in Settings
+  var b = e.target.closest('[data-rowdel],[data-rowup]');
+  if (!b) return;
+  var row = b.closest('.lorarow'), above = row.previousElementSibling;
+  if (b.hasAttribute('data-rowdel')) row.remove();
+  else if (above) row.after(above); // the row itself stays put and keeps the focus
+});
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-dlgclose]')) closeDialog();
   else if (e.target.id === 'dlg') closeDialog(); // backdrop
@@ -204,7 +211,7 @@ document.addEventListener('keydown', function (e) {
   all[to].focus();
 }, true);
 
-// The editor. New text (Restore, AI Accept) goes in by selecting all
+// The editor. New text (Copy to prompt, AI Accept) goes in by selecting all
 // and inserting, never by setting .value, so Cmd+Z undoes it.
 // While an AI proposal hides the editor, nothing may act on the hidden text:
 // it has to be accepted or discarded first.
@@ -230,13 +237,16 @@ document.addEventListener('mig:settext', function (e) {
     ed.dispatchEvent(new Event('input', { bubbles: true }));
   }
 });
-// "Copy to prompt" in the dialog of an image's prompt: its text becomes an
-// unsaved change in the editor, which a proposal would hide.
+// "Copy to prompt", in the dialog of an image's prompt and over a comparison of
+// revisions: that text becomes an unsaved change in the editor, which a
+// proposal would hide.
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-copyprompt]');
   if (!b) return;
   if (proposal()) { toast('Accept or discard the AI proposal first.', 4000); return; }
-  var text = b.closest('.dlgform').querySelector('.rotext').textContent;
+  var diff = b.closest('.diffpane');
+  var text = diff ? diff.querySelector('.copytext').textContent : b.closest('.dlgform').querySelector('.rotext').textContent;
+  if (diff) diff.querySelector('.close').click();
   closeDialog();
   document.dispatchEvent(new CustomEvent('mig:settext', { detail: { text: text } }));
 });
@@ -504,6 +514,11 @@ function dropTarget(e) {
   if (drag.kind === 'folder' && t.dataset.kind === 'prompt') return null;
   return t;
 }
+// Over the whole page the mouse picks images: a click that slips must not
+// drag the picture or its link away.
+document.addEventListener('dragstart', function (e) {
+  if (wide() && e.target.closest && e.target.closest('#strip .thumb')) e.preventDefault();
+});
 document.addEventListener('dragstart', function (e) {
   var el = e.target.closest && e.target.closest('[draggable="true"][data-kind]');
   if (!el) return;
@@ -555,8 +570,8 @@ document.addEventListener('drop', function (e) {
   }
 });
 
-// ☰ shows and hides the folder column (.nofold on <html>, remembered). A
-// prompt dragged onto ☰ shows it until the drop.
+// The sidebar button shows and hides the folder column (.nofold on <html>, remembered). A
+// prompt dragged onto it shows the column until the drop.
 var rootClass = document.documentElement.classList;
 try { if (localStorage.getItem('mig.nofold')) rootClass.add('nofold'); } catch (_) {}
 function showFolders(on) {
@@ -639,7 +654,7 @@ function imgHidden(on) {
 function setEdh(px) {
   var root = document.documentElement;
   if (px == null) { root.style.removeProperty('--edh'); try { localStorage.removeItem('mig.edh'); } catch (_) {} return; }
-  px = Math.max(260, Math.round(px));
+  px = Math.max(280, Math.round(px));
   root.style.setProperty('--edh', px + 'px');
   try { localStorage.setItem('mig.edh', String(px)); } catch (_) {}
 }

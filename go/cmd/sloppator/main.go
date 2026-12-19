@@ -38,8 +38,8 @@ const usageText = `Usage:
   sloppator --prompt=ID [options]              generate from a prompt's current revision
   sloppator ls [PATH]                          list folders and prompts
   sloppator mkdir PATH                         create folders (like mkdir -p)
-  sloppator --web[=NEWPASSWORD]                run the web UI; with a password, set
-                                              it first and log everyone out
+  sloppator --web[=NEWPASSWORD]                run the web UI; with a new password,
+                                              set it first and log everyone out
     --host=ADDR[:PORT]                        listen there (default: web.listen in
                                               the config, else 127.0.0.1:8090);
                                               0.0.0.0 is every network and needs
@@ -139,6 +139,11 @@ func runWeb(args []string, password string) error {
 		return fmt.Errorf("--web takes only --host and --endpoint, got %s", strings.Join(fs.Args(), " "))
 	}
 	return withStore(func(cfg *config.Config, st *store.Store) error {
+		if st.New {
+			if err := st.AddExamples(); err != nil {
+				return err
+			}
+		}
 		if host != nil {
 			if err := cfg.SetListen(*host); err != nil {
 				return fmt.Errorf("--host: %w", err)
@@ -150,7 +155,8 @@ func runWeb(args []string, password string) error {
 			}
 		}
 		pwFile := filepath.Join(filepath.Dir(cfg.Path()), "password")
-		if password != "" {
+		// The same one again, as from the shell history, logs nobody out.
+		if password != "" && !webui.IsPassword(pwFile, password) {
 			if err := webui.SetPassword(pwFile, password); err != nil {
 				return err
 			}

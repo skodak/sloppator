@@ -66,21 +66,26 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .menu button:hover,.menu button:focus{background:var(--acc);color:var(--onacc);outline:none;filter:none}
 .menu .bad:not(:hover,:focus){color:var(--err)}
 .menu hr{border:0;border-top:1px solid var(--sep);margin:5px 8px}
-.hint button{margin-top:8px;color:var(--ink)}
 .badge{font-size:11px;font-variant-numeric:tabular-nums;border-radius:999px;padding:0 6px;line-height:16px}
 .badge.new{background:var(--acc);color:var(--onacc)}
 .badge.nw,.nw{color:var(--warn)}
 .colhead button{padding:0 7px;background:none;color:var(--ink2);font-size:15px}
-.menu form{margin:0}.menu .verlabel{padding:4px 10px 3px;color:var(--ink3);font-size:11px}
 .app-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stash{color:var(--ink2);font-weight:400}
 .left,.mid{position:relative;display:flex;flex-direction:column;border-right:1px solid var(--sep);background:var(--side);min-height:0}
-.left .folders,.mid .prompts{flex:1;border-right:0}
+/* As high as the content, so that the Add button follows the last row; a long list scrolls. */
+.left .folders,.mid .prompts{flex:0 1 auto;border-right:0}
 .fpath{flex:1;color:var(--ink);overflow-wrap:anywhere}
-/* ☰ toggles the folder column: .nofold is on <html>. The button sits in the
+/* The sidebar button toggles the folder column: .nofold is on <html>. The button sits in the
    heading of whichever column is first. */
 .foldbtn{position:fixed;left:6px;top:8px;z-index:2;background:none;padding:0 7px;color:var(--ink2);font-size:15px;line-height:22px}
 .foldbtn:hover{background:var(--ctl)}
+.foldbtn svg{display:block;margin:3px 0;fill:none;stroke:currentColor;stroke-width:1.3}
+.foldbtn .side{fill:currentColor;stroke:none;opacity:.35}.nofold .foldbtn .side{display:none}
 .left .colhead,.nofold .mid .colhead{padding-left:38px}
+.siderow{display:block;flex:none;width:calc(100% - 12px);margin:0 6px;padding:4px 8px;background:none;color:var(--ink2);text-align:left}
+.siderow:hover{background:var(--hov);color:var(--ink);filter:none}
+.sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
+.verlabel{padding:4px 14px;color:var(--ink3);font-size:11px}
 .nofold .left{display:none}
 .nofold .app{grid-template-columns:200px minmax(0,920px) minmax(236px,1fr)}
 
@@ -133,8 +138,9 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .split:hover::before,.split.dragging::before,.split:focus-visible::before{background:var(--acc)}
 .split:focus-visible{outline:none}
 /* Never so tall that the image gets less than 160px. */
-.editor{padding:2px 18px 16px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,380px),calc(100% - 220px));min-height:260px}
-.noimg .editor{flex:1 0 260px}
+/* The room at the bottom is for the link address browsers draw there. */
+.editor{padding:2px 18px 36px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:280px}
+.noimg .editor{flex:1 0 280px}
 .ed{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:10px 12px;
   font-size:14px;line-height:1.55;resize:none;width:100%;tab-size:4;flex:1 1 0;min-height:60px}
 .edbar{display:flex;gap:8px;align-items:center}
@@ -153,9 +159,10 @@ button:disabled{opacity:.45;cursor:default;filter:none}
 #main:has(#diff .difftext) .diffpane{flex:1 1 0;min-height:120px;display:flex;flex-direction:column;margin-top:12px}
 #main:has(#diff .difftext) .diffpane .difftext{flex:1 1 0;max-height:none}
 .noimg #main:has(#diff .difftext) .split{display:grid}
-.noimg #main:has(#diff .difftext) .editor{flex:0 1 min(var(--edh,380px),calc(100% - 220px))}
+.noimg #main:has(#diff .difftext) .editor{flex:0 1 min(var(--edh,400px),calc(100% - 220px))}
 .diffhead{display:flex;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--sep);font-size:12px;color:var(--ink2)}
 .diffhead .mode{padding:2px 8px;border-radius:6px}.diffhead .mode.on{background:var(--sel);color:var(--ink)}
+.diffhead select{background:var(--ctl);border:0;border-radius:6px;padding:2px 4px;color:var(--ink)}
 .diffhead .close{font-size:16px;padding:0 4px}
 .difftext{padding:10px 12px;white-space:pre-wrap;font-size:14px;line-height:1.55;max-height:30vh;overflow:auto}
 ins{background:var(--ins);text-decoration:none;border-radius:3px}
@@ -164,7 +171,6 @@ del{background:var(--del);border-radius:3px}
 
 /* film strip */
 .ver{margin:2px 6px 0;padding:6px 8px 4px;border-radius:6px;cursor:pointer}
-.ver.cur{cursor:default}
 .ver:hover{background:var(--hov)}.ver.on{background:var(--sel)}
 .ver .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
 .verwrap{position:relative}
@@ -205,7 +211,6 @@ del{background:var(--del);border-radius:3px}
 .verexp,.vertext{display:none}
 .wide .verexp{display:block;background:none;padding:0 4px;color:var(--ink2);line-height:1}
 .wide .verwrap.open .verexp{transform:rotate(90deg)}
-.wide .ver,.wide .ver.cur{cursor:pointer}
 .wide .ver.on:not(:hover){background:none}
 .wide .verwrap.open .vertext{display:block;margin:0 14px 6px 36px;max-width:90ch;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;padding-bottom:4px}
 .wide .thumb{background:var(--ctl)}
@@ -221,6 +226,8 @@ dialog:has(.delone){width:min(560px,94vw)}dialog:has(.delthumbs){width:min(860px
 .delthumbs figure{margin:0;min-width:0}.delthumbs figcaption{font-size:12px;color:var(--ink2);overflow-wrap:anywhere}.delthumbs b{color:var(--ink);font-size:14px}
 .delthumbs img{width:100%;height:96px;object-fit:contain;display:block}
 .thumb .dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--win)}
+.mname{display:block;padding:1px 3px 2px;font-size:11px;line-height:15px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thumb:has(.mname) .star{bottom:20px}
 .thumb .star{position:absolute;bottom:2px;left:4px;color:var(--warn);font-style:normal;text-shadow:0 0 2px #000}
 
 /* dialog and toast */
@@ -231,7 +238,20 @@ dialog::backdrop{background:rgb(0 0 0/.3)}
 .dlgform label{display:grid;gap:4px;color:var(--ink2);font-size:12px}
 .dlgform select{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:6px 8px}
 .dlgform p,.dlgform ul{margin:0}
-dialog:has(.requests){width:min(680px,94vw)}
+dialog:has(.requests,.settings){width:min(680px,94vw)}
+.settings h3{margin:0;font-size:13px}.settings .hint,.settings .setpart p{padding:0}.settings .hint{font-size:12px}
+.setpart{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--sep);min-width:0}
+.setline{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.setline .grow{flex:1 1 220px}.setline button{padding:8px 14px}
+.secret{-webkit-text-security:disc}
+.note{background:var(--sel);border-radius:8px;padding:8px 12px}
+.presets{list-style:none;padding:0;display:grid;gap:2px}.presets li{display:flex;align-items:center;gap:8px}
+.presets .pick{flex:1;min-width:0;display:grid;text-align:left;background:none;padding:5px 8px}.presets .pick:hover{background:var(--hov);filter:none}
+.presets small{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.isdef{color:var(--ink2);font-size:12px;padding:0 10px}.quiet{background:none;color:var(--ink2);font-size:12px}
+.loras{border:1px solid var(--sep);border-radius:8px;padding:8px 12px 12px;margin:0;display:grid;gap:8px;min-width:0}.loras legend{color:var(--ink2);font-size:12px;padding:0 4px}
+.lorarow{display:flex;gap:6px;margin-bottom:6px}.lorarow [name=lora]{flex:1;min-width:0}
+.lorarow:first-child [data-rowup]{visibility:hidden}
+.cmds{margin:0;overflow:auto;font-size:12px;background:var(--side);border-radius:8px;padding:8px 12px}
 .requests textarea{width:100%;resize:vertical;line-height:1.5;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--input)}
 .requests summary{cursor:pointer;color:var(--ink2)}
 .requests pre{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pre-wrap;font:inherit;line-height:1.5;color:var(--ink2)}
@@ -239,7 +259,7 @@ dialog:has(.requests){width:min(680px,94vw)}
 .warnbox>span{font-size:26px;line-height:1}.warnbox>span,.warnbox b{color:var(--warn)}
 .btns{display:flex;gap:8px;align-items:center}
 .danger{background:var(--err);color:var(--onerr)}
-.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--win);
+.toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:var(--ink);color:var(--win);
   padding:8px 14px;border-radius:8px;display:none;gap:10px;align-items:center;max-width:80vw;z-index:10}
 .toast.show{display:flex}
 .toast button{background:none;color:var(--acc);font-weight:600}
@@ -261,7 +281,7 @@ dialog:has(.requests){width:min(680px,94vw)}
 @media(prefers-reduced-motion:reduce){.showbar{transition:none}}
 
 /* status indicator */
-.status{flex:none;padding:6px 8px;border-top:1px solid var(--sep)}
+.status{flex:none;margin-top:auto;padding:6px 8px;border-top:1px solid var(--sep)}
 .statusbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--win);border:1px solid var(--sep);padding:5px 8px}
 .statusbtn.idle{background:none;border-color:transparent;color:var(--ink3)}
 .statusbtn img,.statusbtn .noprev{width:36px;height:36px;border-radius:4px;object-fit:cover;flex:none;background:var(--ctl)}

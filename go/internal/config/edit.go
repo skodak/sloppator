@@ -1,0 +1,174 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// DefaultEndpoint is where mlx-serve listens on the same machine.
+const DefaultEndpoint = "http://127.0.0.1:11234"
+
+// Update changes config.json: edit gets what the file says now, and only the
+// settings that the UI has are written back, so anything else in the file
+// stays. The file before is kept as config.json.bak. It returns the new
+// config to use, with this run's --host and --endpoint still in force; c
+// itself does not change, as jobs may be reading it.
+func (c *Config) Update(edit func(*Config) error) (*Config, error) {
+	if c.path == "" { // tests: nothing on disk
+		n := *c
+		n.Configs = maps.Clone(c.Configs)
+		if err := edit(&n); err != nil {
+			return nil, err
+		}
+		if err := n.validate(); err != nil {
+			return nil, err
+		}
+		return &n, nil
+	}
+	file, err := filepath.EvalSymlinks(c.path)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	n := &Config{path: c.path}
+	raw := map[string]json.RawMessage{}
+	for _, v := range []any{n, &raw} {
+		if err := json.Unmarshal(data, v); err != nil {
+			return nil, fmt.Errorf("%s: %w", c.path, err)
+		}
+	}
+	n.fillEndpoint()
+	n.fullLoRAPaths()
+	delete(raw, "lora_dir")
+	if err := edit(n); err != nil {
+		return nil, err
+	}
+	if err := n.validate(); err != nil {
+		return nil, err
+	}
+	set := func(key string, v any, empty bool) error {
+		if empty {
+			delete(raw, key)
+			return nil
+		}
+		b, err := json.Marshal(v)
+		raw[key] = b
+		return err
+	}
+	if err := errors.Join(
+		set("endpoint", n.Endpoint, false),
+		set("api_key", n.APIKey, n.APIKey == ""),
+		set("chat", n.Chat, n.Chat.Model == ""),
+		set("default", n.Default, n.Default == ""),
+		set("configs", n.Configs, len(n.Configs) == 0),
+	); err != nil {
+		return nil, err
+	}
+	out, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if err := replaceFile(file+".bak", data); err != nil {
+		return nil, err
+	}
+	if err := replaceFile(file, append(out, '\n')); err != nil {
+		return nil, err
+	}
+	n.Web = c.Web
+	if c.forced {
+		n.Endpoint, n.forced = c.Endpoint, true
+	}
+	return n, nil
+}
+
+// replaceFile writes a file whole or not at all.
+func replaceFile(file string, data []byte) error {
+	if err := os.WriteFile(file+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(file+".tmp", file)
+}
+
+// EndpointForced reports that --endpoint decides, not the file.
+func (c *Config) EndpointForced() bool { return c.forced }
+
+func (c *Config) fillEndpoint() {
+	if c.Endpoint == "" {
+		c.Endpoint = DefaultEndpoint
+	}
+}
+
+// DefaultName is the image model used where nothing else is set: the chosen
+// one, else "default", as older files have it, else the first by name.
+func (c *Config) DefaultName() string {
+	if _, ok := c.Configs[c.Default]; ok {
+		return c.Default
+	}
+	if _, ok := c.Configs["default"]; !ok && len(c.Configs) > 0 {
+		return slices.Min(slices.Collect(maps.Keys(c.Configs)))
+	}
+	return "default"
+}
+
+// CleanEndpoint completes a typed address: "mac.local" is enough.
+func CleanEndpoint(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	typed := s
+	bare := !strings.Contains(s, "://")
+	if bare {
+		s = "http://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" {
+		return "", fmt.Errorf("%q is not an address of mlx-serve, e.g. %s", typed, DefaultEndpoint)
+	}
+	if bare && u.Port() == "" {
+		u.Host += ":11234"
+	}
+	u.Path = strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/v1")
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+// CheckName is the rule for names of image models.
+func CheckName(name string) error {
+	if name == "" || len([]rune(name)) > 64 || name != strings.TrimSpace(name) || strings.ContainsFunc(name, unicode.IsControl) {
+		return errors.New("the name must have 1 to 64 characters")
+	}
+	return nil
+}
+
+// CleanLoRA turns what people paste into a full path: with quotes, as
+// file://, or with the backslashes the Terminal puts in. The file is on the
+// machine of mlx-serve, so nothing here can check that it exists.
+func CleanLoRA(s string) (string, error) {
+	p := strings.TrimSpace(s)
+	if len(p) > 1 && (p[0] == '"' || p[0] == '\'') && p[len(p)-1] == p[0] {
+		p = p[1 : len(p)-1]
+	} else if rest, ok := strings.CutPrefix(p, "file://"); ok {
+		if u, err := url.PathUnescape(strings.TrimPrefix(rest, "localhost")); err == nil {
+			p = u
+		}
+	} else {
+		p = strings.ReplaceAll(p, `\ `, " ")
+	}
+	if !path.IsAbs(p) {
+		return "", fmt.Errorf("LoRA %q: the full path is needed, starting with /, as it is on the computer with mlx-serve", s)
+	}
+	if !strings.HasSuffix(strings.ToLower(p), ".safetensors") {
+		return "", fmt.Errorf("LoRA %q: the path must end with the file, name.safetensors", s)
+	}
+	return path.Clean(p), nil
+}

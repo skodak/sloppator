@@ -1,0 +1,98 @@
+{{define "settingsdialog"}}{{with .Dialog}}
+<div class="dlgform settings">
+  <h2>Settings</h2>
+  {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <form class="setpart" data-withsel hx-post="/settings/server" hx-target="#dlgbody" hx-swap="innerHTML">
+    <h3>mlx-serve</h3>
+    <div class="setline">
+      <label class="grow">Address <input name="endpoint" value="{{.Endpoint}}" required autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11234"{{if .Forced}} readonly{{end}}></label>
+      {{/* Not type=password: browsers would offer logins for the address. */}}
+      <label>API key <input name="api_key" class="secret" autocomplete="off" spellcheck="false" size="14" placeholder="{{if .HasKey}}saved{{else}}usually none{{end}}"{{if .Forced}} readonly{{end}}></label>
+      {{if not .Forced}}<button>Connect</button>{{end}}
+    </div>
+    {{if .Forced}}<p class="hint">Set with --endpoint for this run.</p>{{else if .HasKey}}<label class="chk"><input type="checkbox" name="forget" value="1"> Forget the API key</label>{{end}}
+    {{if .Offline}}<p class="err">{{.Offline}}</p>
+    <p class="hint">Start mlx-serve, or type the address of the Mac it runs on, such as http://192.168.1.20:11234.</p>
+    {{else}}<p class="hint">Connected: {{.Found}} model{{if ne .Found 1}}s{{end}}.</p>{{end}}
+  </form>
+
+  <div class="setpart">
+    <h3>Image models</h3>
+    {{if .NoImages}}<p>mlx-serve has no image model yet. Download one on its Mac, then press Connect:</p>
+    <pre class="cmds">mlx-serve pull {{.Small}}    # small, for 24 GB
+mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
+    {{if .Presets}}<ul class="presets">{{range .Presets}}<li>
+      <button type="button" class="pick" hx-get="/dlg/model?name={{.Name}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Change {{.Name}}"><b>{{.Name}}</b>
+        <small>{{model .Model}}{{if .LoRAs}} + {{.LoRAs}} LoRA{{if ne .LoRAs 1}}s{{end}}{{end}}{{if .Missing}} <span class="err">not on the server</span>{{end}}</small></button>
+      {{if .Default}}<span class="isdef">default</span>{{else}}<button type="button" class="quiet" data-withsel hx-post="/settings/default" hx-vals='{"name":{{json .Name}}}' hx-target="#dlgbody" hx-swap="innerHTML">Make default</button>{{end}}
+    </li>{{end}}</ul>{{end}}
+    <div><button type="button" hx-get="/dlg/model" hx-target="#dlgbody" hx-swap="innerHTML">+ Add image model</button></div>
+  </div>
+
+  <div class="setpart">
+    <h3>Ask AI</h3>
+    <label>Chat model
+      <select name="model" data-withsel hx-post="/settings/chat" hx-trigger="change" hx-target="#dlgbody" hx-swap="innerHTML">
+        <option value="">(none)</option>
+        {{range .Chats}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select></label>
+    {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.SmallChat}}</p>{{end}}
+  </div>
+  <div class="btns"><span class="sp"></span><button type="button" class="go" data-dlgclose>Close</button></div>
+</div>
+{{end}}{{if .RunOOB}}{{template "runcfg" .}}{{end}}{{end}}
+
+{{define "modeldialog"}}{{with .Dialog}}
+<form class="dlgform settings" data-withsel hx-post="/settings/model" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>{{if .Old}}Image model {{.Old}}{{else}}New image model{{end}}</h2>
+  <input type="hidden" name="old" value="{{.Old}}">
+  <label>Name <input name="name" value="{{.Name}}" required maxlength="64" autofocus autocomplete="off" placeholder="as you want to see it in the lists"></label>
+  <label>Model
+    {{if .Models}}<select name="model" required>{{if not .Model}}<option value="">Choose…</option>{{end}}{{range .Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    {{else}}<input name="model" value="{{.Model}}" required autocomplete="off" spellcheck="false" placeholder="its name in mlx-serve">{{end}}</label>
+  {{with .Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
+  <fieldset class="loras"><legend>LoRAs</legend>
+    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors. On a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname. Strength 1 is normal. Another order changes the image a little.</p>
+    <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
+    <div><button type="button" hx-get="/dlg/model/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
+  </fieldset>
+  <div class="setline">
+    <label>Size <input name="size" value="{{.Size}}" size="11" list="sizes" autocomplete="off" placeholder="model's own"></label>
+    <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
+    <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
+  </div>
+  <datalist id="sizes">{{range $.Sizes}}<option value="{{.}}"></option>{{end}}</datalist>
+  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <div class="btns">
+    {{if .CanDelete}}<button type="button" class="bad" hx-get="/dlg/model/delete?name={{.Old}}" hx-target="#dlgbody" hx-swap="innerHTML">Delete…</button>{{end}}
+    {{if .Old}}<button type="button" hx-get="/dlg/model?copy={{.Old}}" hx-target="#dlgbody" hx-swap="innerHTML">Duplicate</button>{{end}}
+    <span class="sp"></span>
+    <button type="button" hx-get="/dlg/settings" hx-target="#dlgbody" hx-swap="innerHTML">Cancel</button>
+    <button class="go">Save</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "lorarow"}}{{template "lorafields" .Dialog}}{{end}}
+{{define "lorafields"}}<div class="lorarow">
+  <input name="lora" value="{{.Path}}" autocomplete="off" spellcheck="false" aria-label="Full path of the LoRA" placeholder="/Users/you/loras/style.safetensors">
+  <input name="scale" value="{{.Scale}}" size="4" inputmode="decimal" autocomplete="off" aria-label="Strength" title="Strength">
+  <button type="button" data-rowup title="Move up" aria-label="Move up">↑</button>
+  <button type="button" data-rowdel title="Remove this LoRA" aria-label="Remove this LoRA">×</button>
+</div>{{end}}
+
+{{define "modeldeletedialog"}}{{with .Dialog}}
+<form class="dlgform settings" data-withsel hx-post="/settings/model/delete" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>Delete image model {{.Name}}?</h2>
+  <input type="hidden" name="name" value="{{.Name}}">
+  <p>Only these settings go: images made with it stay, and so do the files of the model.</p>
+  {{if or .Folders .Prompts}}<p>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} and {{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}} set it. They will inherit their model again.</p>{{end}}
+  {{if .Queued}}<p class="err">{{.Queued}} waiting image{{if ne .Queued 1}}s{{end}} need it: let them finish or cancel them first.</p>{{end}}
+  <div class="btns"><span class="sp"></span>
+    <button type="button" hx-get="/dlg/settings" hx-target="#dlgbody" hx-swap="innerHTML">Cancel</button>
+    {{if not .Queued}}<button class="danger">Delete</button>{{end}}
+  </div>
+</form>
+{{end}}{{end}}

@@ -84,7 +84,6 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 	}
 	r.mu.Lock()
 	r.cur, r.stopCur, r.stopped = nil, nil, false
-	r.lastModel = r.s.cfg.Chat.Model
 	r.mu.Unlock()
 	b, _ := json.Marshal(note)
 	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob}, event{Topic: evAI, Data: string(b)})
@@ -102,8 +101,8 @@ var slopWords = []string{
 // chat sends the job to the chat model, streaming the answer into the
 // running job's progress.
 func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
-	if r.s.cfg.Chat.Model == "" {
-		return "", errors.New("no chat model in config.json (chat.model)")
+	if r.s.cfg().Chat.Model == "" {
+		return "", errors.New("no chat model: choose one in Settings")
 	}
 	var img string
 	if sp.Task == ai.Describe {
@@ -130,7 +129,7 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 	}
 	r.mu.Unlock()
 	r.s.hub.notify(event{Topic: evJob})
-	return ai.Run(ctx, r.client, r.s.cfg.Chat.Model, r.s.instrDir, sp, img, func(text string) {
+	onText := func(text string) {
 		r.mu.Lock()
 		if r.cur == nil {
 			r.mu.Unlock()
@@ -145,7 +144,13 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 		if emit {
 			r.s.hub.notify(event{Topic: evJob})
 		}
+	}
+	var text string
+	err := r.fit(ctx, "Waiting for the image", func() (err error) {
+		text, err = ai.Run(ctx, r.client, r.s.cfg().Chat.Model, r.s.instrDir, sp, img, onText)
+		return err
 	})
+	return text, err
 }
 
 // deliverAI stores an answer as the prompt's proposal: the AI bar shows it
@@ -291,7 +296,7 @@ func (s *Server) aiView(v *view) error {
 	}
 	if len(chat) > 0 {
 		it := s.jobItems(chat[:1])[0]
-		if run := s.runningItem(); run != nil && run.ID == it.ID {
+		if run := s.runningItem(s.chatRunner); run != nil && run.ID == it.ID {
 			it = *run
 		}
 		a.Job = &it
@@ -357,7 +362,7 @@ func (s *Server) enqueueAI(promptID int64, sp ai.Spec) error {
 	if _, err := s.st.Enqueue(store.LaneChat, []store.NewJob{{PromptID: promptID, Params: sp}}); err != nil {
 		return err
 	}
-	s.runner.poke()
+	s.poke()
 	s.hub.notify(event{Topic: evQueue})
 	return nil
 }

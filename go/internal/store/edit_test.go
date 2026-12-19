@@ -319,8 +319,22 @@ func TestDeleteVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.DeleteVersion(v1.ID); !errors.Is(err, ErrOnlyVersion) {
-		t.Fatalf("only version: %v", err)
+	// The only version goes too: the prompt is empty, unsaved text stays.
+	for _, draft := range []string{"", "unsaved"} {
+		q, only, _ := st.CreatePrompt(f.ID, "only", "edit")
+		st.SaveDraft(q.ID, draft)
+		if _, err := st.DeleteVersion(only.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.LatestVersion(q.ID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("still there: %v", err)
+		}
+		if pr, err := st.Prompt(q.ID); err != nil || pr.DraftText.String != draft || pr.DraftText.Valid != (draft != "") {
+			t.Errorf("draft %q: %+v %v", draft, pr.DraftText, err)
+		}
+		if v, _, err := st.SaveText(q.ID, "again", "edit", ""); err != nil || v.Number != 1 {
+			t.Errorf("next: %+v %v", v, err)
+		}
 	}
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	v3, _, _ := st.SaveText(p.ID, "three", "edit", "")

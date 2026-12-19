@@ -8,10 +8,13 @@
   {{/* Shows and hides the folders (app.js, a class on <html>), always in the
        same corner. Outside the regions, so that a refresh cannot take it
        away under a click. */}}
-  <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders">☰</button>
-  <div class="left">{{template "folders" .}}</div>
+  <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+  <div class="left">{{template "folders" .}}{{template "sidefoot" .}}</div>
   <div class="mid">
-    {{template "prompts" .}}{{template "status" .}}
+    {{template "prompts" .}}
+    {{/* Outside the region: an autosave refreshes it. */}}
+    {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>{{end}}
+    {{template "status" .}}
   </div>
   <main id="main">
   {{if .Prompt}}
@@ -52,12 +55,14 @@
       </div>
     </div>
   {{else}}
-    <div class="empty">{{if .Sel.Folder}}Select a prompt, or add one from the folder's ⋮ menu.{{else}}Select a folder.{{end}}</div>
+    <div class="empty">{{if .Sel.Folder}}Select a prompt, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
   {{template "strip" .}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
+{{/* Nothing can be made without a model: choose the first ones, or ask. */}}
+{{if not .Configs}}<div hidden data-withsel hx-post="/settings/setup" hx-trigger="load" hx-target="#dlgbody" hx-swap="innerHTML"></div>{{end}}
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}
 <dialog id="show" aria-label="Slideshow"><div class="showbox" tabindex="-1">
   <img alt="">

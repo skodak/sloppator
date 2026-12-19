@@ -21,7 +21,9 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net"
 	"net/http"
@@ -58,6 +60,12 @@ func randomToken() string {
 func validToken(v string) bool {
 	b, err := base64.RawURLEncoding.DecodeString(v)
 	return err == nil && len(b) == tokenBytes
+}
+
+// IsPassword reports whether password is the one set already.
+func IsPassword(file, password string) bool {
+	h, err := readPasswordHash(file)
+	return err == nil && bcrypt.CompareHashAndPassword(h, []byte(password)) == nil
 }
 
 // SetPassword stores a new bcrypt hash in file (mode 0600).
@@ -173,12 +181,21 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
-// cookie adds the listen port to a cookie's name. Browsers share cookies
-// between the ports of a host: without it, two sloppators (two --stash
-// folders) would log each other out.
+// cookie adds the listen port and a mark of the stash to a cookie's name.
+// Browsers share cookies between the ports of a host, and stashes may take
+// turns on one port: without it, they would log each other out. The mark
+// comes from the password hash, which is salted: it says nothing about the
+// stash, not even to somebody who guesses its folder. Without a password
+// there is no login to keep apart.
 func (s *Server) cookie(name string) string {
-	if _, port, err := net.SplitHostPort(s.cfg.Web.Listen); err == nil && port != "" {
-		return name + "_" + port
+	_, port, err := net.SplitHostPort(s.cfg().Web.Listen)
+	if err != nil || port == "" {
+		return name
+	}
+	name += "_" + port
+	if hash, err := readPasswordHash(s.passwordFile); err == nil {
+		sum := sha256.Sum256(append([]byte("cookie name:"), hash...))
+		name += "_" + hex.EncodeToString(sum[:4])
 	}
 	return name
 }

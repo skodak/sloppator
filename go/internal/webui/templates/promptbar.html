@@ -12,8 +12,8 @@
 {{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .Current}} first{{end}}">{{if .Dirty}}<b>Unsaved changes</b> (draft kept){{else if .Current}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
 
 {{/* Model and size of the next images. The size list follows the config. */}}
-{{define "runcfg"}}<span id="runcfg" class="runcfg">
-  <select name="config" class="gconfig" title="Model and its settings (a config from config.json); kept with this prompt"
+{{define "runcfg"}}<span id="runcfg" class="runcfg"{{if .RunOOB}} hx-swap-oob="true"{{end}}>
+  <select name="config" class="gconfig" title="Model and its settings (see Settings); kept with this prompt"
     hx-post="/prompts/{{.Prompt.ID}}/config?{{.Sel.Query}}" hx-include="#runcfg" hx-target="#runcfg" hx-swap="outerHTML">
     <option value="">{{.Inherited}} (inherited)</option>
     {{range .Configs}}<option value="{{.}}"{{if eq . $.Prompt.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}

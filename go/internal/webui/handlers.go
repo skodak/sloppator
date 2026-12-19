@@ -481,8 +481,8 @@ func (s *Server) promptConfig(p *store.Prompt, name string) error {
 	if name == p.ConfigName.String {
 		return nil
 	}
-	if _, known := s.cfg.Configs[name]; name != "" && !known {
-		return fmt.Errorf("no config %s in config.json", name)
+	if _, known := s.cfg().Configs[name]; name != "" && !known {
+		return fmt.Errorf("no image model named %s", name)
 	}
 	if err := s.st.SetPromptConfig(p.ID, name); err != nil {
 		return err
@@ -520,7 +520,7 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if size := r.PostFormValue("size"); size != s.cfg.Configs[old].DefaultSize && (size == "custom" || slices.Contains(v.Sizes, size)) {
+	if size := r.PostFormValue("size"); size != s.cfg().Configs[old].DefaultSize && (size == "custom" || slices.Contains(v.Sizes, size)) {
 		v.Size, v.CustomSize = size, r.PostFormValue("custom")
 	}
 	s.render(w, http.StatusOK, "runcfg", v)
@@ -700,6 +700,7 @@ type versionDialog struct {
 	Number, Images int
 	Queued         int
 	Current, Only  bool
+	Draft          bool // the prompt has unsaved text
 }
 
 // handleVersionPromptDialog shows a version's text, to read or to copy into
@@ -741,6 +742,11 @@ func (s *Server) handleVersionDeleteDialog(w http.ResponseWriter, r *http.Reques
 		serverError(w, err)
 		return
 	}
+	p, err := s.st.Prompt(ver.PromptID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	images, queued, err := s.st.VersionContents(id)
 	if err != nil {
 		serverError(w, err)
@@ -748,7 +754,7 @@ func (s *Server) handleVersionDeleteDialog(w http.ResponseWriter, r *http.Reques
 	}
 	v := s.baseView(r)
 	v.Dialog = versionDialog{ID: id, Number: ver.Number, Images: images, Queued: queued,
-		Current: latest.ID == id, Only: versions < 2}
+		Current: latest.ID == id, Only: versions < 2, Draft: p.DraftText.Valid}
 	s.render(w, http.StatusOK, "versiondialog", v)
 }
 
@@ -772,27 +778,4 @@ func (s *Server) handleVersionDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
-}
-
-// handleVersionRestore appends the old text as a new version and has the
-// page put it into the editor the undoable way (app.js, mig:settext).
-func (s *Server) handleVersionRestore(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	old, err := s.st.Version(id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if _, _, err := s.st.SaveText(old.PromptID, old.Text, "restore", "restored rev"+strconv.Itoa(old.Number)); err != nil {
-		fail(w, err)
-		return
-	}
-	s.settle()
-	trigger(w, "mig:settext", map[string]string{"text": old.Text})
-	w.Header().Set("HX-Push-Url", parseSel(r.URL.Query()).URL())
-	w.WriteHeader(http.StatusOK) // empties the diff pane
 }

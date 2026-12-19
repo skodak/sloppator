@@ -235,12 +235,18 @@ func TestEventsStream(t *testing.T) {
 	}
 }
 
-// Two servers on one host with different ports, one browser: cookies are
-// shared between ports, so a login must not end the other's.
-func TestTwoPortsTwoLogins(t *testing.T) {
+// Two stashes in one browser, on two ports or taking turns on one: cookies
+// are shared between ports, so a login must not end the other's.
+func TestTwoStashesTwoLogins(t *testing.T) {
+	for _, port := range []string{"8090", "8091"} {
+		twoLogins(t, port)
+	}
+}
+
+func twoLogins(t *testing.T, port string) {
 	a, sa := newTestServer(t)
 	b, sb := newTestServer(t)
-	a.cfg.Web.Listen, b.cfg.Web.Listen = "127.0.0.1:8090", "[::1]:8091"
+	a.cfg().Web.Listen, b.cfg().Web.Listen = "127.0.0.1:8090", "[::1]:"+port
 	c := newClient(t, a.Handler())
 	for _, s := range []*Server{a, b} {
 		c.h = s.Handler()
@@ -250,17 +256,20 @@ func TestTwoPortsTwoLogins(t *testing.T) {
 			t.Fatalf("login: %d", rec.Code)
 		}
 	}
-	for _, name := range []string{"sloppator_session_8090", "sloppator_session_8091", "sloppator_csrf_8090", "sloppator_csrf_8091"} {
-		if c.cookies[name] == "" {
-			t.Errorf("no cookie %s", name)
-		}
+	if len(c.cookies) != 4 { // a session and a CSRF cookie each
+		t.Errorf("cookies: %v", c.cookies)
 	}
 	for s, st := range map[*Server]*store.Store{a: sa, b: sb} {
 		c.h = s.Handler()
 		// Also: the page names the folder, as it is not the default one.
 		if rec := c.get("/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `class="stash" title="`+st.Dir+`"`) {
-			t.Errorf("port %s: %d", s.cfg.Web.Listen, rec.Code)
+			t.Errorf("port %s: %d", s.cfg().Web.Listen, rec.Code)
 		}
+	}
+	// A moved stash keeps its login.
+	name := a.cookie(sessionCookie)
+	if a.st.Dir = "/moved"; a.cookie(sessionCookie) != name {
+		t.Error("the cookie depends on the folder")
 	}
 	t.Setenv("HOME", "/nowhere")
 	if a.st.Dir = "/nowhere/.sloppator"; a.stash() != "" {

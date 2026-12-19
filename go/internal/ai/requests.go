@@ -21,8 +21,9 @@ var builtin string
 // BuiltinRequests is the text of the requests that come with the program.
 func BuiltinRequests() string { return builtin }
 
-// ParseRequests reads requests written as Markdown: a "## Name" line, below
-// it the text. A name without text is its own text.
+// ParseRequests reads requests written as Markdown: a "# Name" line, below
+// it the text. A name without text is its own text. "## Name", the form used
+// at first, still works; deeper headings belong to the text.
 func ParseRequests(md string) ([]Ready, error) {
 	var out []Ready
 	var body []string
@@ -36,21 +37,33 @@ func ParseRequests(md string) ([]Ready, error) {
 		}
 	}
 	for i, line := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") {
-		if name, ok := strings.CutPrefix(line, "##"); ok && !strings.HasPrefix(name, "#") {
-			if name = strings.TrimSpace(name); name == "" {
-				return nil, fmt.Errorf("line %d: the name is missing after ##", i+1)
+		if name, ok := requestName(line); ok {
+			if name == "" {
+				return nil, fmt.Errorf("line %d: the name is missing after #", i+1)
 			}
 			end()
 			out, body = append(out, Ready{Name: name}), nil
 			continue
 		}
 		if len(out) == 0 && strings.TrimSpace(line) != "" {
-			return nil, fmt.Errorf("line %d: every request starts with a line like \"## Name\"", i+1)
+			return nil, fmt.Errorf("line %d: every request starts with a line like \"# Name\"", i+1)
 		}
 		body = append(body, line)
 	}
 	end()
 	return out, nil
+}
+
+// requestName reads a line that starts a request. A single # needs a space
+// after it, so that "#1" can begin a line of text.
+func requestName(line string) (string, bool) {
+	name, ok := strings.CutPrefix(line, "##")
+	if ok {
+		ok = !strings.HasPrefix(name, "#")
+	} else if name, ok = strings.CutPrefix(line, "#"); ok {
+		ok = strings.TrimSpace(name) == "" || name[0] == ' ' || name[0] == '\t'
+	}
+	return strings.TrimSpace(name), ok
 }
 
 func requestsFile(dir string) string { return filepath.Join(dir, "requests.md") }

@@ -9,57 +9,45 @@ import (
 	"testing"
 )
 
-func TestLoRAsParseAndResolve(t *testing.T) {
-	var c Config
-	err := json.Unmarshal([]byte(`{
-		"endpoint": "http://x",
-		"lora_dir": "/Users/me/loras",
-		"configs": {"a": {"model": "m", "loras": [
-			["detail", 0.8],
-			["sub/style.safetensors"],
-			["/abs/other.SafeTensors", -0.5]
-		]}}
-	}`), &c)
-	if err != nil {
+// An old file gives LoRAs by name, in lora_dir: reading it makes them full
+// paths, in the file too, and the setting goes.
+func TestOldLoRADir(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(file, []byte(`{"endpoint": "http://x", "lora_dir": "/Users/me/loras", "keep": 1,
+		"configs": {"a": {"model": "m", "loras": [["detail", 0.8], ["sub/style.safetensors"], ["/abs/other.SafeTensors", -0.5]]}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.validate(); err != nil {
-		t.Fatal(err)
-	}
-	got, err := c.ResolveLoRAs(c.Configs["a"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []ResolvedLoRA{
-		{"/Users/me/loras/detail.safetensors", 0.8},
-		{"/Users/me/loras/sub/style.safetensors", 1},
-		{"/abs/other.SafeTensors", -0.5},
-	}
-	if len(got) != len(want) {
-		t.Fatalf("got %v", got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("lora %d: got %v, want %v", i, got[i], want[i])
+	want := []LoRA{{"/Users/me/loras/detail.safetensors", 0.8}, {"/Users/me/loras/sub/style.safetensors", 1}, {"/abs/other.SafeTensors", -0.5}}
+	for range 2 {
+		c, _, err := Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Configs["a"].LoRAs; !slices.Equal(got, want) {
+			t.Errorf("got %v", got)
+		}
+		b, _ := os.ReadFile(file)
+		if strings.Contains(string(b), "lora_dir") || !strings.Contains(string(b), `"/Users/me/loras/detail.safetensors"`) || !strings.Contains(string(b), "keep") {
+			t.Errorf("file: %s", b)
 		}
 	}
-
-	out, _ := json.Marshal(c.Configs["a"].LoRAs[0])
-	if string(out) != `["detail",0.8]` {
-		t.Errorf("marshal: %s", out)
+	// A file that cannot be rewritten works too.
+	c := &Config{OldLoRADir: "/l", Configs: map[string]Preset{"a": {Model: "m", LoRAs: []LoRA{{"x", 1}}}}}
+	if c.fullLoRAPaths(); c.Configs["a"].LoRAs[0].Path != "/l/x.safetensors" || c.validate() != nil {
+		t.Errorf("%+v", c)
 	}
 }
 
 func TestLoRAErrors(t *testing.T) {
 	for body, want := range map[string]string{
-		`{"endpoint":"x","configs":{"a":{"model":"m","loras":[["rel",1]]}}}`:               "lora_dir is not set",
-		`{"endpoint":"x","lora_dir":"rel","configs":{}}`:                                   "lora_dir must be an absolute",
-		`{"endpoint":"x","configs":{"a":{"model":"m","loras":[{"path":"/a","scale":1}]}}}`: `lora must be ["name", scale]`,
-		`{"endpoint":"x","configs":{"a":{"model":"m","loras":[["/a","high"]]}}}`:           "lora scale must be a number",
-		`{"endpoint":"x","configs":{"a":{"model":"m","loras":[["/a",1,2]]}}}`:              `lora must be ["name", scale]`,
+		`[["rel",1]]`:               "needs its full path",
+		`[{"path":"/a","scale":1}]`: `lora must be ["/full/path", scale]`,
+		`[["/a","high"]]`:           "lora scale must be a number",
+		`[["/a",1,2]]`:              `lora must be ["/full/path", scale]`,
 	} {
 		var c Config
-		err := json.Unmarshal([]byte(body), &c)
+		err := json.Unmarshal([]byte(`{"endpoint":"x","configs":{"a":{"model":"m","loras":`+body+`}}}`), &c)
 		if err == nil {
 			err = c.validate()
 		}

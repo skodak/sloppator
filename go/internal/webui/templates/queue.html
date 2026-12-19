@@ -1,9 +1,9 @@
 {{define "status"}}<div id="status" class="status" hx-get="/col/status" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
 {{- with .Queue}}
   <button type="button" class="statusbtn{{if not (or .Running .Total)}} idle{{end}}" hx-get="/dlg/queue" hx-target="#dlgbody" hx-swap="innerHTML" title="Queue">
-  {{- if .Running}}
-    {{with .Running.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
-    <span class="st"><b>{{.Running.Label}}</b><small>{{.Running.Stage}}{{if .Running.Total}} {{.Running.Step}}/{{.Running.Total}}{{end}}{{if .Total}} · {{.Total}} waiting{{end}}</small></span>
+  {{- if .Running}}{{$run := index .Running 0}}
+    {{with $run.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
+    <span class="st"><b>{{$run.Label}}</b><small>{{$run.Stage}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}{{if .Total}} · {{.Total}} waiting{{end}}</small></span>
   {{- else if .Total}}<span class="st"><b>{{.Total}} waiting</b><small>starting…</small></span>
   {{- else}}<span class="st"><small>Queue idle</small></span>{{end -}}
   </button>
@@ -45,11 +45,11 @@
 
 {{define "queuelist"}}<div id="queuelist" class="qlist" hx-get="/dlg/queue?inner=1" hx-trigger="mig:queue from:body, mig:job from:body" hx-swap="outerHTML">
 {{- with .Queue}}
-  {{with .Running}}<h3>Running</h3>
-  <div class="qrow run">{{with .PreviewURL}}<img src="{{.}}" alt="">{{end}}
+  {{if .Running}}<h3>Running</h3>{{end}}
+  {{range .Running}}<div class="qrow run">{{with .PreviewURL}}<img src="{{.}}" alt="">{{end}}
     <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{.Label}}</a><small>{{.What}}</small>
     <span class="sp"></span><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
-    <button type="button" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)">Stop</button></div>{{end}}
+    <button type="button" data-stopjob="{{.ID}}" title="Stop this job now (nothing is saved)">Stop</button></div>{{end}}
   <h3>Waiting{{if .Total}} ({{.Total}}){{end}}</h3>
   {{range .Queued}}<div class="qrow">
     <span class="lane {{.Lane}}">{{.Lane}}</span>

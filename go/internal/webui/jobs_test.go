@@ -65,11 +65,15 @@ func (f *fakeMLX) GenerateImage(ctx context.Context, req mlx.ImageRequest, on fu
 func drain(s *Server) int {
 	n := 0
 	for {
-		j, ok := s.runner.next()
+		r := s.chatRunner
+		j, ok := r.next()
 		if !ok {
-			return n
+			r = s.runner
+			if j, ok = r.next(); !ok {
+				return n
+			}
 		}
-		s.runner.runJob(context.Background(), j)
+		r.runJob(context.Background(), j)
 		n++
 	}
 }
@@ -77,8 +81,8 @@ func drain(s *Server) int {
 func TestGenerateQueue(t *testing.T) {
 	s, st := newTestServer(t)
 	g := 2.5
-	s.cfg.Endpoint = "http://mlx"
-	s.cfg.Configs = map[string]config.Preset{
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Configs = map[string]config.Preset{
 		"default": {Model: "qwen", DefaultSize: "768x768"},
 		"guided":  {Model: "qwen-g", GuidanceScale: &g, NegativePrompt: "blurry"},
 	}
@@ -141,6 +145,8 @@ func TestGenerateQueue(t *testing.T) {
 	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "" || last.Prompt != "a red fox" {
 		t.Errorf("guided request %+v", last)
 	}
+
+	must(t, c.get("/"+q), 200, `<span class="mname">guided</span>`)
 
 	// Replay: the exact stored request, same seed, no matter today's config.
 	src := imgs[1] // seed 7, v1, default
@@ -318,7 +324,7 @@ func TestGenerateQueue(t *testing.T) {
 
 func TestBatch(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "moss"}}
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "moss"}}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
 	s.SetClient(fake)
 	c := newClient(t, s.Handler())
@@ -358,7 +364,7 @@ func TestBatch(t *testing.T) {
 
 func TestGenerateLane(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.MakeFolderPath("F")
@@ -376,8 +382,8 @@ func TestGenerateLane(t *testing.T) {
 func TestStopRunningJob(t *testing.T) {
 	for _, late := range []bool{false, true} {
 		s, st := newTestServer(t)
-		s.cfg.Endpoint = "http://mlx"
-		s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+		s.cfg().Endpoint = "http://mlx"
+		s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
 		fake := &fakeMLX{t: t, png: pngBytes(t), late: late}
 		s.SetClient(fake)
 		c := newClient(t, s.Handler())
@@ -416,7 +422,7 @@ func TestStopRunningJob(t *testing.T) {
 func TestRedrawEstimate(t *testing.T) {
 	s, st := newTestServer(t)
 	g := 2.5
-	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8}, "guided": {Model: "qwen", Steps: 8, GuidanceScale: &g}}
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8}, "guided": {Model: "qwen", Steps: 8, GuidanceScale: &g}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")

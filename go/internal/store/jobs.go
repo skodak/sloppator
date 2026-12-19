@@ -131,7 +131,7 @@ func (s *Store) QueuedJobs() ([]Job, error) {
 		ORDER BY CASE lane WHEN 'chat' THEN 0 WHEN 'priority' THEN 1 ELSE 2 END, position, id`)
 }
 
-// RunningJobs lists jobs marked running (at most one while the runner works).
+// RunningJobs lists jobs marked running (one image and one chat job at most).
 func (s *Store) RunningJobs() ([]Job, error) {
 	return s.jobs(`SELECT ` + jobCols + ` FROM jobs WHERE state = 'running' ORDER BY started_at`)
 }

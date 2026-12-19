@@ -41,8 +41,8 @@ CREATE TABLE prompts (
 );
 CREATE INDEX prompts_folder ON prompts(folder_id, position);
 
--- Versions: immutable. The current version is the highest number. Restore
--- and Accept both append a new version; nothing is ever rewritten.
+-- Versions: immutable. The current version is the highest number. Save
+-- and Accept append a new version; nothing is ever rewritten.
 CREATE TABLE prompt_versions (
     id          INTEGER PRIMARY KEY,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,

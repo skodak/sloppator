@@ -14,7 +14,7 @@
   {{range .Versions}}
   <div class="verwrap" data-version="{{.ID}}">
   <div class="ver{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
-    {{if not .Current}}hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff .ID).Query}}" title="Compare with the current revision"{{end}}>
+    hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-include="#diffto" hx-target="#diff" hx-swap="outerHTML"{{if not .Current}} title="Compare with the current revision, or the one chosen over the comparison"{{end}}>
     <div class="h"><button type="button" class="verexp" aria-expanded="false" aria-label="Show the prompt of rev{{.Number}}">▸</button><span class="v">rev{{.Number}}</span><span class="src">{{.Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why">{{.}}</div>{{end}}
   </div>
@@ -25,8 +25,8 @@
   </div>
   {{if .Images}}<div class="shots">
     {{range .Images}}<a class="thumb{{if $.Image}}{{if eq .ID $.Image.ID}} on{{end}}{{end}}" href="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}"
-      hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}">
-      <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}</a>{{end}}
+      hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}"{{if $.Mixed}} title="{{.ConfigName}}: {{.Model}}{{range .LoRAs}} + {{base .Path}} ×{{.Scale}}{{end}}, {{.Size}}, seed {{.Seed}}"{{end}}>
+      <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}{{if $.Mixed}}<span class="mname">{{.ConfigName}}</span>{{end}}</a>{{end}}
   </div>{{end}}
   {{else}}{{if .Prompt}}<p class="hint">No revisions yet: Save the text.</p>{{end}}{{end}}
 </aside>{{end}}
@@ -34,14 +34,16 @@
 {{define "diff"}}<div id="diff" class="diffpane" hx-get="/col/diff" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
 {{- with .Diff}}
   <div class="diffhead">
-    <span>rev{{.From.Number}} → rev{{.To.Number}} (current)</span>
+    <label>rev{{.From.Number}} → <select id="diffto" name="to" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML" title="Compare with this revision; it stays when you click another one in the history">
+      {{range $.Versions}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}
+    </select></label>
     <span class="sp"></span>
     <a href="/?{{($.Sel.WithExact false).Query}}" hx-get="/col/diff?{{($.Sel.WithExact false).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithExact false).Query}}" class="mode{{if not $.Sel.Exact}} on{{end}}">Ignore whitespace</a>
     <a href="/?{{($.Sel.WithExact true).Query}}" hx-get="/col/diff?{{($.Sel.WithExact true).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithExact true).Query}}" class="mode{{if $.Sel.Exact}} on{{end}}">Exact</a>
-    <button type="button" hx-post="/versions/{{.From.ID}}/restore?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="innerHTML" title="Make rev{{.From.Number}}'s text the new current revision">Restore rev{{.From.Number}}</button>
-    <button type="button" hx-get="/dlg/version/{{.From.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.From.Number}} and its images…">Delete rev{{.From.Number}}…</button>
+    <button type="button" data-copyprompt title="Put rev{{.From.Number}}'s text into the editor, unsaved (Ctrl/Cmd+Z there brings yours back)">Copy to prompt</button>
     <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="close" title="Close">×</a>
   </div>
+  <div class="copytext" hidden>{{.From.Text}}</div>
   <div class="difftext">{{if .Empty}}<span class="hint">{{if $.Sel.Exact}}Same text.{{else}}Only whitespace differs (switch to Exact).{{end}}</span>{{else}}{{.HTML}}{{end}}</div>
 {{end -}}
 </div>{{end}}

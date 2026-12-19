@@ -21,9 +21,9 @@ import (
 func aiServer(t *testing.T) (*Server, *store.Store, *client, *fakeMLX) {
 	t.Helper()
 	s, st := newTestServer(t)
-	s.cfg.Endpoint = "http://mlx"
-	s.cfg.Chat.Model = "chat-model"
-	s.cfg.Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Chat.Model = "chat-model"
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
 	s.SetClient(fake)
 	c := newClient(t, s.Handler())
@@ -264,18 +264,18 @@ func TestReadyRequests(t *testing.T) {
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	must(t, c.get("/"+q), 200, `id="aimenu"`, "Fix contradictions</button>", "My AI requests…")
-	must(t, c.get("/dlg/requests"), 200, "## Fix contradictions")
+	must(t, c.get("/dlg/requests"), 200, "# Fix contradictions")
 	// A broken text is told about and kept in the field, not saved.
 	must(t, c.act("/requests", url.Values{"text": {"oops & more"}}), 200, "Line 1: every request starts", "oops &amp; more")
 	if body := must(t, c.get("/dlg/requests"), 200); strings.Contains(body, "oops") {
 		t.Error("the broken text was saved")
 	}
-	rec := c.act("/requests"+q, url.Values{"text": {"## Night <3\r\nMake it \"night\".\r\nKeep the rest."}})
+	rec := c.act("/requests"+q, url.Values{"text": {"# Night <3\r\nMake it \"night\".\r\nKeep the rest."}})
 	body := must(t, rec, 200, `hx-swap-oob="true"`, "Night &lt;3</button>", "Make it &#34;night&#34;.\nKeep the rest.")
 	if strings.Contains(body, "aireq") || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
 		t.Errorf("saving: %v %s", rec.Header(), body)
 	}
-	must(t, c.act("/requests", url.Values{"text": {"## Night <3\nMake it \"night\".\nKeep the rest."}}), 200) // no prompt open
+	must(t, c.act("/requests", url.Values{"text": {"# Night <3\nMake it \"night\".\nKeep the rest."}}), 200) // no prompt open
 	must(t, c.get("/"+q), 200, "Night &lt;3</button>")
 	// The whole request goes to the model, its first line into titles.
 	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"Make it night.\r\nKeep the rest."}}), 200, "AI change: Make it night<")

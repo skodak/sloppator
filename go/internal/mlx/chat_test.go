@@ -3,6 +3,7 @@ package mlx
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,15 @@ func TestChat(t *testing.T) {
 	}
 	if _, err := c.Chat(context.Background(), ChatRequest{Model: "fail"}, nil); err == nil || !strings.Contains(err.Error(), "Not enough free memory") {
 		t.Errorf("error: %v", err)
+	}
+	res := func(typ string) *http.Response {
+		return &http.Response{Status: "503 Service Unavailable", Body: io.NopCloser(strings.NewReader(`{"error":{"message":"No.","type":"` + typ + `"}}`))}
+	}
+	if err := errorFrom(res("out_of_memory")); !errors.Is(err, ErrNoRoom) || err.Error() != "503 Service Unavailable: No." {
+		t.Errorf("no room: %v", err)
+	}
+	if err := errorFrom(res("model_not_loaded")); errors.Is(err, ErrNoRoom) {
+		t.Errorf("another 503: %v", err)
 	}
 }
 

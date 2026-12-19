@@ -1,0 +1,166 @@
+package webui
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// busyMLX holds every request until it is let go; with tight memory it has no
+// room for a second one, like mlx-serve.
+type busyMLX struct {
+	png   []byte
+	tight bool
+	never bool // not even alone
+
+	mu      sync.Mutex
+	running map[string]int
+	log     []string
+	hold    map[string]chan struct{}
+}
+
+func (f *busyMLX) do(ctx context.Context, what string) error {
+	f.mu.Lock()
+	if f.never || f.tight && f.running["image"]+f.running["chat"] > 0 {
+		f.log = append(f.log, what+" refused")
+		f.mu.Unlock()
+		return mlx.ErrNoRoom
+	}
+	f.running[what]++
+	f.log = append(f.log, what)
+	f.mu.Unlock()
+	defer func() { f.mu.Lock(); f.running[what]--; f.mu.Unlock() }()
+	select {
+	case <-f.hold[what]:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (f *busyMLX) Chat(ctx context.Context, _ mlx.ChatRequest, _ func(string)) (string, error) {
+	return "A cat at night.", f.do(ctx, "chat")
+}
+
+func (f *busyMLX) GenerateImage(ctx context.Context, _ mlx.ImageRequest, _ func(mlx.Progress)) ([]byte, error) {
+	return f.png, f.do(ctx, "image")
+}
+
+func (f *busyMLX) seen() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.log, ", ")
+}
+
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("timeout: %s", what)
+		}
+	}
+}
+
+// both starts the runners with two images and then a chat job queued.
+func both(t *testing.T, f *busyMLX) (s *Server, st *store.Store, c *client, pid, q string) {
+	s, st = newTestServer(t)
+	s.cfg().Chat.Model = "chat-model"
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	f.png, f.running = pngBytes(t), map[string]int{}
+	f.hold = map[string]chan struct{}{"image": make(chan struct{}), "chat": make(chan struct{})}
+	s.SetClient(f)
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	for _, r := range []*runner{s.runner, s.chatRunner} {
+		wg.Add(1)
+		go func() { defer wg.Done(); r.run(ctx) }()
+	}
+	t.Cleanup(func() { cancel(); wg.Wait() })
+	c = newClient(t, s.Handler())
+	c.login(t)
+	fo, _ := st.CreateFolder(0, "f")
+	p, _, _ := st.CreatePrompt(fo.ID, "A cat.", "edit")
+	pid = itoa(p.ID)
+	q = "?folder=" + itoa(fo.ID) + "&prompt=" + pid
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"1 2"}}), 200)
+	until(t, "an image runs", func() bool { return f.seen() != "" })
+	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
+	return
+}
+
+func TestChatBesideImage(t *testing.T) {
+	f := &busyMLX{}
+	s, st, c, pid, q := both(t, f)
+	until(t, "chat beside the image", func() bool { return f.seen() == "image, chat" })
+	must(t, c.get("/col/status"), 200, "✨", "1 waiting")
+	if body := must(t, c.get("/dlg/queue"), 200); strings.Count(body, "data-stopjob") != 2 {
+		t.Errorf("not both running: %s", body)
+	}
+	f.hold["chat"] <- struct{}{}
+	until(t, "the answer", func() bool { return s.chatRunner.current() == nil })
+	must(t, c.get("/col/aibar"+q), 200, "Proposal for")
+	if s.runner.current() == nil {
+		t.Error("the image stopped")
+	}
+	close(f.hold["image"])
+	until(t, "both images", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
+	_ = pid
+}
+
+// No room for both: chat waits for the running image, goes before the next.
+func TestNoRoomForBoth(t *testing.T) {
+	f := &busyMLX{tight: true}
+	_, st, c, _, q := both(t, f)
+	until(t, "chat waits", func() bool {
+		return strings.Contains(c.get("/col/aibar"+q).Body.String(), "Waiting for the image")
+	})
+	f.hold["image"] <- struct{}{}
+	until(t, "chat after the image", func() bool { return f.seen() == "image, chat refused, chat" })
+	f.hold["chat"] <- struct{}{}
+	until(t, "the next image", func() bool { return f.seen() == "image, chat refused, chat, image" })
+	close(f.hold["image"])
+	until(t, "all done", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
+	js, _ := st.RecentJobs(9)
+	for _, j := range js {
+		if j.State != store.JobDone {
+			t.Errorf("job %d: %s %s", j.ID, j.State, j.Error)
+		}
+	}
+}
+
+// A chat job that waits for its turn can be stopped, and the images go on.
+func TestStopWhileWaiting(t *testing.T) {
+	f := &busyMLX{tight: true}
+	s, st, c, _, q := both(t, f)
+	until(t, "chat waits", func() bool {
+		return strings.Contains(c.get("/col/aibar"+q).Body.String(), "Waiting for the image")
+	})
+	id := s.chatRunner.current().Job.ID
+	must(t, c.act("/jobs/"+itoa(id)+"/cancel", nil), 204)
+	until(t, "stopped", func() bool { j, _ := st.Job(id); return j.State == store.JobCancelled })
+	close(f.hold["image"])
+	until(t, "both images", func() bool { return f.seen() == "image, chat refused, image" })
+}
+
+// A model that does not fit even alone fails, after one more try.
+func TestNeverFits(t *testing.T) {
+	f := &busyMLX{never: true}
+	_, st, _, _, _ := both(t, f)
+	until(t, "all failed", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
+	js, _ := st.RecentJobs(9)
+	for _, j := range js {
+		if j.State != store.JobFailed || j.Error != mlx.ErrNoRoom.Error() {
+			t.Errorf("job %d: %s %q", j.ID, j.State, j.Error)
+		}
+	}
+	if strings.Count(f.seen(), "refused") != 6 {
+		t.Errorf("tries: %s", f.seen())
+	}
+}

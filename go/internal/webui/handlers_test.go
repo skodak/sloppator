@@ -49,7 +49,7 @@ func pngBytes(t *testing.T) []byte {
 
 func TestBrowseAndEdit(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg.Configs = map[string]config.Preset{"default": {}, "fast": {}}
+	s.cfg().Configs = map[string]config.Preset{"default": {}, "fast": {}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 
@@ -96,18 +96,12 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Errorf("unknown config: %d", rec.Code)
 	}
 
-	// Diff v1 -> current, both modes, then Restore.
+	// Diff v1 -> current, both modes; its text is there to copy.
 	v1, _ := st.Versions(ps[0].ID)
 	v1id := itoa(v1[1].ID)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "rev1 → rev2", "<ins>black </ins>")
+	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "rev1 → <select", "selected>rev2 (current)", "<ins>black </ins>")
 	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&exact=1"), 200, `<span class="ws">·</span>`)
-	rec = c.act("/versions/"+v1id+"/restore"+q, nil)
-	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), `"mig:settext"`) {
-		t.Fatalf("restore: %d %v", rec.Code, rec.Header())
-	}
-	if v, _ := st.LatestVersion(ps[0].ID); v.Number != 3 || v.Source != "restore" || v.Text != "\nA cat\n on a roof" {
-		t.Errorf("restored %+v", v)
-	}
+	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "data-copyprompt", `<div class="copytext" hidden>`+"\nA cat\n on a roof</div>")
 
 	// Images: listed new once, then seen; favorite; delete + undo; files.
 	vs, _ := st.Versions(ps[0].ID)
@@ -185,7 +179,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	}
 
 	// Delete prompt and folder with their confirmations.
-	must(t, c.get("/dlg/prompt/"+pid+"/delete"), 200, "3 revisions", "1 image ")
+	must(t, c.get("/dlg/prompt/"+pid+"/delete"), 200, "2 revisions", "1 image ")
 	rec = c.act("/prompts/"+pid+"/delete", nil)
 	if rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/?folder="+itoa(ch1.ID) {
 		t.Fatalf("delete prompt: %d %v", rec.Code, rec.Header())
@@ -207,8 +201,8 @@ func TestSelectionURLsNotEscaped(t *testing.T) {
 	if strings.Contains(body, "%3d") || strings.Contains(body, "%26") {
 		t.Errorf("selection query percent-encoded in page")
 	}
-	if !strings.Contains(body, `hx-push-url="/?diff=`) {
-		t.Errorf("no plain push url")
+	if !strings.Contains(body, `hx-get="/col/diff?diff=`) {
+		t.Errorf("no plain query")
 	}
 }
 
@@ -218,10 +212,15 @@ func TestDeleteVersion(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
-	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "only revision")
-	if rec := c.act("/versions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 400 {
+	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "The prompt stays and is empty then.")
+	if rec := c.act("/versions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 204 {
 		t.Errorf("deleting the only version: %d", rec.Code)
 	}
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "No revisions yet")
+	v1, _, _ = st.SaveText(p.ID, "one", "edit", "")
+	_, _ = st.SaveDraft(p.ID, "unsaved")
+	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "with your unsaved text in the editor")
+	_, _ = st.DiscardDraft(p.ID)
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	img := &store.Image{PromptID: p.ID, VersionID: v2.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
@@ -369,5 +368,42 @@ func TestAutoShownImageStaysNew(t *testing.T) {
 	}
 	if n := look("/col/stage"+q+"&image="+itoa(img.ID), ""); n != 0 {
 		t.Errorf("opening the image left it new")
+	}
+}
+
+// Any two revisions can be compared; the second one stays chosen.
+func TestDiffAny(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
+	v3, _, _ := st.SaveText(p.ID, "three", "edit", "")
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	get := func(from, to int64) string {
+		return must(t, c.get("/col/diff"+q+"&diff="+itoa(from)+"&to="+itoa(to)), 200)
+	}
+	for _, x := range []struct {
+		from, to int64
+		want     []string // none: no comparison
+	}{
+		{v1.ID, v2.ID, []string{"rev1 →", "selected>rev2<", "one", "two"}},
+		{v3.ID, v1.ID, []string{"rev3 →", "selected>rev1<"}},
+		{v1.ID, v3.ID, []string{"selected>rev3 (current)"}},
+		{v1.ID, 9999, []string{"selected>rev3 (current)"}},
+		{v2.ID, v2.ID, []string{"Only whitespace", "selected>rev2<"}},
+		{v3.ID, 0, nil},
+		{9999, v1.ID, nil},
+	} {
+		body := get(x.from, x.to)
+		if strings.Contains(body, "diffhead") != (x.want != nil) {
+			t.Errorf("%d to %d: %s", x.from, x.to, body)
+		}
+		for _, w := range x.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%d to %d lacks %q: %s", x.from, x.to, w, body)
+			}
+		}
 	}
 }

@@ -1,13 +1,5 @@
 {{define "folders"}}<nav class="col folders" id="folders" hx-get="/col/folders" hx-trigger="mig:prompts from:body, mig:seen from:body" hx-swap="outerHTML">
-  <div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><span class="app-name">Sloppator{{with .Stash}} <span class="stash" title="{{.}}">{{base .}}</span>{{end}}</span>
-    {{/* A ⋮ button's menu is its <template>: app.js shows it in #menu. */}}
-    <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Sloppator menu" title="Add folder, AI requests…">⋮<template>
-      <button type="button" role="menuitem" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">Add folder…</button>
-      <button type="button" role="menuitem" hx-get="/dlg/requests" hx-target="#dlgbody" hx-swap="innerHTML">My AI requests…</button>
-      <hr>
-      {{if not .Open}}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button role="menuitem">Log out</button></form>{{end}}
-      <div class="verlabel">Version {{.Version}}</div>
-    </template></button></div>
+  <div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><span class="app-name">Sloppator{{with .Stash}} <span class="stash" title="{{.}}">{{base .}}</span>{{end}}</span></div>
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
@@ -16,14 +8,28 @@
     {{if .Unseen}}<span class="badge new" title="new images">{{.Unseen}}</span>{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>
 {{template "foldermenu" .ID}}    </template></button>
-  </div>{{else}}<p class="hint">No folders yet.<br><button type="button" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">Add folder…</button></p>{{end}}
+  </div>{{else}}<p class="hint">No folders yet.</p>{{end}}
 </nav>{{end}}
 
-{{/* The ⋮ menu of a folder, by id: on its row and over its prompts. */}}
+{{/* Under the folders. Outside their region, so that a refresh cannot take a
+     button away under a click. */}}
+{{define "sidefoot"}}<button type="button" class="siderow" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">+ Add folder</button>
+<div class="sidefoot">
+  <button type="button" class="siderow" hx-get="/dlg/settings" hx-target="#dlgbody" hx-swap="innerHTML">Settings</button>
+  <button type="button" class="siderow" hx-get="/dlg/requests" hx-target="#dlgbody" hx-swap="innerHTML">My AI requests</button>
+  {{if not .Open}}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="siderow">Log out</button></form>{{end}}
+  <div class="verlabel">Version {{.Version}}</div>
+</div>{{end}}
+
+{{/* A ⋮ button's menu is its <template>: app.js shows it in #menu. This is
+     the one of a folder, by id: on its row. The menu over its prompts has only the second half. */}}
 {{define "foldermenu"}}
       <button type="button" role="menuitem" hx-post="/prompts" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add prompt</button>
       <button type="button" role="menuitem" hx-get="/dlg/folder?parent={{.}}" hx-target="#dlgbody" hx-swap="innerHTML">Add folder…</button>
       <hr>
+{{template "folderedit" .}}{{end}}
+
+{{define "folderedit"}}
       <button type="button" role="menuitem" hx-get="/dlg/folder/{{.}}/batch" hx-target="#dlgbody" hx-swap="innerHTML">Generate many images…</button>
       <button type="button" role="menuitem" hx-get="/dlg/folder?id={{.}}" hx-target="#dlgbody" hx-swap="innerHTML">Settings…</button>
       <hr>

@@ -16,6 +16,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -38,7 +40,8 @@ var page = template.Must(template.New("page").Funcs(funcs).ParseFS(templateFS, "
 
 // Server is the web UI.
 type Server struct {
-	cfg          *config.Config
+	conf         atomic.Pointer[config.Config] // read with cfg(), replaced by saveConfig
+	confMu       sync.Mutex
 	st           *store.Store
 	hub          *hub
 	watch        *watcher
@@ -49,8 +52,40 @@ type Server struct {
 	loopback     bool // only this machine can connect; set by Serve
 	limiter      loginLimiter
 	undo         undoList
-	runner       *runner
-	instrDir     string // the AI instruction files
+	runner       *runner // images
+	chatRunner   *runner // "Ask AI"
+	instrDir     string  // the AI instruction files
+}
+
+// cfg is the configuration now. Do not keep it: Settings replaces it.
+func (s *Server) cfg() *config.Config { return s.conf.Load() }
+
+// saveConfig changes config.json and uses the result from the next job on.
+func (s *Server) saveConfig(change func(*config.Config) (*config.Config, error)) error {
+	s.confMu.Lock()
+	defer s.confMu.Unlock()
+	n, err := change(s.cfg())
+	if n != nil { // also with an error from after the file was written
+		s.conf.Store(n)
+	}
+	return err
+}
+
+// mlx is a client for the mlx-serve of the current configuration.
+func (s *Server) mlx() *mlx.Client {
+	c := s.cfg()
+	return &mlx.Client{Endpoint: c.Endpoint, APIKey: c.APIKey}
+}
+
+// liveClient sends every job to where the configuration points at that time.
+type liveClient struct{ s *Server }
+
+func (l liveClient) GenerateImage(ctx context.Context, req mlx.ImageRequest, onProgress func(mlx.Progress)) ([]byte, error) {
+	return l.s.mlx().GenerateImage(ctx, req, onProgress)
+}
+
+func (l liveClient) Chat(ctx context.Context, req mlx.ChatRequest, onDelta func(string)) (string, error) {
+	return l.s.mlx().Chat(ctx, req, onDelta)
 }
 
 // mlxClient is what the queue sends jobs to: mlx-serve's image and chat
@@ -64,7 +99,6 @@ type mlxClient interface {
 func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Server {
 	h := newHub()
 	s := &Server{
-		cfg:          cfg,
 		st:           st,
 		hub:          h,
 		watch:        newWatcher(h, st.Stamp),
@@ -73,7 +107,8 @@ func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Ser
 		hosts:        cfg.Web.Hosts,
 		passwordFile: passwordFile,
 	}
-	s.runner = newRunner(s, &mlx.Client{Endpoint: cfg.Endpoint, APIKey: cfg.APIKey})
+	s.conf.Store(cfg)
+	s.SetClient(liveClient{s})
 	if p := cfg.Path(); p != "" {
 		s.instrDir = ai.InstructionsDir(filepath.Dir(p))
 	} else {
@@ -98,7 +133,16 @@ func (s *Server) stash() string {
 func (s *Server) settle() { s.watch.tick() }
 
 // SetClient replaces the mlx-serve client the queue uses (tests).
-func (s *Server) SetClient(c mlxClient) { s.runner = newRunner(s, c) }
+func (s *Server) SetClient(c mlxClient) {
+	g := newGate()
+	s.runner, s.chatRunner = newRunner(s, c, g, false), newRunner(s, c, g, true)
+}
+
+// poke tells both runners the queue changed.
+func (s *Server) poke() {
+	s.runner.poke()
+	s.chatRunner.poke()
+}
 
 // Serve listens on addr until SIGINT/SIGTERM.
 func (s *Server) Serve(out io.Writer, addr string) error {
@@ -139,6 +183,7 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go s.runner.run(ctx)
+	go s.chatRunner.run(ctx)
 	go func() {
 		<-ctx.Done()
 		shut, c := context.WithTimeout(context.Background(), 3*time.Second)

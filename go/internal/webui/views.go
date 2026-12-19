@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -20,7 +21,7 @@ import (
 
 // Handler is the whole UI: the mux under the guard and security headers.
 //
-// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&exact=1,
+// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V&exact=1,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -52,6 +53,16 @@ func (s *Server) Handler() http.Handler {
 	p("POST /dlg/prompt/{id}/changes", s.handleChangesDialog)
 	p("POST /prompts/{id}/discard", s.handlePromptDiscard)
 	p("GET /col/aibar", s.aiSection)
+	p("GET /dlg/settings", s.handleSettingsDialog)
+	p("POST /settings/setup", s.handleSetup)
+	p("POST /settings/server", s.handleSettingsServer)
+	p("POST /settings/chat", s.handleSettingsChat)
+	p("POST /settings/default", s.handleSettingsDefault)
+	p("GET /dlg/model", s.handleModelDialog)
+	p("POST /settings/model", s.handleModelSave)
+	p("GET /dlg/model/lora", s.handleLoRARow)
+	p("GET /dlg/model/delete", s.handleModelDeleteDialog)
+	p("POST /settings/model/delete", s.handleModelDelete)
 	p("GET /dlg/requests", s.handleRequestsDialog)
 	p("POST /requests", s.handleRequestsSave)
 	p("POST /prompts/{id}/ai/ask", s.handleAIAsk)
@@ -63,7 +74,6 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/copy", s.handlePromptCopy)
 	p("GET /dlg/prompt/{id}/delete", s.handlePromptDeleteDialog)
 	p("POST /prompts/{id}/delete", s.handlePromptDelete)
-	p("POST /versions/{id}/restore", s.handleVersionRestore)
 	p("GET /dlg/version/{id}/prompt", s.handleVersionPromptDialog)
 	p("GET /dlg/version/{id}/delete", s.handleVersionDeleteDialog)
 	p("POST /versions/{id}/delete", s.handleVersionDelete)
@@ -103,8 +113,9 @@ func staticCache(next http.Handler) http.Handler {
 
 // sel is the selection read from the URL.
 type sel struct {
-	Folder, Prompt, Image, Diff int64
-	Exact                       bool
+	Folder, Prompt, Image int64
+	Diff, To              int64 // versions compared; To 0 = the current one, also after a save
+	Exact                 bool
 }
 
 func parseSel(q url.Values) sel {
@@ -112,7 +123,7 @@ func parseSel(q url.Values) sel {
 		n, _ := strconv.ParseInt(q.Get(k), 10, 64)
 		return max(n, 0)
 	}
-	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Diff: id("diff"), Exact: q.Get("exact") == "1"}
+	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Diff: id("diff"), To: id("to"), Exact: q.Get("exact") == "1"}
 }
 
 // Query renders the selection back as a query string; the With* helpers
@@ -130,6 +141,7 @@ func (s sel) Query() template.URL {
 	set("prompt", s.Prompt)
 	set("image", s.Image)
 	set("diff", s.Diff)
+	set("to", s.To)
 	if s.Exact {
 		q.Set("exact", "1")
 	}
@@ -139,8 +151,11 @@ func (s sel) Query() template.URL {
 func (s sel) URL() string { return "/?" + string(s.Query()) }
 
 func (s sel) WithImage(id int64) sel { s.Image = id; return s }
-func (s sel) WithDiff(id int64) sel  { s.Diff = id; return s }
-func (s sel) WithExact(on bool) sel  { s.Exact = on; return s }
+
+// WithDiff compares another version. The version it is compared with is in the
+// select over the comparison, which the links in the history include.
+func (s sel) WithDiff(id int64) sel { s.Diff, s.To = id, 0; return s }
+func (s sel) WithExact(on bool) sel { s.Exact = on; return s }
 
 // view is what every template gets.
 type view struct {
@@ -160,6 +175,7 @@ type view struct {
 
 	Prompt     *store.Prompt
 	Inherited  string // the config the prompt inherits when it sets none
+	Mixed      bool   // the images come from several configs: show which
 	Versions   []versionItem
 	OOB        bool           // the editor status comes along with another part
 	Current    *store.Version // nil: no saved text yet
@@ -178,6 +194,7 @@ type view struct {
 	DefaultSize string   // the prompt's config's default_size
 	Size        string   // the size selected: a preset or "custom"
 	CustomSize  string
+	RunOOB      bool // the model and size fields come along with a dialog
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -205,8 +222,8 @@ type diffView struct {
 }
 
 func (s *Server) baseView(r *http.Request) view {
-	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Sel: parseSel(r.URL.Query()), Sizes: s.cfg.SizeList()}
-	for name := range s.cfg.Configs {
+	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
+	for name := range s.cfg().Configs {
 		v.Configs = append(v.Configs, name)
 	}
 	sort.Strings(v.Configs)
@@ -225,7 +242,7 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 		p, err := s.st.Prompt(v.Sel.Prompt)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			v.Sel.Prompt, v.Sel.Image, v.Sel.Diff = 0, 0, 0
+			v.Sel.Prompt, v.Sel.Image, v.Sel.Diff, v.Sel.To = 0, 0, 0, 0
 		case err != nil:
 			return v, err
 		default:
@@ -276,7 +293,7 @@ func (s *Server) promptView(v *view) error {
 			return err
 		}
 		if v.Inherited == "" {
-			v.Inherited = "default"
+			v.Inherited = s.cfg().DefaultName()
 		}
 	}
 	versions, err := s.st.Versions(p.ID)
@@ -290,6 +307,7 @@ func (s *Server) promptView(v *view) error {
 	byVersion := map[int64][]store.Image{}
 	for _, img := range images {
 		byVersion[img.VersionID] = append(byVersion[img.VersionID], img)
+		v.Mixed = v.Mixed || img.ConfigName != images[0].ConfigName
 	}
 	for i, ver := range versions {
 		it := versionItem{Version: ver, Current: i == 0, Images: byVersion[ver.ID]}
@@ -317,23 +335,30 @@ func (s *Server) promptView(v *view) error {
 			v.Image = &images[0]
 		}
 	}
-	if v.Sel.Diff != 0 && v.Current != nil {
-		for _, ver := range versions {
-			if ver.ID == v.Sel.Diff {
-				d := &diffView{From: ver, To: *v.Current, HTML: diffHTML(ver.Text, v.Current.Text, v.Sel.Exact)}
-				d.Empty = ver.Text == v.Current.Text || (!v.Sel.Exact && sameWords(ver.Text, v.Current.Text))
-				v.Diff = d
-			}
+	byID := func(id int64) *store.Version {
+		if i := slices.IndexFunc(versions, func(ver store.Version) bool { return ver.ID == id }); i >= 0 {
+			return &versions[i]
+		}
+		return nil
+	}
+	if from, to := byID(v.Sel.Diff), byID(v.Sel.To); from != nil {
+		if to == nil || to.ID == v.Current.ID {
+			v.Sel.To, to = 0, v.Current
+		}
+		if from != to || v.Sel.To != 0 { // the current one with itself: nothing to see
+			d := &diffView{From: *from, To: *to, HTML: diffHTML(from.Text, to.Text, v.Sel.Exact)}
+			d.Empty = from.Text == to.Text || (!v.Sel.Exact && sameWords(from.Text, to.Text))
+			v.Diff = d
 		}
 	}
 	if v.Diff == nil {
-		v.Sel.Diff = 0
+		v.Sel.Diff, v.Sel.To = 0, 0
 	}
 	cfgName, err := s.effectiveConfig(*p)
 	if err != nil {
 		return err
 	}
-	if preset, ok := s.cfg.Configs[cfgName]; ok {
+	if preset, ok := s.cfg().Configs[cfgName]; ok {
 		v.DefaultSize = preset.DefaultSize
 	}
 	if v.DefaultSize != "" && !slices.Contains(v.Sizes, v.DefaultSize) {
@@ -376,6 +401,18 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 }
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	// Nothing made yet: a new user lands in the first example.
+	if r.URL.RawQuery == "" {
+		p, ok, err := s.st.StartPrompt()
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if ok {
+			http.Redirect(w, r, sel{Folder: p.FolderID, Prompt: p.ID}.URL(), http.StatusSeeOther)
+			return
+		}
+	}
 	v, err := s.fullView(r)
 	if err != nil {
 		serverError(w, err)
@@ -434,6 +471,11 @@ func (s *Server) section(name string) http.HandlerFunc {
 		auto := r.Header.Get("HX-Trigger") == "stage" && v.Sel.Image == 0
 		if name == "stage" && !auto && s.markShown(v) {
 			defer s.settle()
+		}
+		// Which versions are compared is known only here (WithDiff). Not when
+		// the comparison refreshes itself: that is no step to go back to.
+		if name == "diff" && r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Trigger") != "diff" {
+			w.Header().Set("HX-Push-Url", v.Sel.URL())
 		}
 		s.render(w, http.StatusOK, name, v)
 	}
@@ -508,6 +550,8 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
+	// json is for hx-vals; html/template escapes it for the attribute.
+	"json":   func(v any) (string, error) { b, err := json.Marshal(v); return string(b), err },
 	"deref":  func(f *float64) float64 { return *f },
 	"derefi": func(n *int64) int64 { return *n },
 	"pct": func(step, total int) int {
