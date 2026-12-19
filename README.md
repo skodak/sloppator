@@ -1,7 +1,7 @@
 # Sloppator
 
 A vibe-coded tool for creating slop for personal consumption, created by a
-nerd who knew nothing about AI, but hated Python.
+nerd who knew nothing about AI, but knew he hated Python.
 
 In practice: a web UI image generator for mlx-serve, written in Go.
 
