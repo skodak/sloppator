@@ -309,6 +309,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .strip{scroll-padding-top:var(--striph,40px)}.strip:has(.pjrun){scroll-padding-top:calc(var(--striph,40px) + 84px)}
 .pjob{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;background:var(--win);border:1px solid var(--sep);font-size:12px}
 .pjob img,.pjob .noprev{width:64px;height:64px;border-radius:4px;object-fit:cover;background:var(--ctl);flex:none}
+.pjinfo b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pjinfo{display:grid;gap:2px;flex:1}.pjinfo small{color:var(--ink3)}
 .pjob progress{accent-color:var(--acc);width:100%;height:4px}
 .pjob .x{background:none;padding:0 4px;color:var(--ink2)}

@@ -17,7 +17,7 @@
   <div class="pjrun"><div class="pjob run">
     <div class="pprev">{{with .PreviewURL}}<img src="{{.}}" alt="preview">{{else}}<div class="noprev"></div>{{end}}
       <button type="button" class="stopjob" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)">×</button></div>
-    <div class="pjinfo"><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
+    <div class="pjinfo"><b title="{{.Label}}">{{.Label}}</b><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
       <small>{{.What}}</small>
       {{if .Total}}<progress max="{{.Total}}" value="{{.Step}}"></progress>{{end}}</div>
   </div></div>{{end}}{{end}}
@@ -25,7 +25,7 @@
   <button type="button" class="pjcancel" hx-post="/prompts/{{.PromptID.Int64}}/cancel-queued" hx-swap="none" title="Cancel this prompt's waiting jobs (stop the running one with its ×)">Cancel {{$.Queue.Waiting}} waiting</button>
   {{- end}}{{end}}{{range .Prompt}}{{if and (ne .Lane "chat") (ne .State "running")}}
   <div class="pjob">
-    <div class="pjinfo"><span>waiting{{if eq .Lane "background"}} (bg){{end}}</span>
+    <div class="pjinfo"><b title="{{.Label}}">{{.Label}}</b><span>waiting{{if eq .Lane "background"}} (bg){{end}}</span>
       <small>{{.What}}</small></div>
     {{if eq .State "queued"}}<button type="button" class="x" hx-post="/jobs/{{.ID}}/cancel" hx-swap="none" title="Cancel">×</button>{{end}}
   </div>{{end}}
