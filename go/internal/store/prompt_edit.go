@@ -303,12 +303,17 @@ func (s *Store) UnseenTotal() (n int, err error) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
+// versionJobs matches the image jobs of version ?1: those that draw its text
+// and those that start from one of its images.
+const versionJobs = `(json_extract(params, '$.version_id') = ?1
+	OR json_extract(params, '$.source_image_id') IN (SELECT id FROM images WHERE prompt_version_id = ?1))`
+
 // VersionContents counts what deleting a version takes with it: its images
-// and the jobs still waiting to generate from it.
-func (s *Store) VersionContents(id int64) (images, queued int, err error) {
+// and its jobs that wait or run.
+func (s *Store) VersionContents(id int64) (images, jobs int, err error) {
 	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM images WHERE prompt_version_id = ?1),
-		(SELECT count(*) FROM jobs WHERE state = 'queued' AND json_extract(params, '$.version_id') = ?1)`, id).
-		Scan(&images, &queued)
+		(SELECT count(*) FROM jobs WHERE state IN ('queued', 'running') AND `+versionJobs+`)`, id).
+		Scan(&images, &jobs)
 	return
 }
 
@@ -323,11 +328,11 @@ func (s *Store) DeleteVersion(id int64) (Version, error) {
 		return Version{}, err
 	}
 	return v, s.deleteWithImages(`SELECT file FROM images WHERE prompt_version_id = ?`, id, func(tx querier) error {
-		// Its jobs go too, waiting or done: SQLite may give the version's
-		// id to the next one saved, and a retried old job would then
-		// generate from that text. A running job fails when it saves.
-		if _, err := tx.Exec(`DELETE FROM jobs WHERE state != 'running'
-			AND json_extract(params, '$.version_id') = ?`, id); err != nil {
+		// Its jobs go too, whatever their state: SQLite may give the version's
+		// id to the next one saved, and an old job would then belong to that
+		// text. Without its row a running one cannot save its image; the
+		// caller stops it.
+		if _, err := tx.Exec(`DELETE FROM jobs WHERE `+versionJobs, id); err != nil {
 			return err
 		}
 		for _, q := range []string{

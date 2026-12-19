@@ -477,6 +477,7 @@ func (s *Server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.stopDeleted()
 	s.settle()
 	navigate(w, sel{Folder: f.ParentID.Int64})
 }
@@ -708,6 +709,7 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.stopDeleted()
 	s.settle()
 	navigate(w, sel{Folder: p.FolderID})
 }
@@ -716,7 +718,7 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 type versionDialog struct {
 	ID             int64
 	Number, Images int
-	Queued         int
+	Jobs           int // waiting or running
 	Current, Only  bool
 	Draft          bool // the prompt has unsaved text
 }
@@ -765,13 +767,13 @@ func (s *Server) handleVersionDeleteDialog(w http.ResponseWriter, r *http.Reques
 		fail(w, err)
 		return
 	}
-	images, queued, err := s.st.VersionContents(id)
+	images, jobs, err := s.st.VersionContents(id)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	v := s.baseView(r)
-	v.Dialog = versionDialog{ID: id, Number: ver.Number, Images: images, Queued: queued,
+	v.Dialog = versionDialog{ID: id, Number: ver.Number, Images: images, Jobs: jobs,
 		Current: latest.ID == id, Only: versions < 2, Draft: p.DraftText.Valid}
 	s.render(w, http.StatusOK, "versiondialog", v)
 }
@@ -789,6 +791,7 @@ func (s *Server) handleVersionDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.stopDeleted()
 	p, err := s.st.Prompt(ver.PromptID)
 	if err != nil {
 		fail(w, err)

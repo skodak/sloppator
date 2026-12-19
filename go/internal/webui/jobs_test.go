@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -415,6 +416,62 @@ func TestStopRunningJob(t *testing.T) {
 		// Nothing runs any more: cancel says so.
 		if rec := c.act("/jobs/"+id+"/cancel", nil); rec.Code != 400 {
 			t.Errorf("late=%v: cancel a finished job: %d", late, rec.Code)
+		}
+	}
+}
+
+// Deleting what a running job works for stops it; its image goes nowhere, not
+// even to the next revision, which gets the deleted one's id.
+func TestDeleteWhileRunning(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		for _, what := range []string{"versions", "redraw", "prompts", "folders"} {
+			s, st := newTestServer(t)
+			s.cfg().Endpoint = "http://mlx"
+			s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+			fake := &fakeMLX{t: t, png: pngBytes(t), late: late}
+			s.SetClient(fake)
+			c := newClient(t, s.Handler())
+			c.login(t)
+			f, _ := st.CreateFolder(0, "f")
+			p, v, _ := st.CreatePrompt(f.ID, "a cat", "edit")
+			job := gen.Spec{VersionID: v.ID, ConfigName: "default", Size: "512x512"}
+			url := "/" + what + "/" + itoa(map[string]int64{"versions": v.ID, "redraw": v.ID, "prompts": p.ID, "folders": f.ID}[what]) + "/delete"
+			if what == "redraw" {
+				url = "/versions/" + itoa(v.ID) + "/delete"
+				img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "a cat", Request: []byte(`{"model":"qwen","prompt":"a cat","seed":1}`), ConfigName: "default", Model: "qwen", Size: "512x512", Seed: 1}
+				if err := st.AddImage(img, pngBytes(t)); err != nil {
+					t.Fatal(err)
+				}
+				job = gen.Spec{Origin: gen.Upscale, SourceImageID: img.ID, Size: "1024x1024"}
+			}
+			if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: job}}); err != nil {
+				t.Fatal(err)
+			}
+			ran := false
+			fake.during = func() {
+				ran = true
+				if strings.HasPrefix(url, "/versions/") {
+					must(t, c.get("/dlg/version/"+itoa(v.ID)+"/delete"), 200, "1 job for it")
+				}
+				must(t, c.act(url, nil), 204)
+				s.runner.mu.Lock()
+				stopped := s.runner.stopped
+				s.runner.mu.Unlock()
+				if !stopped {
+					t.Errorf("%s late=%v: not stopped", what, late)
+				}
+				if strings.HasPrefix(url, "/versions/") {
+					if next, _, err := st.SaveText(p.ID, "a dog", "edit", ""); err != nil || next.ID != v.ID {
+						t.Errorf("%s: next revision has id %d, not %d again: %v", what, next.ID, v.ID, err)
+					}
+				}
+			}
+			drain(s)
+			var images int
+			st.DB.QueryRow(`SELECT count(*) FROM images`).Scan(&images)
+			if js, _ := st.RecentJobs(9); !ran || images != 0 || len(js) != 0 || s.runner.current() != nil {
+				t.Errorf("%s late=%v: ran %v, %d images, jobs %+v", what, late, ran, images, js)
+			}
 		}
 	}
 }

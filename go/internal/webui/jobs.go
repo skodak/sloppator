@@ -655,6 +655,18 @@ func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
+// stopDeleted stops the running jobs that were deleted with their revision,
+// prompt or folder: nothing could keep their result.
+func (s *Server) stopDeleted() {
+	for _, r := range []*runner{s.runner, s.chatRunner} {
+		if c := r.current(); c != nil {
+			if _, err := s.st.Job(c.Job.ID); errors.Is(err, store.ErrNotFound) {
+				r.stop(c.Job.ID)
+			}
+		}
+	}
+}
+
 func (s *Server) handleJobRetry(w http.ResponseWriter, r *http.Request) {
 	s.jobAction(s.st.RetryJob)(w, r)
 }

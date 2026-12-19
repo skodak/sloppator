@@ -43,7 +43,7 @@
   <ul>
     <li>the text of rev{{.Number}}{{if and .Current (not .Only)}} (the current revision: the one before it becomes current){{end}}</li>
     <li>{{.Images}} image{{if ne .Images 1}}s{{end}} made from it (the files too)</li>
-    {{if .Queued}}<li>{{.Queued}} waiting job{{if ne .Queued 1}}s{{end}} for it (taken off the queue)</li>{{end}}
+    {{if .Jobs}}<li>{{.Jobs}} job{{if ne .Jobs 1}}s{{end}} for it, waiting or running (a running one is stopped)</li>{{end}}
   </ul>
   <p>{{if not .Only}}The other revisions keep their numbers.{{else if .Draft}}It is the only revision. The prompt stays, with your unsaved text in the editor.{{else}}It is the only revision. The prompt stays and is empty then.{{end}}</p>
   <div class="btns"><span class="sp"></span>
