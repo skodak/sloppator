@@ -109,7 +109,7 @@ func TestGenerateQueue(t *testing.T) {
 	}
 	// The status shows the queue; the strip shows the prompt's waiting jobs.
 	must(t, c.get("/col/status"), 200, "2 waiting")
-	must(t, c.get("/col/pjobs"+q), 200, "default 512x512 seed 7", "default 512x512 seed 8")
+	must(t, c.get("/col/pjobs"+q), 200, "default 512x512 seed 7", "default 512x512 seed 8", "<b>rev1</b> - waiting")
 
 	// Run one; look at it while it runs.
 	var during, preview string
@@ -191,7 +191,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("unknown config: %d", rec.Code)
 	}
 	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {"guided"}}), 204)
-	must(t, c.get("/col/pjobs"+q), 200, "redraw #"+itoa(src.ID)+" at 512x512 with guided")
+	must(t, c.get("/col/pjobs"+q), 200, "redraw #"+itoa(src.ID)+" at 512x512 with guided", "<b>rev1</b> - ")
 	drain(s)
 	up = fake.reqs[len(fake.reqs)-1]
 	if up.Model != "qwen-g" || up.GuidanceScale == nil || up.NegativePrompt != "blurry" || up.Image == "" || up.Size != "512x512" || up.Seed != 7 {

@@ -27,6 +27,7 @@ type jobItem struct {
 	AI       ai.Spec // chat jobs
 	Label    string  // the prompt's title or first words
 	FolderID int64
+	Rev      int // number of the version it draws; only in queueView.Prompt, 0 if gone
 	// Running job only:
 	Stage      string
 	Step       int
@@ -159,12 +160,14 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 		if err != nil {
 			return nil, err
 		}
+		revs := map[int64]int{}
 		for _, it := range s.jobItems(jobs) {
 			for _, run := range q.Running {
 				if it.ID == run.ID {
 					it = run
 				}
 			}
+			it.Rev = s.jobRev(it.Spec, revs)
 			if it.State == store.JobQueued {
 				q.Waiting++
 			}
@@ -189,6 +192,28 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	}
 	q.Recent = s.jobItems(recent)
 	return q, nil
+}
+
+// jobRev is the number of the version an image job draws: its own, or that of
+// the image it starts from. seen keeps the numbers by version id.
+func (s *Server) jobRev(sp gen.Spec, seen map[int64]int) int {
+	id := sp.VersionID
+	if id == 0 && sp.SourceImageID != 0 {
+		if img, err := s.st.Image(sp.SourceImageID); err == nil {
+			id = img.VersionID
+		}
+	}
+	if id == 0 {
+		return 0
+	}
+	n, ok := seen[id]
+	if !ok {
+		if v, err := s.st.Version(id); err == nil {
+			n = v.Number
+		}
+		seen[id] = n
+	}
+	return n
 }
 
 // handleJobPreview serves the running job's latest preview JPEG.
