@@ -124,6 +124,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .big :is(.left,.mid,main,.foldbtn){visibility:hidden}
 .big .stage{visibility:visible;position:fixed;inset:0 var(--stripw,236px) 0 0;z-index:3;background:var(--win)}
 .big .stage a{cursor:zoom-out}
+.noimg.big .stage{display:block} /* a hidden image is hidden again afterwards */
 .imgtoggle .show,.noimg .imgtoggle .hide{display:none}.noimg .imgtoggle .show{display:inline}
 .noimg .stage,.noimg .uuid,.noimg .split{display:none}.noimg .stagewrap{flex:none}
 .meta{display:flex;gap:10px;justify-content:center;color:var(--ink2);font-size:12px;padding:8px 0 2px;flex-wrap:wrap;align-items:center}

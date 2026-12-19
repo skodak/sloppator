@@ -162,7 +162,8 @@ sits under the prompts, to be visible in both cases.
 - The picture on the stage opens in a new window with a click and, dragged down or
   up, gets bigger or smaller, as with the divider. The white beside it does
   nothing. A double click on an image in the history lays the
-  stage over everything but the history, until a click on it or Esc.
+  stage over everything but the history, until a click on it, Esc or another
+  double click on the same image. Space does both, outside text fields.
 - Other adding and rare actions live in ⋮ menus, not in headings. A menu is the
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does

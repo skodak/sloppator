@@ -455,11 +455,17 @@ document.addEventListener('click', function (e) {
   syncVers();
 }, true);
 // A double click over the whole page opens the image. In the column, where the
-// first click shows it, it makes the stage big (below).
+// first click shows it, it makes the stage big (below), or small again if that
+// image was the big one already.
+var wasShown = false; // before the first click
+document.addEventListener('click', function (e) {
+  var t = e.detail === 1 && e.target.closest('#strip .thumb');
+  if (t) wasShown = t.classList.contains('on');
+}, true);
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');
   if (t && wide()) openFromWide(t);
-  else if (t) setBig(true);
+  else if (t) setBig(!(big() && wasShown));
 });
 // The image above or below t: the nearest column in the next row that way.
 function rowStep(all, t, down) {
@@ -716,7 +722,7 @@ document.addEventListener('pointerdown', function (e) {
 });
 // The big image: the stage covers everything but the history (.big on <html>),
 // which goes on working: clicks, arrows and swipes change the image. A click on
-// it or Esc closes it. What it covers is hidden, so no key gets there.
+// it, Esc or Space closes it. What it covers is hidden, so no key gets there.
 function big() { return document.documentElement.classList.contains('big'); }
 function setBig(on) {
   var strip = document.getElementById('strip');
@@ -735,7 +741,14 @@ window.addEventListener('click', function (e) {
   e.stopPropagation();
 }, true);
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape' && big() && !document.querySelector('dialog[open], :popover-open')) { e.preventDefault(); setBig(false); }
+  if (wide() || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.key === 'Escape' && big()) { e.preventDefault(); setBig(false); return; }
+  // Space does both, where it neither types nor presses something.
+  if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (e.target.closest('input, textarea, select, button, [contenteditable]')) return;
+  if (!big() && (!document.querySelector('#stage .stage a') || document.querySelector('#diff .difftext'))) return;
+  e.preventDefault(); // no scrolling
+  if (!e.repeat) setBig(!big());
 });
 // The last image is gone, or a comparison opened in its place.
 ['htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
