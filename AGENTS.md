@@ -82,7 +82,9 @@ a time: "Ask AI" (lane chat) and images (lanes priority, for Generate, then
 background: many images, ASAP unticked). mlx-serve answers chat between the steps
 of an image, but makes images one after another, so more image runners would gain
 nothing. When it has no memory for both models (503 `out_of_memory`), the refused
-job waits until it can run alone, before anything new starts (`gate.go`). Within
+job waits until it can run alone, before anything new starts (`gate.go`). Refused
+even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
+half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
 queued again. The CLI bypasses the queue on purpose and just fails when something
 is wrong.
@@ -109,7 +111,8 @@ cache useful; reasoning is off.
 Ready-made requests (`ai/requests.md`, `# Name` and the text below) and the
 user's own (`instructions/requests.md` in the stash, "My AI requests…") are in the
 ⋮ menu beside the Ask field, with "Describe image". They only fill the field, to be changed before
-sending. A discarded or failed request comes back into it. Titles and version
+sending. Ask hides the image, to make room for the answer; it stays hidden until
+"Show image" or a click in the history. "Describe image" leaves it. A discarded or failed request comes back into it. Titles and version
 notes take a request's first line, so start one with a short line.
 
 **Generating.** Seeds are random or typed; a typed seed stays until cleared, to
@@ -165,7 +168,8 @@ sits under the prompts, to be visible in both cases.
   have nothing to do.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
-- Colours are the tokens at the top of `app.css`: swamp greens, nearly neutral
+- Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on
+  blue (`--ai`) so that it does not pass for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.
 - English only, desktop browser first.
 

@@ -88,6 +88,7 @@ type Progress struct {
 
 type event struct {
 	Type    string `json:"type"`
+	Code    string `json:"code"` // of an error
 	Message string `json:"message"`
 	Progress
 	Data []struct {
@@ -150,6 +151,9 @@ func (c *Client) GenerateImage(ctx context.Context, req ImageRequest, onProgress
 				onProgress(ev.Progress)
 			}
 		case "error":
+			if ev.Code == "out_of_memory" {
+				return nil, noRoom("generation failed: " + ev.Message)
+			}
 			return nil, fmt.Errorf("generation failed: %s", ev.Message)
 		case "complete":
 			if len(ev.Data) == 0 || ev.Data[0].B64JSON == "" {

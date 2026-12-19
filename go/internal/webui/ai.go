@@ -123,9 +123,10 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 			return "", err
 		}
 	}
+	word := slopWords[rand.IntN(len(slopWords))]
 	r.mu.Lock()
 	if r.cur != nil {
-		r.cur.Stage = slopWords[rand.IntN(len(slopWords))]
+		r.cur.Stage = word
 	}
 	r.mu.Unlock()
 	r.s.hub.notify(event{Topic: evJob})
@@ -135,7 +136,10 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 			r.mu.Unlock()
 			return
 		}
-		r.cur.Partial = text // the slop word stays
+		r.cur.Partial = text
+		if !r.stopped {
+			r.cur.Stage = word // it may have waited for memory
+		}
 		emit := time.Since(r.lastEvent) >= jobGap
 		if emit {
 			r.lastEvent = time.Now()

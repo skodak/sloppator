@@ -7,7 +7,7 @@
 --ink:light-dark(#22261c,#e7eadf);--ink2:light-dark(#59614f,#a8b09a);--ink3:light-dark(#697160,#8f9782);
 --sep:light-dark(#dbe0d1,#363b2e);--acc:light-dark(#47760b,#a6d13a);--onacc:light-dark(#ffffff,#1a2105);
 --sel:light-dark(rgb(60 90 10/.13),rgb(190 220 120/.13));--hov:light-dark(rgb(60 90 10/.06),rgb(190 220 120/.06));
---ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
+--ai:light-dark(#e6edf5,#1c2733);--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
 --warn:light-dark(#a04f00,#ffa95c);--err:light-dark(#c02a2a,#ff7a6b);--onerr:light-dark(#ffffff,#2c0805)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;overscroll-behavior-x:none}
@@ -129,7 +129,9 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .meta .fav:hover,.meta .fav[aria-pressed=true]{color:var(--warn)}
 /* Delete and the star at the left end, Hide image at the right: apart from
    the rest. */
-.meta .dl{margin-right:auto;padding:0 4px;font-size:18px;line-height:20px;color:var(--ink2);text-decoration:none}.meta .dl:hover{color:var(--acc)}.meta .imgtoggle{margin-left:auto}
+.meta .dl{margin-right:auto;padding:0 4px;font-size:18px;line-height:20px;color:var(--ink2);text-decoration:none}.meta .dl:hover{color:var(--acc)}
+/* Used a lot, to go between writing and looking: a real button. */
+.meta .imgtoggle{margin-left:auto;min-width:112px;padding:6px 14px;background:var(--ctl);color:var(--ink);font-size:13px;font-weight:500}
 .uuid{text-align:center;color:var(--ink3);font:11px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all}
 
 /* editor */
@@ -389,7 +391,7 @@ dialog:has(.queue){width:min(680px,94vw)}
 .aibar.dropping:not(:has(.aifile)){outline:2px dashed var(--acc);outline-offset:3px;border-radius:6px}
 .aiwork .st{font-weight:500}.aiwork small{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aiwork .x{background:none;padding:0 4px;color:var(--ink2)}
-.aipartial{color:var(--ink2);font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:30vh;overflow:auto;padding:8px 12px;border:1px dashed var(--sep);border-radius:8px}
+.aipartial{color:var(--ink2);font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:30vh;overflow:auto;padding:8px 12px;border:1px dashed var(--sep);border-radius:8px;background:var(--ai)}
 .ainone{padding:8px 12px;border:1px solid var(--sep);border-left:5px solid var(--acc);border-radius:8px;background:var(--hov)}
 .aierr{color:var(--err);font-size:12px}
 .aihead button{flex:none;white-space:nowrap}
@@ -399,5 +401,6 @@ dialog:has(.queue){width:min(680px,94vw)}
    accepted or discarded; Generate is off meanwhile (app.js). */
 .editor:has(.aiprop) .aibar{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
 .aiprop{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.aidiff{background:var(--input);border:1px solid var(--acc);border-radius:8px;flex:1 1 0;min-height:60px;max-height:none}
+.aidiff{background:var(--ai);border:1px solid var(--acc);border-radius:8px;flex:1 1 0;min-height:60px;max-height:none}
+.aidiff .ws{color:var(--ink2)}
 .editor:has(.aiprop) .ed,.editor:has(.aiprop) .edbar{display:none}

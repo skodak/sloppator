@@ -149,8 +149,41 @@ func TestStopWhileWaiting(t *testing.T) {
 	until(t, "both images", func() bool { return f.seen() == "image, chat refused, image" })
 }
 
-// A model that does not fit even alone fails, after one more try.
+// tries sets how long refused jobs are sent again, for one test.
+func tries(t *testing.T, every, total time.Duration) {
+	e, f := roomEvery, roomFor
+	roomEvery, roomFor = every, total
+	t.Cleanup(func() { roomEvery, roomFor = e, f })
+}
+
+// Another program fills mlx-serve: the jobs wait and run when it is done.
+func TestRoomLater(t *testing.T) {
+	tries(t, time.Millisecond, time.Minute)
+	f := &busyMLX{never: true}
+	_, st, c, _, q := both(t, f)
+	until(t, "chat waits", func() bool {
+		return strings.Contains(c.get("/col/aibar"+q).Body.String(), "Waiting for memory")
+	})
+	until(t, "both keep trying", func() bool {
+		return strings.Count(f.seen(), "chat refused") > 3 && strings.Count(f.seen(), "image refused") > 3
+	})
+	close(f.hold["image"])
+	close(f.hold["chat"])
+	f.mu.Lock()
+	f.never = false
+	f.mu.Unlock()
+	until(t, "all done", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
+	js, _ := st.RecentJobs(9)
+	for _, j := range js {
+		if j.State != store.JobDone {
+			t.Errorf("job %d: %s %s", j.ID, j.State, j.Error)
+		}
+	}
+}
+
+// A model that never fits fails in the end.
 func TestNeverFits(t *testing.T) {
+	tries(t, time.Millisecond, 0)
 	f := &busyMLX{never: true}
 	_, st, _, _, _ := both(t, f)
 	until(t, "all failed", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })

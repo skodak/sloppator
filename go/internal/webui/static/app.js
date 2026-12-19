@@ -696,6 +696,11 @@ try { if (localStorage.getItem('mig.noimg')) document.documentElement.classList.
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-imgtoggle]')) imgHidden(!document.documentElement.classList.contains('noimg'));
 });
+// Ask makes room for the answer to read. Hidden at the click and not when the
+// answer comes, so that the page does not move by itself.
+document.addEventListener('submit', function (e) {
+  if (e.target.matches('.aiask') && e.target.elements.request.value.trim()) imgHidden(true);
+});
 // Typed seeds make one image each: the count is hidden while there are any.
 function syncCount() {
   var s = document.getElementById('gseeds'), c = document.getElementById('gcount');
@@ -969,19 +974,32 @@ document.addEventListener('click', function (e) {
 });
 // What was asked comes back into the field when its answer is discarded or
 // fails, to be tried in other words; an accepted one is done.
-var asked = null;
+var asked = {}; // by prompt id
+// What stands in the field outlives a refresh of the bar, which any AI job can
+// cause.
+var typed = null;
 document.addEventListener('htmx:beforeRequest', function (e) {
   var f = e.target.matches && e.target.matches('.aiask') && e.target.querySelector('.aireq');
-  if (f) asked = { prompt: document.getElementById('aibar').dataset.prompt, text: f.value, field: f };
+  if (f) asked[document.getElementById('aibar').dataset.prompt] = f.value;
+});
+document.addEventListener('htmx:beforeSwap', function () {
+  var bar = document.getElementById('aibar'), f = bar && bar.querySelector('.aireq');
+  typed = f && { prompt: bar.dataset.prompt, field: f, text: f.value, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
 });
 document.addEventListener('htmx:afterSwap', function (e) {
   var info = e.detail.requestConfig;
-  if (info && /\/ai\/accept/.test(info.path) && !proposal()) asked = null;
-  var bar = document.getElementById('aibar'), f = bar && bar.querySelector('.aireq');
-  if (f && asked && f !== asked.field && asked.prompt === bar.dataset.prompt) {
-    if (!f.value) fillAsk(f, asked.text);
-    asked = null;
+  var bar = document.getElementById('aibar'), f = bar && bar.querySelector('.aireq'), was = typed;
+  typed = null;
+  if (!bar) return;
+  var id = bar.dataset.prompt;
+  if (info && /\/ai\/accept/.test(info.path) && !proposal()) delete asked[id];
+  if (!f || was && was.field === f) return;
+  if (was && was.prompt === id) {
+    if (!f.value) fillAsk(f, was.text);
+    if (was.focus) { f.focus(); f.setSelectionRange(was.from, was.to); }
   }
+  if (!f.value && asked[id]) fillAsk(f, asked[id]);
+  delete asked[id];
 });
 
 // AI: describe an image file dropped on the AI bar, pasted anywhere, or

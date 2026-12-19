@@ -124,8 +124,16 @@ func (r *runner) run(ctx context.Context) {
 	}
 }
 
-// fit sends a request, and once more, alone, if mlx-serve had no room for its
-// model. r.pass holds the place; stage is shown while it waits.
+// A job refused even alone is sent again every roomEvery, for roomFor: another
+// program (or sloppator) may be using mlx-serve.
+var (
+	roomEvery = 3 * time.Second
+	roomFor   = 30 * time.Minute
+)
+
+// fit sends a request, and again, alone, while mlx-serve has no room for its
+// model. r.pass holds the place; stage is shown while it waits for the other
+// runner.
 func (r *runner) fit(ctx context.Context, stage string, send func() error) error {
 	err := send()
 	if !errors.Is(err, mlx.ErrNoRoom) {
@@ -136,7 +144,23 @@ func (r *runner) fit(ctx context.Context, stage string, send func() error) error
 		return err
 	}
 	r.setStage(old)
-	return send()
+	giveUp := time.Now().Add(roomFor)
+	for {
+		err := send()
+		if !errors.Is(err, mlx.ErrNoRoom) || !time.Now().Before(giveUp) {
+			return err
+		}
+		r.setStage("Waiting for memory") // until the answer or its progress comes
+		r.pass.leave()                   // the other runner's model may fit
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(roomEvery):
+		}
+		if err := r.pass.enterAlone(ctx); err != nil {
+			return err
+		}
+	}
 }
 
 // setStage changes what the page shows of the running job.
