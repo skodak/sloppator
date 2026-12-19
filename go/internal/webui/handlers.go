@@ -181,8 +181,8 @@ func imageIDs(r *http.Request) []int64 {
 	return ids
 }
 
-// imageAfter is the image to show once ids are gone: the next one in History
-// after id, else the one before it, else 0.
+// imageAfter is the image to show once ids are gone: the one before it in
+// History, which is the next newer one, else the one after it, else 0.
 func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 	if id == 0 || !slices.Contains(ids, id) {
 		return id, nil
@@ -201,23 +201,26 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	var before int64
+	var newer int64
 	passed := false
 	for _, v := range versions { // History's order: by version, then newest first
 		for _, i := range images {
 			switch {
 			case i.VersionID != v.ID:
 			case i.ID == id:
+				if newer != 0 {
+					return newer, nil
+				}
 				passed = true
 			case slices.Contains(ids, i.ID):
 			case passed:
 				return i.ID, nil
 			default:
-				before = i.ID
+				newer = i.ID
 			}
 		}
 	}
-	return before, nil
+	return 0, nil
 }
 
 // imagesDialog confirms deleting one or more images.

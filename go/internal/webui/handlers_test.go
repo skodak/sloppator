@@ -337,16 +337,20 @@ func TestDeleteMovesToNextImage(t *testing.T) {
 		}
 		return itoa(img.ID)
 	}
-	b, a, late := add(v2.ID), add(v2.ID), add(v1.ID) // History: a b | late
+	c1, b, a, old := add(v2.ID), add(v2.ID), add(v2.ID), add(v1.ID) // History: a b c1 | old
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	del := func(shown string, ids ...string) string {
 		return c.act("/images/delete"+q+"&image="+shown, url.Values{"id": ids}).Header().Get("HX-Push-Url")
 	}
-	if u := del(b, b); !strings.Contains(u, "image="+late) {
-		t.Errorf("after the middle one: %q", u)
+	if u := del(c1, c1, b); !strings.Contains(u, "image="+a) {
+		t.Errorf("the newer one, past another deleted: %q", u)
 	}
-	if u := del(late, late); !strings.Contains(u, "image="+a) {
-		t.Errorf("after the last one: %q", u)
+	b = add(v2.ID) // b a | old
+	if u := del(old, old); !strings.Contains(u, "image="+a) {
+		t.Errorf("the newer one, of the next revision: %q", u)
+	}
+	if u := del(b, b); !strings.Contains(u, "image="+a) {
+		t.Errorf("the newest has only older ones: %q", u)
 	}
 	if u := del(a, a); u == "" || strings.Contains(u, "image=") {
 		t.Errorf("after the only one: %q", u)
