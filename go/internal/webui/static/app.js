@@ -297,6 +297,35 @@ document.addEventListener('htmx:afterSwap', function (e) {
   syncWide();
   document.getElementById('strip').scrollTop = stripTop;
 });
+// The folders and prompts too, also when a click replaces the whole page. A new
+// selection is scrolled into view; a mere refresh moves nothing.
+var colWas = {};
+function eachCol(f) {
+  ['folders', 'prompts'].forEach(function (id) {
+    var c = document.getElementById(id);
+    if (c) f(id, c, c.querySelector('.row.on, .pitem.on'));
+  });
+}
+function showSelected() { eachCol(function (id, c, on) { if (on) on.scrollIntoView({ block: 'nearest' }); }); }
+document.addEventListener('htmx:beforeSwap', function () {
+  colWas = {};
+  eachCol(function (id, c, on) {
+    colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.id, folder: on && on.dataset.folder };
+  });
+});
+document.addEventListener('htmx:afterSwap', function () {
+  eachCol(function (id, c, on) {
+    var was = colWas[id];
+    if (!was || was.col === c) return;
+    var item = c.querySelector('.pitem');
+    // Prompts of another folder start at the top.
+    if (!item || !was.folder || item.dataset.folder === was.folder) c.scrollTop = was.top;
+    if (on && on.dataset.id !== was.on) on.scrollIntoView({ block: 'nearest' });
+  });
+  colWas = {};
+});
+document.addEventListener('DOMContentLoaded', showSelected);
+document.addEventListener('htmx:historyRestore', showSelected);
 // The height of the strip's heading: what sticks below it needs to know.
 var headSize = new ResizeObserver(function (es) {
   document.documentElement.style.setProperty('--striph', es[es.length - 1].target.offsetHeight + 'px');
