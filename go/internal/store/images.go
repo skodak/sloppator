@@ -33,7 +33,7 @@ type Image struct {
 	PromptID       int64
 	VersionID      int64
 	JobID          sql.NullInt64
-	Origin         string // generate | replay | upscale
+	Origin         string // generate | replay | upscale | start | edit
 	SourceImageID  sql.NullInt64
 	CreatedAt      time.Time
 	File           string // relative to the data dir, slash-separated
@@ -59,13 +59,32 @@ func ThumbFile(file string) string { return strings.TrimSuffix(file, ".png") + "
 // transaction: a failed write leaves no row, a failed commit no files. It
 // fills ID, UUID, File and CreatedAt.
 func (s *Store) AddImage(img *Image, pngData []byte) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	undo, err := s.addImage(tx, img, pngData)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		undo()
+		return err
+	}
+	return nil
+}
+
+// addImage does it in the caller's transaction; undo removes the files, for a
+// transaction that fails after all.
+func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), err error) {
 	thumb, err := makeThumb(pngData)
 	if err != nil {
-		return fmt.Errorf("thumbnail: %w", err)
+		return nil, fmt.Errorf("thumbnail: %w", err)
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if img.CreatedAt.IsZero() {
 		img.CreatedAt = time.Now()
@@ -82,17 +101,12 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 	}
 	lorasJSON, err := json.Marshal(loras)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !json.Valid(img.Request) {
-		return fmt.Errorf("image request is not valid JSON")
+		return nil, fmt.Errorf("image request is not valid JSON")
 	}
 
-	tx, err := s.DB.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	// The source may have been deleted while this one was made from it.
 	res, err := tx.Exec(`INSERT INTO images
 		(uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file,
@@ -105,33 +119,31 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),
 		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if img.ID, err = res.LastInsertId(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := indexSearch(tx, "image", img.ID, img.Prompt); err != nil {
-		return err
+		return nil, err
 	}
 
 	abs := filepath.Join(s.Dir, filepath.FromSlash(img.File))
 	absThumb := ThumbFile(abs)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	if err := writeFileAtomic(abs, pngData); err != nil {
-		return err
+		return nil, err
 	}
 	if err := writeFileAtomic(absThumb, thumb); err != nil {
 		os.Remove(abs)
-		return err
+		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	return func() {
 		os.Remove(abs)
 		os.Remove(absThumb)
-		return err
-	}
-	return nil
+	}, nil
 }
 
 // makeThumb scales a PNG to fit ThumbSize and encodes it as JPEG.

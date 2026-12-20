@@ -1,0 +1,9 @@
+{{/* A new edit: the image to start from. app.js sends a file, data-upload says where. */}}
+{{define "startpick"}}<div id="startpick" class="startpick" data-upload="/prompts/{{.Prompt.ID}}/start">
+  <label class="aifile"><span class="big">🖼️</span>
+    <span><b>Drop the image to edit here</b><br>
+    <small>Or click to choose a file, or paste an image. You get a copy, the original stays as it is.</small></span>
+    <input type="file" accept="image/*" data-aifile hidden></label>
+  {{if .Recent}}<h3>Last viewed</h3>
+  <div class="recent">{{range .Recent}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/start" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Edit a copy of image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}</div>{{end}}
+</div>{{end}}

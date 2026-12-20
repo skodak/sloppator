@@ -723,7 +723,7 @@ function syncGenRev() {
   var s = document.getElementById('grev'), b = document.getElementById('genbtn');
   if (s) s.value = genRev;
   if (!s || s.selectedIndex < 0) { genRev = ''; if (s) s.value = ''; } // deleted, or of another prompt
-  if (b) b.textContent = genRev ? 'Generate ' + s.selectedOptions[0].textContent : 'Generate';
+  if (b) b.textContent = b.dataset.go + (genRev ? ' ' + s.selectedOptions[0].textContent : '');
 }
 document.addEventListener('change', function (e) {
   if (e.target.id === 'grev') { genRev = e.target.value; syncGenRev(); }
@@ -1513,63 +1513,67 @@ document.addEventListener('htmx:afterSwap', function (e) {
   delete asked[id];
 });
 
-// AI: describe an image file dropped on the AI bar, pasted anywhere, or
-// picked with the 📎 - only in a new, empty prompt (the bar has
-// data-upload). The answer is its proposal; the bar shows the job meanwhile.
+// An image file dropped, pasted anywhere or picked goes where the page wants one
+// (data-upload, the address): the AI bar of a new, empty prompt describes it, and
+// its answer is the bar with the job; a new edit starts from it and opens.
 // Text in the editor or a revision hides the drop area at once (app.css): then
 // no file is taken either.
-function aiBar() {
-  var b = document.getElementById('aibar'), area = b && b.querySelector('.aifile');
-  return b && b.hasAttribute('data-upload') && !(area && !area.offsetWidth) ? b : null;
+function dropZone() {
+  var b = document.querySelector('[data-upload]'), area = b && b.querySelector('.aifile');
+  return b && !(area && !area.offsetWidth) ? b : null;
 }
-function describeFile(file) {
-  var bar = aiBar();
-  if (!bar || !file) return;
+var uploading = false;
+function sendFile(file) {
+  var zone = dropZone();
+  if (!zone || !file || uploading) return;
   if (!/^image\//.test(file.type)) { toast('That is not an image.'); return; }
-  var fd = new FormData();
+  var fd = new FormData(), to = zone.dataset.upload;
   fd.append('file', file, file.name || 'pasted image');
-  var ta = document.getElementById('editor-' + bar.dataset.prompt);
-  fd.append('text', ta ? ta.value : '');
-  fetch('/prompts/' + bar.dataset.prompt + '/ai/describe' + location.search, {
+  uploading = true;
+  zone.classList.add('sending');
+  function done() { uploading = false; zone.classList.remove('sending'); }
+  fetch(to + location.search, {
     method: 'POST', body: fd, credentials: 'same-origin',
     headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
   }).then(function (r) {
     return r.text().then(function (t) {
+      done();
       if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
-      var now = document.getElementById('aibar');
-      if (!now || now.dataset.prompt !== bar.dataset.prompt) return; // another prompt meanwhile
+      var now = document.querySelector('[data-upload]');
+      if (!now || now.dataset.upload !== to) return; // another prompt meanwhile
+      if (r.headers.get('HX-Redirect')) { location.href = r.headers.get('HX-Redirect'); return; }
       now.outerHTML = t;
       htmx.process(document.getElementById('aibar'));
     });
-  }, function () { toast('sloppator is not reachable.'); });
+  }).catch(function () { done(); toast('sloppator is not reachable.'); });
 }
 document.addEventListener('change', function (e) {
-  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) describeFile(e.target.files[0]);
+  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) sendFile(e.target.files[0]);
 });
 document.addEventListener('dragover', function (e) {
-  var bar = e.target.closest && e.target.closest('#aibar[data-upload]');
+  var bar = e.target.closest && e.target.closest('[data-upload]');
   if (!bar || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
   e.preventDefault(); // else the browser would leave the page for the file
-  if (aiBar()) bar.classList.add('dropping');
+  if (dropZone()) bar.classList.add('dropping');
 });
 document.addEventListener('dragleave', function (e) {
-  var bar = e.target.closest && e.target.closest('#aibar');
+  var bar = e.target.closest && e.target.closest('[data-upload]');
   if (bar && !bar.contains(e.relatedTarget)) bar.classList.remove('dropping');
 });
 document.addEventListener('drop', function (e) {
-  var bar = e.target.closest && e.target.closest('#aibar[data-upload]');
+  var bar = e.target.closest && e.target.closest('[data-upload]');
   if (!bar || !e.dataTransfer || !e.dataTransfer.files.length) return;
   e.preventDefault();
   bar.classList.remove('dropping');
-  describeFile(e.dataTransfer.files[0]);
+  sendFile(e.dataTransfer.files[0]);
 });
 document.addEventListener('paste', function (e) {
-  if (!aiBar() || !e.clipboardData) return;
+  if (!dropZone() || !e.clipboardData) return;
   var items = e.clipboardData.items || [];
   for (var i = 0; i < items.length; i++) {
     if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
       e.preventDefault();
-      describeFile(items[i].getAsFile());
+      sendFile(items[i].getAsFile());
       return;
     }
   }

@@ -78,6 +78,44 @@ var upgrades = []string{
 	DROP TABLE template_values;
 	DELETE FROM search WHERE kind = 'snippet';
 	ALTER TABLE images DROP COLUMN template_values`,
+	// 4 to 5: prompts that edit an image, and when an image was last looked at.
+	`ALTER TABLE prompts ADD COLUMN kind TEXT NOT NULL DEFAULT 'generate' CHECK (kind IN ('generate','edit'));
+	ALTER TABLE prompts ADD COLUMN base_image_id INTEGER REFERENCES images(id) ON DELETE SET NULL;
+	CREATE TABLE new_images (
+		id                INTEGER PRIMARY KEY,
+		uuid              TEXT    NOT NULL UNIQUE,
+		prompt_id         INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+		prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
+		job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+		origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale','start','edit')),
+		source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
+		created_at        TEXT    NOT NULL,
+		file              TEXT    NOT NULL,
+		config_name       TEXT    NOT NULL,
+		endpoint          TEXT    NOT NULL,
+		model             TEXT    NOT NULL,
+		prompt            TEXT    NOT NULL,
+		negative_prompt   TEXT    NOT NULL DEFAULT '',
+		size              TEXT    NOT NULL,
+		seed              INTEGER NOT NULL,
+		steps             INTEGER NOT NULL DEFAULT 0,
+		guidance_scale    REAL,
+		loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),
+		request           TEXT    NOT NULL CHECK (json_valid(request)),
+		duration_ms       INTEGER NOT NULL DEFAULT 0,
+		favorite          INTEGER NOT NULL DEFAULT 0,
+		seen              INTEGER NOT NULL DEFAULT 0,
+		viewed_at         TEXT
+	);
+	INSERT INTO new_images (id, uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file, config_name, endpoint, model,
+		prompt, negative_prompt, size, seed, steps, guidance_scale, loras, request, duration_ms, favorite, seen)
+		SELECT id, uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file, config_name, endpoint, model,
+		prompt, negative_prompt, size, seed, steps, guidance_scale, loras, request, duration_ms, favorite, seen FROM images;
+	DROP TABLE images;
+	ALTER TABLE new_images RENAME TO images;
+	CREATE INDEX images_prompt ON images(prompt_id, id);
+	CREATE INDEX images_version ON images(prompt_version_id);
+	CREATE INDEX images_unseen ON images(prompt_id) WHERE seen = 0`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

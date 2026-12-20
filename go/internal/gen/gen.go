@@ -33,10 +33,12 @@ const (
 	Generate = "generate"
 	Replay   = "replay"
 	Upscale  = "upscale"
+	Edit     = "edit"
 )
 
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: VersionID, ConfigName, Override, Size, Seed;
+//   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
 //   - replay: SourceImageID, Seed (nil = the source's own), LoRAs (none = the
 //     source's own). With LoRAs the UI calls it "regenerate";
 //   - upscale: SourceImageID, Size, Strength, Seed (nil = the source's own),
@@ -74,7 +76,7 @@ type Job struct {
 // image's stored request (replay, upscale). Nothing is sent.
 func Prepare(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
 	switch sp.Origin {
-	case "", Generate:
+	case "", Generate, Edit:
 		return prepareGenerate(cfg, st, sp)
 	case Replay, Upscale:
 		return prepareFromImage(cfg, st, sp)
@@ -95,6 +97,28 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		return nil, err
 	}
 	size := sp.Size
+	p, err := st.Prompt(v.PromptID)
+	if err != nil {
+		return nil, err
+	}
+	if p.Edits() != (sp.Origin == Edit) {
+		return nil, errors.New("this text does not fit: it describes an image or says how to change one")
+	}
+	var src store.Image
+	if sp.Origin == Edit {
+		if v.Number == 0 {
+			return nil, ErrNoText
+		}
+		if src, err = st.Image(sp.SourceImageID); err != nil {
+			return nil, fmt.Errorf("the image to edit: %w", err)
+		}
+		if src.PromptID != v.PromptID {
+			return nil, errors.New("the image to edit belongs to another prompt")
+		}
+		if size == "" {
+			size = SizeLike(src.Size)
+		}
+	}
 	if size == "" {
 		size = preset.DefaultSize
 	}
@@ -115,8 +139,28 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		Size:      size,
 		Seed:      seed,
 	}}
+	if sp.Origin == Edit {
+		j.Req.Mode, j.Image.Origin = mlx.ModeEdit, Edit
+		j.Image.SourceImageID.Int64, j.Image.SourceImageID.Valid = src.ID, true
+		if j.Req.Image, err = pngBase64(st, src.ID); err != nil {
+			return nil, err
+		}
+	}
 	j.usePreset(sp.ConfigName, preset)
 	return j, nil
+}
+
+// SizeLike is the size to edit an image at: its own, on the grid of 32 pixels that
+// the models work in, with the long side at most maxSide. "" if it has none.
+func SizeLike(size string) string {
+	w, h, ok := dims(size)
+	if !ok {
+		return ""
+	}
+	if long := max(w, h); long > maxSide {
+		w, h = w*maxSide/long, h*maxSide/long
+	}
+	return fmt.Sprintf("%dx%d", max(1, w/32)*32, max(1, h/32)*32)
 }
 
 // usePreset sets everything a config decides, in the request and the record.
@@ -140,6 +184,9 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	src, err := st.Image(sp.SourceImageID)
 	if err != nil {
 		return nil, fmt.Errorf("source image: %w", err)
+	}
+	if src.Origin == Edit || src.Origin == "start" { // its text does not describe it
+		return nil, errors.New("only an image made from a description can be redrawn")
 	}
 	req, refID, err := mlx.ParseStored(src.Request)
 	if err != nil {

@@ -7,15 +7,23 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 )
 
+// ModeEdit changes Image as the prompt says, instead of drawing the prompt.
+const ModeEdit = "edit"
+
+// ErrNoEdit is returned for an edit by a model that only draws.
+var ErrNoEdit = errors.New("this image model cannot edit images. Qwen-Image 2.1 and FLUX.2 klein can")
+
 // ImageRequest is the JSON body of POST /v1/images/generations.
 type ImageRequest struct {
 	Model          string    `json:"model"`
 	Prompt         string    `json:"prompt"`
+	Mode           string    `json:"mode,omitempty"` // "" or ModeEdit
 	Size           string    `json:"size,omitempty"`
 	Seed           int64     `json:"seed"`
 	Steps          int       `json:"steps,omitempty"`
@@ -24,7 +32,7 @@ type ImageRequest struct {
 	LoRAPaths      []string  `json:"lora_paths,omitempty"`
 	LoRAScales     []float64 `json:"lora_scales,omitempty"`
 	// Image-to-image ("variation"): the source PNG as plain base64, and how
-	// far to move away from it (0.1–1).
+	// far to move away from it (0.1–1). An edit has no strength.
 	Image    string   `json:"image,omitempty"`
 	Strength *float64 `json:"strength,omitempty"`
 	// Transport only, never stored.

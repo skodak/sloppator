@@ -30,6 +30,9 @@ func (d infoDialog) Text() string {
 	for _, r := range d.Rows {
 		fmt.Fprintf(&b, "%s: %s\n", r.Label, r.Value)
 	}
+	if d.Image.Prompt == "" {
+		return b.String()
+	}
 	return b.String() + "\nPrompt:\n" + d.Image.Prompt
 }
 
@@ -73,6 +76,11 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if err != nil {
 		return d, err
 	}
+	if img.Origin == "start" {
+		d.Rows = []infoRow{{Label: "Start image of", Value: promptName(p)}, {Label: "From", Value: orNone(ver.Note)},
+			{Label: "Size", Value: img.Size}, {Label: "Added", Value: img.CreatedAt.Local().Format("2 Jan 2006 15:04")}, {Label: "File", Value: img.File}}
+		return d, nil
+	}
 	req, source, err := mlx.ParseStored(img.Request)
 	if err != nil {
 		return d, err
@@ -110,7 +118,11 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		if req.Strength != nil {
 			from += ", strength " + num(*req.Strength)
 		}
-		add("Redrawn from", from)
+		label := "Redrawn from"
+		if img.Origin == gen.Edit {
+			label = "Edited from"
+		}
+		add(label, from)
 	}
 	if img.Origin == gen.Replay && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
 		add("Regenerated from", fmt.Sprintf("image #%d", img.SourceImageID.Int64))

@@ -1,16 +1,16 @@
 {{define "promptbar"}}<form class="top" id="promptbar" hx-post="/prompts/{{.Prompt.ID}}?{{.Sel.Query}}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML">
-  <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">Prompt:</label>
+  <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else}}Prompt:{{end}}</label>
   <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type your name here" maxlength="200" autocomplete="off">
   <span class="sp"></span>
   <label class="chk" title="Mark for rework"><input type="checkbox" name="needs_work" value="1"{{if .Prompt.NeedsWork}} checked{{end}}> Needs work</label>
   <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/dlg/prompt/{{.Prompt.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
-    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the images">Copy to new prompt</button>
+    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the images{{if .Prompt.Edits}} but the start image{{end}}">Copy to new prompt</button>
   </template></button>
 </form>{{end}}
 
-{{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .Current}} first{{end}}">{{if .Dirty}}<b title="Kept as a draft, also when you leave">Unsaved changes</b>{{else if .Current}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
+{{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .HasText}} first{{end}}">{{if .Dirty}}<b title="Kept as a draft, also when you leave">Unsaved changes</b>{{else if .HasText}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
 
 {{/* Model and size of the next images. The size list follows the config. */}}
 {{define "runcfg"}}<span id="runcfg" class="runcfg"{{if .RunOOB}} hx-swap-oob="true"{{end}}>
@@ -20,6 +20,7 @@
     {{range .Configs}}<option value="{{.}}"{{if eq . $.Prompt.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}
   </select>
   <select name="size" class="gsize" title="Size">
+    {{if .Prompt.Edits}}<option value="" title="The size of the image it starts from">Like the image</option>{{end}}
     {{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}{{if eq . $.DefaultSize}} (default){{end}}</option>{{end}}
     <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
   </select>
@@ -44,8 +45,8 @@
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.
      app.js keeps the choice when this is replaced. */}}
-{{define "genrev"}}<span id="genrev" hx-get="/col/genrev" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">{{if gt (len .Versions) 1}}
+{{define "genrev"}}<span id="genrev" hx-get="/col/genrev" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">{{if gt (len .Texts) 1}}
   <select name="version" id="grev" aria-label="Revision to generate" title="The text to generate from: what is in the editor (latest), or an older revision, which leaves the editor alone. Typing goes back to latest.">
     <option value="">latest</option>
-    {{range .Versions}}<option value="{{.ID}}">rev{{.Number}}</option>{{end}}
+    {{range .Texts}}<option value="{{.ID}}">rev{{.Number}}</option>{{end}}
   </select>{{end}}</span>{{end}}

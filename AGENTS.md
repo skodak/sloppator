@@ -43,6 +43,7 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
+    go/internal/pic/     image files the user brings: limits, upright photos
     go/internal/mlx/     HTTP client of mlx-serve (images, chat)
     go/internal/gen/     one image: config + prompt to request, replay, upscale
     go/internal/ai/      chat tasks and their instruction files
@@ -64,6 +65,11 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 - **Prompt**: an item in a folder, shown as its image. Has versions, images, a
   draft, a needs-work flag and optionally its own config. Addressed by id; the
   title is only for show.
+- **Edit**: a prompt whose text says what to change in an image (`kind` `edit`, set when
+  it is made, never changed). It begins with its **start image**, a copy of a file or of an
+  image of the stash, attached to version 0, which has no text: everywhere that number
+  means "no text yet". Both go only with the prompt. `base_image_id` is the image the
+  next edits start from, NULL the start image.
 - **Version** ("revision" and "rev7" in everything the user sees; `version` in
   code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
   `restore`, `cli`, `copy`) and a note. Made by "Save changes", by Generate when
@@ -147,6 +153,14 @@ get the picture without its one flaw. Tested 2026-12-20: the composition holds e
 at ±0.2; for the user ±0.1 changed a smile and ±0.4, the default, gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
 request) has a route but no button: it confused people.
 
+**Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
+that of the image (`gen.SizeLike`) unless one is chosen. Edits are not redrawn or
+regenerated, as their text does not describe the picture, nor made by "generate many"
+or the CLI. Uploaded files are turned upright and shrunk to 2048 pixels, the most a model
+makes. Ask AI has its own instructions for them (`instructions/edit.md`), and gets the
+image to look at; a model that cannot see is asked again without it. The built-in
+requests and "Describe image" are about descriptions and left out.
+
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch
 themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai`, `reload`. A change
@@ -179,6 +193,10 @@ sits under the prompts, to be visible in both cases.
   depend on it. A name is asked only when a model is in use already; then its page
   opens. Save shows once something is changed, and leaving asks. The folder one came from
   opens with the prompt that was open in it.
+- "+ Edit image" opens a page that asks for the image: a file, or one of the 24 looked at
+  last (`viewed_at`, not part of `Stamp`). ✎ under an image skips it: a new edit with that image, last in the folder.
+  "Edit this one next" under a result goes on from there; a pencil marks that image in
+  the history, and edits among the prompts.
 - "+ Add folder" and "+ Add prompt" stand under their lists. What belongs to the
   whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
@@ -255,6 +273,11 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
   matters less than line breaks, and markup is not drawn into the image.
 - The negative prompt acts only with guidance above 1, and even then barely.
   Turbo models run without guidance, so there is no field for it.
+- Edits (2026-12-20, also FLUX.2 klein and full Qwen-Image 2.1 can; Krea cannot): what is
+  not asked for stays practically the same. Swapping or removing a thing works at
+  once. An extra arm went alone with one seed of three, the others took its neighbour too:
+  say exactly which one, and try a few seeds. 16 s at 768x768, 92 s at 2048x1536. There is no
+  mask, mlx-serve refuses one.
 - Upscaling at strength 0.5 is sharper than 0.3 and keeps the composition.
 
 ## Plan
@@ -273,7 +296,8 @@ collections are done. Next:
 3. A reading view of a prompt: formatted Markdown, only for display.
 4. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
-5. Later: image upload to vary or edit, a view of all starred images.
+5. Edits, later: more reference images ("the hat from image 2"), making a finished edit
+   bigger. Also a view of all starred images.
 
 Dropped: snippets and templates (shared text filled into prompts). An image model
 draws what it reads, so shared text brings in things that should not be in the picture.

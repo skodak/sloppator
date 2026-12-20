@@ -105,6 +105,7 @@ type DeletedImage struct {
 	Sources []int64 // images whose source_image_id was this one
 	Waiting []Job   // jobs that were to start from it
 	Places  []Place // in collections
+	Base    bool    // the edits of its prompt were to start from it
 }
 
 func (s *Store) undoDir() string { return filepath.Join(s.Dir, "undo") }
@@ -125,7 +126,13 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	if err != nil {
 		return nil, err
 	}
+	if img.Origin == "start" {
+		return nil, ErrStart
+	}
 	d := &DeletedImage{Image: img}
+	if err := tx.QueryRow(`SELECT ifnull(base_image_id = ?, 0) FROM prompts WHERE id = ?`, id, img.PromptID).Scan(&d.Base); err != nil {
+		return nil, err
+	}
 	if d.Sources, err = idList(tx, `SELECT id FROM images WHERE source_image_id = ?`, id); err != nil {
 		return nil, err
 	}
@@ -213,6 +220,11 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	}
 	if err := putBack(tx, img.ID, d.Places); err != nil {
 		return err
+	}
+	if d.Base { // unless another one was chosen since
+		if _, err := tx.Exec(`UPDATE prompts SET base_image_id = ? WHERE id = ? AND base_image_id IS NULL`, img.ID, img.PromptID); err != nil {
+			return err
+		}
 	}
 	for _, src := range d.Sources {
 		if _, err := tx.Exec(`UPDATE images SET source_image_id = ? WHERE id = ? AND source_image_id IS NULL`, img.ID, src); err != nil {

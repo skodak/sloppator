@@ -1,0 +1,170 @@
+package webui
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/skodak/sloppator/go/internal/pic"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// maxUpload caps an uploaded image file.
+const maxUpload = 40 << 20
+
+// maxStart is the longest side of an uploaded image to edit, as no model makes more.
+const maxStart = 2048
+
+// recentImages is how many images the page of a new edit offers.
+const recentImages = 24
+
+// uploaded reads the image file sent with a form (multipart "file"); no data if there
+// is none. The error is for the user.
+func uploaded(w http.ResponseWriter, r *http.Request) (data []byte, name string, err error) {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		return nil, "", nil
+	}
+	tooBig := errors.New("the upload is too big (40 MB at most) or broken")
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		return nil, "", tooBig
+	}
+	f, hdr, err := r.FormFile("file")
+	if errors.Is(err, http.ErrMissingFile) {
+		return nil, "", nil
+	} else if err != nil {
+		return nil, "", tooBig
+	}
+	defer f.Close()
+	if data, err = io.ReadAll(io.LimitReader(f, maxUpload+1)); err != nil || len(data) > maxUpload {
+		return nil, "", tooBig
+	}
+	if err := pic.Check(data); err != nil {
+		return nil, "", err
+	}
+	return data, filepath.Base(hdr.Filename), nil
+}
+
+// startFrom copies an image of the stash into an edit prompt as its start.
+func (s *Server) startFrom(promptID, imageID int64) error {
+	img, err := s.st.Image(imageID)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(img.File)))
+	if err != nil {
+		return err
+	}
+	_, err = s.st.SetStart(promptID, data, img.ID, fmt.Sprintf("copy of image #%d", img.ID))
+	return err
+}
+
+// handlePromptStart gives a new edit its image: a file or one of the stash.
+func (s *Server) handlePromptStart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.Prompt(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	data, name, err := uploaded(w, r)
+	switch {
+	case err != nil:
+	case data != nil:
+		if data, err = pic.PNG(data, maxStart); err == nil {
+			_, err = s.st.SetStart(id, data, 0, name)
+		}
+	case formID(r, "image") != 0:
+		err = s.startFrom(id, formID(r, "image"))
+	default:
+		err = errors.New("choose an image")
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	navigate(w, sel{Folder: p.FolderID, Prompt: id})
+}
+
+// handleImageEdit makes a new edit of an image, last in its folder and with the same
+// image model.
+func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	from, err := s.st.Prompt(img.PromptID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := s.st.CreateEditPrompt(from.FolderID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err = s.startFrom(p.ID, id); err == nil && from.ConfigName.Valid {
+		err = s.st.SetPromptConfig(p.ID, from.ConfigName.String)
+	}
+	if err != nil {
+		_ = s.st.DeletePrompt(p.ID) // just made, for nothing
+		fail(w, err)
+		return
+	}
+	s.settle()
+	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+}
+
+// handleImageBase makes the next edits start from this image.
+func (s *Server) handleImageBase(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.st.SetBase(id); err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	s.section("stage")(w, r)
+}
+
+// errNotDrawn refuses to redraw an edit: its text does not describe the image.
+var errNotDrawn = errors.New("edited images cannot be redrawn: edit them once more")
+
+func redrawable(img store.Image) error {
+	if img.Origin == "start" || img.Origin == "edit" {
+		return errNotDrawn
+	}
+	return nil
+}
+
+// HasText tells whether a text is saved.
+func (v view) HasText() bool { return v.Current != nil && v.Current.Number > 0 }
+
+// Texts are the versions that have a text: not the start of an edit.
+func (v view) Texts() []versionItem {
+	var out []versionItem
+	for _, ver := range v.Versions {
+		if ver.Number > 0 {
+			out = append(out, ver)
+		}
+	}
+	return out
+}

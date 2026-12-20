@@ -16,9 +16,23 @@ type Prompt struct {
 	NeedsWork  bool
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
+	// Kind is KindGenerate or KindEdit.
+	Kind string
+	// Base is the image the next edits start from, if not the start image.
+	Base sql.NullInt64
 }
 
-// Version is one immutable text of a prompt.
+// Kinds of prompts: the text describes an image, or says what to change in one.
+const (
+	KindGenerate = "generate"
+	KindEdit     = "edit"
+)
+
+// Edits tells that the text is an instruction to change an image.
+func (p Prompt) Edits() bool { return p.Kind == KindEdit }
+
+// Version is one immutable text of a prompt. Number 0 is the start of an edit: no
+// text, only the start image.
 type Version struct {
 	ID       int64
 	PromptID int64
@@ -40,11 +54,11 @@ type PromptSummary struct {
 	Thumb string // image uuid
 }
 
-const promptCols = `id, folder_id, position, title, draft_text, config_name, needs_work, proposal_text`
+const promptCols = `id, folder_id, position, title, draft_text, config_name, needs_work, proposal_text, kind, base_image_id`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal, &p.Kind, &p.Base)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -110,7 +124,7 @@ func createPrompt(tx querier, folderID int64, text, source string) (Prompt, Vers
 	if err != nil {
 		return Prompt{}, Version{}, err
 	}
-	return Prompt{ID: id, FolderID: folderID, Position: pos}, v, nil
+	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate}, v, nil
 }
 
 // AddVersion appends a new version to a prompt.
@@ -163,7 +177,7 @@ func (s *Store) FindOrCreatePrompt(folderID int64, text, source string) (Prompt,
 	defer tx.Rollback()
 	row := tx.QueryRow(`SELECT p.id FROM prompts p
 		JOIN prompt_versions v ON v.prompt_id = p.id
-		WHERE p.folder_id = ? AND v.text = ?
+		WHERE p.folder_id = ? AND v.text = ? AND p.kind = 'generate'
 		  AND v.number = (SELECT max(number) FROM prompt_versions WHERE prompt_id = p.id)
 		ORDER BY p.position, p.id LIMIT 1`, folderID, text)
 	var id int64
@@ -208,7 +222,7 @@ func (s *Store) InheritedConfig(promptID int64) (string, error) {
 // Prompts lists a folder's prompts in their manual order, each with its
 // current version (if any), image counts and thumbnail.
 func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.config_name, p.needs_work, p.proposal_text,
+	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.config_name, p.needs_work, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
@@ -226,7 +240,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 	for rows.Next() {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
-		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal,
+		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal, &p.Kind, &p.Base,
 			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.Thumb); err != nil {
 			return nil, err
 		}

@@ -227,6 +227,7 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 type imagesDialog struct {
 	Images []deleteImage
 	Placed int // how many are in collections
+	Kept   int // start images among the picked ones
 }
 
 // deleteImage shows what it takes to make the image again: whoever has a
@@ -256,6 +257,10 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 			serverError(w, err)
 			return
 		}
+		if img.Origin == "start" {
+			d.Kept++
+			continue
+		}
 		if _, ok := vers[img.VersionID]; !ok {
 			ver, err := s.st.Version(img.VersionID)
 			if err != nil {
@@ -278,7 +283,11 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 		d.Images = append(d.Images, deleteImage{Image: img, Ver: vers[img.VersionID], Title: titles[img.PromptID]})
 	}
 	if len(d.Images) == 0 {
-		fail(w, store.ErrNotFound)
+		err := store.ErrNotFound
+		if d.Kept > 0 {
+			err = store.ErrStart
+		}
+		fail(w, err)
 		return
 	}
 	v := s.baseView(r)
@@ -305,7 +314,7 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 	var ferr error
 	for _, id := range ids {
 		d, err := s.st.DeleteImage(id)
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrStart) && len(ids) > 1 {
 			continue
 		} else if err != nil {
 			ferr = err
@@ -499,7 +508,13 @@ func (s *Server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
 // ---- prompts
 
 func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
-	p, err := s.st.CreateEmptyPrompt(formID(r, "folder"))
+	var p store.Prompt
+	var err error
+	if r.PostFormValue("kind") == store.KindEdit {
+		p, err = s.st.CreateEditPrompt(formID(r, "folder"))
+	} else {
+		p, err = s.st.CreateEmptyPrompt(formID(r, "folder"))
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -553,7 +568,7 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if size := r.PostFormValue("size"); size != s.cfg().Configs[old].DefaultSize && (size == "custom" || slices.Contains(v.Sizes, size)) {
+	if size := r.PostFormValue("size"); (v.Prompt.Edits() || size != s.cfg().Configs[old].DefaultSize) && (size == "custom" || slices.Contains(v.Sizes, size)) {
 		v.Size, v.CustomSize = size, r.PostFormValue("custom")
 	}
 	v.AdvOOB = true

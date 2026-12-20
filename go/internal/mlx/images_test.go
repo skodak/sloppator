@@ -1,7 +1,11 @@
 package mlx
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -33,5 +37,17 @@ func TestStoredJSON(t *testing.T) {
 	}
 	if _, src, _ := ParseStored(plain); src != 0 {
 		t.Error("source on plain")
+	}
+}
+
+func TestErrNoEdit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"message":"instruction editing (mode:\"edit\") requires a FLUX.2, Mage-Flow-Edit, Qwen-Image-2.1 or Ming-Image model with its vision tower (re-convert with the current converter)","type":"invalid_request_error"}}`))
+	}))
+	defer srv.Close()
+	c := &Client{Endpoint: srv.URL}
+	if _, err := c.GenerateImage(context.Background(), ImageRequest{Mode: ModeEdit}, nil); !errors.Is(err, ErrNoEdit) {
+		t.Fatal(err)
 	}
 }

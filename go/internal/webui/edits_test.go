@@ -1,0 +1,221 @@
+package webui
+
+import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/png"
+	"mime/multipart"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+func (c *client) sendFile(path, name string, data []byte) *httptest.ResponseRecorder {
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	w, _ := m.CreateFormFile("file", name)
+	w.Write(data)
+	m.Close()
+	req := httptest.NewRequest("POST", path, &b)
+	req.Header.Set("Content-Type", m.FormDataContentType())
+	return c.upload(req)
+}
+
+func sized(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func onlyEdit(t *testing.T, st *store.Store, folder int64) store.PromptSummary {
+	t.Helper()
+	ps, err := st.Prompts(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range ps {
+		if p.Edits() {
+			return p
+		}
+	}
+	t.Fatal("no edit prompt")
+	return store.PromptSummary{}
+}
+
+func TestEditAnImage(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", DefaultSize: "512x512", LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
+	f, _ := st.CreateFolder(0, "f")
+	fid := itoa(f.ID)
+	must(t, c.act("/prompts", url.Values{"folder": {fid}, "kind": {"edit"}}), 204)
+	p := onlyEdit(t, st, f.ID)
+	pid := itoa(p.ID)
+	q := "?folder=" + fid + "&prompt=" + pid
+	body := must(t, c.get("/"+q), 200, `data-upload="/prompts/`+pid+`/start"`, "Edit:", "(new edit)")
+	if strings.Contains(body, `class="ed"`) || strings.Contains(body, "Last viewed") {
+		t.Error("an editor before the image, or images that are not there")
+	}
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Remove it."}}), 400, "Choose the image to edit first")
+	must(t, c.act("/prompts/"+pid+"/start", url.Values{}), 400, "Choose an image")
+	must(t, c.sendFile("/prompts/"+pid+"/start", "x.txt", []byte("hello")), 400, "not an image")
+	rec := c.sendFile("/prompts/"+pid+"/start", "my photo.png", sized(t, 4100, 1025))
+	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Redirect"), "prompt="+pid) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	must(t, c.sendFile("/prompts/"+pid+"/start", "2.png", sized(t, 8, 8)), 400, "start image already")
+	pr, _ := st.Prompt(p.ID)
+	start, _ := st.BaseImage(pr)
+	if start.Size != "2048x512" {
+		t.Errorf("stored at %s", start.Size)
+	}
+	body = must(t, c.get("/"+q), 200, "Start image", "my photo.png", `data-go="Request edit"`, "No text yet", "Like the image", "Edits start here", `class="basemark"`)
+	for _, no := range []string{`class="vdel"`, `class="del"`, `id="grev"`, "/redraw", "rev0", "describe", "seed 0"} {
+		if strings.Contains(body, no) {
+			t.Errorf("the page has %q", no)
+		}
+	}
+	must(t, c.get("/dlg/image/"+itoa(start.ID)+"/info"), 200, "Start image of", "my photo.png")
+	must(t, c.get("/dlg/images/delete?id="+itoa(start.ID)), 400, "goes only with its whole prompt")
+	must(t, c.act("/images/delete", url.Values{"id": {itoa(start.ID)}}), 400, "goes only with its whole prompt")
+
+	// An edit: exactly what is sent.
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {" "}}), 400, "Write first what to change")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Remove the hand."}, "seeds": {"7"}, "asap": {"1"}}), 200, "rev1 saved")
+	must(t, c.get("/dlg/queue"), 200, "edit #"+itoa(start.ID)+" with default 2048x512 seed 7")
+	drain(s)
+	if len(fake.reqs) != 1 {
+		t.Fatalf("%d requests", len(fake.reqs))
+	}
+	file, _ := os.ReadFile(filepath.Join(st.Dir, filepath.FromSlash(start.File)))
+	r := fake.reqs[0]
+	if r.Mode != "edit" || r.Prompt != "Remove the hand." || r.Seed != 7 || r.Size != "2048x512" || r.Model != "qwen" || r.Strength != nil ||
+		len(r.LoRAPaths) != 1 || r.Image != base64.StdEncoding.EncodeToString(file) {
+		t.Errorf("request: %.300v", r)
+	}
+	ims, _ := st.Images(p.ID)
+	res := ims[0]
+	if res.Origin != "edit" || res.SourceImageID.Int64 != start.ID || !strings.Contains(string(res.Request), `"image":{"image_id":`+itoa(start.ID)+`}`) || !strings.Contains(string(res.Request), `"mode":"edit"`) {
+		t.Errorf("%+v %s", res, res.Request)
+	}
+	body = must(t, c.get("/"+q), 200, "Edit this one next", "Edit this image in a new prompt", `class="del"`)
+	if strings.Contains(body, "/redraw") {
+		t.Error("an edit can be redrawn")
+	}
+	must(t, c.get("/dlg/image/"+itoa(res.ID)+"/info"), 200, "Edited from", "Remove the hand.")
+	must(t, c.get("/dlg/image/"+itoa(res.ID)+"/redraw"), 400, "cannot be redrawn")
+	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"config": {""}}), 400, "cannot be redrawn")
+
+	// The next one from the result, in a size of its own.
+	must(t, c.act("/images/"+itoa(res.ID)+"/base"+q, nil), 200, "Edits start here")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Add a hat."}, "size": {"512x512"}}), 200, "rev2 saved")
+	drain(s)
+	if ims, _ = st.Images(p.ID); ims[0].SourceImageID.Int64 != res.ID || ims[0].Size != "512x512" {
+		t.Errorf("%+v", ims[0])
+	}
+	// A bulk delete leaves the start image.
+	must(t, c.get("/dlg/images/delete?id="+itoa(start.ID)+"&id="+itoa(res.ID)), 200, "Delete this image", "The start image stays")
+	must(t, c.act("/images/delete", url.Values{"id": {itoa(start.ID), itoa(res.ID)}}), 200, "Image deleted.")
+	if pr, _ := st.Prompt(p.ID); pr.Base.Valid {
+		t.Error("still starts from the deleted image")
+	}
+}
+
+func TestEditInNewPrompt(t *testing.T) {
+	s, st, c, _ := aiServer(t)
+	s.cfg().Configs["fast"] = config.Preset{Model: "fast"}
+	f, _ := st.CreateFolder(0, "f")
+	p, v, _ := st.CreatePrompt(f.ID, "A cook.", "edit")
+	st.CreatePrompt(f.ID, "other", "edit")
+	st.SetPromptConfig(p.ID, "fast")
+	img := store.Image{PromptID: p.ID, VersionID: v.ID, Origin: "generate", Size: "16x16", Request: []byte("{}")}
+	if err := st.AddImage(&img, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.get("/"+q), 200, "/images/"+itoa(img.ID)+"/edit")
+	must(t, c.act("/images/"+itoa(img.ID)+"/edit", nil), 204)
+	e := onlyEdit(t, st, f.ID)
+	if e.Position != 2 || e.ConfigName.String != "fast" || e.Images != 1 {
+		t.Errorf("%+v", e)
+	}
+	// A new edit offers what was looked at; the copies are not listed.
+	must(t, c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "kind": {"edit"}}), 204)
+	ps, _ := st.Prompts(f.ID)
+	n := ps[len(ps)-1]
+	body := must(t, c.get("/?prompt="+itoa(n.ID)), 200, "Last viewed", `{"image":"`+itoa(img.ID)+`"}`)
+	if strings.Count(body, "Edit a copy of image") != 1 {
+		t.Error("more than the one image")
+	}
+	must(t, c.act("/prompts/"+itoa(n.ID)+"/start", url.Values{"image": {itoa(img.ID)}}), 204)
+	if ps, _ := st.Prompts(f.ID); ps[len(ps)-1].Images != 1 {
+		t.Error("no start image")
+	}
+	must(t, c.act("/prompts/"+itoa(n.ID)+"/copy", nil), 204)
+}
+
+func TestAIForEdits(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreateEditPrompt(f.ID)
+	if _, err := st.SetStart(p.ID, pngBytes(t), 0, "a.png"); err != nil {
+		t.Fatal(err)
+	}
+	pid := itoa(p.ID)
+	q := "?prompt=" + pid
+	fake.answer = "Remove the extra hand. Keep everything else exactly the same."
+	ask := func(text, req string) []mlx.ChatRequest {
+		t.Helper()
+		fake.chats = nil
+		must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {text}, "request": {req}}), 200)
+		drain(s)
+		return fake.chats
+	}
+	got := ask("", "one hand less")
+	if len(got) != 1 || !strings.Contains(got[0].Messages[0].Content.(string), "image editing model") {
+		t.Fatalf("%+v", got)
+	}
+	parts, ok := got[0].Messages[1].Content.([]mlx.ContentPart)
+	if !ok || len(parts) != 2 || !strings.HasPrefix(parts[0].ImageURL.URL, "data:image/jpeg") || !strings.Contains(parts[1].Text, "one hand less") {
+		t.Fatalf("%+v", got[0].Messages[1])
+	}
+	must(t, c.get("/col/aibar"+q), 200, "Remove the extra hand.", "Accept")
+	// Retry is the same question, still about an edit.
+	fake.chats = nil
+	must(t, c.act("/prompts/"+pid+"/ai/retry"+q, nil), 200)
+	drain(s)
+	if len(fake.chats) != 1 || !strings.Contains(fake.chats[0].Messages[0].Content.(string), "image editing model") {
+		t.Fatalf("%+v", fake.chats)
+	}
+	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {""}}), 200, "rev1 saved")
+	// A model that cannot see answers without the image.
+	fake.blind = true
+	if got = ask("Remove the hand.", "both hands"); len(got) != 2 {
+		t.Fatalf("%d questions", len(got))
+	}
+	if text, ok := got[1].Messages[1].Content.(string); !ok || !strings.Contains(text, "Remove the hand.") || !strings.Contains(text, "both hands") {
+		t.Errorf("%+v", got[1].Messages[1])
+	}
+	must(t, c.act("/prompts/"+pid+"/ai/describe"+q, nil), 400, "describe the image in another one")
+}
+
+func TestModelThatCannotEdit(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreateEditPrompt(f.ID)
+	st.SetStart(p.ID, pngBytes(t), 0, "")
+	fake.fail = mlx.ErrNoEdit
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"x"}}), 200)
+	drain(s)
+	must(t, c.get("/dlg/queue"), 200, "cannot edit images. Qwen-Image 2.1 and FLUX.2 klein can")
+}

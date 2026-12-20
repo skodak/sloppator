@@ -276,7 +276,7 @@ func (s *Store) QueueCounts() (map[string]int, error) {
 }
 
 // BatchPrompts lists the prompts with saved text in a folder (and below
-// when recursive), optionally only those marked needs-work, in tree order.
+// when recursive), but no edits, optionally only those marked needs-work, in tree order.
 func (s *Store) BatchPrompts(folderID int64, recursive, needsWorkOnly bool) ([]PromptSummary, error) {
 	ids := []int64{folderID}
 	if recursive {
@@ -292,7 +292,7 @@ func (s *Store) BatchPrompts(folderID int64, recursive, needsWorkOnly bool) ([]P
 			return nil, err
 		}
 		for _, p := range ps {
-			if p.Latest.Number > 0 && (!needsWorkOnly || p.NeedsWork) {
+			if p.Latest.Number > 0 && !p.Edits() && (!needsWorkOnly || p.NeedsWork) {
 				out = append(out, p)
 			}
 		}

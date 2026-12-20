@@ -147,6 +147,9 @@ func errorFrom(res *http.Response) error {
 		if res.StatusCode == http.StatusBadRequest && strings.Contains(e.Error.Message, "without its vision tower") {
 			return ErrBlind
 		}
+		if res.StatusCode == http.StatusBadRequest && strings.Contains(e.Error.Message, `(mode:"edit") requires`) {
+			return ErrNoEdit
+		}
 		return fmt.Errorf("%s: %s", res.Status, e.Error.Message)
 	}
 	return fmt.Errorf("%s: %s", res.Status, strings.TrimSpace(string(msg)))

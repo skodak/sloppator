@@ -68,6 +68,13 @@ Got a hero, a villain and 400 pictures of both? "+ Add collection" makes a list 
 images from any prompts. Drag them into order, star the front page, press Read,
 and Space turns the pages. Or press Scroll, for one long strip.
 
+## Editing
+
+One good picture in twenty, and it has three hands? Click ✎ under it,
+then "Remove the extra hand on the left. Keep everything else." Sometimes it takes the
+right hand. "+ Edit image" does the same with your own pictures. Needs a model that can
+edit: Qwen-Image 2.1 or FLUX.2 klein.
+
 ## Stashes
 
 Everything sloppator makes lives in one folder, your stash: prompts, images,

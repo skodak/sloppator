@@ -12,17 +12,15 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/gif" // decoders for uploads
 	"image/jpeg"
-	_ "image/png"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
 
 	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/pic"
 )
 
 // Tasks.
@@ -32,13 +30,19 @@ const (
 	Describe = "describe"
 )
 
+// edit names the instruction file of Write and Improve for prompts that edit an image.
+const edit = "edit"
+
 // Spec is a chat job's parameters (jobs.params).
 type Spec struct {
 	Task     string `json:"task"`
 	Request  string `json:"request,omitempty"`
 	BaseText string `json:"base,omitempty"` // write/improve: the editor text asked about
-	ImageID  int64  `json:"image_id,omitempty"`
-	Upload   string `json:"upload,omitempty"` // file name in <data>/uploads
+	// Edit: the text is an instruction to change an image, and ImageID is that image,
+	// to look at if the model can.
+	Edit    bool   `json:"edit,omitempty"`
+	ImageID int64  `json:"image_id,omitempty"`
+	Upload  string `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the version note.
 	UploadName string `json:"upload_name,omitempty"`
 }
@@ -80,7 +84,7 @@ func EnsureInstructions(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	for _, task := range []string{Write, Improve, Describe} {
+	for _, task := range []string{Write, Improve, Describe, edit} {
 		path := filepath.Join(dir, task+".md")
 		if _, err := os.Stat(path); err == nil {
 			continue
@@ -104,9 +108,22 @@ func Instructions(dir, task string) string {
 }
 
 // Messages builds the chat messages for a spec. img is the image to
-// describe as a data: URL ("" for write/improve).
+// describe or to edit as a data: URL ("" for none).
 func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
 	msgs := []mlx.ChatMessage{{Role: "system", Content: system}}
+	if sp.Edit && sp.Task != Describe {
+		text := "Write the instruction for this change:\n\n"
+		if sp.Task == Improve {
+			text = "Current instruction:\n<<<\n" + sp.BaseText + "\n>>>\n\nChange: "
+		}
+		if text += strings.TrimSpace(sp.Request); img == "" {
+			return append(msgs, mlx.ChatMessage{Role: "user", Content: text})
+		}
+		return append(msgs, mlx.ChatMessage{Role: "user", Content: []mlx.ContentPart{
+			{Type: "image_url", ImageURL: &mlx.ImageURL{URL: img}},
+			{Type: "text", Text: text},
+		}})
+	}
 	switch sp.Task {
 	case Write:
 		var b strings.Builder
@@ -134,12 +151,16 @@ func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
 }
 
 // Run sends one chat job and returns the cleaned answer. img is the image
-// for describe (a data: URL, see ImageDataURL). req has the model and its settings.
+// for describe or edit (a data: URL, see ImageDataURL). req has the model and its settings.
 func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp Spec, img string, onDelta func(string)) (string, error) {
 	if err := sp.Valid(); err != nil {
 		return "", err
 	}
-	req.Messages = Messages(Instructions(instrDir, sp.Task), sp, img)
+	task := sp.Task
+	if sp.Edit && task != Describe {
+		task = edit
+	}
+	req.Messages = Messages(Instructions(instrDir, task), sp, img)
 	req.MaxTokens = 2048
 	if req.EnableThinking {
 		req.MaxTokens = 16384 // the thoughts count too
@@ -171,7 +192,7 @@ func Clean(s string) string {
 	s = strings.TrimSpace(strings.TrimSuffix(s, "```"))
 	s = strings.TrimSpace(strings.TrimPrefix(s, "<<<"))
 	s = strings.TrimSpace(strings.TrimSuffix(s, ">>>"))
-	for _, label := range []string{"Prompt:", "**Prompt:**", "Image prompt:"} {
+	for _, label := range []string{"Prompt:", "**Prompt:**", "Image prompt:", "Instruction:", "**Instruction:**"} {
 		if len(s) > len(label) && strings.EqualFold(s[:len(label)], label) {
 			s = strings.TrimSpace(s[len(label):])
 		}
@@ -191,9 +212,9 @@ const MaxSide = 1024
 // ImageDataURL decodes an image (PNG, JPEG, GIF, WebP), shrinks it to
 // MaxSide and returns it as a JPEG data: URL.
 func ImageDataURL(data []byte) (string, error) {
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, err := pic.Decode(data)
 	if err != nil {
-		return "", fmt.Errorf("not an image this can read (PNG, JPEG, GIF or WebP): %w", err)
+		return "", err
 	}
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()

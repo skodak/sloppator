@@ -37,7 +37,12 @@ CREATE TABLE prompts (
     proposal_request TEXT,                  -- JSON: task, request, base text (store.ProposalMeta)
     proposal_base    INTEGER REFERENCES prompt_versions(id) ON DELETE SET NULL,
     created_at  TEXT    NOT NULL,
-    updated_at  TEXT    NOT NULL
+    updated_at  TEXT    NOT NULL,
+    -- 'generate' draws the text; 'edit' changes an image as the text says. Set when
+    -- it is made, never changed.
+    kind        TEXT    NOT NULL DEFAULT 'generate' CHECK (kind IN ('generate','edit')),
+    -- An edit's next image to start from; NULL = its start image.
+    base_image_id INTEGER REFERENCES images(id) ON DELETE SET NULL
 );
 CREATE INDEX prompts_folder ON prompts(folder_id, position);
 
@@ -46,7 +51,7 @@ CREATE INDEX prompts_folder ON prompts(folder_id, position);
 CREATE TABLE prompt_versions (
     id          INTEGER PRIMARY KEY,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
-    number      INTEGER NOT NULL,           -- v1, v2, … per prompt
+    number      INTEGER NOT NULL,           -- v1, v2, … per prompt; 0 = the start of an edit: no text, its start image
     text        TEXT    NOT NULL,           -- exactly as typed
     source      TEXT    NOT NULL CHECK (source IN ('edit','ai','describe','restore','cli','copy')),
     note        TEXT    NOT NULL DEFAULT '',-- AI request, "restored v3", …
@@ -67,8 +72,9 @@ CREATE TABLE images (
     -- 'replay' resends source_image's stored request (optionally another
     -- seed); 'upscale' is image-to-image from source_image's PNG (variation,
     -- strength ~0.5) at a bigger size. Both ignore today's
-    -- config.json.
-    origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale')),
+    -- config.json. 'edit' changes source_image as the version's text says; 'start'
+    -- is the image an edit prompt began with, a copy of source_image or of a file.
+    origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale','start','edit')),
     source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
     created_at        TEXT    NOT NULL,
     file              TEXT    NOT NULL,     -- images/YYYYMMDD/<uuid>.png; thumb = <uuid>.thumb.jpg beside it
@@ -91,7 +97,8 @@ CREATE TABLE images (
     request           TEXT    NOT NULL CHECK (json_valid(request)),
     duration_ms       INTEGER NOT NULL DEFAULT 0,
     favorite          INTEGER NOT NULL DEFAULT 0,  -- starred: the prompt's tile, at most one per prompt
-    seen              INTEGER NOT NULL DEFAULT 0
+    seen              INTEGER NOT NULL DEFAULT 0,
+    viewed_at         TEXT                  -- when it was last shown on the stage
 );
 CREATE INDEX images_prompt  ON images(prompt_id, id);
 CREATE INDEX images_version ON images(prompt_version_id);

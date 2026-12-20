@@ -15,6 +15,7 @@
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
+    <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">+ Edit image</button>
     <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}{{end}}
     {{template "status" .}}
     {{/* Filled by app.js while the queue works; outside the region, which is
@@ -27,6 +28,9 @@
     {{template "collectionbar" .}}
     {{template "collhead" .}}
     <div class="cpanes">{{template "collection" .}}{{if .Source}}{{template "source" .}}{{end}}</div>
+  {{else if and .Prompt .Prompt.Edits (not .Base)}}
+    {{template "promptbar" .}}
+    {{template "startpick" .}}
   {{else if .Prompt}}
     {{template "promptbar" .}}
     {{template "stage" .}}
@@ -42,7 +46,7 @@
         hx-post="/prompts/{{.Prompt.ID}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
         hx-target="#edstatus" hx-swap="outerHTML" hx-sync="this:queue last"
         spellcheck="true" autocorrect="off" autocapitalize="off" autocomplete="off"
-        placeholder="Describe the image, or ask AI above to write it from an idea.">
+        placeholder="{{if .Prompt.Edits}}What to change, such as: remove the extra hand on the left. Keep everything else.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}">
 {{.EditorText}}</textarea>
       <div class="genbar" id="genctl">
         {{template "runcfg" .}}
@@ -57,11 +61,11 @@
         <button type="button" id="showbtn" hx-post="/dlg/prompt/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
           hx-target="#dlgbody" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). Generate does it too.">Save changes</button>
+          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Edits}}Request edit{{else}}Generate{{end}} does it too.">Save changes</button>
         <span class="gogroup"><label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
         {{template "genrev" .}}
-        <button type="button" class="go" id="genbtn" hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">Generate</button></span>
+        <button type="button" class="go" id="genbtn" data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}" hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button></span>
         </div>
       </div>
     </div>

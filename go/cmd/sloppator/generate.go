@@ -52,6 +52,9 @@ func generate(cfg *config.Config, st *store.Store, o options, text string) error
 		if p, err = st.Prompt(o.promptID); err != nil {
 			return fmt.Errorf("prompt #%d: %w", o.promptID, err)
 		}
+		if p.Edits() {
+			return fmt.Errorf("prompt #%d edits an image: use the web UI", p.ID)
+		}
 		if v, err = st.LatestVersion(p.ID); errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("prompt #%d has no saved text yet", p.ID)
 		} else if err != nil {

@@ -57,3 +57,11 @@ func TestVariationSizes(t *testing.T) {
 		t.Errorf("step 16: %v", got)
 	}
 }
+
+func TestSizeLike(t *testing.T) {
+	for in, want := range map[string]string{"768x768": "768x768", "1000x700": "992x672", "4000x3000": "2048x1536", "20x4096": "32x2048", "": ""} {
+		if got := SizeLike(in); got != want {
+			t.Errorf("SizeLike(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -57,7 +57,7 @@ func (s *Store) AddExamples() error {
 // of the oldest folder that has any.
 func (s *Store) StartPrompt() (p Prompt, ok bool, err error) {
 	var id int64
-	err = s.DB.QueryRow(`SELECT id FROM prompts WHERE NOT EXISTS (SELECT 1 FROM images)
+	err = s.DB.QueryRow(`SELECT id FROM prompts WHERE kind = 'generate' AND NOT EXISTS (SELECT 1 FROM images)
 		ORDER BY folder_id, position, id LIMIT 1`).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Prompt{}, false, nil

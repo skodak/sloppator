@@ -12,7 +12,7 @@
   </div>{{end}}
   </div>
   {{if .Prompt}}{{template "pjobs" .}}{{end}}
-  {{range .Versions}}
+  {{range .Versions}}{{if .Number}}
   <div class="verwrap" data-version="{{.ID}}">
   <div class="ver{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
     hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-include="#diffto" hx-target="#diff" hx-swap="outerHTML"{{if not .Current}} title="Compare with the current revision, or the one chosen over the comparison"{{end}}>
@@ -24,19 +24,21 @@
   {{/* Shown over the whole page only, once opened. */}}
   <div class="vertext">{{.Text}}</div>
   </div>
+  {{else}}<div class="ver start"><div class="h"><span class="v">Start image</span><span class="sp"></span><span class="src">{{since .Created}}</span></div>
+    {{with .Note}}<div class="why" title="{{.}}">{{.}}</div>{{end}}</div>{{end}}
   {{if .Images}}<div class="shots">
     {{range .Images}}<a class="thumb{{if $.Image}}{{if eq .ID $.Image.ID}} on{{end}}{{end}}" href="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}"
-      hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}"{{if $.Mixed}} title="{{.ConfigName}}: {{.Model}}{{range .LoRAs}} + {{base .Path}} ×{{.Scale}}{{end}}, {{.Size}}, seed {{.Seed}}"{{end}}>
-      <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}{{if $.Mixed}}<span class="mname">{{.ConfigName}}</span>{{end}}</a>{{end}}
+      hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}"{{if and $.Mixed .ConfigName}} title="{{.ConfigName}}: {{.Model}}{{range .LoRAs}} + {{base .Path}} ×{{.Scale}}{{end}}, {{.Size}}, seed {{.Seed}}"{{end}}>
+      <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}{{if $.Base}}{{if eq .ID $.Base.ID}}<i class="basemark" title="The next edits start from this image">✎</i>{{end}}{{end}}{{if and $.Mixed .ConfigName}}<span class="mname">{{.ConfigName}}</span>{{end}}</a>{{end}}
   </div>{{end}}
-  {{else}}{{if .Prompt}}<p class="hint">No revisions yet: Save the text.</p>{{end}}{{end}}
+  {{else}}{{if .Prompt}}<p class="hint">{{if .Prompt.Edits}}Choose an image to start from.{{else}}No revisions yet: Save the text.{{end}}</p>{{end}}{{end}}
 </aside>{{end}}
 
 {{define "diff"}}<div id="diff" class="diffpane" hx-get="/col/diff" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
 {{- with .Diff}}
   <div class="diffhead">
     <label>rev{{.From.Number}}<span{{if eq $.Sel.View "text"}} hidden{{end}}> → <select id="diffto" name="to" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML" title="Compare with this revision; it stays when you click another one in the history">
-      {{range $.Versions}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}
+      {{range $.Texts}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}
     </select></span></label>
     <span class="sp"></span>
     <span class="seg" id="diffview" role="radiogroup" aria-label="Show" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-include="#diffto, #diffview" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML">

@@ -23,7 +23,7 @@ func (s *Store) CreateEmptyPrompt(folderID int64) (Prompt, error) {
 		return Prompt{}, err
 	}
 	id, err := res.LastInsertId()
-	return Prompt{ID: id, FolderID: folderID, Position: pos}, err
+	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate}, err
 }
 
 // latestText is the prompt's current version text ("" with no version).
@@ -92,11 +92,14 @@ func (s *Store) SaveText(promptID int64, text, source, note string) (v Version, 
 }
 
 func saveText(tx querier, promptID int64, text, source, note string) (v Version, created bool, err error) {
-	if _, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID)); err != nil {
+	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID))
+	if err != nil {
 		return Version{}, false, err
 	}
 	cur, err := latestVersion(tx, promptID)
 	switch {
+	case p.Edits() && errors.Is(err, ErrNotFound):
+		return Version{}, false, errors.New("choose the image to edit first")
 	case err == nil && cur.Text == text:
 		v = cur
 	case err == nil || errors.Is(err, ErrNotFound):
@@ -164,8 +167,9 @@ func (s *Store) MovePrompt(id, folderID int64, index int) error {
 }
 
 // CopyPrompt forks a prompt right after itself: the current text as v1
-// (source copy), its draft, title and settings; no images.
-func (s *Store) CopyPrompt(id int64) (Prompt, error) {
+// (source copy), its draft, title and settings; no images but the start image of
+// an edit.
+func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Prompt{}, err
@@ -176,8 +180,8 @@ func (s *Store) CopyPrompt(id int64) (Prompt, error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, config_name, needs_work, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.ConfigName, p.NeedsWork, t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, config_name, needs_work, kind, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.ConfigName, p.NeedsWork, p.Kind, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -190,12 +194,21 @@ func (s *Store) CopyPrompt(id int64) (Prompt, error) {
 			return Prompt{}, err
 		}
 	}
+	if undo, err := s.copyStart(tx, id, nid); err != nil {
+		return Prompt{}, err
+	} else if undo != nil {
+		defer func() {
+			if err != nil || np.ID == 0 {
+				undo()
+			}
+		}()
+	}
 	cur, err := latestVersion(tx, id)
-	if err == nil {
+	if err == nil && cur.Number > 0 {
 		if _, err := addVersion(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number))); err != nil {
 			return Prompt{}, err
 		}
-	} else if !errors.Is(err, ErrNotFound) {
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
 		return Prompt{}, err
 	}
 	copied := item{"prompts", nid}
@@ -207,8 +220,7 @@ func (s *Store) CopyPrompt(id int64) (Prompt, error) {
 	if err := renumberItems(tx, insertAt(items, at, copied)); err != nil {
 		return Prompt{}, err
 	}
-	np, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, nid))
-	if err != nil {
+	if np, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, nid)); err != nil {
 		return Prompt{}, err
 	}
 	return np, tx.Commit()
@@ -313,6 +325,9 @@ func (s *Store) DeleteVersion(id int64) (Version, error) {
 	v, err := s.Version(id)
 	if err != nil {
 		return Version{}, err
+	}
+	if v.Number == 0 {
+		return Version{}, ErrStart
 	}
 	return v, s.deleteWithImages(`SELECT file FROM images WHERE prompt_version_id = ?`, id, func(tx querier) error {
 		// Its jobs go too, whatever their state: SQLite may give the version's

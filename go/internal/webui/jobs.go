@@ -70,6 +70,9 @@ func (j jobItem) What() string {
 		return s
 	}
 	s := sp.ConfigName
+	if sp.Origin == gen.Edit {
+		s = fmt.Sprintf("edit #%d with %s", sp.SourceImageID, s)
+	}
 	if sp.Size != "" {
 		s += " " + sp.Size
 	}
@@ -355,7 +358,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	var v store.Version
 	if old := r.PostForm.Get("version"); old != "" {
 		n, _ := strconv.ParseInt(old, 10, 64)
-		if v, err = s.st.Version(n); errors.Is(err, store.ErrNotFound) || err == nil && v.PromptID != id {
+		if v, err = s.st.Version(n); errors.Is(err, store.ErrNotFound) || err == nil && (v.PromptID != id || v.Number == 0) {
 			http.Error(w, "That revision is gone.", http.StatusNotFound)
 			return
 		} else if err != nil {
@@ -363,7 +366,11 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if strings.TrimSpace(text) == "" {
-		http.Error(w, "Write the prompt first.", http.StatusBadRequest)
+		msg := "Write the prompt first."
+		if p.Edits() {
+			msg = "Write first what to change."
+		}
+		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
 	size, err := sizeFrom(r)
@@ -401,6 +408,21 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Advanced: "+err.Error()+".", http.StatusBadRequest)
 		return
 	}
+	spec := gen.Spec{ConfigName: cfgName, Override: over, Size: size}
+	if p.Edits() {
+		base, err := s.st.BaseImage(p)
+		if errors.Is(err, store.ErrNotFound) {
+			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
+			return
+		} else if err != nil {
+			serverError(w, err)
+			return
+		}
+		spec.Origin, spec.SourceImageID = gen.Edit, base.ID
+		if size == "" {
+			spec.Size = gen.SizeLike(base.Size)
+		}
+	}
 	if v.ID == 0 {
 		if v, _, err = s.st.SaveText(id, text, "edit", ""); err != nil {
 			fail(w, err)
@@ -415,8 +437,9 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 	var jobs []store.NewJob
 	for _, seed := range seeds {
-		seed := seed
-		jobs = append(jobs, store.NewJob{PromptID: id, Params: gen.Spec{VersionID: v.ID, ConfigName: cfgName, Override: over, Size: size, Seed: &seed}})
+		sp := spec
+		sp.VersionID, sp.Seed = v.ID, &seed
+		jobs = append(jobs, store.NewJob{PromptID: id, Params: sp})
 	}
 	if _, err := s.st.Enqueue(lane, jobs); err != nil {
 		serverError(w, err)
@@ -436,6 +459,9 @@ func (s *Server) handleImageReplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	img, err := s.st.Image(id)
+	if err == nil {
+		err = redrawable(img)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -476,6 +502,9 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	img, err := s.st.Image(id)
+	if err == nil {
+		err = redrawable(img)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -586,6 +615,9 @@ func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	img, err := s.st.Image(id)
+	if err == nil {
+		err = redrawable(img)
+	}
 	if err != nil {
 		fail(w, err)
 		return

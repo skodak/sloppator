@@ -82,6 +82,7 @@
   {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Ver}} {{$img.ConfigName}}<br>{{$img.Size}}{{if eq $img.Origin "upscale"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
     {{if gt $n 24}}<span class="hint">and {{len (slice .Images 24)}} more</span>{{end}}</div>{{end}}
   {{if .Placed}}<p><b>{{if eq $n 1}}It is in a collection and goes from there too.{{else}}{{.Placed}} of them {{if eq .Placed 1}}is in a collection and goes{{else}}are in collections and go{{end}} from there too.{{end}}</b></p>{{end}}
+  {{if .Kept}}<p>The start image stays: it goes only with its whole prompt.</p>{{end}}
   <p>You can undo it for a few minutes from the notice that follows.</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
@@ -164,7 +165,7 @@
 <div class="dlgform infodlg">
   <h2>About this image</h2>
   <dl class="infolist">{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}</dd>{{end}}</dl>
-  <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div>
+  {{with .Image.Prompt}}<div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.}}</div>{{end}}
   <div class="copytext" hidden>{{.Text}}</div>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-copytext title="Copy all of this as text">Copy to clipboard</button>

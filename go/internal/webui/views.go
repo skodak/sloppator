@@ -48,6 +48,9 @@ func (s *Server) Handler() http.Handler {
 	p("POST /folders/{id}/delete", s.handleFolderDelete)
 
 	p("POST /prompts", s.handlePromptNew)
+	p("POST /prompts/{id}/start", s.handlePromptStart)
+	p("POST /images/{id}/edit", s.handleImageEdit)
+	p("POST /images/{id}/base", s.handleImageBase)
 	p("POST /prompts/{id}", s.handlePromptUpdate)
 	p("POST /prompts/{id}/config", s.handlePromptConfig)
 	p("POST /prompts/{id}/draft", s.handlePromptDraft)
@@ -241,8 +244,10 @@ type view struct {
 	Current    *store.Version // nil: no saved text yet
 	EditorText string
 	Dirty      bool
-	Image      *store.Image // the one on the stage
-	ImageVer   int          // the number of its version
+	Image      *store.Image  // the one on the stage
+	Base       *store.Image  // of an edit: what the next ones start from; nil: none chosen yet
+	Recent     []store.Image // offered to a new edit
+	ImageVer   int           // the number of its version
 	Diff       *diffView
 
 	Set *settingsView // a page of Settings
@@ -393,7 +398,7 @@ func (s *Server) promptView(v *view) error {
 	byVersion := map[int64][]store.Image{}
 	for _, img := range images {
 		byVersion[img.VersionID] = append(byVersion[img.VersionID], img)
-		v.Mixed = v.Mixed || img.ConfigName != images[0].ConfigName
+		v.Mixed = v.Mixed || img.Origin != "start" && img.ConfigName != images[0].ConfigName
 	}
 	for i, ver := range versions {
 		it := versionItem{Version: ver, Current: i == 0, Images: byVersion[ver.ID]}
@@ -421,8 +426,8 @@ func (s *Server) promptView(v *view) error {
 			v.Image = &images[0]
 		}
 	}
-	byID := func(id int64) *store.Version {
-		if i := slices.IndexFunc(versions, func(ver store.Version) bool { return ver.ID == id }); i >= 0 {
+	byID := func(id int64) *store.Version { // not the start of an edit: it has no text
+		if i := slices.IndexFunc(versions, func(ver store.Version) bool { return ver.ID == id && ver.Number > 0 }); i >= 0 {
 			return &versions[i]
 		}
 		return nil
@@ -451,6 +456,16 @@ func (s *Server) promptView(v *view) error {
 		v.Sizes = append([]string{v.DefaultSize}, v.Sizes...)
 	}
 	v.Size = v.DefaultSize
+	if p.Edits() { // like the image it starts from
+		v.Size, v.DefaultSize = "", ""
+		if base, err := s.st.BaseImage(*p); err == nil {
+			v.Base = &base
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return err
+		} else if v.Recent, err = s.st.LastViewed(recentImages); err != nil {
+			return err
+		}
+	}
 	if v.Image != nil {
 		ver, err := s.st.Version(v.Image.VersionID)
 		if err != nil {
@@ -514,6 +529,9 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	// so this page renders them current — it would miss its own event,
 	// which fires before its stream connects — and settle tells the other
 	// tabs.
+	if v.Image != nil {
+		_ = s.st.MarkViewed(v.Image.ID)
+	}
 	if s.markShown(v) {
 		if v, err = s.fullView(r); err != nil {
 			serverError(w, err)
@@ -563,6 +581,9 @@ func (s *Server) section(name string) http.HandlerFunc {
 		// shows a new image only because it is the newest does not count:
 		// nobody opened it, and a batch would never show as new anywhere.
 		auto := r.Header.Get("HX-Trigger") == "stage" && v.Sel.Image == 0
+		if name == "stage" && v.Image != nil && r.Header.Get("HX-Trigger") != "stage" {
+			_ = s.st.MarkViewed(v.Image.ID)
+		}
 		if name == "stage" && !auto && s.markShown(v) {
 			defer s.settle()
 		}
@@ -629,6 +650,9 @@ var funcs = template.FuncMap{
 		}
 		if p.DraftText.Valid && strings.TrimSpace(p.DraftText.String) != "" {
 			return p.DraftText.String
+		}
+		if p.Edits() {
+			return "(new edit)"
 		}
 		return "(empty prompt)"
 	},

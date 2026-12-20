@@ -7,14 +7,11 @@ package webui
 // a proposal on an empty prompt). The jobs run in the queue's chat lane.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
-	"image"
-	"io"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -106,7 +103,7 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 		return "", errors.New("no chat model: choose one in Settings")
 	}
 	var img string
-	if sp.Task == ai.Describe {
+	if sp.Task == ai.Describe || sp.Edit && sp.ImageID != 0 {
 		var data []byte
 		var err error
 		if sp.Upload != "" {
@@ -117,11 +114,11 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(im.File)))
 			}
 		}
-		if err != nil {
-			return "", fmt.Errorf("the image to describe: %w", err)
+		if err == nil {
+			img, err = ai.ImageDataURL(data)
 		}
-		if img, err = ai.ImageDataURL(data); err != nil {
-			return "", err
+		if err != nil && !sp.Edit { // an edit can be worded without it
+			return "", fmt.Errorf("the image to describe: %w", err)
 		}
 	}
 	word := slopWords[rand.IntN(len(slopWords))]
@@ -155,6 +152,9 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 		c := r.s.cfg().Chat
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
 		text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, img, onText)
+		if sp.Edit && img != "" && errors.Is(err, mlx.ErrBlind) { // known only now
+			text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, "", onText)
+		}
 		return err
 	})
 	return text, err
@@ -226,9 +226,9 @@ type aiMenu struct {
 
 // aiMenu reads the own requests each time, so edits of the file apply at
 // once. A file broken by hand shows none; the dialog tells why.
-func (s *Server) aiMenu() aiMenu {
+func (s *Server) aiMenu(p store.Prompt) aiMenu {
 	var m aiMenu
-	if !s.cfg().HideBuiltin {
+	if !s.cfg().HideBuiltin && !p.Edits() { // they are about descriptions
 		m.Builtin, _ = ai.ParseRequests(ai.BuiltinRequests())
 	}
 	if own, err := ai.OwnRequests(s.instrDir); err == nil {
@@ -296,8 +296,8 @@ func (s *Server) aiView(v *view) error {
 	if v.Prompt == nil {
 		return nil
 	}
-	a := &aiView{Menu: s.aiMenu()}
-	if v.Image != nil {
+	a := &aiView{Menu: s.aiMenu(*v.Prompt)}
+	if v.Image != nil && !v.Prompt.Edits() {
 		a.ImageID = v.Image.ID
 	}
 	blank, err := s.blankPrompt(*v.Prompt)
@@ -396,7 +396,8 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := s.st.Prompt(id); err != nil {
+	p, err := s.st.Prompt(id)
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -405,15 +406,20 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(text) == "" {
 		sp.Task = ai.Write
 	}
+	if p.Edits() {
+		base, err := s.st.BaseImage(p)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		sp.Edit, sp.ImageID = true, base.ID
+	}
 	if err := s.enqueueAI(id, sp); err != nil {
 		s.renderAI(w, r, capitalize(err.Error())+".", false)
 		return
 	}
 	s.renderAI(w, r, "", false)
 }
-
-// maxUpload caps an image uploaded to be described.
-const maxUpload = 40 << 20
 
 // handleAIDescribe describes an uploaded file (multipart "file") or else
 // the image shown (?image=, else the prompt's newest).
@@ -428,16 +434,17 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	sp := ai.Spec{Task: ai.Describe, BaseText: formText(r)}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
-	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
-		if err := r.ParseMultipartForm(8 << 20); err != nil {
-			http.Error(w, "The upload is too big (40 MB at most) or broken.", http.StatusBadRequest)
-			return
-		}
+	if p.Edits() {
+		http.Error(w, "This prompt says what to change, not what is seen: describe the image in another one.", http.StatusBadRequest)
+		return
 	}
-	if f, hdr, err := r.FormFile("file"); err == nil {
-		defer f.Close()
+	data, name, err := uploaded(w, r) // before the text: it limits what is read
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sp := ai.Spec{Task: ai.Describe, BaseText: formText(r)}
+	if data != nil {
 		if blank, err := s.blankPrompt(p); err != nil {
 			serverError(w, err)
 			return
@@ -445,21 +452,12 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Describe an image file in a new, empty prompt.", http.StatusBadRequest)
 			return
 		}
-		data, err := io.ReadAll(io.LimitReader(f, maxUpload+1))
-		if err != nil || len(data) > maxUpload {
-			http.Error(w, "The upload is too big (40 MB at most).", http.StatusBadRequest)
-			return
-		}
-		if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
-			http.Error(w, "That file is not an image this can read (PNG, JPEG, GIF or WebP).", http.StatusBadRequest)
-			return
-		}
 		if err := os.MkdirAll(s.uploadsDir(), 0o700); err != nil {
 			serverError(w, err)
 			return
 		}
 		sp.Upload = uuid.NewString()
-		sp.UploadName = filepath.Base(hdr.Filename)
+		sp.UploadName = name
 		if err := os.WriteFile(filepath.Join(s.uploadsDir(), sp.Upload), data, 0o600); err != nil {
 			serverError(w, err)
 			return
@@ -561,6 +559,12 @@ func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 	if sp.Task == ai.Describe && sp.ImageID == 0 {
 		http.Error(w, "The uploaded image is gone: drop it onto the AI bar again.", http.StatusBadRequest)
 		return
+	}
+	if pr, err := s.st.Prompt(id); err != nil {
+		fail(w, err)
+		return
+	} else {
+		sp.Edit = pr.Edits()
 	}
 	if err := s.enqueueAI(id, sp); err != nil {
 		fail(w, err)

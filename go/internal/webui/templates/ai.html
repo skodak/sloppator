@@ -3,7 +3,7 @@
      events would wipe what is being typed); a job adds queue and progress,
      and a look once a second: an instant answer (or error) may come before
      this bar is in the page to hear of it. */}}
-<div id="aibar" class="aibar" data-prompt="{{$id}}"{{if .Blank}} data-upload{{end}} hx-get="/col/aibar" hx-swap="outerHTML"
+<div id="aibar" class="aibar" data-prompt="{{$id}}"{{if .Blank}} data-upload="/prompts/{{$id}}/ai/describe"{{end}} hx-get="/col/aibar" hx-swap="outerHTML"
   hx-trigger="mig:ai from:body{{if .Job}}, mig:queue from:body, mig:job from:body, load delay:1s{{end}}">
 {{- if .Job}}
   <div class="aiwork"><span class="spark">✨</span>
@@ -28,7 +28,7 @@
 {{- end}}{{else}}
   <form class="aiask" hx-post="/prompts/{{$id}}/ai/ask?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML">
     <span class="spark">✨</span>
-    <span class="askbox"><textarea name="request" class="aireq" rows="1" placeholder="Ask AI: an idea to write up, or what to change…" aria-label="Ask AI" autocomplete="off"></textarea><button type="button" data-askclear aria-label="Clear the request" title="Clear">×</button></span>
+    <span class="askbox"><textarea name="request" class="aireq" rows="1" placeholder="Ask AI: {{if $.Prompt.Edits}}what to change in the image, and it words it…{{else}}an idea to write up, or what to change…{{end}}" aria-label="Ask AI" autocomplete="off"></textarea><button type="button" data-askclear aria-label="Clear the request" title="Clear">×</button></span>
     <button title="Empty editor: write a prompt from the idea. Otherwise: change the text as asked. (Enter; Shift+Enter makes a new line)">Ask</button>
     {{template "aimenu" $}}
   </form>
@@ -42,7 +42,7 @@
 </div>{{end}}{{end}}
 
 {{/* Ready-made requests: a click only fills the Ask field (app.js). */}}
-{{define "aimenu"}}{{$id := .Prompt.ID}}{{with .AI}}<button type="button" id="aimenu" class="kebab"{{if .Menu.OOB}} hx-swap-oob="true"{{end}} data-menu aria-haspopup="menu" aria-label="AI menu" title="Ready-made requests, describe image…">⋮<template>
+{{define "aimenu"}}{{$id := .Prompt.ID}}{{with .AI}}<button type="button" id="aimenu" class="kebab"{{if .Menu.OOB}} hx-swap-oob="true"{{end}} data-menu aria-haspopup="menu" aria-label="AI menu" title="{{if $.Prompt.Edits}}Ready-made requests{{else}}Ready-made requests, describe image{{end}}…">⋮<template>
       {{range .Menu.Builtin}}<button type="button" role="menuitem" data-fillask="{{.Text}}" data-needstext>{{.Name}}</button>{{end}}
       {{if .Menu.Own}}<hr>{{range .Menu.Own}}<button type="button" role="menuitem" data-fillask="{{.Text}}">{{.Name}}</button>{{end}}{{end}}
       {{if .ImageID}}<hr>

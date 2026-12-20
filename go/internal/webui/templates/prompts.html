@@ -9,7 +9,7 @@
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
   </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}" hx-boost="true"
       draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
-    {{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
+    <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{if $p.Edits}}<span class="editmark" title="Edits an image">✎</span>{{end}}</div>
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}{{if $p.Proposal.Valid}} <span class="aimark" title="An AI answer is waiting">✨</span>{{end}}</span>
       <span>{{if $p.NeedsWork}}<b class="nw" title="needs work">●</b> {{end}}{{if $p.Unseen}}<b class="new">{{$p.Unseen}} new</b>{{else}}{{$p.Images}} img{{end}}</span></div>

@@ -193,6 +193,20 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .stage img{width:100%;height:100%;object-fit:contain;display:block}
 /* The picture before stays until the new one is decoded (app.js). */
 .stage img.wait{visibility:hidden}.stage img.was{position:absolute;inset:0}
+/* An edit: the page that asks for its image, and the marks of what is edited. */
+.sending .aifile{opacity:.5;cursor:progress}
+.startpick{padding:18px;display:flex;flex-direction:column;gap:12px}
+.startpick .aifile{padding:44px 18px}
+.startpick h3{margin:8px 0 0;font-size:13px;color:var(--ink2)}
+.recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.recent button{padding:0;border-radius:6px;overflow:hidden;background:var(--ctl)}
+.recent img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.recent button:hover{outline:2px solid var(--acc);outline-offset:1px}
+.ptile{position:relative}
+.editmark,.thumb .basemark{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-style:normal;line-height:20px;text-align:center}
+.ver.start{cursor:default}.ver.start:hover{background:none}
+.meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
+.isbase{color:var(--acc);font-weight:500}
 /* Big: over everything but the history. */
 .big :is(.left,.mid,main,.foldbtn){visibility:hidden}
 .big .stage{visibility:visible;position:fixed;inset:0 var(--stripw,236px) 0 0;z-index:3;background:var(--win)}
@@ -513,7 +527,7 @@ dialog:has(.queue){width:min(680px,94vw)}
 .aifile .big{font-size:30px}
 .aifile b{color:var(--ink)}
 .aifile:hover{background:var(--hov);border-color:var(--ink2)}
-.aibar.dropping .aifile{border-color:var(--acc);background:var(--hov)}
+.dropping .aifile{border-color:var(--acc);background:var(--hov)}
 .aibar.dropping:not(:has(.aifile)){outline:2px dashed var(--acc);outline-offset:3px;border-radius:6px}
 .aiwork .st{font-weight:500}.aiwork small{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aiwork .x{background:none;padding:0 4px;color:var(--ink2)}
