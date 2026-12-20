@@ -1,0 +1,97 @@
+{{/* A collection: images of any prompts in reading order. It takes the place of
+     the prompt and the history. */}}
+{{define "stackicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="5.5" width="9" height="9" rx="1.5"/><path d="M4 3.5h7A1.5 1.5 0 0 1 12.5 5v7M6.5 1.5H13A1.5 1.5 0 0 1 14.5 3v6.5"/></svg>{{end}}
+
+{{define "collectionbar"}}<form class="top" hx-post="/collections/{{.Collection.ID}}" hx-trigger="change, submit" hx-swap="none">
+  <label class="namelabel" for="ctitle">Collection:</label>
+  <input class="title" id="ctitle" name="title" value="{{.Collection.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off"{{if not (or .Collection.Title .Pages)}} autofocus{{end}}>
+  <span class="sp"></span>
+  <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Collection menu" title="More…">⋮<template>
+    <button type="button" role="menuitem" hx-get="/dlg/collection/{{.Collection.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
+    <hr>
+    <button type="button" role="menuitem" class="bad" hx-get="/dlg/collection/{{.Collection.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete collection…</button>
+  </template></button>
+</form>{{end}}
+
+{{define "collection"}}<div id="collection" class="cpage" hx-get="/col/collection" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{with .Collection}} data-collection="{{.ID}}"{{end}}>
+{{if .Pages}}
+  <div class="chead"><button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
+    <button type="button" class="go" data-scroll title="All images in one long strip; Space goes on, + and - change the width, Esc ends">Scroll</button>
+    <button type="button" hx-get="/dlg/collection/{{.Collection.ID}}/add" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button>
+    <span class="hint">{{len .Pages}} image{{if ne (len .Pages) 1}}s{{end}}. Drag them into order; click one to read from there.</span><span class="sp"></span>
+    <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Image size" title="Image size (+ and -)"></div>
+  <div class="ctiles">
+  {{range $i, $p := .Pages}}<div class="ctile" id="page-{{.ID}}" tabindex="0" draggable="true" data-kind="cimage" data-id="{{.ID}}" data-image="{{.ID}}" aria-label="Page {{inc $i}}">
+    <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>
+    <span class="cnum">{{inc $i}}</span>
+    <div class="cbar">
+      <button type="button" class="cstar" aria-pressed="{{.Cover}}" hx-post="/collections/{{$.Collection.ID}}/images/cover" hx-vals='{"image":"{{.ID}}","on":"{{if .Cover}}0{{else}}1{{end}}"}' hx-swap="none" title="{{if .Cover}}This is the front page: click to go back to the first image{{else}}Use this image as the front page{{end}}" aria-label="Front page">{{if .Cover}}★{{else}}☆{{end}}</button>
+      <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID}}&amp;image={{.ID}}" hx-boost="true" draggable="false" title="Go to the image in its prompt">{{with .PromptTitle}}{{.}}{{else}}#{{$p.PromptID}}{{end}} rev{{.Ver}}</a>
+      <button type="button" class="cdel" hx-post="/collections/{{$.Collection.ID}}/images/remove" hx-vals='{"image":"{{.ID}}"}' hx-target="#toast" hx-swap="innerHTML" title="Take it out of this collection; the image stays in its prompt (Delete key)" aria-label="Take out of the collection">×</button>
+    </div>
+  </div>{{end}}
+  </div>
+{{else if .Collection}}
+  <div class="empty"><div>No images yet.<br>
+    <button type="button" class="go" hx-get="/dlg/collection/{{.Collection.ID}}/add" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button><br>
+    Or add them while you look at a prompt, with {{template "stackicon"}} under its image.</div></div>
+{{else}}<div class="empty">This collection is gone.</div>{{end}}
+</div>{{end}}
+
+{{/* The picks are hidden fields of the form, in the order of the clicks; another
+     folder replaces only the list. */}}
+{{define "collectionadd"}}{{with .Dialog}}
+<form class="dlgform addform" hx-post="/collect" hx-swap="none">
+  <h2>Add images to {{.Name}}</h2>
+  <input type="hidden" name="collection" value="{{.ID}}">
+  <div data-addpicks hidden></div>
+  <label>From folder
+    <select name="folder" autofocus hx-get="/dlg/collection/{{.ID}}/add" hx-trigger="change" hx-target="#addlist" hx-swap="outerHTML">
+      {{range .Folders}}<option value="{{.ID}}"{{if .Selected}} selected{{else if not .Images}} disabled{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}{{if .Images}} ({{.Images}}){{end}}</option>{{end}}
+    </select></label>
+  {{template "addlist" $}}
+  <div class="btns"><span class="hint">Click them in reading order.</span><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go" data-addgo disabled>Add</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{define "addlist"}}<div id="addlist" class="addlist">{{range .Dialog.Prompts}}
+  <h3>{{label .Prompt}}</h3>
+  <div class="addthumbs">{{range .Images}}<button type="button" class="addthumb{{if .In}} in{{end}}" data-addimg="{{.ID}}"{{if .In}} disabled title="In the collection already"{{else}} aria-pressed="false"{{end}}><img src="/img/{{.UUID}}.thumb" alt="image {{.ID}}" loading="lazy">{{if .Favorite}}<i class="star">★</i>{{end}}</button>{{end}}</div>
+{{else}}<p class="hint">No images in this folder.</p>{{end}}</div>{{end}}
+
+{{define "removed"}}Taken out of the collection.
+<button type="button" hx-post="/collections/{{.Dialog.CollectionID}}/images/restore" hx-vals='{{json .Dialog.Vals}}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}
+
+{{define "colldelete"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/collections/{{.ID}}/delete" hx-swap="none">
+  <h2>Delete collection {{.Name}}?</h2>
+  <p>{{if .Images}}This deletes the list and its order, with no undo. Its {{.Images}} image{{if ne .Images 1}}s{{end}} stay{{if eq .Images 1}}s{{end}} with {{if eq .Images 1}}its prompt{{else}}their prompts{{end}}.{{else}}It is empty.{{end}}</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger">Delete collection</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{/* Adds the images shown or picked. The list starts at the collection changed
+     last, so that Enter is enough for the next one. */}}
+{{define "collectdialog"}}{{with .Dialog}}{{$n := len .Images}}
+<form class="dlgform" hx-post="/collect" hx-swap="none">
+  <h2>Add {{if eq $n 1}}this image{{else}}{{$n}} images{{end}} to a collection</h2>
+  <div class="collthumbs">{{range $i, $img := .Images}}{{if lt $i 12}}<img src="/img/{{$img.UUID}}.thumb" alt="">{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
+  <input type="hidden" name="folder" value="{{.Folder}}">
+  {{if .Choices}}<label>Collection
+    <select name="collection" data-collchoice autofocus>
+      {{range .Choices}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}} ({{.Images}})</option>{{end}}
+      <option value="0">New collection…</option>
+    </select></label>{{end}}
+  <label{{if .Choices}} hidden{{end}} data-collnew>Name of the new collection{{with .FolderName}}, in folder {{.}}{{end}} <input name="title" maxlength="200" autocomplete="off"{{if not .Choices}} autofocus{{end}}></label>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">Add</button>
+  </div>
+</form>
+{{end}}{{end}}

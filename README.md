@@ -62,6 +62,12 @@ program is not signed by Apple. That does not matter with `curl`, but macOS
 blocks it when downloaded with a browser; if you trust it, allow it once with
 `xattr -d com.apple.quarantine FILE`.
 
+## Collections
+
+Got a hero, a villain and 400 pictures of both? "+ Add collection" makes a list of
+images from any prompts. Drag them into order, star the front page, press Read,
+and Space turns the pages. Or press Scroll, for one long strip.
+
 ## Stashes
 
 Everything sloppator makes lives in one folder, your stash: prompts, images,

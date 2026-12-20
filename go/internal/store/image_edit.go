@@ -106,6 +106,7 @@ type DeletedImage struct {
 	Snippets []int64 // snippet_version_ids it was rendered with
 	Sources  []int64 // images whose source_image_id was this one
 	Waiting  []Job   // jobs that were to start from it
+	Places   []Place // in collections
 }
 
 func (s *Store) undoDir() string { return filepath.Join(s.Dir, "undo") }
@@ -134,6 +135,9 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 		return nil, err
 	}
 	if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'image' AND ref_id = ?`, id); err != nil {
+		return nil, err
+	}
+	if d.Places, err = placesOf(tx, id); err != nil {
 		return nil, err
 	}
 	// The jobs that start from it go too, also the failed ones, which could be
@@ -214,6 +218,9 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	// Another image may have been starred since: that newer choice stays.
 	if _, err := tx.Exec(`UPDATE images SET favorite = 0 WHERE id = ?1 AND EXISTS
 		(SELECT 1 FROM images o WHERE o.prompt_id = images.prompt_id AND o.id <> ?1 AND o.favorite = 1)`, img.ID); err != nil {
+		return err
+	}
+	if err := putBack(tx, img.ID, d.Places); err != nil {
 		return err
 	}
 	for _, sv := range d.Snippets {

@@ -71,6 +71,12 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 - **Image**: belongs to one prompt and the version it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
+- **Collection**: images of any prompts in reading order, to tell a story. An item
+  of a folder like a prompt; the two share one row of positions (`folderItems`,
+  `moveItem` in `store/collections.go`). It only links: deleting it keeps the
+  images, deleting an image takes it out (Undo puts it back, and the dialogs warn).
+  An image is in one at most once. ★ picks the front page, the picture of its tile;
+  else it is the first image.
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
   `config.json`: model, LoRAs, default size, steps, guidance, negative prompt.
   `default` names the one used where no folder or prompt sets one.
@@ -171,7 +177,17 @@ sits under the prompts, to be visible in both cases.
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does
   nothing else.
-- Bulk picking exists only in the whole-page history, never on the main page.
+- Bulk picking exists only in the whole-page history, never on the main page. Picks
+  are numbered in the order of the clicks (a Shift+click range: oldest first), which
+  is the order a collection gets them in.
+- A collection takes the place of the prompt and the history: a page of numbered
+  tiles to drag into order. A click, Space or Enter reads from that image in the
+  slideshow, Esc comes back. "Add to collection" starts at the one changed last, so
+  that Enter is enough. "Add images…" on its page picks from the other side: by folder,
+  in the order of the clicks, across folders. History is newest first, a collection reads forward.
+  "Scroll" beside Read shows it as one long strip: all images of one width (+ and -,
+  kept per browser), nothing between them. A tile, Space or Enter opens whichever
+  of the two was used last.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they
   have nothing to do.
 - "Show changes" compares the editor with the current version, whitespace
@@ -216,8 +232,8 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 
 ## Plan
 
-Data model, web shell, browsing and editing, queue and generation, and AI are
-done. Next:
+Data model, web shell, browsing and editing, queue and generation, AI and
+collections are done. Next:
 
 1. **Snippets**, reusable text. Tables exist (`snippets`, `template_values`) but
    predate this design and will need an upgrade step.
@@ -245,8 +261,7 @@ done. Next:
      checkbox there shows it filled in, as it was sent with that image.
 2. **Search** through all versions, snippets, titles and folder names (the FTS5
    index is already filled); an image uuid or file name jumps to its image.
-3. **Decks**: an ordered list of images from any prompt, as an item in folders,
-   filled from picks in the whole-page history and read like manga: endless
-   scroll or pages.
+3. Collections, next: captions, two pages at once, export,
+   dragging images from the history onto a collection.
 4. Later: backup (`VACUUM INTO` for the database, never a copy of the file in
    use), image upload to vary or edit, a view of all starred images.

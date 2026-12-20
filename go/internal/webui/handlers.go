@@ -226,6 +226,7 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 // imagesDialog confirms deleting one or more images.
 type imagesDialog struct {
 	Images []deleteImage
+	Placed int // how many are in collections
 }
 
 // deleteImage shows what it takes to make the image again: whoever has a
@@ -268,6 +269,12 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 			}
 			vers[img.VersionID], titles[img.PromptID] = ver.Number, p.Title
 		}
+		n, err := s.st.InCollections(store.ByImage, id)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		d.Placed += n
 		d.Images = append(d.Images, deleteImage{Image: img, Ver: vers[img.VersionID], Title: titles[img.PromptID]})
 	}
 	if len(d.Images) == 0 {
@@ -647,9 +654,9 @@ func (s *Server) handlePromptSave(w http.ResponseWriter, r *http.Request) {
 
 // moveDialog chooses another folder for a prompt.
 type moveDialog struct {
-	ID      int64
-	Name    string
-	Folders []folderRow // Selected: where it is now
+	Kind, Name string
+	Action     string
+	Folders    []folderRow // Selected: where it is now
 }
 
 func (s *Server) handlePromptMoveDialog(w http.ResponseWriter, r *http.Request) {
@@ -663,13 +670,18 @@ func (s *Server) handlePromptMoveDialog(w http.ResponseWriter, r *http.Request) 
 		fail(w, err)
 		return
 	}
+	s.moveDialog(w, r, moveDialog{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/move"}, p.FolderID)
+}
+
+func (s *Server) moveDialog(w http.ResponseWriter, r *http.Request, d moveDialog, folder int64) {
 	all, err := s.st.AllFolders()
 	if err != nil {
 		serverError(w, err)
 		return
 	}
+	d.Folders = flattenFolders(all, nil, folder)
 	v := s.baseView(r)
-	v.Dialog = moveDialog{ID: id, Name: promptName(p), Folders: flattenFolders(all, nil, p.FolderID)}
+	v.Dialog = d
 	s.render(w, http.StatusOK, "movedialog", v)
 }
 
@@ -738,9 +750,14 @@ func (s *Server) handlePromptDeleteDialog(w http.ResponseWriter, r *http.Request
 		serverError(w, err)
 		return
 	}
+	placed, err := s.st.InCollections(store.ByPrompt, id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	v := s.baseView(r)
 	v.Dialog = deleteDialog{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/delete",
-		Contents: store.Contents{Images: images}, Versions: versions}
+		Contents: store.Contents{Images: images, Placed: placed}, Versions: versions}
 	s.render(w, http.StatusOK, "deletedialog", v)
 }
 
@@ -768,6 +785,7 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 type versionDialog struct {
 	ID             int64
 	Number, Images int
+	Placed         int // images in collections
 	Jobs           int // waiting or running
 	Current, Only  bool
 	Draft          bool // the prompt has unsaved text
@@ -822,8 +840,13 @@ func (s *Server) handleVersionDeleteDialog(w http.ResponseWriter, r *http.Reques
 		serverError(w, err)
 		return
 	}
+	placed, err := s.st.InCollections(store.ByVersion, id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	v := s.baseView(r)
-	v.Dialog = versionDialog{ID: id, Number: ver.Number, Images: images, Jobs: jobs,
+	v.Dialog = versionDialog{ID: id, Number: ver.Number, Images: images, Placed: placed, Jobs: jobs,
 		Current: latest.ID == id, Only: versions < 2, Draft: p.DraftText.Valid}
 	s.render(w, http.StatusOK, "versiondialog", v)
 }

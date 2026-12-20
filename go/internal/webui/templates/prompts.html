@@ -2,12 +2,17 @@
   <div class="colhead"><span class="fpath">{{with .FolderPath}}{{.}}{{else}}No folder selected{{end}}</span>
     {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Generate many, settings, delete…">⋮<template>{{template "folderedit" .Sel.Folder}}</template></button>{{end}}</div>
   {{if .Sel.Folder}}<div class="plist">
-  {{range $i, $p := .Prompts}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}" hx-boost="true"
-      draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}" data-index="{{$i}}">
+  {{range .Items}}{{with .Collection}}<a class="pitem coll{{if eq .ID $.Sel.Collection}} on{{end}}" href="/?folder={{.FolderID}}&amp;collection={{.ID}}" hx-boost="true"
+      draggable="true" data-kind="collection" data-id="{{.ID}}" data-folder="{{.FolderID}}">
+    <div class="cover">{{if .Cover}}<img src="/img/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
+      <span class="cband">{{template "stackicon"}} {{.Images}} image{{if ne .Images 1}}s{{end}}</span></div>
+    <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
+  </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}" hx-boost="true"
+      draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
     {{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}{{if $p.Proposal.Valid}} <span class="aimark" title="An AI answer is waiting">✨</span>{{end}}</span>
       <span>{{if $p.NeedsWork}}<b class="nw" title="needs work">●</b> {{end}}{{if $p.Unseen}}<b class="new">{{$p.Unseen}} new</b>{{else}}{{$p.Images}} img{{end}}</span></div>
-  </a>{{else}}<p class="hint">No prompts here.</p>{{end}}
+  </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}
   </div>{{end}}
 </section>{{end}}

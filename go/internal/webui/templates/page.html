@@ -13,11 +13,15 @@
   <div class="mid">
     {{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
-    {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>{{end}}
+    {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
+    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}
     {{template "status" .}}
   </div>
   <main id="main">
-  {{if .Prompt}}
+  {{if .Collection}}
+    {{template "collectionbar" .}}
+    {{template "collection" .}}
+  {{else if .Prompt}}
     {{template "promptbar" .}}
     {{template "stage" .}}
     {{template "diff" .}}
@@ -56,10 +60,10 @@
       </div>
     </div>
   {{else}}
-    <div class="empty">{{if .Sel.Folder}}Select a prompt, or add one.{{else}}Select a folder.{{end}}</div>
+    <div class="empty">{{if .Sel.Folder}}Select a prompt or collection, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{template "strip" .}}
+  {{if not .Collection}}{{template "strip" .}}{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* Nothing can be made without a model: choose the first ones, or ask. */}}
@@ -75,6 +79,17 @@
     <label><input type="number" id="showsecs" min="1" max="600" step="1" value="5" aria-label="Seconds per image"> s</label>
     <button type="button" data-showfull title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
     <button type="button" data-showclose title="Close (Esc)" aria-label="Close">×</button>
+  </div>
+</div></dialog>
+{{/* A collection as one long strip (app.js), filled when it opens. */}}
+<dialog id="scroll" aria-label="Long strip"><div class="showbox">
+  <div class="scroller" tabindex="-1"><div class="longstrip"></div></div>
+  <div class="showbar">
+    <button type="button" data-stripw="-1" title="Narrower (-)" aria-label="Narrower">−</button>
+    <span class="showcount" aria-live="off"></span>
+    <button type="button" data-stripw="1" title="Wider (+)" aria-label="Wider">+</button>
+    <button type="button" data-stripfull title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
+    <button type="button" data-stripclose title="Close (Esc)" aria-label="Close">×</button>
   </div>
 </div></dialog>
 <div id="toast" class="toast" role="status"></div>

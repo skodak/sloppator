@@ -8,6 +8,7 @@
       hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-target="#stage" hx-swap="outerHTML" title="{{if .Favorite}}This is the prompt's tile image: click to go back to the newest one{{else}}Use this image as the prompt's tile{{end}}" aria-label="Prompt tile image">{{if .Favorite}}★{{else}}☆{{end}}</button>
     <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">⤓</a>
     <a class="dl" href="/img/{{.UUID}}" target="_blank" rel="noopener" title="Open this image in a new window" aria-label="Open this image in a new window">↗</a>
+    <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "stackicon"}}</button>
     {{/* Then the order of the line with Generate. */}}
     <button type="button" class="info" hx-get="/dlg/version/{{.VersionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageVer}}</button>
     <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=model" hx-target="#dlgbody" hx-swap="innerHTML" title="{{.Model}}: redraw this image with another model…">{{.ConfigName}}</button>

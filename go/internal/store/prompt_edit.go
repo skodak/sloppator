@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -11,9 +12,8 @@ func (s *Store) CreateEmptyPrompt(folderID int64) (Prompt, error) {
 	if _, err := s.Folder(folderID); err != nil {
 		return Prompt{}, err
 	}
-	var pos int
-	if err := s.DB.QueryRow(`SELECT ifnull(max(position), -1) + 1 FROM prompts WHERE folder_id = ?`,
-		folderID).Scan(&pos); err != nil {
+	pos, err := nextPosition(s.DB, folderID)
+	if err != nil {
 		return Prompt{}, err
 	}
 	t := now()
@@ -146,7 +146,8 @@ func (s *Store) UpdatePrompt(id int64, title string, needsWork bool) error {
 	return tx.Commit()
 }
 
-// MovePrompt puts a prompt into folderID at index among its prompts.
+// MovePrompt puts a prompt into folderID at index among its items (the prompts
+// and collections).
 func (s *Store) MovePrompt(id, folderID int64, index int) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -156,17 +157,7 @@ func (s *Store) MovePrompt(id, folderID int64, index int) error {
 	if _, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id)); err != nil {
 		return err
 	}
-	if _, err := scanFolder(tx.QueryRow(`SELECT `+folderCols+` FROM folders WHERE id = ?`, folderID)); err != nil {
-		return err
-	}
-	ids, err := idList(tx, `SELECT id FROM prompts WHERE folder_id = ? AND id <> ? ORDER BY position, id`, folderID, id)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`UPDATE prompts SET folder_id = ?, updated_at = ? WHERE id = ?`, folderID, now(), id); err != nil {
-		return err
-	}
-	if err := renumber(tx, "prompts", insertAt(ids, index, id)); err != nil {
+	if err := moveItem(tx, item{"prompts", id}, folderID, index); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -207,17 +198,13 @@ func (s *Store) CopyPrompt(id int64) (Prompt, error) {
 	} else if !errors.Is(err, ErrNotFound) {
 		return Prompt{}, err
 	}
-	ids, err := idList(tx, `SELECT id FROM prompts WHERE folder_id = ? AND id <> ? ORDER BY position, id`, p.FolderID, nid)
+	copied := item{"prompts", nid}
+	items, err := folderItems(tx, p.FolderID, copied)
 	if err != nil {
 		return Prompt{}, err
 	}
-	at := 0
-	for i, x := range ids {
-		if x == id {
-			at = i + 1
-		}
-	}
-	if err := renumber(tx, "prompts", insertAt(ids, at, nid)); err != nil {
+	at := slices.Index(items, item{"prompts", id}) + 1
+	if err := renumberItems(tx, insertAt(items, at, copied)); err != nil {
 		return Prompt{}, err
 	}
 	np, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, nid))

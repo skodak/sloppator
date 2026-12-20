@@ -48,6 +48,24 @@ var upgrades = []string{
 		SELECT id, snippet_id, number, text, CASE source WHEN 'manual' THEN 'edit' ELSE source END, note, created_at FROM snippet_versions;
 	DROP TABLE snippet_versions;
 	ALTER TABLE new_versions RENAME TO snippet_versions`,
+	// 2 to 3: collections.
+	`CREATE TABLE collections (
+		id INTEGER PRIMARY KEY,
+		folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		title TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);
+	CREATE INDEX collections_folder ON collections(folder_id, position);
+	CREATE TABLE collection_images (
+		collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+		image_id INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		cover INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (collection_id, image_id)
+	) WITHOUT ROWID;
+	CREATE INDEX collection_images_image ON collection_images(image_id)`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

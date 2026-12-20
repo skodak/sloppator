@@ -270,28 +270,30 @@ document.addEventListener('keydown', function (e) {
   }
 });
 
-// Picking: over the whole page (below) a click on a thumbnail picks it for a
-// bulk delete instead of opening it. The picks live here, by image id, and
-// are put back on the strip after each refresh (new images arriving redraw it).
+// Picking: over the whole page (below) a click on a thumbnail picks it, to delete
+// many or add them to a collection, instead of opening it. The picks live here,
+// by image id in the order of the clicks, which a collection keeps, and are put
+// back on the strip after each refresh (new images arriving redraw it).
 var picking = { ids: [], last: null };
 function wide() { return document.documentElement.classList.contains('wide'); }
 function syncPicking() {
   var strip = document.getElementById('strip');
   if (!strip) return;
   var bar = strip.querySelector('.selbar');
-  var present = [];
-  strip.querySelectorAll('.thumb').forEach(function (t) {
-    var on = picking.ids.indexOf(t.dataset.image) >= 0;
-    t.classList.toggle('picked', on);
-    if (on) present.push(t.dataset.image);
+  var all = {};
+  strip.querySelectorAll('.thumb').forEach(function (t) { all[t.dataset.image] = t; });
+  picking.ids = picking.ids.filter(function (id) { return all[id]; }); // forget images that went
+  Object.keys(all).forEach(function (id) {
+    var i = picking.ids.indexOf(id);
+    all[id].classList.toggle('picked', i >= 0);
+    all[id].dataset.n = i + 1;
   });
-  picking.ids = present; // forget images that went
   if (!bar) return;
   bar.querySelector('[data-seldone]').disabled = !picking.ids.length;
   var n = picking.ids.length;
   bar.querySelector('.seln').textContent = n ? n + ' selected' : 'Pick images';
   var del = bar.querySelector('[data-seldelete]');
-  del.disabled = !n;
+  del.disabled = bar.querySelector('[data-selcollect]').disabled = !n;
   del.textContent = n > 1 ? 'Delete ' + n + '…' : 'Delete…';
 }
 function clearPicks() { picking = { ids: [], last: null }; syncPicking(); }
@@ -323,7 +325,7 @@ function showSelected() { eachCol(function (id, c, on) { if (on) on.scrollIntoVi
 document.addEventListener('htmx:beforeSwap', function () {
   colWas = {};
   eachCol(function (id, c, on) {
-    colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.id, folder: on && on.dataset.folder };
+    colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.kind + on.dataset.id, folder: on && on.dataset.folder };
   });
 });
 document.addEventListener('htmx:afterSwap', function () {
@@ -333,7 +335,7 @@ document.addEventListener('htmx:afterSwap', function () {
     var item = c.querySelector('.pitem');
     // Prompts of another folder start at the top.
     if (!item || !was.folder || item.dataset.folder === was.folder) c.scrollTop = was.top;
-    if (on && on.dataset.id !== was.on) on.scrollIntoView({ block: 'nearest' });
+    if (on && on.dataset.kind + on.dataset.id !== was.on) on.scrollIntoView({ block: 'nearest' });
   });
   colWas = {};
 });
@@ -370,7 +372,8 @@ function pick(a, range) {
   var from = range ? all.indexOf(picking.last) : -1;
   if (from >= 0) {
     var to = all.indexOf(id);
-    all.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(function (x) {
+    // Oldest first, as a story is made; the history is the other way round.
+    all.slice(Math.min(from, to), Math.max(from, to) + 1).reverse().forEach(function (x) {
       if (picking.ids.indexOf(x) < 0) picking.ids.push(x);
     });
   } else if (i >= 0) picking.ids.splice(i, 1);
@@ -378,12 +381,13 @@ function pick(a, range) {
   picking.last = id;
   syncPicking();
 }
-function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb')); }
+// The images of the history, or of the collection shown instead.
+function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile')); }
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-seldone]')) clearPicks();
-  else if (e.target.closest('[data-seldelete]') && picking.ids.length) {
+  else if (e.target.closest('[data-seldelete], [data-selcollect]') && picking.ids.length) {
     var q = location.search ? location.search + '&' : '?';
-    htmx.ajax('GET', '/dlg/images/delete' + q + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
+    htmx.ajax('GET', (e.target.closest('[data-selcollect]') ? '/dlg/collect' : '/dlg/images/delete') + q + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
       { target: '#dlgbody', swap: 'innerHTML' });
   }
 });
@@ -402,6 +406,7 @@ function setTile(px) {
   document.documentElement.style.setProperty('--tile', px + 'px');
   try { localStorage.setItem('mig.tile', String(px)); } catch (_) {}
   syncWide();
+  syncPages();
 }
 try { var tile0 = +localStorage.getItem('mig.tile'); if (tile0) document.documentElement.style.setProperty('--tile', tile0 + 'px'); } catch (_) {}
 var wideAt = 0; // index of the image last focused, to go on from after a delete
@@ -533,8 +538,9 @@ document.addEventListener('click', function (e) {
 
 // Drag and drop. Folders: drop on a folder's top or bottom quarter to put it
 // before or after, on the middle to move it inside; on the Folders heading
-// for the top level. Prompts: drop on a prompt to reorder, on a folder to
-// move it there. The server is told the new parent and the index among the
+// for the top level. Prompts and collections: drop on another to reorder, on a
+// folder to move it there. The images of a collection (cimage): on each other.
+// The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
 function post(url, values) {
@@ -552,18 +558,22 @@ function clearDrop() {
   });
 }
 // zone is where on target the pointer is: before | after | into.
+function isItem(kind) { return kind === 'prompt' || kind === 'collection'; }
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+  if (kind === 'cimage') return e.clientX < r.left + r.width / 2 ? 'before' : 'after';
   if (target.dataset.drop === 'top') return 'into';
-  if (target.dataset.kind === 'prompt') return y < 0.5 ? 'before' : 'after';
-  if (kind === 'prompt') return 'into'; // a prompt onto a folder
+  if (isItem(target.dataset.kind)) return y < 0.5 ? 'before' : 'after';
+  if (isItem(kind)) return 'into'; // onto a folder
   return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into';
 }
 function dropTarget(e) {
   if (!drag) return null;
   var t = e.target.closest('[data-kind], [data-drop]');
   if (!t || t === drag.el) return null;
-  if (drag.kind === 'folder' && t.dataset.kind === 'prompt') return null;
+  if (drag.kind === 'folder' && isItem(t.dataset.kind)) return null;
+  if ((drag.kind === 'cimage') !== (t.dataset.kind === 'cimage')) return null;
+  if (isItem(drag.kind) && t.dataset.drop === 'top') return null;
   return t;
 }
 // Over the whole page the mouse picks images: a click that slips must not
@@ -614,11 +624,14 @@ document.addEventListener('drop', function (e) {
     }
     if (String(parent) === d.id) return;
     post('/folders/' + d.id + '/move', { parent: parent, index: index });
+  } else if (d.kind === 'cimage') {
+    post('/collections/' + document.getElementById('collection').dataset.collection + '/images/move',
+      { image: d.id, index: siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (t.dataset.kind === 'folder') {
-    post('/prompts/' + d.id + '/move', { folder: t.dataset.id, index: 1e6 });
-  } else if (t.dataset.kind === 'prompt') {
-    var i = siblingIndex('.prompts [data-kind="prompt"]', t) + (z === 'after' ? 1 : 0);
-    post('/prompts/' + d.id + '/move', { folder: t.dataset.folder, index: i });
+    post('/' + d.kind + 's/' + d.id + '/move', { folder: t.dataset.id, index: 1e6 });
+  } else if (isItem(t.dataset.kind)) {
+    var i = siblingIndex('.prompts .pitem', t) + (z === 'after' ? 1 : 0);
+    post('/' + d.kind + 's/' + d.id + '/move', { folder: t.dataset.folder, index: i });
   }
 });
 
@@ -990,10 +1003,10 @@ function showEl(sel) { return document.querySelector('#show ' + sel); }
 function showAt() { return thumbs().findIndex(function (t) { return t.dataset.image === show.id; }); }
 function fullSrc(t) { return t.querySelector('img').getAttribute('src').replace(/\.thumb$/, ''); }
 function showSecs() { return Math.max(1, Math.min(600, parseFloat(showEl('#showsecs').value) || 5)); }
-function openShow() {
+function openShow(from) {
   var all = thumbs(), d = document.getElementById('show');
   if (!all.length || d.open) return;
-  var t = (wide() && all[wideAt]) || all.find(function (x) { return x.classList.contains('on'); }) || all[0];
+  var t = from || (wide() && all[wideAt]) || all.find(function (x) { return x.classList.contains('on'); }) || all[0];
   try {
     showEl('#showauto').checked = localStorage.getItem('mig.showauto') === '1';
     showEl('#showsecs').value = +localStorage.getItem('mig.showsecs') || 5;
@@ -1058,6 +1071,10 @@ function showAutoChanged() {
 }
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-show]')) { openShow(); return; }
+  if (e.target.closest('[data-read]')) { readAs(''); openShow(thumbs()[0]); return; }
+  if (e.target.closest('[data-scroll]')) { readAs('scroll'); openStrip(strip.from || thumbs()[0]); return; }
+  var page = e.target.closest('#collection .ctile');
+  if (page && !e.target.closest('.cbar')) { openPages(page); return; }
   if (!showOn() || !e.target.closest('#show')) return;
   var step = e.target.closest('[data-showstep]');
   if (step) showStep(+step.dataset.showstep);
@@ -1105,10 +1122,210 @@ document.addEventListener('close', function (e) {
   showEl('img').removeAttribute('src');
   var t = thumbs()[showAt()];
   if (!t) return;
-  if (wide()) t.focus({ preventScroll: true });
+  if (wide() || t.matches('.ctile')) t.focus({ preventScroll: true });
   else if (!t.classList.contains('on')) t.click();
   t.scrollIntoView({ block: 'nearest' });
 }, true);
+
+// The long strip: a collection's images under each other, all of one width, to
+// scroll through. A tile opens in this or in the slideshow, whichever was used last.
+var strip = { id: null, top: 0, last: null, from: null, hide: null, watch: null };
+function readAs(how) { try { localStorage.setItem('mig.read', how); } catch (_) {} }
+function openPages(from) {
+  var how = '';
+  try { how = localStorage.getItem('mig.read'); } catch (_) {}
+  (how === 'scroll' ? openStrip : openShow)(from);
+}
+function stripOn() { var d = document.getElementById('scroll'); return !!(d && d.open); }
+function stripEl(sel) { return document.querySelector('#scroll ' + sel); }
+function openStrip(from) {
+  var all = thumbs(), d = document.getElementById('scroll'), box = stripEl('.scroller'), col = stripEl('.longstrip');
+  if (!all.length || d.open) return;
+  var at = Math.max(0, all.indexOf(from));
+  col.replaceChildren.apply(col, all.map(function (t) {
+    var img = new Image(), tile = t.querySelector('img');
+    ['width', 'height'].forEach(function (a) { if (tile.hasAttribute(a)) img.setAttribute(a, tile.getAttribute(a)); });
+    img.alt = t.getAttribute('aria-label');
+    img.draggable = false;
+    img.dataset.image = t.dataset.image;
+    img.dataset.full = fullSrc(t);
+    img.src = img.dataset.full + '.thumb';
+    return img;
+  }));
+  d.showModal();
+  box.focus();
+  box.scrollTop = col.children[at].offsetTop;
+  strip.id = all[at].dataset.image;
+  strip.top = box.scrollTop;
+  // The thumbnail holds the place until the image comes within two screens.
+  strip.watch = new IntersectionObserver(function (seen) {
+    seen.forEach(function (s) {
+      if (!s.isIntersecting) return;
+      strip.watch.unobserve(s.target);
+      var load = new Image();
+      load.onload = function () { s.target.src = load.src; };
+      load.src = s.target.dataset.full;
+    });
+  }, { root: box, rootMargin: '200% 0px' });
+  Array.prototype.forEach.call(col.children, function (i) { strip.watch.observe(i); });
+  stripCount();
+  stripBar(3000);
+}
+// stripAt is the image in the middle of the screen; the last one at the end, as
+// a low one never gets there, and the first one shown until something moves.
+function stripAt() {
+  var box = stripEl('.scroller'), all = Array.prototype.slice.call(stripEl('.longstrip').children), i = 0;
+  if (Math.abs(box.scrollTop - strip.top) < 2) i = all.findIndex(function (x) { return x.dataset.image === strip.id; });
+  else if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) i = all.length - 1;
+  else while (i < all.length - 1 && all[i + 1].offsetTop <= box.scrollTop + box.clientHeight / 2) i++;
+  return all[i];
+}
+function stripCount() { // notes the image in view too: closed, they have no size any more
+  var all = stripEl('.longstrip').children, img = stripAt();
+  strip.last = img.dataset.image;
+  stripEl('.showcount').textContent = (Array.prototype.indexOf.call(all, img) + 1) + ' / ' + all.length;
+}
+function setStrip(px) {
+  document.documentElement.style.setProperty('--strip', px + 'px');
+}
+try { var strip0 = +localStorage.getItem('mig.strip'); if (strip0) setStrip(strip0); } catch (_) {}
+// stripWidth keeps the same spot of the same image in the middle of the screen.
+function stripWidth(dir) {
+  var box = stripEl('.scroller'), img = stripAt(), mid = box.clientHeight / 2, still = Math.abs(box.scrollTop - strip.top) < 2;
+  var part = still ? 0 : (box.scrollTop + mid - img.offsetTop) / img.offsetHeight;
+  var px = Math.max(320, Math.min(box.clientWidth, stripEl('.longstrip').offsetWidth + dir * 80));
+  setStrip(px);
+  try { localStorage.setItem('mig.strip', String(px)); } catch (_) {}
+  box.scrollTop = img.offsetTop + part * img.offsetHeight - (still ? 0 : mid);
+  if (still) strip.top = box.scrollTop;
+  stripCount();
+  stripBar(1500);
+}
+function stripBar(ms) { // as showBar
+  clearTimeout(strip.hide);
+  var box = stripEl('.showbox');
+  box.classList.remove('quiet');
+  if (ms !== null) strip.hide = setTimeout(function () { box.classList.add('quiet'); }, ms);
+}
+function stripFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else stripEl('.showbox').requestFullscreen().catch(function () {});
+}
+// The marked tile loses the focus to the button: remember it before.
+document.addEventListener('pointerdown', function (e) {
+  if (e.target.closest('[data-scroll]')) strip.from = document.activeElement.closest('#collection .ctile');
+}, true);
+document.addEventListener('click', function (e) {
+  if (!stripOn() || !e.target.closest('#scroll')) return;
+  var w = e.target.closest('[data-stripw]');
+  if (w) stripWidth(+w.dataset.stripw);
+  else if (e.target.closest('[data-stripfull]')) stripFull();
+  else if (e.target.closest('[data-stripclose]')) { document.getElementById('scroll').close(); return; }
+  else if (!e.target.closest('.showbar')) stripBar(2500);
+  stripEl('.scroller').focus({ preventScroll: true }); // so that Space scrolls again
+});
+document.addEventListener('scroll', function (e) {
+  if (stripOn() && e.target === stripEl('.scroller')) stripCount();
+}, true);
+document.addEventListener('pointermove', function (e) {
+  if (!stripOn()) return;
+  if (e.clientY >= window.innerHeight * 0.85) stripBar(null); else if (!stripEl('.showbox').classList.contains('quiet')) stripBar(1000);
+});
+// No key reaches the page underneath; the browser itself scrolls with Space,
+// the arrows, Page Up and Down, Home and End.
+window.addEventListener('keydown', function (e) {
+  if (!stripOn()) return;
+  e.stopPropagation();
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '+' || e.key === '=') stripWidth(1);
+  else if (e.key === '-') stripWidth(-1);
+  else if (e.key === 'f' || e.key === 'F') stripFull();
+  else return;
+  e.preventDefault();
+}, true);
+// Closed: go on with the image it ended at.
+function stripLeave() {
+  strip.watch.disconnect();
+  clearTimeout(strip.hide);
+  strip.from = null;
+  if (document.fullscreenElement) document.exitFullscreen();
+  stripEl('.longstrip').replaceChildren();
+  var t = thumbs().find(function (x) { return x.dataset.image === strip.last; });
+  if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest' }); }
+}
+document.addEventListener('close', function (e) { if (e.target.id === 'scroll') stripLeave(); }, true);
+
+// The page of a collection: arrows move between its images, Space or Enter reads
+// from the one marked, Delete takes it out.
+function syncPages() {
+  var page = document.getElementById('collection');
+  if (!page) return;
+  rootClass.remove('wide', 'big'); // left over from a prompt, by Back
+  var s = page.querySelector('.tilesize');
+  if (s) s.value = tileSize();
+  if (tileSize() * (window.devicePixelRatio || 1) > 280) {
+    page.querySelectorAll('.ctile img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
+  }
+}
+['DOMContentLoaded', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
+  document.addEventListener(type, syncPages);
+});
+document.addEventListener('keydown', function (e) {
+  if (!document.querySelector('#collection .ctile') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('dialog[open], :popover-open') || e.target.closest('input, textarea, select, button, a')) return;
+  var all = thumbs(), t = e.target.closest('.ctile'), next = null;
+  if (e.key === ' ' || e.key === 'Enter' && t) openPages(t || all[0]);
+  else if (e.key === '+' || e.key === '=' || e.key === '-') setTile(tileSize() + (e.key === '-' ? -40 : 40));
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && t) {
+    if (e.repeat) return;
+    next = all[all.indexOf(t) + 1] || all[all.indexOf(t) - 1];
+    t.querySelector('.cdel').click();
+  } else if (e.key === 'ArrowLeft') next = t ? all[all.indexOf(t) - 1] : all[0];
+  else if (e.key === 'ArrowRight') next = t ? all[all.indexOf(t) + 1] : all[0];
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') next = t ? rowStep(all, t, e.key === 'ArrowDown') : all[0];
+  else return;
+  e.preventDefault();
+  if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' }); }
+});
+// "Add images…" in a collection: the picks are fields of the form, so they outlive
+// a change of the folder.
+function syncAdd() {
+  var box = document.querySelector('[data-addpicks]');
+  if (!box) return;
+  var ids = Array.prototype.map.call(box.children, function (i) { return i.value; }), go = box.closest('form');
+  go.querySelectorAll('[data-addimg]').forEach(function (b) {
+    var i = ids.indexOf(b.dataset.addimg);
+    b.classList.toggle('picked', i >= 0);
+    b.dataset.n = i + 1;
+    if (!b.disabled) b.setAttribute('aria-pressed', String(i >= 0));
+  });
+  go = go.querySelector('[data-addgo]');
+  go.disabled = !ids.length;
+  go.textContent = ids.length ? 'Add ' + ids.length + (ids.length > 1 ? ' images' : ' image') : 'Add';
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-addimg]');
+  if (!b) return;
+  var box = document.querySelector('[data-addpicks]');
+  var had = Array.prototype.find.call(box.children, function (i) { return i.value === b.dataset.addimg; });
+  if (had) had.remove();
+  else {
+    var i = document.createElement('input');
+    i.type = 'hidden';
+    i.name = 'id';
+    i.value = b.dataset.addimg;
+    box.appendChild(i);
+  }
+  syncAdd();
+});
+document.addEventListener('htmx:afterSwap', syncAdd);
+// The dialog that adds images: a new collection needs a name.
+document.addEventListener('change', function (e) {
+  if (!e.target.matches('[data-collchoice]')) return;
+  var f = e.target.form.querySelector('[data-collnew]');
+  f.hidden = e.target.value !== '0';
+  if (!f.hidden) f.querySelector('input').focus();
+});
 
 // The Ask field grows with its text. Enter sends, Shift+Enter makes a line.
 function growAsk(f) {
@@ -1261,19 +1478,22 @@ function imgsIn(records, key) {
   });
   return out;
 }
+// The same picture can be in two places, as in a collection and on its tile: an
+// element goes back only where one like it was, as its size comes with it.
+function imgKey(i) { return [i.src, i.getAttribute('width'), i.getAttribute('height'), i.alt].join(' '); }
 var imgKeeper = new MutationObserver(function (records) {
   var old = imgsIn(records, 'removedNodes').filter(function (i) { return !i.isConnected && i.complete && i.naturalWidth; });
   if (!old.length) return;
-  var bySrc = new Map(), was = null;
+  var byKey = new Map(), was = null;
   old.forEach(function (i) {
     if (i.classList.contains('full') && !i.classList.contains('wait')) was = i;
-    else bySrc.set(i.src, i);
+    else byKey.set(imgKey(i), i);
   });
   imgsIn(records, 'addedNodes').forEach(function (n) {
     if (!n.isConnected || old.indexOf(n) >= 0) return;
     if (!n.classList.contains('full')) {
-      var o = bySrc.get(n.src);
-      if (o) { bySrc.delete(n.src); n.replaceWith(o); }
+      var k = imgKey(n), o = byKey.get(k);
+      if (o) { byKey.delete(k); n.replaceWith(o); }
       return;
     }
     if (!was) return;

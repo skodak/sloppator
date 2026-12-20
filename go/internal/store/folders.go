@@ -299,6 +299,9 @@ func (s *Store) MoveFolder(id, parent int64, index int) error {
 // Contents counts what deleting a folder takes with it.
 type Contents struct {
 	Folders, Prompts, Images int
+	Collections              int
+	// Placed is how many of the images are in collections that stay.
+	Placed int
 }
 
 // subtreeCTE selects the folder ?1 and every folder below it as sub(id).
@@ -312,8 +315,13 @@ func (s *Store) FolderContents(id int64) (Contents, error) {
 	err := s.DB.QueryRow(subtreeCTE+` SELECT
 		(SELECT count(*) - 1 FROM sub),
 		(SELECT count(*) FROM prompts WHERE folder_id IN sub),
-		(SELECT count(*) FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
-		id).Scan(&c.Folders, &c.Prompts, &c.Images)
+		(SELECT count(*) FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)),
+		(SELECT count(*) FROM collections WHERE folder_id IN sub),
+		(SELECT count(DISTINCT ci.image_id) FROM collection_images ci
+			JOIN images i ON i.id = ci.image_id JOIN prompts p ON p.id = i.prompt_id
+			JOIN collections c ON c.id = ci.collection_id
+			WHERE p.folder_id IN sub AND c.folder_id NOT IN sub)`,
+		id).Scan(&c.Folders, &c.Prompts, &c.Images, &c.Collections, &c.Placed)
 	return c, err
 }
 
@@ -331,6 +339,8 @@ func (s *Store) DeleteFolder(id int64) error {
 				(SELECT id FROM prompt_versions WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'title' AND ref_id IN
 				(SELECT id FROM prompts WHERE folder_id IN sub)`,
+			subtreeCTE + ` DELETE FROM search WHERE kind = 'collection' AND ref_id IN
+				(SELECT id FROM collections WHERE folder_id IN sub)`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'folder' AND ref_id IN sub`,
 			`DELETE FROM folders WHERE id = ?1`,
 		} {
@@ -433,9 +443,9 @@ func stringList(q querier, query string, args ...any) ([]string, error) {
 }
 
 // insertAt inserts id into ids at index, clamped to the ends.
-func insertAt(ids []int64, index int, id int64) []int64 {
+func insertAt[T any](ids []T, index int, id T) []T {
 	index = max(0, min(index, len(ids)))
-	return append(ids[:index], append([]int64{id}, ids[index:]...)...)
+	return append(ids[:index], append([]T{id}, ids[index:]...)...)
 }
 
 // renumber sets position = order in ids.

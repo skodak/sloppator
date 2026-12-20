@@ -26,8 +26,8 @@
   <h2>Delete {{.Kind}} {{.Name}}?</h2>
   <p>This deletes, with no undo:</p>
   <ul>
-    {{if eq .Kind "folder"}}<li>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} inside it</li><li>{{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}}</li>{{else}}<li>{{.Versions}} revision{{if ne .Versions 1}}s{{end}} of its text</li>{{end}}
-    <li>{{.Images}} image{{if ne .Images 1}}s{{end}} (the files too)</li>
+    {{if eq .Kind "folder"}}<li>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} inside it</li><li>{{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}}</li>{{if .Collections}}<li>{{.Collections}} collection{{if ne .Collections 1}}s{{end}} (images of prompts elsewhere stay there)</li>{{end}}{{else}}<li>{{.Versions}} revision{{if ne .Versions 1}}s{{end}} of its text</li>{{end}}
+    <li>{{.Images}} image{{if ne .Images 1}}s{{end}} (the files too){{template "placed" .Placed}}</li>
   </ul>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
@@ -37,8 +37,8 @@
 {{end}}{{end}}
 
 {{define "movedialog"}}{{with .Dialog}}
-<form class="dlgform" hx-post="/prompts/{{.ID}}/move" hx-swap="none">
-  <h2>Move prompt {{.Name}}</h2>
+<form class="dlgform" hx-post="{{.Action}}" hx-swap="none">
+  <h2>Move {{.Kind}} {{.Name}}</h2>
   {{if gt (len .Folders) 1}}<input type="hidden" name="open" value="1">
   <label>To folder
     <select name="folder" required autofocus><option value="">Choose…</option>
@@ -47,7 +47,7 @@
   {{else}}<p>There is no other folder yet. Add one with "+ Add folder" under the folders.</p>{{end}}
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
-    {{if gt (len .Folders) 1}}<button class="go">Move prompt</button>{{end}}
+    {{if gt (len .Folders) 1}}<button class="go">Move {{.Kind}}</button>{{end}}
   </div>
 </form>
 {{end}}{{end}}
@@ -58,7 +58,7 @@
   <p>This deletes, with no undo:</p>
   <ul>
     <li>the text of rev{{.Number}}{{if and .Current (not .Only)}} (the current revision: the one before it becomes current){{end}}</li>
-    <li>{{.Images}} image{{if ne .Images 1}}s{{end}} made from it (the files too)</li>
+    <li>{{.Images}} image{{if ne .Images 1}}s{{end}} made from it (the files too){{template "placed" .Placed}}</li>
     {{if .Jobs}}<li>{{.Jobs}} job{{if ne .Jobs 1}}s{{end}} for it, waiting or running (a running one is stopped)</li>{{end}}
   </ul>
   <p>{{if not .Only}}The other revisions keep their numbers.{{else if .Draft}}It is the only revision. The prompt stays, with your unsaved text in the editor.{{else}}It is the only revision. The prompt stays and is empty then.{{end}}</p>
@@ -81,6 +81,7 @@
     <input type="hidden" name="id" value="{{.ID}}"></div></div>{{end}}
   {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Ver}} {{$img.ConfigName}}<br>{{$img.Size}}{{if eq $img.Origin "upscale"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
     {{if gt $n 24}}<span class="hint">and {{len (slice .Images 24)}} more</span>{{end}}</div>{{end}}
+  {{if .Placed}}<p><b>{{if eq $n 1}}It is in a collection and goes from there too.{{else}}{{.Placed}} of them {{if eq .Placed 1}}is in a collection and goes{{else}}are in collections and go{{end}} from there too.{{end}}</b></p>{{end}}
   <p>You can undo it for a few minutes from the notice that follows.</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
@@ -174,3 +175,5 @@
 {{end}}{{end}}
 
 {{define "estimates"}}{{range .Dialog}}<span class="est" id="{{.ID}}" hx-swap-oob="true">{{.Text}}</span>{{end}}{{end}}
+
+{{define "placed"}}{{if .}}, <b>{{.}} of them in collections</b>, from where they go too{{end}}{{end}}

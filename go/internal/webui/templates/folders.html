@@ -25,6 +25,7 @@
      the one of a folder, by id: on its row. The menu over its prompts has only the second half. */}}
 {{define "foldermenu"}}
       <button type="button" role="menuitem" hx-post="/prompts" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add prompt</button>
+      <button type="button" role="menuitem" hx-post="/collections" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add collection</button>
       <button type="button" role="menuitem" hx-get="/dlg/folder?parent={{.}}" hx-target="#dlgbody" hx-swap="innerHTML">Add folder…</button>
       <hr>
 {{template "folderedit" .}}{{end}}

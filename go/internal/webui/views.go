@@ -21,7 +21,8 @@ import (
 
 // Handler is the whole UI: the mux under the guard and security headers.
 //
-// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V,
+// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V or
+// /?folder=F&collection=C,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -34,7 +35,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /logout", s.handleLogout)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -79,6 +80,20 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/version/{id}/delete", s.handleVersionDeleteDialog)
 	p("POST /versions/{id}/delete", s.handleVersionDelete)
 
+	p("POST /collections", s.handleCollectionNew)
+	p("POST /collections/{id}", s.handleCollectionRename)
+	p("GET /dlg/collection/{id}/move", s.handleCollectionMoveDialog)
+	p("POST /collections/{id}/move", s.handleCollectionMove)
+	p("GET /dlg/collection/{id}/delete", s.handleCollectionDeleteDialog)
+	p("POST /collections/{id}/delete", s.handleCollectionDelete)
+	p("POST /collections/{id}/images/move", s.handleCollectionImageMove)
+	p("POST /collections/{id}/images/cover", s.handleCollectionCover)
+	p("POST /collections/{id}/images/remove", s.handleCollectionImageRemove)
+	p("POST /collections/{id}/images/restore", s.handleCollectionImageRestore)
+	p("GET /dlg/collection/{id}/add", s.handleCollectionAddDialog)
+	p("GET /dlg/collect", s.handleCollectDialog)
+	p("POST /collect", s.handleCollect)
+
 	p("GET /col/status", s.queueSection("status"))
 	p("GET /col/pjobs", s.queueSection("pjobs"))
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
@@ -115,6 +130,7 @@ func staticCache(next http.Handler) http.Handler {
 // sel is the selection read from the URL.
 type sel struct {
 	Folder, Prompt, Image int64
+	Collection            int64  // shown instead of a prompt
 	Diff, To              int64  // versions compared; To 0 = the current one, also after a save
 	View                  string // how the comparison shows: "" ignores whitespace
 }
@@ -129,7 +145,7 @@ func parseSel(q url.Values) sel {
 		n, _ := strconv.ParseInt(q.Get(k), 10, 64)
 		return max(n, 0)
 	}
-	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Diff: id("diff"), To: id("to")}
+	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Diff: id("diff"), To: id("to")}
 }
 
 // Query renders the selection back as a query string; the With* helpers
@@ -146,6 +162,7 @@ func (s sel) Query() template.URL {
 	set("folder", s.Folder)
 	set("prompt", s.Prompt)
 	set("image", s.Image)
+	set("collection", s.Collection)
 	set("diff", s.Diff)
 	set("to", s.To)
 	return template.URL(q.Encode())
@@ -188,7 +205,10 @@ type view struct {
 
 	FolderPath string
 	Folders    []folderRow
-	Prompts    []store.PromptSummary
+	Items      []folderItem
+
+	Collection *store.Collection // shown instead of a prompt
+	Pages      []store.CollectionImage
 
 	Prompt     *store.Prompt
 	Inherited  string // the config the prompt inherits when it sets none
@@ -270,6 +290,21 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 			v.Sel.Folder = p.FolderID
 		}
 	}
+	if v.Sel.Collection != 0 {
+		c, err := s.st.Collection(v.Sel.Collection)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			v.Sel.Collection = 0
+		case err != nil:
+			return v, err
+		default:
+			v.Collection, v.Prompt = &c, nil
+			v.Sel = sel{Folder: c.FolderID, Collection: c.ID}
+			if v.Pages, err = s.st.CollectionImages(c.ID); err != nil {
+				return v, err
+			}
+		}
+	}
 	all, err := s.st.AllFolders()
 	if err != nil {
 		return v, err
@@ -283,10 +318,10 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 		v.FolderPath, err = s.st.FolderPath(v.Sel.Folder)
 		if errors.Is(err, store.ErrNotFound) {
 			v.Sel = sel{}
-			v.Prompt = nil
+			v.Prompt, v.Collection = nil, nil
 		} else if err != nil {
 			return v, err
-		} else if v.Prompts, err = s.st.Prompts(v.Sel.Folder); err != nil {
+		} else if v.Items, err = s.folderItems(v.Sel.Folder); err != nil {
 			return v, err
 		}
 	}
@@ -470,7 +505,7 @@ func (s *Server) reloadCounts(v *view) error {
 	}
 	v.Folders = flattenFolders(all, counts, v.Sel.Folder)
 	if v.Sel.Folder != 0 {
-		v.Prompts, err = s.st.Prompts(v.Sel.Folder)
+		v.Items, err = s.folderItems(v.Sel.Folder)
 	}
 	return err
 }
@@ -574,8 +609,16 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
+	"dims": func(size string) []string { // "WxH", for width and height
+		w, h, ok := strings.Cut(size, "x")
+		if !ok {
+			return nil
+		}
+		return []string{w, h}
+	},
 	// json is for hx-vals; html/template escapes it for the attribute.
 	"json":   func(v any) (string, error) { b, err := json.Marshal(v); return string(b), err },
+	"inc":    func(i int) int { return i + 1 },
 	"deref":  func(f *float64) float64 { return *f },
 	"derefi": func(n *int64) int64 { return *n },
 	"pct": func(step, total int) int {

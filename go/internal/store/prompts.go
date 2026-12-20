@@ -92,9 +92,8 @@ func (s *Store) CreatePrompt(folderID int64, text, source string) (Prompt, Versi
 }
 
 func createPrompt(tx querier, folderID int64, text, source string) (Prompt, Version, error) {
-	var pos int
-	if err := tx.QueryRow(`SELECT ifnull(max(position), -1) + 1 FROM prompts WHERE folder_id = ?`,
-		folderID).Scan(&pos); err != nil {
+	pos, err := nextPosition(tx, folderID)
+	if err != nil {
 		return Prompt{}, Version{}, err
 	}
 	t := now()

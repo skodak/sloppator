@@ -98,6 +98,26 @@ CREATE INDEX images_prompt  ON images(prompt_id, id);
 CREATE INDEX images_version ON images(prompt_version_id);
 CREATE INDEX images_unseen  ON images(prompt_id) WHERE seen = 0;
 
+-- Collections: images of any prompts in reading order, to tell a story. Items
+-- of a folder beside its prompts. An image is in one at most once.
+CREATE TABLE collections (
+    id          INTEGER PRIMARY KEY,
+    folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,           -- one row of positions with the folder's prompts
+    title       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL            -- also set when its images change
+);
+CREATE INDEX collections_folder ON collections(folder_id, position);
+CREATE TABLE collection_images (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    image_id      INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+    position      INTEGER NOT NULL,         -- reading order; gaps are fine
+    cover         INTEGER NOT NULL DEFAULT 0,  -- the front page, at most one; none = the first image
+    PRIMARY KEY (collection_id, image_id)
+) WITHOUT ROWID;
+CREATE INDEX collection_images_image ON collection_images(image_id);
+
 -- Snippets: Mustache partials ({{> hero}}), global, versioned like prompts.
 CREATE TABLE snippets (
     id          INTEGER PRIMARY KEY,
@@ -177,7 +197,7 @@ CREATE TABLE sessions (
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'image' | 'snippet' | 'prompt' | 'folder'
+    kind   UNINDEXED,   -- 'version' | 'image' | 'snippet' | 'title' | 'folder' | 'collection'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'
