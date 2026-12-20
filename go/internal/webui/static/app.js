@@ -211,7 +211,7 @@ document.addEventListener('keydown', function (e) {
   all[to].focus();
 }, true);
 
-// The editor. New text (Copy to prompt, AI Accept) goes in by selecting all
+// The editor. New text (AI Accept, Revert changes) goes in by selecting all
 // and inserting, never by setting .value, so Cmd+Z undoes it.
 // While an AI proposal hides the editor, nothing may act on the hidden text:
 // it has to be accepted or discarded first.
@@ -237,18 +237,31 @@ document.addEventListener('mig:settext', function (e) {
     ed.dispatchEvent(new Event('input', { bubbles: true }));
   }
 });
-// "Copy to prompt", in the dialog of an image's prompt and over a comparison of
-// revisions: that text becomes an unsaved change in the editor, which a
-// proposal would hide.
+// "Copy to clipboard", in the dialog of an image's prompt and over a comparison
+// of revisions. The browser has navigator.clipboard only on https and localhost;
+// elsewhere a field inside the dialog, as nothing outside it can be selected.
+function copyText(text, near) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  var t = document.createElement('textarea');
+  t.value = text;
+  t.className = 'copyfield';
+  near.parentNode.appendChild(t);
+  t.select();
+  var ok = document.execCommand('copy');
+  t.remove();
+  near.focus();
+  return ok ? Promise.resolve() : Promise.reject();
+}
 document.addEventListener('click', function (e) {
-  var b = e.target.closest('[data-copyprompt]');
+  var b = e.target.closest('[data-copytext]');
   if (!b) return;
-  if (proposal()) { toast('Accept or discard the AI proposal first.', 4000); return; }
   var diff = b.closest('.diffpane');
-  var text = diff ? diff.querySelector('.copytext').textContent : b.closest('.dlgform').querySelector('.rotext').textContent;
-  if (diff) diff.querySelector('.close').click();
-  closeDialog();
-  document.dispatchEvent(new CustomEvent('mig:settext', { detail: { text: text } }));
+  var text = (diff ? diff.querySelector('.copytext') : b.closest('.dlgform').querySelector('.rotext')).textContent;
+  function say(what) { // on the button: a toast would be under the dialog
+    b.textContent = what;
+    setTimeout(function () { b.textContent = 'Copy to clipboard'; }, 2000);
+  }
+  copyText(text, b).then(function () { say('Copied'); }, function () { say('Could not copy'); });
 });
 document.addEventListener('keydown', function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 's') {
@@ -641,6 +654,25 @@ document.addEventListener('dragenter', function (e) {
 
 // Actions announce themselves with HX-Trigger: {"mig:toast": {"text": …}}.
 document.addEventListener('mig:toast', function (e) { toast(e.detail.text, 4000); });
+
+// The revision Generate draws. An old one stays chosen until another prompt is
+// opened or the text is edited, and the button names it.
+var genRev = '';
+function syncGenRev() {
+  var s = document.getElementById('grev'), b = document.getElementById('genbtn');
+  if (s) s.value = genRev;
+  if (!s || s.selectedIndex < 0) { genRev = ''; if (s) s.value = ''; } // deleted, or of another prompt
+  if (b) b.textContent = genRev ? 'Generate ' + s.selectedOptions[0].textContent : 'Generate';
+}
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'grev') { genRev = e.target.value; syncGenRev(); }
+});
+document.addEventListener('input', function (e) {
+  if (genRev && e.target.matches('textarea.ed')) { genRev = ''; syncGenRev(); }
+});
+['DOMContentLoaded', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
+  document.addEventListener(type, syncGenRev);
+});
 
 // Generate controls: "Custom…" size shows a WxH field; a click on an
 // image's seed types it (it stays until cleared, so one seed can be compared

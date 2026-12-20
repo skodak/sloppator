@@ -309,7 +309,7 @@ func (s *Server) aiView(v *view) error {
 		// Clean trims the answer, so that is no change of the model's.
 		a.Same = strings.TrimSpace(p.Text) == strings.TrimSpace(p.Meta.BaseText)
 		// Only line breaks or spaces changed: mark them, or it looks like nothing.
-		a.Diff = diffHTML(p.Meta.BaseText, p.Text, v.Sel.Exact || !a.Same && sameWords(p.Meta.BaseText, p.Text))
+		a.Diff = diffHTML(p.Meta.BaseText, p.Text, v.Sel.View == viewExact || !a.Same && sameWords(p.Meta.BaseText, p.Text))
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return err
 	}

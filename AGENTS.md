@@ -66,8 +66,8 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 - **Version** ("revision" and "rev7" in everything the user sees; `version` in
   code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
   `restore`, `cli`, `copy`) and a note. Made by "Save changes", by Generate when
-  the text differs and by Accept (`restore` is from older builds). An old one comes back
-  with "Copy to prompt", as an unsaved change. Typing only autosaves the draft.
+  the text differs and by Accept (`restore` is from older builds). An old one is
+  generated with the selector beside Generate, or copied with "Copy to clipboard". Typing only autosaves the draft.
 - **Image**: belongs to one prompt and the version it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
@@ -117,7 +117,8 @@ sending. Ask hides the image, to make room for the answer; it stays hidden until
 notes take a request's first line, so start one with a short line.
 
 **Generating.** Seeds are random or typed; a typed seed stays until cleared, to
-compare versions. Sizes come from `sizes` in the config file. Changing the model
+compare versions. The selector beside Generate draws an older revision as it is and leaves
+the editor alone; the button then names it, and typing goes back to "latest". Sizes come from `sizes` in the config file. Changing the model
 moves a size left at the default to the new default. Tiles in the
 history name their config when a prompt's images have several. Redraw (`upscale` in code
 and database; a click on an image's size or model) is image-to-image from the
@@ -126,8 +127,8 @@ or both; the result belongs to the same version. It can make a row of
 variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which change
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
-images. "rev7" beside them shows the text; "Copy to prompt" puts it into
-the editor as an unsaved change. Replay (resend the exact stored request) has a
+images. "rev7" beside them shows the text; "Copy to clipboard" is for
+pasting it into this or a new prompt. Replay (resend the exact stored request) has a
 route but no button for now: it confused people.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without

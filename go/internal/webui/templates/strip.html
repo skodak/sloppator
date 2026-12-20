@@ -34,16 +34,19 @@
 {{define "diff"}}<div id="diff" class="diffpane" hx-get="/col/diff" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
 {{- with .Diff}}
   <div class="diffhead">
-    <label>rev{{.From.Number}} → <select id="diffto" name="to" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML" title="Compare with this revision; it stays when you click another one in the history">
+    <label>rev{{.From.Number}}<span{{if eq $.Sel.View "text"}} hidden{{end}}> → <select id="diffto" name="to" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML" title="Compare with this revision; it stays when you click another one in the history">
       {{range $.Versions}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}
-    </select></label>
+    </select></span></label>
     <span class="sp"></span>
-    <a href="/?{{($.Sel.WithExact false).Query}}" hx-get="/col/diff?{{($.Sel.WithExact false).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithExact false).Query}}" class="mode{{if not $.Sel.Exact}} on{{end}}">Ignore whitespace</a>
-    <a href="/?{{($.Sel.WithExact true).Query}}" hx-get="/col/diff?{{($.Sel.WithExact true).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithExact true).Query}}" class="mode{{if $.Sel.Exact}} on{{end}}">Exact</a>
-    <button type="button" data-copyprompt title="Put rev{{.From.Number}}'s text into the editor, unsaved (Ctrl/Cmd+Z there brings yours back)">Copy to prompt</button>
+    <span class="seg" id="diffview" role="radiogroup" aria-label="Show" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-include="#diffto, #diffview" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML">
+      <label title="Changes of words; changed spaces and line breaks are not shown"><input type="radio" name="view" id="view-words" value=""{{if not $.Sel.View}} checked{{end}}>Ignore whitespace</label>
+      <label title="All changes, also of spaces and line breaks"><input type="radio" name="view" id="view-exact" value="exact"{{if eq $.Sel.View "exact"}} checked{{end}}>Exact</label>
+      <label title="Just the text of rev{{.From.Number}}"><input type="radio" name="view" id="view-text" value="text"{{if eq $.Sel.View "text"}} checked{{end}}>Original</label>
+    </span>
+    <button type="button" data-copytext title="Copy rev{{.From.Number}}'s text, to paste into this or a new prompt">Copy to clipboard</button>
     <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="close" title="Close">×</a>
   </div>
   <div class="copytext" hidden>{{.From.Text}}</div>
-  <div class="difftext">{{if .Empty}}<span class="hint">{{if $.Sel.Exact}}Same text.{{else}}Only whitespace differs (switch to Exact).{{end}}</span>{{else}}{{.HTML}}{{end}}</div>
+  <div class="difftext">{{if eq $.Sel.View "text"}}{{.From.Text}}{{else if .Empty}}<span class="hint">{{if eq $.Sel.View "exact"}}Same text.{{else}}Only whitespace differs (switch to Exact).{{end}}</span>{{else}}{{.HTML}}{{end}}</div>
 {{end -}}
 </div>{{end}}

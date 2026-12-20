@@ -21,7 +21,7 @@ import (
 
 // Handler is the whole UI: the mux under the guard and security headers.
 //
-// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V&exact=1,
+// The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -34,7 +34,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /logout", s.handleLogout)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -115,16 +115,21 @@ func staticCache(next http.Handler) http.Handler {
 // sel is the selection read from the URL.
 type sel struct {
 	Folder, Prompt, Image int64
-	Diff, To              int64 // versions compared; To 0 = the current one, also after a save
-	Exact                 bool
+	Diff, To              int64  // versions compared; To 0 = the current one, also after a save
+	View                  string // how the comparison shows: "" ignores whitespace
 }
+
+const (
+	viewExact = "exact"
+	viewText  = "text" // no comparison, just the text of Diff
+)
 
 func parseSel(q url.Values) sel {
 	id := func(k string) int64 {
 		n, _ := strconv.ParseInt(q.Get(k), 10, 64)
 		return max(n, 0)
 	}
-	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Diff: id("diff"), To: id("to"), Exact: q.Get("exact") == "1"}
+	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Diff: id("diff"), To: id("to")}
 }
 
 // Query renders the selection back as a query string; the With* helpers
@@ -143,9 +148,6 @@ func (s sel) Query() template.URL {
 	set("image", s.Image)
 	set("diff", s.Diff)
 	set("to", s.To)
-	if s.Exact {
-		q.Set("exact", "1")
-	}
 	return template.URL(q.Encode())
 }
 
@@ -156,7 +158,21 @@ func (s sel) WithImage(id int64) sel { s.Image = id; return s }
 // WithDiff compares another version. The version it is compared with is in the
 // select over the comparison, which the links in the history include.
 func (s sel) WithDiff(id int64) sel { s.Diff, s.To = id, 0; return s }
-func (s sel) WithExact(on bool) sel { s.Exact = on; return s }
+
+// diffMode is the view chosen over a comparison. It is not in the URL: a cookie
+// keeps it until the browser closes.
+func (s *Server) diffMode(r *http.Request) string {
+	v := r.URL.Query().Get("view")
+	if !r.URL.Query().Has("view") {
+		if c, err := r.Cookie(s.cookie(viewCookie)); err == nil {
+			v = c.Value
+		}
+	}
+	if v != viewExact && v != viewText {
+		return ""
+	}
+	return v
+}
 
 // view is what every template gets.
 type view struct {
@@ -224,6 +240,9 @@ type diffView struct {
 
 func (s *Server) baseView(r *http.Request) view {
 	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
+	if v.Sel.Diff != 0 {
+		v.Sel.View = s.diffMode(r)
+	}
 	for name := range s.cfg().Configs {
 		v.Configs = append(v.Configs, name)
 	}
@@ -347,8 +366,8 @@ func (s *Server) promptView(v *view) error {
 			v.Sel.To, to = 0, v.Current
 		}
 		if from != to || v.Sel.To != 0 { // the current one with itself: nothing to see
-			d := &diffView{From: *from, To: *to, HTML: diffHTML(from.Text, to.Text, v.Sel.Exact)}
-			d.Empty = from.Text == to.Text || (!v.Sel.Exact && sameWords(from.Text, to.Text))
+			d := &diffView{From: *from, To: *to, HTML: diffHTML(from.Text, to.Text, v.Sel.View == viewExact)}
+			d.Empty = from.Text == to.Text || (v.Sel.View != viewExact && sameWords(from.Text, to.Text))
 			v.Diff = d
 		}
 	}
@@ -475,6 +494,10 @@ func (s *Server) section(name string) http.HandlerFunc {
 		}
 		// Which versions are compared is known only here (WithDiff). Not when
 		// the comparison refreshes itself: that is no step to go back to.
+		if name == "diff" && r.URL.Query().Has("view") {
+			http.SetCookie(w, &http.Cookie{Name: s.cookie(viewCookie), Value: s.diffMode(r), Path: "/",
+				HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		}
 		if name == "diff" && r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Trigger") != "diff" {
 			w.Header().Set("HX-Push-Url", v.Sel.URL())
 		}

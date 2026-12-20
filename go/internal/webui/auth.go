@@ -39,6 +39,7 @@ import (
 const (
 	csrfCookie    = "sloppator_csrf"
 	sessionCookie = "sloppator_session"
+	viewCookie    = "sloppator_view" // how comparisons show, see diffMode
 	tokenBytes    = 32
 	sessionTTL    = 30 * 24 * time.Hour
 )

@@ -17,8 +17,11 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// maxBatch bounds one click: prompts × seeds.
-const maxBatch = 500
+// maxBatch bounds one click, prompts × seeds, against a slip of the finger.
+const maxBatch = 10000
+
+// maxCards is how many of a prompt's waiting jobs show over its history.
+const maxCards = 6
 
 // jobItem is a job as the queue views show it.
 type jobItem struct {
@@ -77,7 +80,8 @@ type queueView struct {
 	Total    int
 	Hidden   int // queued jobs beyond what is listed
 	Prompt   []jobItem
-	Waiting  int // of Prompt, how many are queued
+	Waiting  int // how many of the prompt's are queued, also those not in Prompt
+	More     int // how many of them are not in Prompt
 	Failures int // recent failures shown
 }
 
@@ -169,7 +173,10 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 			}
 			it.Rev = s.jobRev(it.Spec, revs)
 			if it.State == store.JobQueued {
-				q.Waiting++
+				if q.Waiting++; q.Waiting > maxCards {
+					q.More++
+					continue
+				}
 			}
 			q.Prompt = append(q.Prompt, it)
 		}
@@ -292,7 +299,7 @@ func sizeFrom(r *http.Request) (string, error) {
 
 // handlePromptGenerate saves the editor text as a version when it differs
 // (every image's version is the exact text it was made from), then queues
-// one job per seed.
+// one job per seed. With a version it draws that one instead.
 func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -305,7 +312,18 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := formText(r)
-	if strings.TrimSpace(text) == "" {
+	// An older revision is drawn as it is; the editor's text stays a draft.
+	var v store.Version
+	if old := r.PostForm.Get("version"); old != "" {
+		n, _ := strconv.ParseInt(old, 10, 64)
+		if v, err = s.st.Version(n); errors.Is(err, store.ErrNotFound) || err == nil && v.PromptID != id {
+			http.Error(w, "That revision is gone.", http.StatusNotFound)
+			return
+		} else if err != nil {
+			serverError(w, err)
+			return
+		}
+	} else if strings.TrimSpace(text) == "" {
 		http.Error(w, "Write the prompt first.", http.StatusBadRequest)
 		return
 	}
@@ -335,10 +353,11 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	v, _, err := s.st.SaveText(id, text, "edit", "")
-	if err != nil {
-		fail(w, err)
-		return
+	if v.ID == 0 {
+		if v, _, err = s.st.SaveText(id, text, "edit", ""); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	// ASAP (ticked by default) is the priority lane; unticked queues
 	// behind it, in the background lane with batches.
@@ -775,8 +794,11 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	n, _ := strconv.Atoi(r.PostFormValue("count"))
-	n = max(1, min(n, 64))
+	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("count")))
+	if err != nil || n < 1 || n > maxBatch {
+		http.Error(w, fmt.Sprintf("Images per prompt: a number from 1 to %d.", maxBatch), http.StatusBadRequest)
+		return
+	}
 	if len(prompts)*n > maxBatch {
 		http.Error(w, fmt.Sprintf("That is %d images; one batch is at most %d.", len(prompts)*n, maxBatch), http.StatusBadRequest)
 		return

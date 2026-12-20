@@ -100,9 +100,20 @@ func TestBrowseAndEdit(t *testing.T) {
 	// Diff v1 -> current, both modes; its text is there to copy.
 	v1, _ := st.Versions(ps[0].ID)
 	v1id := itoa(v1[1].ID)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "rev1 → <select", "selected>rev2 (current)", "<ins>black </ins>")
-	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&exact=1"), 200, `<span class="ws">·</span>`)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "data-copyprompt", `<div class="copytext" hidden>`+"\nA cat\n on a roof</div>")
+	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "rev1<span> → <select", "selected>rev2 (current)", "<ins>black </ins>")
+	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&view=exact"), 200, `<span class="ws">·</span>`)
+	rec = c.get("/col/diff" + q + "&diff=" + v1id + "&view=text")
+	if body := must(t, rec, 200, `<div class="difftext">`+"\nA cat\n on a roof</div>", `value="text" checked`); strings.Contains(body, "<ins>") {
+		t.Error("changes in the original")
+	}
+	// The view stays for other comparisons and a reload, until it is changed.
+	if ck := rec.Result().Cookies(); len(ck) != 1 || ck[0].MaxAge != 0 || !ck[0].Expires.IsZero() {
+		t.Errorf("not a cookie of the browser session: %v", ck)
+	}
+	must(t, c.get("/"+q+"&diff="+v1id), 200, `value="text" checked`)
+	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&view="), 200, `value="" checked`)
+	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, `value="" checked`)
+	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "data-copytext", `<div class="copytext" hidden>`+"\nA cat\n on a roof</div>")
 
 	// Images: listed new once, then seen; favorite; delete + undo; files.
 	vs, _ := st.Versions(ps[0].ID)
@@ -403,8 +414,8 @@ func TestDiffAny(t *testing.T) {
 		from, to int64
 		want     []string // none: no comparison
 	}{
-		{v1.ID, v2.ID, []string{"rev1 →", "selected>rev2<", "one", "two"}},
-		{v3.ID, v1.ID, []string{"rev3 →", "selected>rev1<"}},
+		{v1.ID, v2.ID, []string{"rev1<span> →", "selected>rev2<", "one", "two"}},
+		{v3.ID, v1.ID, []string{"rev3<span> →", "selected>rev1<"}},
 		{v1.ID, v3.ID, []string{"selected>rev3 (current)"}},
 		{v1.ID, 9999, []string{"selected>rev3 (current)"}},
 		{v2.ID, v2.ID, []string{"Only whitespace", "selected>rev2<"}},

@@ -774,7 +774,7 @@ type versionDialog struct {
 }
 
 // handleVersionPromptDialog shows a version's text, to read or to copy into
-// the editor (app.js, data-copyprompt).
+// the clipboard (app.js, data-copytext).
 func (s *Server) handleVersionPromptDialog(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {

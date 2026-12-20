@@ -50,8 +50,9 @@
         <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
         <span class="sp"></span>
         <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
+        <span class="gogroup">{{template "genrev" .}}
         <button type="button" class="go" id="genbtn" hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">Generate</button>
+          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">Generate</button></span>
       </div>
     </div>
   {{else}}

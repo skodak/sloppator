@@ -166,7 +166,7 @@ func TestGenerateQueue(t *testing.T) {
 	// Upscale: image-to-image from the PNG, bigger size, strength 0.5, the
 	// stored request referencing the source.
 	body = must(t, c.get("/"+q+"&image="+itoa(src.ID)), 200, `data-seed="7"`, "/dlg/image/"+itoa(src.ID)+"/redraw", ">rev1</button>", `download="`+src.UUID+`.png"`)
-	must(t, c.get("/dlg/version/"+itoa(src.VersionID)+"/prompt"), 200, "<h2>Prompt rev1</h2>", `">a fox</div>`, "data-copyprompt")
+	must(t, c.get("/dlg/version/"+itoa(src.VersionID)+"/prompt"), 200, "<h2>Prompt rev1</h2>", `">a fox</div>`, "data-copytext")
 	if rec := c.get("/dlg/version/9999/prompt"); rec.Code != 404 {
 		t.Errorf("unknown version: %d", rec.Code)
 	}
@@ -360,7 +360,16 @@ func TestBatch(t *testing.T) {
 	if rec := c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"count": {"64"}, "recursive": {"1"}}); rec.Code != 204 {
 		t.Errorf("128 images: %d", rec.Code)
 	}
-	_ = p1
+	for _, bad := range []string{"", "0", "-1", "x", "1.5", "10001", "6000"} { // the last: for two prompts
+		if rec := c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"count": {bad}, "recursive": {"1"}}); rec.Code != 400 {
+			t.Errorf("count %q: %d", bad, rec.Code)
+		}
+	}
+	// Many waiting images do not push the history away.
+	body := must(t, c.get("/col/pjobs?prompt="+itoa(p1.ID)), 200, "Cancel 64 waiting", "and 58 more waiting")
+	if n := strings.Count(body, `class="pjob"`); n != 6 {
+		t.Errorf("%d cards", n)
+	}
 }
 
 func TestGenerateLane(t *testing.T) {
@@ -377,6 +386,40 @@ func TestGenerateLane(t *testing.T) {
 	jobs, _ := st.QueuedJobs()
 	if len(jobs) != 2 || jobs[0].Lane != store.LanePriority || jobs[1].Lane != store.LaneBackground {
 		t.Errorf("lanes %+v", jobs)
+	}
+}
+
+func TestGenerateOldRevision(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.MakeFolderPath("F")
+	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	_, foreign, _ := st.CreatePrompt(f.ID, "other", "edit")
+	q := "?prompt=" + itoa(p.ID)
+	if strings.Contains(c.get("/"+q).Body.String(), `id="grev"`) {
+		t.Error("a choice of one revision")
+	}
+	st.SaveText(p.ID, "two", "edit", "")
+	st.SaveDraft(p.ID, "three")
+	must(t, c.get("/col/genrev"+q), 200, `<option value="">latest</option>`, `<option value="`+itoa(v1.ID)+`">rev1</option>`, "rev2")
+	gen := func(version int64) int {
+		return c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"three"}, "version": {itoa(version)}}).Code
+	}
+	if code := gen(v1.ID); code != 200 {
+		t.Fatalf("old revision: %d", code)
+	}
+	if gen(foreign.ID) != 404 || gen(999) != 404 {
+		t.Error("a revision of another prompt or none was taken")
+	}
+	jobs, _ := st.QueuedJobs()
+	if len(jobs) != 1 || !strings.Contains(string(jobs[0].Params), `"version_id":`+itoa(v1.ID)+`,`) {
+		t.Errorf("queued %+v", jobs)
+	}
+	vs, _ := st.Versions(p.ID)
+	if pr, _ := st.Prompt(p.ID); len(vs) != 2 || pr.DraftText.String != "three" {
+		t.Errorf("the editor's text was touched: %d revisions, draft %+v", len(vs), pr.DraftText)
 	}
 }
 

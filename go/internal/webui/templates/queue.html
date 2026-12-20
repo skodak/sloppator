@@ -29,7 +29,7 @@
       <small>{{.What}}</small></div>
     {{if eq .State "queued"}}<button type="button" class="stopjob" hx-post="/jobs/{{.ID}}/cancel" hx-swap="none" title="Cancel this waiting image" aria-label="Cancel">×</button>{{end}}
   </div>{{end}}
-{{- end}}{{end -}}
+{{- end}}{{with .More}}<p class="hint">and {{.}} more waiting</p>{{end}}{{end -}}
 </div>{{end}}
 
 {{define "queuedialog"}}<div class="dlgform queue">
@@ -74,11 +74,10 @@
 {{define "batchdialog"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/folders/{{.FolderID}}/batch" hx-swap="none">
   <h2>Batch: {{.Path}}</h2>
-  <div class="warnbox"><span aria-hidden="true">⚠</span><div><b>Warning</b><br>This feature is very addictive. Are you sure you want to risk it?</div></div>
   <p>{{.All}} prompt{{if ne .All 1}}s{{end}} with text here and below, {{.Needs}} marked needs work. Each uses its own config and current revision; the jobs run in the background lane.</p>
   <label class="chk"><input type="checkbox" name="needs_work" value="1"{{if .Needs}} checked{{end}}> Only prompts that need work</label>
   <label class="chk"><input type="checkbox" name="recursive" value="1" checked> Include subfolders</label>
-  <label>Images per prompt <select name="count"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></label>
+  <label>Images per prompt <input type="number" name="count" value="2" min="1" max="10000" required></label>
   <label>Size <select name="size">{{range .Sizes}}<option{{if eq . "512x512"}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
