@@ -15,7 +15,7 @@
       {{- if or $p.Making $p.Waiting}}<span class="cband">{{if $p.Making}}<span class="spinner" role="img" aria-label="Making an image"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</div>
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}</span>
-      <span>{{if $p.NeedsWork}}<b class="nw" title="needs work">●</b> {{end}}{{$p.Images}} img</span></div>
+      <span>{{$p.Images}} img</span></div>
   </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}
   </div>{{end}}
 </section>{{end}}

@@ -101,7 +101,7 @@ func TestGenerateQueue(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	body := must(t, c.get("/"+q), 200, `<option value="512x512" selected>`, `id="genbtn"`, "Queue idle")
+	body := must(t, c.get("/"+q), 200, `<option value="512x512" selected>`, `id="genbtn"`, `href="/?queue=now" hx-boost="true">Queue</a>`)
 	_ = body
 
 	// Empty text is refused; typed seeds win over the count.
@@ -339,10 +339,9 @@ func TestBatch(t *testing.T) {
 	b, _ := st.MakeFolderPath("A/B")
 	st.UpdateFolder(b.ID, "B", "other")
 	p1, _, _ := st.CreatePrompt(a.ID, "one", "edit")
-	p2, _, _ := st.CreatePrompt(b.ID, "two", "edit")
-	st.UpdatePrompt(p2.ID, "", true)
+	st.CreatePrompt(b.ID, "two", "edit")
 
-	must(t, c.get("/dlg/folder/"+itoa(a.ID)+"/batch"), 200, "2 prompts with text", "1 marked needs work")
+	must(t, c.get("/dlg/folder/"+itoa(a.ID)+"/batch"), 200, "2 prompts with text")
 	must(t, c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"recursive": {"1"}, "count": {"2"}, "size": {"512x512"}}), 204)
 	queued, _ := st.QueuedJobs()
 	if len(queued) != 4 || queued[0].Lane != store.LaneBackground {
@@ -356,11 +355,6 @@ func TestBatch(t *testing.T) {
 	}
 	if models != "qwen qwen moss moss " {
 		t.Errorf("order %s", models)
-	}
-	must(t, c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"recursive": {"1"}, "needs_work": {"1"}, "count": {"1"}}), 204)
-	queued, _ = st.QueuedJobs()
-	if len(queued) != 1 || queued[0].PromptID.Int64 != p2.ID {
-		t.Errorf("needs-work batch %+v", queued)
 	}
 	if rec := c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"count": {"64"}, "recursive": {"1"}}); rec.Code != 204 {
 		t.Errorf("128 images: %d", rec.Code)

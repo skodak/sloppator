@@ -4,7 +4,6 @@
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
     {{with .ConfigName.String}}<span class="tag" title="Model for everything inside">{{.}}</span>{{end}}
-    {{if .NeedsWork}}<span class="badge nw" title="prompts that need work">{{.NeedsWork}}</span>{{end}}
     {{if .Unseen}}<span class="badge new" title="new images">{{.Unseen}}</span>{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>
 {{template "foldermenu" .ID}}    </template></button>
@@ -15,6 +14,7 @@
      button away under a click. */}}
 {{define "sidefoot"}}<button type="button" class="siderow" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">+ Add folder</button>
 <div class="sidefoot">
+  {{template "status" .}}
   <a class="siderow{{if .Sel.Settings}} on{{end}}" href="/?settings=server" hx-boost="true">Settings</a>
   <button type="button" class="siderow" hx-get="/dlg/leave" hx-target="#dlgbody" hx-swap="innerHTML">{{if .Open}}Stop Sloppator…{{else}}Log out…{{end}}</button>
   <a class="verlabel" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Updates and source code: github.com/skodak/sloppator">Version {{.Version}}</a>

@@ -146,10 +146,10 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	// sent again: SQLite may give the image's id to the next one saved. A
 	// running one has the picture already and may finish (AddImage).
 	const its = `json_extract(params, '$.source_image_id') = ?`
-	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
+	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state IN ('queued', 'marked') AND `+its, id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`DELETE FROM jobs WHERE state IN ('queued', 'failed', 'cancelled') AND `+its, id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM jobs WHERE state IN ('queued', 'marked', 'failed', 'cancelled') AND `+its, id); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`DELETE FROM images WHERE id = ?`, id); err != nil {
@@ -207,9 +207,9 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 		return err
 	}
 	for _, j := range d.Waiting {
-		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, position, prompt_id, params, created_at)
-			VALUES (?, ?, ?, ?, json_set(?, '$.source_image_id', ?), ?)`,
-			j.GroupID, j.Lane, j.Position, j.PromptID, string(j.Params), img.ID, j.Created); err != nil {
+		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
+			VALUES (?, ?, ?, ?, ?, json_set(?, '$.source_image_id', ?), ?)`,
+			j.GroupID, j.Lane, j.State, j.Position, j.PromptID, string(j.Params), img.ID, j.Created); err != nil {
 			return err
 		}
 	}

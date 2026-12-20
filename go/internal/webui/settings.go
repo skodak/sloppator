@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,10 +45,10 @@ const (
 var setPages = []string{setServer, setRequests, setGeneral, setModel, setAbout}
 
 type presetRow struct {
-	Name, Model      string
-	LoRAs            int
-	Default, Missing bool // Missing: the server does not have the model
-	URL              template.URL
+	Name, Model, Color string
+	LoRAs              int
+	Default, Missing   bool // Missing: the server does not have the model
+	URL                template.URL
 }
 
 type settingsView struct {
@@ -221,7 +222,7 @@ func (s *Server) settingsView(v *view) {
 	}
 	def := c.DefaultName()
 	for name, p := range c.Configs {
-		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
+		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, Color: p.Color, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
 			URL: sel{Settings: setModel, Model: name}.Query()})
 	}
 	sort.Slice(d.Presets, func(i, j int) bool {
@@ -391,6 +392,7 @@ type modelForm struct {
 	Name, Model               string
 	Models                    []modelOption
 	Steps, Guidance, Negative string
+	Color                     string
 	LoRAs                     []loraRow
 	Default                   bool
 	Error                     string
@@ -399,7 +401,7 @@ type modelForm struct {
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) modelForm {
-	d := modelForm{Model: p.Model, Negative: p.NegativePrompt}
+	d := modelForm{Model: p.Model, Negative: p.NegativePrompt, Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -604,9 +606,12 @@ func parseTemperature(s string) (*float64, error) {
 
 // preset reads the form; rows without a path are dropped.
 func (d modelForm) preset() (config.Preset, error) {
-	p := config.Preset{Model: d.Model, NegativePrompt: d.Negative}
+	p := config.Preset{Model: d.Model, NegativePrompt: d.Negative, Color: d.Color}
 	if err := config.CheckName(d.Name); err != nil {
 		return p, err
+	}
+	if d.Color != "" && !slices.Contains(config.Colors, d.Color) {
+		return p, errors.New("unknown colour")
 	}
 	if d.Model == "" {
 		return p, errors.New("choose a model")
@@ -643,7 +648,7 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := modelForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative")}
+	d := modelForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Color: f("color")}
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {

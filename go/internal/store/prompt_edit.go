@@ -128,15 +128,15 @@ func (s *Store) SetPromptConfig(id int64, name string) error {
 	return nil
 }
 
-// UpdatePrompt sets a prompt's title and needs-work flag.
-func (s *Store) UpdatePrompt(id int64, title string, needsWork bool) error {
+// UpdatePrompt sets a prompt's title.
+func (s *Store) UpdatePrompt(id int64, title string) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE prompts SET title = ?, needs_work = ?, updated_at = ? WHERE id = ?`,
-		strings.TrimSpace(title), needsWork, now(), id)
+	res, err := tx.Exec(`UPDATE prompts SET title = ?, updated_at = ? WHERE id = ?`,
+		strings.TrimSpace(title), now(), id)
 	if err != nil {
 		return err
 	}
@@ -180,8 +180,8 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, config_name, needs_work, kind, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.ConfigName, p.NeedsWork, p.Kind, t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, config_name, kind, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.ConfigName, p.Kind, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}

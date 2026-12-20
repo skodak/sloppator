@@ -226,6 +226,15 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 				img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 			}
 		}
+		if sp.ConfigName != "" { // a marked image, made again with another image model: its
+			// model and settings, the image's text, seed, size and LoRAs
+			p, err := cfg.Preset(sp.ConfigName)
+			if err != nil {
+				return nil, err
+			}
+			req.Model, img.Model, img.ConfigName = p.Model, p.Model, sp.ConfigName
+			sp.Settings = &Settings{Steps: p.Steps, GuidanceScale: p.GuidanceScale, NegativePrompt: p.NegativePrompt}
+		}
 		if o := sp.Settings; o != nil {
 			req.Steps, req.GuidanceScale, req.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
 			img.Steps, img.GuidanceScale, img.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt

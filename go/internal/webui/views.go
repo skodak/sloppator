@@ -115,6 +115,10 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
 	p("POST /images/{id}/upscale", s.handleImageUpscale)
 	p("GET /dlg/queue", s.handleQueueDialog)
+	p("GET /col/qlist", s.queuePart("qlist"))
+	p("GET /col/marked", s.queuePart("marked"))
+	p("POST /images/{id}/mark", s.handleImageMark)
+	p("POST /queue/marked/start", s.handleMarkedStart)
 	p("POST /jobs/{id}/cancel", s.handleJobCancel)
 	p("POST /jobs/{id}/retry", s.handleJobRetry)
 	p("POST /jobs/{id}/move", s.handleJobMove)
@@ -148,6 +152,7 @@ type sel struct {
 	View                  string // how the comparison shows: "" ignores whitespace
 	Settings              string // a page of Settings (settings.go), shown instead of all that
 	Model                 string // the image model of setModel
+	Queue                 string // the queue page (queuepage.go), shown instead of all that
 }
 
 const (
@@ -165,6 +170,12 @@ func parseSel(q url.Values) sel {
 			p = setServer
 		}
 		return sel{Settings: p, Model: q.Get("model")}
+	}
+	if p := q.Get("queue"); p != "" {
+		if p != queueMarked {
+			p = queueNow
+		}
+		return sel{Queue: p}
 	}
 	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), From: id("from"), Diff: id("diff"), To: id("to")}
 }
@@ -192,6 +203,9 @@ func (s sel) Query() template.URL {
 	}
 	if s.Model != "" {
 		q.Set("model", s.Model)
+	}
+	if s.Queue != "" {
+		q.Set("queue", s.Queue)
 	}
 	return template.URL(q.Encode())
 }
@@ -239,19 +253,22 @@ type view struct {
 	Pages      []store.CollectionImage
 	Source     *source // beside it
 
-	Prompt     *store.Prompt
-	Inherited  string // the config the prompt inherits when it sets none
-	Mixed      bool   // the images come from several configs: show which
-	Versions   []versionItem
-	OOB        bool           // the editor status comes along with another part
-	Current    *store.Version // nil: no saved text yet
-	EditorText string
-	Dirty      bool
-	Image      *store.Image  // the one on the stage
-	Base       *store.Image  // of an edit: what the next ones start from; nil: none chosen yet
-	Recent     []store.Image // offered to a new edit
-	ImageVer   int           // the number of its version
-	Diff       *diffView
+	Prompt       *store.Prompt
+	Inherited    string            // the config the prompt inherits when it sets none
+	Mixed        bool              // the images come from several configs: show which
+	Marked       map[int64]bool    // images of the prompt marked to be made again
+	MarkedImages []markedItem      // on the queue page
+	Colors       map[string]string // image model name: its colour
+	Versions     []versionItem
+	OOB          bool           // the editor status comes along with another part
+	Current      *store.Version // nil: no saved text yet
+	EditorText   string
+	Dirty        bool
+	Image        *store.Image  // the one on the stage
+	Base         *store.Image  // of an edit: what the next ones start from; nil: none chosen yet
+	Recent       []store.Image // offered to a new edit
+	ImageVer     int           // the number of its version
+	Diff         *diffView
 
 	Set *settingsView // a page of Settings
 
@@ -272,11 +289,10 @@ type view struct {
 // folderRow is one line of the flattened folder tree.
 type folderRow struct {
 	store.Folder
-	Depth     int
-	Index     int // among its siblings
-	Selected  bool
-	Unseen    int // in it and below
-	NeedsWork int
+	Depth    int
+	Index    int // among its siblings
+	Selected bool
+	Unseen   int // in it and below
 }
 
 // versionItem is one version in the film strip with its images.
@@ -298,8 +314,12 @@ func (s *Server) baseView(r *http.Request) view {
 	if v.Sel.Diff != 0 {
 		v.Sel.View = s.diffMode(r)
 	}
-	for name := range s.cfg().Configs {
+	v.Colors = map[string]string{}
+	for name, p := range s.cfg().Configs {
 		v.Configs = append(v.Configs, name)
+		if p.Color != "" {
+			v.Colors[name] = p.Color
+		}
 	}
 	sort.Strings(v.Configs)
 	return v
@@ -395,6 +415,9 @@ func (s *Server) promptView(v *view) error {
 	}
 	images, err := s.st.Images(p.ID)
 	if err != nil {
+		return err
+	}
+	if v.Marked, err = s.st.MarkedIn(p.ID); err != nil {
 		return err
 	}
 	byVersion := map[int64][]store.Image{}
@@ -501,16 +524,14 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 		kids[f.ParentID.Int64] = append(kids[f.ParentID.Int64], f)
 	}
 	var out []folderRow
-	var walk func(parent int64, depth int) (unseen, needs int)
-	walk = func(parent int64, depth int) (unseen, needs int) {
+	var walk func(parent int64, depth int) (unseen int)
+	walk = func(parent int64, depth int) (unseen int) {
 		for i, f := range kids[parent] {
 			at := len(out)
 			c := counts[f.ID]
 			out = append(out, folderRow{Folder: f, Depth: depth, Index: i, Selected: f.ID == selected})
-			u, n := walk(f.ID, depth+1)
-			out[at].Unseen, out[at].NeedsWork = c.Unseen+u, c.NeedsWork+n
+			out[at].Unseen = c.Unseen + walk(f.ID, depth+1)
 			unseen += out[at].Unseen
-			needs += out[at].NeedsWork
 		}
 		return
 	}
@@ -558,6 +579,12 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Sel.Settings != "" {
 		s.settingsView(&v)
+	}
+	if v.Sel.Queue != "" {
+		if err := s.queuePageView(&v); err != nil {
+			serverError(w, err)
+			return
+		}
 	}
 	s.render(w, http.StatusOK, "page", v)
 }
@@ -657,7 +684,8 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, v view) 
 
 // funcs are the template helpers.
 var funcs = template.FuncMap{
-	"base": filepath.Base,
+	"colors": func() []string { return config.Colors },
+	"base":   filepath.Base,
 	"label": func(p store.PromptSummary) string {
 		if p.Title != "" {
 			return p.Title

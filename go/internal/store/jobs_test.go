@@ -109,16 +109,11 @@ func TestBatchPrompts(t *testing.T) {
 	p1, _, _ := st.CreatePrompt(a.ID, "one", "edit")
 	p2, _, _ := st.CreatePrompt(b.ID, "two", "edit")
 	st.CreateEmptyPrompt(b.ID)
-	st.UpdatePrompt(p2.ID, "", true)
-	all, _ := st.BatchPrompts(a.ID, true, false)
-	if len(all) != 2 || all[0].ID != p1.ID {
+	all, _ := st.BatchPrompts(a.ID, true)
+	if len(all) != 2 || all[0].ID != p1.ID || all[1].ID != p2.ID {
 		t.Errorf("all %v", all)
 	}
-	nw, _ := st.BatchPrompts(a.ID, true, true)
-	if len(nw) != 1 || nw[0].ID != p2.ID {
-		t.Errorf("needs work %v", nw)
-	}
-	top, _ := st.BatchPrompts(a.ID, false, false)
+	top, _ := st.BatchPrompts(a.ID, false)
 	if len(top) != 1 {
 		t.Errorf("not recursive %v", top)
 	}

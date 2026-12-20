@@ -13,7 +13,6 @@ type Prompt struct {
 	Title      string
 	DraftText  sql.NullString
 	ConfigName sql.NullString
-	NeedsWork  bool
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
 	// Kind is KindGenerate or KindEdit.
@@ -59,11 +58,11 @@ type PromptSummary struct {
 	Asking bool
 }
 
-const promptCols = `id, folder_id, position, title, draft_text, config_name, needs_work, proposal_text, kind, base_image_id`
+const promptCols = `id, folder_id, position, title, draft_text, config_name, proposal_text, kind, base_image_id`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal, &p.Kind, &p.Base)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.Proposal, &p.Kind, &p.Base)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -194,7 +193,7 @@ func (s *Store) InheritedConfig(promptID int64) (string, error) {
 // Prompts lists a folder's prompts in their manual order, each with its
 // current version (if any), image counts and thumbnail.
 func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.config_name, p.needs_work, p.proposal_text, p.kind, p.base_image_id,
+	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.config_name, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
@@ -215,7 +214,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 	for rows.Next() {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
-		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal, &p.Kind, &p.Base,
+		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.Proposal, &p.Kind, &p.Base,
 			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}

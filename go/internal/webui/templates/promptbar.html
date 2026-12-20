@@ -2,7 +2,6 @@
   <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else}}Prompt:{{end}}</label>
   <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type your name here" maxlength="200" autocomplete="off">
   <span class="sp"></span>
-  <label class="chk" title="Mark for rework"><input type="checkbox" name="needs_work" value="1"{{if .Prompt.NeedsWork}} checked{{end}}> Needs work</label>
   <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/dlg/prompt/{{.Prompt.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>

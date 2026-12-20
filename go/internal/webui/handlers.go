@@ -569,14 +569,14 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "runcfgadv", v)
 }
 
-// handlePromptUpdate saves the top bar: title, needs-work.
+// handlePromptUpdate saves the title.
 func (s *Server) handlePromptUpdate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.st.UpdatePrompt(id, r.PostFormValue("title"), r.PostFormValue("needs_work") == "1"); err != nil {
+	if err := s.st.UpdatePrompt(id, r.PostFormValue("title")); err != nil {
 		fail(w, err)
 		return
 	}

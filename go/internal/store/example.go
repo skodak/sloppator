@@ -46,7 +46,7 @@ func (s *Store) AddExamples() error {
 				return err
 			}
 		}
-		if err := s.UpdatePrompt(p.ID, e.title, false); err != nil {
+		if err := s.UpdatePrompt(p.ID, e.title); err != nil {
 			return err
 		}
 	}

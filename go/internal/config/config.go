@@ -53,7 +53,12 @@ type Preset struct {
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
 	LoRAs          []LoRA   `json:"loras,omitempty"`
+	// Color marks its images in the history; "" = none. One of Colors.
+	Color string `json:"color,omitempty"`
 }
+
+// Colors are those an image model can have (app.css has them for light and dark).
+var Colors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
 
 // Web configures `sloppator --web`.
 type Web struct {

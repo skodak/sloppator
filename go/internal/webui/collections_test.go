@@ -15,7 +15,7 @@ func TestCollectionPages(t *testing.T) {
 	f, _ := st.MakeFolderPath("Comic")
 	g, _ := st.MakeFolderPath("Comic/Story")
 	p, v, _ := st.CreatePrompt(f.ID, "a hero", "edit")
-	st.UpdatePrompt(p.ID, "Hero", false)
+	st.UpdatePrompt(p.ID, "Hero")
 	var ids []string
 	for range 3 {
 		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "32x16"}

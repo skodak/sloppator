@@ -29,7 +29,6 @@ CREATE TABLE prompts (
     title       TEXT    NOT NULL DEFAULT '',  -- '' = show the first words of the text
     draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest version
     config_name TEXT,                       -- NULL = inherit from folders
-    needs_work  INTEGER NOT NULL DEFAULT 0,
     -- Pending AI proposal (at most one per prompt), shown as a diff against
     -- proposal_base until accepted (-> new version) or discarded (-> NULLs).
     proposal_text    TEXT,
@@ -130,12 +129,12 @@ CREATE TABLE jobs (
     lane        TEXT    NOT NULL            -- what it is and where it queues, run in this order:
                 CHECK (lane IN ('chat','priority','background')),  -- chat = AI job; priority/background = image job
     state       TEXT    NOT NULL DEFAULT 'queued'
-                CHECK (state IN ('queued','running','done','failed','cancelled')),
+                CHECK (state IN ('marked','queued','running','done','failed','cancelled')),  -- marked: waits until started by hand
     position    REAL    NOT NULL,           -- order within the lane; REAL so a move is one UPDATE
     prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
     params      TEXT    NOT NULL CHECK (json_valid(params)),
     -- priority/background: {"version_id","config_name","size","seed"} (generate), or
-    --        {"source_image_id","origin":"replay","seed"?} or
+    --        {"source_image_id","origin":"replay","seed"?,"config_name"?} or
     --        {"source_image_id","origin":"upscale","size","strength"}
     -- chat:                {"task":"write|improve|describe","request","base_version_id","image_id"|"upload"}
     error       TEXT,

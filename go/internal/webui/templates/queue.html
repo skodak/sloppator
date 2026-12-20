@@ -1,13 +1,17 @@
-{{define "status"}}<div id="status" class="status" hx-get="/col/status" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
-{{- with .Queue}}
-  <button type="button" class="statusbtn{{if not (or .Running .Total)}} idle{{end}}" hx-get="/dlg/queue" hx-target="#dlgbody" hx-swap="innerHTML" title="Queue">
+{{/* In the folder column: an entry like Settings while the queue is idle, the
+     running image and what waits while it works. */}}
+{{define "status"}}<div id="status" class="status" hx-get="/col/status?{{.Sel.Query}}" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
+{{- with .Queue}}{{if not (or .Running .Total)}}
+  <a class="siderow{{if $.Sel.Queue}} on{{end}}" href="/?queue={{if .Marked}}marked{{else}}now{{end}}" hx-boost="true">Queue{{with .Marked}}<span class="qmarked" title="{{.}} marked to be made again later"><i class="hglass" aria-hidden="true"></i>{{.}}</span>{{end}}</a>
+{{- else}}
+  <a class="statusbtn" href="/?queue=now" hx-boost="true" title="Queue">
   {{- if .Running}}{{$run := index .Running 0}}
     {{with $run.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
     <span class="st"><b>{{$run.Label}}</b><small>{{$run.Stage}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}{{if .Total}} · {{.Total}} waiting{{end}}</small></span>
   {{- else if .Total}}<span class="st"><b>{{.Total}} waiting</b><small>starting…</small></span>
-  {{- else}}<span class="st"><small>Queue idle</small></span>{{end -}}
-  </button>
-{{- end}}
+  {{- end}}
+  </a>
+{{- end}}{{end}}
 </div>{{end}}
 
 {{/* The running job stays in view when the column scrolls (.pjrun is sticky),
@@ -74,8 +78,7 @@
 {{define "batchdialog"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/folders/{{.FolderID}}/batch" hx-swap="none">
   <h2>Batch: {{.Path}}</h2>
-  <p>{{.All}} prompt{{if ne .All 1}}s{{end}} with text here and below, {{.Needs}} marked needs work. Each uses its own config and current revision; the jobs run in the background lane.</p>
-  <label class="chk"><input type="checkbox" name="needs_work" value="1"{{if .Needs}} checked{{end}}> Only prompts that need work</label>
+  <p>{{.All}} prompt{{if ne .All 1}}s{{end}} with text here and below. Each uses its own config and current revision; the jobs run in the background lane.</p>
   <label class="chk"><input type="checkbox" name="recursive" value="1" checked> Include subfolders</label>
   <label>Images per prompt <input type="number" name="count" value="2" min="1" max="10000" required></label>
   <label>Size <select name="size">{{range .Sizes}}<option>{{.}}</option>{{end}}</select></label>
@@ -85,3 +88,32 @@
   </div>
 </form>
 {{end}}{{end}}
+
+{{/* The queue page: its list stands where the prompts do, as Settings'. */}}
+{{define "qlist"}}<section class="col prompts setlist" id="qlist" hx-get="/col/qlist?{{.Sel.Query}}" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
+  <div class="colhead"><span class="fpath">Queue</span></div>
+  <div class="plist">{{with .Queue}}
+    <a class="setitem{{if eq $.Sel.Queue "now"}} on{{end}}" href="/?queue=now" hx-boost="true"><b>Now</b><small>{{if .Running}}running, {{end}}{{.Total}} waiting</small></a>
+    <a class="setitem{{if eq $.Sel.Queue "marked"}} on{{end}}" href="/?queue=marked" hx-boost="true"><b>Marked</b><small>{{.Marked}} image{{if ne .Marked 1}}s{{end}}, until started</small></a>
+  {{end}}</div>
+</section>{{end}}
+
+{{define "qpage"}}<div id="qpage" class="setpage">{{if eq .Sel.Queue "marked"}}{{template "marked" .}}{{else}}<div class="dlgform settings wide2">
+  <h2>Queue</h2>
+  {{template "queuelist" .}}
+  {{if .Queue.Total}}<div class="btns">
+    <button type="button" class="danger" hx-post="/queue/clear" hx-swap="none" title="Cancel every waiting job; the running one goes on (Stop it above)">Cancel all waiting</button>
+    <button type="button" hx-post="/queue/clear" hx-vals='{"lane":"background"}' hx-swap="none">Cancel background only</button>
+  </div>{{end}}
+</div>{{end}}</div>{{end}}
+
+{{define "marked"}}<div id="marked" class="dlgform settings wide2" hx-get="/col/marked?queue=marked" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
+  <h2>Marked images</h2>
+  <p>Made again with the image model chosen here, its steps, guidance and negative prompt, from the text, seed, size and LoRAs of the image. Mark them in the history with the box in the top right corner of an image, or M. They wait until you start them, then run in the background lane, each beside its image in the history.</p>
+  {{with .MarkedImages}}<form class="setline" hx-post="/queue/marked/start" hx-swap="none">
+    <label>Image model <select name="config" data-remember="mig.marked">{{range $.Configs}}<option>{{.}}</option>{{end}}</select></label>
+    <button class="go">Start {{len .}} image{{if ne (len .) 1}}s{{end}}</button>
+  </form>
+  <div class="shots">{{range .}}<a class="thumb" href="{{.URL}}" title="#{{.ID}}: {{.ConfigName}}, {{.Size}}, seed {{.Seed}}"><img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{with index $.Colors .ConfigName}}<i class="mstrip mc-{{.}}" aria-hidden="true"></i>{{end}}<i class="mark on" data-mark="{{.ID}}" role="checkbox" aria-checked="true" title="Take the mark away"></i></a>{{end}}</div>
+  {{else}}<p class="hint">Nothing marked.</p>{{end}}
+</div>{{end}}

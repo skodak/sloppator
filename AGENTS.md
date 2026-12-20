@@ -64,7 +64,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   is the config (nearest set one wins). Names are any text
   without `/`, 64 characters at most, unique among siblings (ignoring the case of a-z). Users name the levels; the app gives them no meaning.
 - **Prompt**: an item in a folder, shown as its image. Has versions, images, a
-  draft, a needs-work flag and optionally its own config. Addressed by id; the
+  draft and optionally its own config. Addressed by id; the
   title is only for show.
 - **Edit**: a prompt whose text says what to change in an image (`kind` `edit`, set when
   it is made, never changed). It begins with its **start image**, a copy of a file or of an
@@ -87,7 +87,9 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   else it is the first image.
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
   `config.json`: model, LoRAs, steps, guidance, negative prompt.
-  `default` names the one used where no folder or prompt sets one.
+  `default` names the one used where no folder or prompt sets one. Optionally a
+  colour (`color`, a fixed palette), shown as a strip on its images in the history,
+  to tell drafts from finals.
 
 ## How it works
 
@@ -100,7 +102,12 @@ job waits until it can run alone, before anything new starts (`gate.go`). Refuse
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
-queued again. Deleting an image drops the waiting jobs that start from it (Undo brings
+queued again. A third kind waits for good: the state `marked`, an image marked in the
+history (the box in a thumbnail's top right corner, or M) to be made again later with
+another image model. They wait until "Start" on the queue page, which queues them all
+at the end of the background lane with the model chosen there (remembered per browser):
+`replay` with `config_name`, the image's text, seed, size and LoRAs, the model's model,
+steps, guidance and negative prompt. Meant to run overnight. Edits cannot be marked. Deleting an image drops the waiting jobs that start from it (Undo brings
 them back); a running one finishes.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
@@ -201,8 +208,11 @@ Columns: folders, prompts, the prompt itself, history. Selecting replaces only
 what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
-browser); dragging a prompt onto it shows them until the drop. The queue status
-sits under the prompts, to be visible in both cases.
+browser); dragging a prompt onto it shows them until the drop. "Queue", above Settings
+in the folder column, shows the running image and what waits while it works, and ⧗ with
+the number of marked images (the ads stay under the prompts). It opens the queue page, at Marked when idle with marks,
+(`?queue=now`, `queuepage.go`), built like Settings: "Now" (running, waiting, recent)
+and "Marked" in the list.
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made.

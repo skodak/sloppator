@@ -384,15 +384,13 @@ func (s *Store) deleteWithImages(listQ string, arg any, del func(querier) error)
 // FolderCounts are what a folder row shows, for the folder itself only
 // (the tree view adds up its children).
 type FolderCounts struct {
-	Unseen, NeedsWork int
+	Unseen int
 }
 
 // AllFolderCounts returns the direct counts of every folder that has any.
 func (s *Store) AllFolderCounts() (map[int64]FolderCounts, error) {
-	rows, err := s.DB.Query(`SELECT p.folder_id,
-			(SELECT count(*) FROM images i WHERE i.prompt_id IN (SELECT id FROM prompts WHERE folder_id = p.folder_id) AND i.seen = 0),
-			sum(p.needs_work)
-		FROM prompts p GROUP BY p.folder_id`)
+	rows, err := s.DB.Query(`SELECT p.folder_id, count(*) FROM images i JOIN prompts p ON p.id = i.prompt_id
+		WHERE i.seen = 0 GROUP BY p.folder_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +399,7 @@ func (s *Store) AllFolderCounts() (map[int64]FolderCounts, error) {
 	for rows.Next() {
 		var id int64
 		var c FolderCounts
-		if err := rows.Scan(&id, &c.Unseen, &c.NeedsWork); err != nil {
+		if err := rows.Scan(&id, &c.Unseen); err != nil {
 			return nil, err
 		}
 		if c != (FolderCounts{}) {

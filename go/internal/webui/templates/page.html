@@ -12,18 +12,19 @@
   <div class="left">{{template "folders" .}}{{template "sidefoot" .}}</div>
   <div class="mid">
     {{if .Set}}{{template "setlist" .}}
+    {{else if .Sel.Queue}}{{template "qlist" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
     <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">+ Edit image</button>
     <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}{{end}}
-    {{template "status" .}}
     {{/* Filled by app.js while the queue works; outside the region, which is
          redrawn with every step. */}}
     <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><div><span></span></div><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
   </div>
   <main id="main">
   {{if .Set}}{{template "setpage" .}}
+  {{else if .Sel.Queue}}{{template "qpage" .}}
   {{else if .Collection}}
     {{template "collectionbar" .}}
     {{template "collhead" .}}
@@ -73,7 +74,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt or collection, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set)}}{{template "strip" .}}{{end}}
+  {{if not (or .Collection .Set .Sel.Queue)}}{{template "strip" .}}{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}

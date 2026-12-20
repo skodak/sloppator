@@ -22,7 +22,29 @@ const firstVersion = 6
 //
 // Foreign keys are off while the steps run, so a step may rebuild a table
 // (create new, copy, drop old, rename); they are checked before the commit.
-var upgrades = []string{}
+var upgrades = []string{
+	// 6 to 7: "needs work" is gone; images are marked to be made again later, as jobs
+	// that wait until started.
+	`ALTER TABLE prompts DROP COLUMN needs_work;
+	CREATE TABLE new_jobs (
+		id          INTEGER PRIMARY KEY,
+		group_id    INTEGER NOT NULL,
+		lane        TEXT    NOT NULL CHECK (lane IN ('chat','priority','background')),
+		state       TEXT    NOT NULL DEFAULT 'queued' CHECK (state IN ('marked','queued','running','done','failed','cancelled')),
+		position    REAL    NOT NULL,
+		prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
+		params      TEXT    NOT NULL CHECK (json_valid(params)),
+		error       TEXT,
+		attempts    INTEGER NOT NULL DEFAULT 0,
+		created_at  TEXT    NOT NULL,
+		started_at  TEXT,
+		finished_at TEXT
+	);
+	INSERT INTO new_jobs SELECT id, group_id, lane, state, position, prompt_id, params, error, attempts, created_at, started_at, finished_at FROM jobs;
+	DROP TABLE jobs;
+	ALTER TABLE new_jobs RENAME TO jobs;
+	CREATE INDEX jobs_queue ON jobs(lane, position) WHERE state = 'queued'`,
+}
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.
 var SchemaVersion = firstVersion + len(upgrades)

@@ -1997,3 +1997,53 @@ document.addEventListener('change', function (e) {
   document.getElementById('ad').toggleAttribute('data-off', !e.target.checked);
   dismissAds(false); // who ticks it wants to see them
 });
+
+// The box in the top right corner of an image (or M on the selected one) marks it to be
+// made again later with another image model (the queue page, Marked). It acts before
+// the image's own click, which would open it.
+function toggleMark(m) {
+  var id = m.dataset.mark;
+  fetch('/images/' + id + '/mark', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': document.body.dataset.csrf }
+  }).then(function (r) {
+    return r.text().then(function (t) {
+      if (!r.ok) { toast(t.trim() || 'Marking failed'); return; }
+      document.querySelectorAll('[data-mark="' + id + '"]').forEach(function (x) {
+        x.classList.toggle('on', t === '1');
+        x.setAttribute('aria-checked', String(t === '1'));
+      });
+    });
+  }, function () { toast('sloppator is not reachable.'); });
+}
+document.addEventListener('click', function (e) {
+  var m = e.target.closest && e.target.closest('[data-mark]');
+  if (!m) return;
+  e.preventDefault();
+  e.stopPropagation();
+  toggleMark(m);
+}, true);
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'm' && e.key !== 'M' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  var t = e.target;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
+  var d = document.getElementById('dlg');
+  if (d && d.open) return;
+  var m = document.querySelector('#strip .thumb.on [data-mark]');
+  if (m) { e.preventDefault(); toggleMark(m); }
+});
+// A select with data-remember keeps its choice in this browser.
+function rememberSelects() {
+  document.querySelectorAll('select[data-remember]:not([data-remembered])').forEach(function (s) {
+    s.dataset.remembered = '1';
+    try {
+      var v = localStorage.getItem(s.dataset.remember);
+      if (v && Array.prototype.some.call(s.options, function (o) { return o.value === v; })) s.value = v;
+    } catch (_) {}
+  });
+}
+document.addEventListener('change', function (e) {
+  var s = e.target;
+  if (s.matches && s.matches('select[data-remember]')) try { localStorage.setItem(s.dataset.remember, s.value); } catch (_) {}
+});
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, rememberSelects); });

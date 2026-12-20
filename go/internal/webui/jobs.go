@@ -48,6 +48,9 @@ func (j jobItem) What() string {
 	sp := j.Spec
 	switch sp.Origin {
 	case gen.Replay:
+		if sp.ConfigName != "" {
+			return fmt.Sprintf("make #%d again with %s", sp.SourceImageID, sp.ConfigName)
+		}
 		if len(sp.LoRAs) > 0 || sp.Settings != nil {
 			s := fmt.Sprintf("generate from #%d", sp.SourceImageID)
 			if sp.Seed != nil {
@@ -109,6 +112,7 @@ type queueView struct {
 	Waiting  int // how many of the prompt's are queued, also those not in Prompt
 	More     int // how many of them are not in Prompt
 	Failures int // recent failures shown
+	Marked   int // images waiting to be started by hand
 }
 
 // jobItems labels jobs with their prompts (one lookup per prompt).
@@ -184,6 +188,9 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	}
 	for _, n := range q.Counts {
 		q.Total += n
+	}
+	if q.Marked, err = s.st.MarkedCount(); err != nil {
+		return nil, err
 	}
 	if promptID != 0 {
 		jobs, err := s.st.PromptJobs(promptID)
@@ -1013,11 +1020,11 @@ func (s *Server) cancelled(w http.ResponseWriter, n int64) {
 // ---- batch
 
 type batchDialog struct {
-	FolderID   int64
-	Path       string
-	All, Needs int // prompts with text below, and those needing work
-	Sizes      []string
-	Error      string
+	FolderID int64
+	Path     string
+	All      int // prompts with text below
+	Sizes    []string
+	Error    string
 }
 
 func (s *Server) handleBatchDialog(w http.ResponseWriter, r *http.Request) {
@@ -1031,17 +1038,12 @@ func (s *Server) handleBatchDialog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	all, err := s.st.BatchPrompts(id, true, false)
+	all, err := s.st.BatchPrompts(id, true)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	d := batchDialog{FolderID: id, Path: path, All: len(all), Sizes: s.cfg().SizeList()}
-	for _, p := range all {
-		if p.NeedsWork {
-			d.Needs++
-		}
-	}
 	v := s.baseView(r)
 	v.Dialog = d
 	s.render(w, http.StatusOK, "batchdialog", v)
@@ -1055,7 +1057,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	prompts, err := s.st.BatchPrompts(id, r.PostFormValue("recursive") == "1", r.PostFormValue("needs_work") == "1")
+	prompts, err := s.st.BatchPrompts(id, r.PostFormValue("recursive") == "1")
 	if err != nil {
 		serverError(w, err)
 		return

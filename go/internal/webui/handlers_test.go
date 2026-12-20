@@ -91,7 +91,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
 	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<")
 	_ = body
-	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}, "needs_work": {"1"}}), 200, `value="Cat"`, "checked")
+	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}}), 200, `value="Cat"`)
 	must(t, c.act("/prompts/"+pid+"/config"+q, url.Values{"config": {"default"}}), 200, `id="runcfg"`, `value="default" selected`)
 	if rec := c.act("/prompts/"+pid+"/config"+q, url.Values{"config": {"nope"}}); rec.Code != 400 {
 		t.Errorf("unknown config: %d", rec.Code)
