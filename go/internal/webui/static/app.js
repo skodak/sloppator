@@ -391,7 +391,7 @@ document.addEventListener('mig:seldone', clearPicks);
 document.addEventListener('click', function (e) {
   if (!wide()) return;
   var a = e.target.closest('#strip .thumb');
-  if (!a) return;
+  if (!a || e.target.closest('[data-flag]')) return; // the flag is not a pick
   e.preventDefault();
   e.stopPropagation();
   pick(a, e.shiftKey);
@@ -2056,7 +2056,9 @@ document.addEventListener('keydown', function (e) {
   if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
   var d = document.getElementById('dlg');
   if (d && d.open) return;
-  var m = document.querySelector('#strip .thumb.on [data-flag]');
+  // Over the whole page the arrows move the focus, not the image shown.
+  var cur = wide() && document.querySelector('#strip .thumb:focus') || document.querySelector('#strip .thumb.on');
+  var m = cur && cur.querySelector('[data-flag]');
   if (m) { e.preventDefault(); toggleFlag(m); }
 });
 // A select or checkbox with data-remember keeps its choice in this browser.
@@ -2094,3 +2096,10 @@ function watchTools() {
   if (t) toolsObs.observe(t);
 }
 ['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, watchTools); });
+
+// Moving by keys: what the mouse shows by hovering goes until it moves again, so that only
+// the image the keys are on shows its flag.
+document.addEventListener('keydown', function (e) {
+  if (/^Arrow|^Page|^Home$|^End$/.test(e.key)) document.documentElement.classList.add('bykeys');
+}, true);
+document.addEventListener('mousemove', function () { document.documentElement.classList.remove('bykeys'); }, { passive: true });

@@ -574,7 +574,7 @@ dialog:has(.queue){width:min(680px,94vw)}
 
 /* The flag (top right), and the colour of the image model (bottom right). */
 .thumb .flag{position:absolute;top:4px;right:8px;width:22px;height:22px;border-radius:50%;background:rgb(0 0 0/.45);box-shadow:0 0 2px #000;cursor:pointer;opacity:0}
-.thumb:hover .flag,.thumb .flag.on{opacity:1}.thumb .flag:hover{background:rgb(0 0 0/.65)}
+.thumb:hover .flag,.thumb .flag.on,.wide .thumb:focus .flag{opacity:1}.bykeys .thumb:hover:not(:focus) .flag:not(.on){opacity:0}.thumb .flag:hover{background:rgb(0 0 0/.65)}
 .thumb .flag::after{content:"";position:absolute;inset:4px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}
 .thumb .flag.on{background:var(--acc)}.thumb .flag.on::after{background:var(--onacc)}
 .thumb:has(.flag) .dot{right:34px;top:10px}
