@@ -18,6 +18,21 @@ Unusual things are meant: they are no contradiction.
 Give each person one paragraph.
 The image model adds people when one person's description is spread over the prompt, and moves details from one to another. Start with how many people there are and who they are, such as "Two people: a young woman and an old man." Then give each person one paragraph with all about them: looks, clothes, pose, expression, what they do. Call each the same way every time. What one person does with or towards another goes into the paragraph of the one who does it. The scene itself (place, framing, camera, light, animals, things) is a paragraph without people. Say each thing once. Keep the wording: only move sentences and parts of them, and add no new person, detail or style.
 
+## Say what is there
+
+Say what is there, not what isn't.
+The image model draws what the prompt names, even after "no", "without", "not" or "instead of". Find every such phrase and say what is there instead, or delete it when nothing needs saying. Examples: "a street with no cars" becomes "an empty street", "a man without a hat" becomes "a bareheaded man", "no people" is deleted. Change nothing else.
+
+## Say what the hands do
+
+Say what every hand does.
+The image model invents hands that are not described, and draws too many. For every person whose hands can be seen, say what each hand does, holds or rests on, in a few plain words, fitting the pose and the action. Hands said to be hidden stay hidden. Invent no new objects unless a hand needs something to hold. Change nothing else.
+
+## Left and right in the picture
+
+Make left and right mean the picture.
+"Her left hand" can be read as the left of the picture or of the person, and the image model guesses. Turn every left and right into the side of the picture the viewer sees, such as "on the left of the picture" or "the hand on the right of the picture". Work it out from which way each person faces. Facing the camera, a person is mirrored: their right hand, arm or side is on the left of the picture, their left one on the right of the picture. Seen from behind, their right is on the right of the picture. Where the way they face is not said, keep the words as they are. Check every one again before answering. Change nothing else.
+
 ## Fix the faces
 
 Make the faces clear.
