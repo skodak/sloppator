@@ -39,6 +39,7 @@ mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
       </select></label>
     {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.SmallChat}}</p>{{end}}
   </div>
+  <label class="chk"><input type="checkbox" data-ads> Show ads for sloppator while it works (in this browser)</label>
   <div class="btns"><span class="sp"></span><button type="button" class="go" data-dlgclose>Close</button></div>
 </div>
 {{end}}{{if .RunOOB}}{{template "runcfgadv" .}}{{end}}{{end}}

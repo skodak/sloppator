@@ -1664,3 +1664,83 @@ document.addEventListener('keydown', function (e) {
     if (on.length) tokSet(box, on[on.length - 1], false);
   }
 });
+
+// Sloppator advertises itself under the progress while the queue works: the lines of
+// slogans.txt in random order, each coming and going with a random effect.
+var ad = { every: 15000, text: '', look: 0, looks: 7, at: 0, busy: 0, bag: [], all: null };
+var adEffects = [
+  { opacity: 0 },
+  { transform: 'translateX(-110%)' },
+  { transform: 'translateY(110%)' },
+  { transform: 'translateY(-110%)' },
+  { transform: 'scale(0)' },
+  { transform: 'scale(4)', opacity: 0 },
+  { transform: 'rotate(360deg) scale(0)' },
+  { transform: 'perspective(300px) rotateX(90deg)' },
+  { transform: 'perspective(300px) rotateY(90deg)' },
+  { filter: 'blur(12px)', opacity: 0 },
+  { transform: 'skewX(60deg) translateX(110%)' },
+  { transform: 'scaleY(0) translateY(60px)', filter: 'blur(3px)' }, // melts
+];
+function adsOff() { try { return !!localStorage.getItem('mig.noads'); } catch (_) { return false; } }
+function adPlay(el, out) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+  var away = adEffects[Math.floor(Math.random() * adEffects.length)], here = {};
+  Object.keys(away).forEach(function (k) { here[k] = k === 'opacity' ? 1 : 'none'; });
+  return el.animate(out ? [here, away] : [away, here], { duration: 600, easing: out ? 'ease-in' : 'ease-out', fill: out ? 'forwards' : 'none' }).finished.catch(function () {});
+}
+function adNext() {
+  if (!ad.bag.length) {
+    ad.bag = ad.all.filter(function (x) { return x !== ad.text; });
+    for (var i = ad.bag.length - 1; i > 0; i--) { // shuffle
+      var j = Math.floor(Math.random() * (i + 1)), x = ad.bag[i];
+      ad.bag[i] = ad.bag[j];
+      ad.bag[j] = x;
+    }
+  }
+  var el = document.querySelector('#ad span'), first = !el.textContent;
+  ad.text = ad.bag.pop();
+  ad.at = Date.now();
+  (first ? Promise.resolve() : adPlay(el, true)).then(function () {
+    // Never the same colours twice in a row (.ad in app.css).
+    ad.look = (ad.look + 1 + Math.floor(Math.random() * (ad.looks - 1))) % ad.looks;
+    el.closest('.ad').dataset.look = ad.look;
+    el.textContent = ad.text;
+    el.getAnimations().forEach(function (a) { a.cancel(); });
+    adPlay(el, false);
+  });
+}
+function adTick() {
+  var box = document.getElementById('ad'), now = Date.now();
+  if (!box || document.hidden) return;
+  if (document.querySelector('#status .statusbtn:not(.idle)')) ad.busy = now;
+  // A few seconds longer, so that it does not blink between two images.
+  if (adsOff() || now - ad.busy > 3000) { box.hidden = true; return; }
+  if (!ad.all) {
+    ad.all = [];
+    fetch('/static/slogans.txt', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      ad.all = t.split('\n').filter(function (l) { return l.trim(); });
+    }, function () { ad.all = null; });
+  }
+  if (ad.all.length < 2) return;
+  var el = box.querySelector('span');
+  if (box.hidden) { box.hidden = false; el.textContent = ''; adNext(); return; }
+  if (now - ad.at > ad.every) adNext();
+}
+setInterval(adTick, 1000);
+// Another page: the same ad goes on, without an effect.
+document.addEventListener('htmx:afterSwap', function () {
+  var box = document.getElementById('ad'), c = document.querySelector('[data-ads]');
+  if (c) c.checked = !adsOff();
+  if (!box || !box.hidden || !ad.text || adsOff() || Date.now() - ad.busy > 3000) return;
+  box.dataset.look = ad.look;
+  box.querySelector('span').textContent = ad.text;
+  box.hidden = false;
+});
+function setAds(on) { try { localStorage.setItem('mig.noads', on ? '' : '1'); } catch (_) {} adTick(); }
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('[data-noads]')) return;
+  setAds(false);
+  toast('Ads removed, for free. If you miss them: Settings.', 5000);
+});
+document.addEventListener('change', function (e) { if (e.target.matches('[data-ads]')) setAds(e.target.checked); });

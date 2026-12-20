@@ -200,6 +200,9 @@ sits under the prompts, to be visible in both cases.
   have nothing to do.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
+- While the queue works, sloppator advertises itself under the progress: `static/slogans.txt`,
+  a line each, two or three lines high in the narrow column. Silly is right here. × or
+  Settings turns it off (kept per browser).
 - Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on
   blue (`--ai`) so that it does not pass for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.

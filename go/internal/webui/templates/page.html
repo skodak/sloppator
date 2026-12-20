@@ -16,6 +16,9 @@
     {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
     <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}
     {{template "status" .}}
+    {{/* Filled by app.js while the queue works; outside the region, which is
+         redrawn with every step. */}}
+    <div id="ad" class="ad" hidden><div><span></span></div><button type="button" data-noads title="Remove ads (free)" aria-label="Remove ads">×</button></div>
   </div>
   <main id="main">
   {{if .Collection}}
