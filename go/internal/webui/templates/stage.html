@@ -4,17 +4,18 @@
   {{/* Big icons beside the picture, top to bottom; delete alone at the bottom. */}}
   <div class="stagetools">
     <button type="button" class="fav" aria-pressed="{{.Favorite}}" hx-post="/images/{{.ID}}/favorite?{{($.Sel.WithImage .ID).Query}}"
-      hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-target="#stage" hx-swap="outerHTML" title="{{if .Favorite}}This is the prompt's tile image: click to go back to the newest one{{else}}Use this image as the prompt's tile{{end}}" aria-label="Prompt tile image">{{if .Favorite}}★{{else}}☆{{end}}</button>
-    <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">⤓</a>
-    <a class="dl" href="/img/{{.UUID}}" target="_blank" rel="noopener" title="Open this image in a new window" aria-label="Open this image in a new window">↗</a>
-    <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "stackicon"}}</button>
-    {{if not $start}}<button type="button" class="dl" hx-post="/images/{{.ID}}/edit" hx-swap="none" title="Edit this image: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this image in a new prompt">✎</button>{{end}}
-    <button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/info" hx-target="#dlgbody" hx-swap="innerHTML" title="All about this image: settings and prompt…" aria-label="About this image">ⓘ</button>
+      hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-target="#stage" hx-swap="outerHTML" title="{{if .Favorite}}This is the prompt's tile image: click to go back to the newest one{{else}}Use this image as the prompt's tile{{end}}" aria-label="Prompt tile image">{{template "ico-star"}}</button>
+    {{if not $start}}<button type="button" class="sflag{{if index $.Flagged .ID}} on{{end}}" data-flag="{{.ID}}" role="checkbox" aria-checked="{{if index $.Flagged .ID}}true{{else}}false{{end}}" title="Flag (F): the Flagged page, to make it again with another image model, add to a collection…" aria-label="Flag">{{template "ico-flag"}}</button>{{end}}
+    <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">{{template "ico-download"}}</a>
+    <a class="dl" href="/img/{{.UUID}}" target="_blank" rel="noopener" title="Open this image in a new window" aria-label="Open this image in a new window">{{template "ico-open"}}</a>
+    <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "ico-stack"}}</button>
+    {{if not $start}}<button type="button" class="dl" hx-post="/images/{{.ID}}/edit" hx-swap="none" title="Edit this image: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this image in a new prompt">{{template "ico-pen"}}</button>{{end}}
+    <button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/info" hx-target="#dlgbody" hx-swap="innerHTML" title="All about this image: settings and prompt…" aria-label="About this image">{{template "ico-info"}}</button>
     <span class="sp"></span>
-    {{if not $start}}<button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this image… (Delete key)">🗑</button>{{end}}
+    {{if not $start}}<button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this image… (Delete key)">{{template "ico-bin"}}</button>{{end}}
   </div>
   <div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="image {{.UUID}}"></a></div>
-  <div class="stageright"><button type="button" class="imgclose" data-imgtoggle title="Hide the image, to make room for the editor; a click on any image in the history shows it again" aria-label="Hide the image">×</button></div>
+  <div class="stageright"><button type="button" class="imgclose" data-imgtoggle title="Hide the image, to make room for the editor; a click on any image in the history shows it again" aria-label="Hide the image">{{template "ico-close"}}</button></div>
   </div>
   <div class="meta">
     {{/* Then the order of the line with Generate. Edits are not redrawn. */}}

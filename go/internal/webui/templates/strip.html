@@ -16,7 +16,7 @@
   <div class="verwrap" data-version="{{.ID}}">
   <div class="ver{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
     hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-include="#diffto" hx-target="#diff" hx-swap="outerHTML"{{if not .Current}} title="Compare with the current revision, or the one chosen over the comparison"{{end}}>
-    <div class="h"><button type="button" class="verexp" aria-expanded="false" aria-label="Show the prompt of rev{{.Number}}">▸</button><span class="v">rev{{.Number}}</span><span class="src">{{.Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
+    <div class="h"><button type="button" class="verexp" aria-expanded="false" aria-label="Show the prompt of rev{{.Number}}">▸</button><span class="v">rev{{.Number}}</span><span class="src">{{made .Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why">{{.}}</div>{{end}}
   </div>
   {{/* A sibling, not inside .ver: a click on it must not also open the diff. */}}

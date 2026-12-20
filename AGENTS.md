@@ -73,7 +73,8 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   next edits start from, NULL the start image.
 - **Version** ("revision" and "rev7" in everything the user sees; `version` in
   code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
-  `restore`, `cli`, `copy`) and a note. Made by "Save changes", by Generate when
+  `restore`, `cli`, `copy`; the history says "edited", "by AI" and so on, as `edit` would pass
+  for an edit of an image) and a note. Made by "Save changes", by Generate when
   the text differs and by Accept (`restore` and `cli` are from older builds). An old one is
   generated with the selector beside Generate, or copied with "Copy to clipboard". Typing only autosaves the draft.
 - **Image**: belongs to one prompt and the version it was made from. Named by a
@@ -274,7 +275,8 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   over a remote desktop. A tile, Space or Enter opens whichever
   of the two was used last.
 - The actions on the image on the stage are big icons at its left, top to bottom and in more
-  columns where the height runs out (a grid), delete in the bottom left corner; the picture
+  columns where the height runs out (a grid), delete in the bottom left corner; drawn in
+  `templates/icons.html` with one line width, filled where a state is on (star, flag); the picture
   can still be made small; a big × at its top right hides it. Below it a line of what it was
   made from, each part a link.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they

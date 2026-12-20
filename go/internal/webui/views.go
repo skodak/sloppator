@@ -717,6 +717,13 @@ var funcs = template.FuncMap{
 	},
 	"when": func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
 	"secs": func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },
+	// made says how a revision came to be: "edit" would pass for an edit of an image.
+	"made": func(source string) string {
+		if m, ok := map[string]string{"edit": "edited", "ai": "by AI", "describe": "described", "restore": "restored", "cli": "from the command line", "copy": "copied"}[source]; ok {
+			return m
+		}
+		return source
+	},
 	"model": func(m string) string {
 		if i := strings.LastIndex(m, "/"); i >= 0 {
 			return m[i+1:]

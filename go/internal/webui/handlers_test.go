@@ -153,7 +153,7 @@ func TestBrowseAndEdit(t *testing.T) {
 		}
 	}
 	iq := q + "&image=" + itoa(img.ID)
-	must(t, c.act("/images/"+itoa(img.ID)+"/favorite"+iq, url.Values{"on": {"1"}}), 200, `aria-pressed="true"`, "★")
+	must(t, c.act("/images/"+itoa(img.ID)+"/favorite"+iq, url.Values{"on": {"1"}}), 200, `aria-pressed="true"`, `class="ico"`)
 	must(t, c.get("/"+iq), 200, `hx-get="/dlg/images/delete?`, "&amp;id="+itoa(img.ID))
 	must(t, c.get("/dlg/images/delete"+iq+"&id="+itoa(img.ID)), 200, "Delete this image?", `name="id" value="`+itoa(img.ID)+`"`)
 	rec = c.act("/images/delete"+iq, url.Values{"id": {itoa(img.ID)}})
