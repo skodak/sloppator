@@ -1,0 +1,47 @@
+package webui
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/skodak/sloppator/go/internal/config"
+)
+
+func TestImageInfo(t *testing.T) {
+	s, st := newTestServer(t)
+	g := 3.5
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Configs = map[string]config.Preset{"styled": {Model: "qwen", GuidanceScale: &g, NegativePrompt: "ugly <b>",
+		LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
+	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.MakeFolderPath("F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "config": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"7"}, "size": {"512x512"}}), 200)
+	drain(s)
+	imgs, _ := st.Images(p.ID)
+	path := "/dlg/image/" + itoa(imgs[0].ID) + "/info"
+	must(t, c.get("/"+q+"&image="+itoa(imgs[0].ID)), 200, path)
+	body := must(t, c.get(path), 200, "<dt>Guidance</dt><dd>3.5</dd>", "<dt>Steps</dt><dd>model&#39;s own</dd>", "ugly &lt;b&gt;", "a.safetensors ×0.8", "<dt>Seed</dt><dd>7</dd>",
+		"rev1 of #"+itoa(p.ID), imgs[0].File, "Seed: 7\n", "\nPrompt:\na fox\n\n in snow </div>")
+	if strings.Contains(body, "infonow") {
+		t.Error("differs from its own model")
+	}
+
+	// The model was changed since: the image keeps its own.
+	s.cfg().Configs["styled"] = config.Preset{Model: "qwen", Steps: 40}
+	must(t, c.get(path), 200, `<dd>3.5 <span class="infonow">(styled now: model&#39;s own)`, "(styled now: 40)", "(styled now: none)")
+	// A redraw tells where it is from.
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/upscale", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
+	drain(s)
+	imgs, _ = st.Images(p.ID)
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "image #"+itoa(imgs[1].ID)+", strength 0.5")
+	delete(s.cfg().Configs, "styled")
+	if body := must(t, c.get(path), 200, "styled (not in Settings any more)"); strings.Contains(body, "infonow") {
+		t.Error("compares with a model that is gone")
+	}
+	must(t, c.get("/dlg/image/999/info"), 404)
+}

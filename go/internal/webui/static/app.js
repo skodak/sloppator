@@ -255,8 +255,8 @@ function copyText(text, near) {
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-copytext]');
   if (!b) return;
-  var diff = b.closest('.diffpane');
-  var text = (diff ? diff.querySelector('.copytext') : b.closest('.dlgform').querySelector('.rotext')).textContent;
+  var box = b.closest('.diffpane, .dlgform');
+  var text = (box.querySelector('.copytext') || box.querySelector('.rotext')).textContent;
   function say(what) { // on the button: a toast would be under the dialog
     b.textContent = what;
     setTimeout(function () { b.textContent = 'Copy to clipboard'; }, 2000);
@@ -725,7 +725,7 @@ document.addEventListener('click', function (e) {
   if (b && e.detail === 0) stopJob(b);
 });
 
-// Hide image: the stage collapses to its info row so the editor gets the
+// Hide image: the stage goes with its info row, so the editor gets the
 // room. The class is on <html>, which no swap replaces, and is remembered.
 // Picking an image in the strip (click or arrows) shows it again.
 function imgHidden(on) {
@@ -880,7 +880,8 @@ document.addEventListener('keydown', function (e) {
 });
 try { if (localStorage.getItem('mig.noimg')) document.documentElement.classList.add('noimg'); } catch (_) {}
 document.addEventListener('click', function (e) {
-  if (e.target.closest('[data-imgtoggle]')) imgHidden(!document.documentElement.classList.contains('noimg'));
+  if (e.target.closest('[data-imgtoggle]')) imgHidden(true);
+  if (e.target.closest('#collection .cbar a')) imgHidden(false); // a link to one image
 });
 // Ask makes room for the answer to read. Hidden at the click and not when the
 // answer comes, so that the page does not move by itself.
@@ -893,6 +894,31 @@ function syncCount() {
   if (s && c) c.hidden = s.value.trim() !== '';
 }
 document.addEventListener('input', function (e) { if (e.target.id === 'gseeds') syncCount(); });
+// "Advanced": settings other than the model's for the next images. Unticked, the
+// fields are off, so nothing hidden is sent; ticked again, what was typed is back.
+function advFields() { return Array.prototype.slice.call(document.querySelectorAll('#advrow input:not([type=hidden])')); }
+function syncAdv() {
+  var c = document.getElementById('advon'), on = document.documentElement.classList.contains('adv');
+  if (!c) return;
+  c.checked = on;
+  document.querySelectorAll('#advrow input').forEach(function (i) { i.disabled = !on; });
+  document.querySelector('[data-advsave]').disabled = !advFields().some(function (i) { return i.value.trim(); });
+}
+try { if (localStorage.getItem('mig.adv')) document.documentElement.classList.add('adv'); } catch (_) {}
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'advon') {
+    document.documentElement.classList.toggle('adv', e.target.checked);
+    try { localStorage.setItem('mig.adv', e.target.checked ? '1' : ''); } catch (_) {}
+    syncAdv();
+  } else if (e.target.matches('.gconfig')) { // at once: a quick Generate must not send them with the other model
+    advFields().forEach(function (i) { i.value = ''; });
+    syncAdv();
+  }
+}, true);
+document.addEventListener('input', function (e) { if (e.target.closest('#advrow')) syncAdv(); });
+['DOMContentLoaded', 'htmx:afterSwap', 'htmx:oobAfterSwap', 'htmx:historyRestore'].forEach(function (type) {
+  document.addEventListener(type, syncAdv);
+});
 // Enter in a field of the generate bar (seeds, custom size) generates.
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return;

@@ -158,8 +158,7 @@ dialog:has(.addform){width:min(960px,94vw)}
 .big .stage{visibility:visible;position:fixed;inset:0 var(--stripw,236px) 0 0;z-index:3;background:var(--win)}
 .big .stage a{cursor:zoom-out}
 .noimg.big .stage{display:block} /* a hidden image is hidden again afterwards */
-.imgtoggle .show,.noimg .imgtoggle .hide{display:none}.noimg .imgtoggle .show{display:inline}
-.noimg .stage,.noimg .uuid,.noimg .split{display:none}.noimg .stagewrap{flex:none}
+.noimg:not(.big) .stagewrap,.noimg .stage,.noimg .split{display:none}
 .meta{display:flex;gap:10px;justify-content:center;color:var(--ink2);font-size:12px;padding:8px 0 2px;flex-wrap:wrap;align-items:center}
 .meta button{background:none;padding:0 4px;color:var(--ink2)}
 .meta :is(.seed,.info){padding:0;border-radius:3px}.meta :is(.seed,.info):hover{color:var(--acc);text-decoration:underline}
@@ -169,10 +168,11 @@ dialog:has(.addform){width:min(960px,94vw)}
    the rest. */
 .meta .dl:not(:has(+.dl)){margin-right:auto}
 .meta .dl .stackicon{display:block}
+.infolist{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
+.infolist dt{color:var(--ink2)}.infolist dd{margin:0;overflow-wrap:anywhere;user-select:text}.infonow{color:var(--warn)}
 .meta .dl{padding:0 4px;font-size:18px;line-height:20px;color:var(--ink2);text-decoration:none}.meta .dl:hover{color:var(--acc)}
 /* Used a lot, to go between writing and looking: a real button. */
 .meta .imgtoggle{margin-left:auto;min-width:112px;padding:6px 14px;background:var(--ctl);color:var(--ink);font-size:13px;font-weight:500}
-.uuid{text-align:center;color:var(--ink3);font:11px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all}
 
 /* editor */
 .split{flex:none;height:11px;margin:0 18px;cursor:row-resize;display:grid;place-items:center;touch-action:none}
@@ -182,18 +182,14 @@ dialog:has(.addform){width:min(960px,94vw)}
 /* While the image is dragged bigger or smaller (app.js). */
 .sizing,.sizing *{cursor:ns-resize!important;user-select:none}
 /* Never so tall that the image gets less than 160px. */
-/* The room at the bottom is for the link address browsers draw there. */
-.editor{padding:2px 18px 36px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:280px}
-.noimg .editor{flex:1 0 280px}
+.editor{padding:2px 18px 12px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:280px}
+.noimg .editor{flex:1 0 280px;padding-top:12px}
 /* No images yet: all the room is the editor's. */
 #main:has(.stage.empty) :is(.stagewrap,.split){display:none}
 #main:has(.stage.empty) .editor{flex:1 0 280px;padding-top:12px}
 .ed{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:10px 12px;
   font-size:14px;line-height:1.55;resize:none;width:100%;tab-size:4;flex:1 1 0;min-height:60px}
-.edbar{display:flex;gap:8px;align-items:center}
 .edstatus{color:var(--ink3);font-size:12px}.edstatus b{color:var(--warn);font-weight:500}
-.edbar{min-height:24px}
-.edbar button{font-size:12px;padding:1px 8px}
 .edstatus:not(.dirty)~button,.edstatus.first~#showbtn{display:none}
 button:disabled{opacity:.45;cursor:default;filter:none}
 
@@ -348,15 +344,22 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .statusbtn small{color:var(--ink2);font-size:11px}
 
 /* generate controls */
-.genbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.genbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--sep);border-radius:8px}
 .genbar select{background:var(--ctl);border:0;border-radius:6px;padding:4px 6px}
 .genbar input{padding:4px 8px}
-.gogroup{display:inline-flex;gap:8px;align-items:center}
+.gogroup{display:inline-flex;gap:8px;align-items:center;margin-left:auto}
 #genrev:empty{display:none}
 /* The × shows only while there is a seed to clear. */
 .seedbox{position:relative;display:inline-flex}.genbar .seedbox input{padding-right:26px}
 .seedbox button{position:absolute;right:4px;top:50%;translate:0 -50%;width:18px;height:18px;padding:0;border-radius:50%;line-height:16px;color:var(--ink2)}
 .seedbox input:placeholder-shown+button{display:none}
+/* "Advanced": a row of its own under the model's; .adv on <html> opens it */
+.advbtn{margin-left:auto}
+.advrow{display:none;flex-basis:100%;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--ink2)}
+.adv .advrow{display:flex}.advrow label{display:flex;gap:6px;align-items:center}
+.advlora{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.advneg{flex:1 1 16em;white-space:nowrap}.advneg input{flex:1;min-width:0}
+.gorow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
 .runcfg{display:contents}.genbar .gconfig{max-width:15em;text-overflow:ellipsis}
 .meta button{white-space:nowrap}
 
@@ -466,4 +469,4 @@ dialog:has(.queue){width:min(680px,94vw)}
 .aiprop{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px}
 .aidiff{background:var(--ai);border:1px solid var(--acc);border-radius:8px;flex:1 1 0;min-height:60px;max-height:none}
 .aidiff .ws{color:var(--ink2)}
-.editor:has(.aiprop) .ed,.editor:has(.aiprop) .edbar{display:none}
+.editor:has(.aiprop) .ed,.editor:has(.aiprop) :is(#edstatus,#showbtn,#savebtn){display:none}

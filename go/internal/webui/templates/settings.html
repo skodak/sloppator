@@ -41,7 +41,7 @@ mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
   </div>
   <div class="btns"><span class="sp"></span><button type="button" class="go" data-dlgclose>Close</button></div>
 </div>
-{{end}}{{if .RunOOB}}{{template "runcfg" .}}{{end}}{{end}}
+{{end}}{{if .RunOOB}}{{template "runcfgadv" .}}{{end}}{{end}}
 
 {{define "modeldialog"}}{{with .Dialog}}
 <form class="dlgform settings" data-withsel hx-post="/settings/model" hx-target="#dlgbody" hx-swap="innerHTML">

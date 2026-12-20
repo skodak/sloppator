@@ -38,7 +38,12 @@
         spellcheck="true" autocorrect="off" autocapitalize="off" autocomplete="off"
         placeholder="Describe the image, or ask AI above to write it from an idea.">
 {{.EditorText}}</textarea>
-      <div class="edbar">
+      <div class="genbar" id="genctl">
+        {{template "runcfg" .}}
+        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="random seeds" size="14" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one image per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
+        <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+        {{template "runadv" .}}
+        <div class="gorow">
         {{template "edstatus" .}}
         {{/* Shown only with unsaved changes (app.css), Show changes only
              when there is a revision to compare with. Outside the status line,
@@ -47,16 +52,11 @@
           hx-target="#dlgbody" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
           hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). Generate does it too.">Save changes</button>
-      </div>
-      <div class="genbar" id="genctl">
-        {{template "runcfg" .}}
-        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="random seeds" size="14" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one image per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
-        <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
-        <span class="sp"></span>
-        <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
-        <span class="gogroup">{{template "genrev" .}}
+        <span class="gogroup"><label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
+        {{template "genrev" .}}
         <button type="button" class="go" id="genbtn" hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
           hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">Generate</button></span>
+        </div>
       </div>
     </div>
   {{else}}

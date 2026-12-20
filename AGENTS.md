@@ -120,11 +120,15 @@ Ready-made requests (`ai/requests.md`, `# Name` and the text below) and the
 user's own (`instructions/requests.md` in the stash, "My AI requests…") are in the
 ⋮ menu beside the Ask field, with "Describe image". They only fill the field, to be changed before
 sending. Ask hides the image, to make room for the answer; it stays hidden until
-"Show image" or a click in the history. "Describe image" leaves it. A discarded or failed request comes back into it. Titles and version
+a click in the history (there is no other way back: "Hide image" takes its whole line). "Describe image" leaves it. A discarded or failed request comes back into it. Titles and version
 notes take a request's first line, so start one with a short line.
 
 **Generating.** Seeds are random or typed; a typed seed stays until cleared, to
-compare versions. The selector beside Generate draws an older revision as it is and leaves
+compare versions. "Advanced" changes steps, guidance, the negative
+prompt or LoRA strengths for the next images only (`gen.Override`, stored with the job);
+they apply while it is ticked, until another model is chosen, and can be saved as a new image model.
+ⓘ under an image lists all it was made from, and what its image model has now where that
+differs. The selector beside Generate draws an older revision as it is and leaves
 the editor alone; the button then names it, and typing goes back to "latest". Sizes come from `sizes` in the config file. Changing the model
 moves a size left at the default to the new default. Tiles in the
 history name their config when a prompt's images have several. Redraw (`upscale` in code

@@ -246,6 +246,20 @@ func (s *Server) handleModelDialog(w http.ResponseWriter, r *http.Request) {
 			d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale)})
 		}
 	}
+	if q.Get("copy") != "" { // with what "Advanced" changes
+		for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative} {
+			if v := strings.TrimSpace(q.Get(k)); v != "" {
+				*to = v
+			}
+		}
+		for i, path := range q["lora"] {
+			for j := range d.LoRAs {
+				if d.LoRAs[j].Path == path && i < len(q["scale"]) && strings.TrimSpace(q["scale"][i]) != "" {
+					d.LoRAs[j].Scale = q["scale"][i]
+				}
+			}
+		}
+	}
 	d.Old = q.Get("name")
 	if d.Name = d.Old; d.Old == "" && from != "" {
 		d.Name = from + " copy"
@@ -278,6 +292,28 @@ func number(s string) (float64, error) {
 	return f, nil
 }
 
+func parseSteps(s string) (int, error) {
+	if s == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > 200 {
+		return 0, errors.New("steps must be a number from 1 to 200, or empty")
+	}
+	return n, nil
+}
+
+func parseGuidance(s string) (*float64, error) {
+	if s == "" {
+		return nil, nil
+	}
+	g, err := number(s)
+	if err != nil || g < 0 {
+		return nil, errors.New("guidance must be a number, or empty")
+	}
+	return &g, nil
+}
+
 // preset reads the form; rows without a path are dropped.
 func (d modelDialog) preset() (config.Preset, error) {
 	p := config.Preset{Model: d.Model, DefaultSize: d.Size, NegativePrompt: d.Negative}
@@ -290,19 +326,12 @@ func (d modelDialog) preset() (config.Preset, error) {
 	if d.Size != "" && !config.ValidSize(d.Size) {
 		return p, fmt.Errorf("size %q: write it as WxH, e.g. 1024x1024", d.Size)
 	}
-	if d.Steps != "" {
-		n, err := strconv.Atoi(d.Steps)
-		if err != nil || n < 1 || n > 200 {
-			return p, errors.New("steps must be a number from 1 to 200, or empty")
-		}
-		p.Steps = n
+	var err error
+	if p.Steps, err = parseSteps(d.Steps); err != nil {
+		return p, err
 	}
-	if d.Guidance != "" {
-		g, err := number(d.Guidance)
-		if err != nil || g < 0 {
-			return p, errors.New("guidance must be a number, or empty")
-		}
-		p.GuidanceScale = &g
+	if p.GuidanceScale, err = parseGuidance(d.Guidance); err != nil {
+		return p, err
 	}
 	for _, l := range d.LoRAs {
 		path, err := config.CleanLoRA(l.Path)

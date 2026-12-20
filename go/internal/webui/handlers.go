@@ -556,7 +556,8 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 	if size := r.PostFormValue("size"); size != s.cfg().Configs[old].DefaultSize && (size == "custom" || slices.Contains(v.Sizes, size)) {
 		v.Size, v.CustomSize = size, r.PostFormValue("custom")
 	}
-	s.render(w, http.StatusOK, "runcfg", v)
+	v.AdvOOB = true
+	s.render(w, http.StatusOK, "runcfgadv", v)
 }
 
 // handlePromptUpdate saves the top bar: title, needs-work.

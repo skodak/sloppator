@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -99,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
 	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
 	p("POST /images/{id}/replay", s.handleImageReplay)
+	p("GET /dlg/image/{id}/info", s.handleImageInfo)
 	p("GET /dlg/image/{id}/redraw", s.handleRedrawDialog)
 	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
 	p("POST /images/{id}/upscale", s.handleImageUpscale)
@@ -226,12 +228,15 @@ type view struct {
 	Undo   string
 
 	Queue       *queueView
-	AI          *aiView  // the AI bar
-	Sizes       []string // size presets
-	DefaultSize string   // the prompt's config's default_size
-	Size        string   // the size selected: a preset or "custom"
+	AI          *aiView       // the AI bar
+	Sizes       []string      // size presets
+	Preset      config.Preset // the prompt's config
+	PresetName  string
+	DefaultSize string // the prompt's config's default_size
+	Size        string // the size selected: a preset or "custom"
 	CustomSize  string
 	RunOOB      bool // the model and size fields come along with a dialog
+	AdvOOB      bool // the advanced ones come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -414,7 +419,7 @@ func (s *Server) promptView(v *view) error {
 		return err
 	}
 	if preset, ok := s.cfg().Configs[cfgName]; ok {
-		v.DefaultSize = preset.DefaultSize
+		v.Preset, v.PresetName, v.DefaultSize = preset, cfgName, preset.DefaultSize
 	}
 	if v.DefaultSize != "" && !slices.Contains(v.Sizes, v.DefaultSize) {
 		v.Sizes = append([]string{v.DefaultSize}, v.Sizes...)

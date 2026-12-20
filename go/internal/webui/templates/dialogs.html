@@ -146,6 +146,19 @@
 </div>
 {{end}}{{end}}
 
+{{define "infodialog"}}{{with .Dialog}}{{$name := .Name}}
+<div class="dlgform infodlg">
+  <h2>About this image</h2>
+  <dl class="infolist">{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}</dd>{{end}}</dl>
+  <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div>
+  <div class="copytext" hidden>{{.Text}}</div>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-copytext title="Copy all of this as text">Copy to clipboard</button>
+    <button type="button" class="go" data-dlgclose autofocus>Close</button>
+  </div>
+</div>
+{{end}}{{end}}
+
 {{define "changesdialog"}}{{with .Dialog}}
 <div class="dlgform">
   <h2>Changes since rev{{.Number}}</h2>

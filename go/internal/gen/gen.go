@@ -36,18 +36,19 @@ const (
 )
 
 // Spec is one image to make. It is also what an image job stores as params.
-//   - generate: VersionID, ConfigName, Size, Seed;
+//   - generate: VersionID, ConfigName, Override, Size, Seed;
 //   - replay: SourceImageID, Seed (nil = the source's own);
 //   - upscale: SourceImageID, Size, Strength, Seed (nil = the source's own),
 //     ConfigName ("" = the source's own settings). The UI calls it "redraw": the size may stay the same.
 type Spec struct {
-	Origin        string   `json:"origin,omitempty"` // "" = generate
-	VersionID     int64    `json:"version_id,omitempty"`
-	ConfigName    string   `json:"config_name,omitempty"`
-	Size          string   `json:"size,omitempty"`
-	Seed          *int64   `json:"seed,omitempty"`
-	SourceImageID int64    `json:"source_image_id,omitempty"`
-	Strength      *float64 `json:"strength,omitempty"`
+	Origin        string    `json:"origin,omitempty"` // "" = generate
+	VersionID     int64     `json:"version_id,omitempty"`
+	ConfigName    string    `json:"config_name,omitempty"`
+	Override      *Override `json:"override,omitempty"`
+	Size          string    `json:"size,omitempty"`
+	Seed          *int64    `json:"seed,omitempty"`
+	SourceImageID int64     `json:"source_image_id,omitempty"`
+	Strength      *float64  `json:"strength,omitempty"`
 }
 
 // RandomSeed is a fresh seed in mlx-serve's range.
@@ -85,6 +86,9 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	}
 	preset, err := cfg.Preset(sp.ConfigName)
 	if err != nil {
+		return nil, err
+	}
+	if preset, err = sp.Override.Apply(preset); err != nil {
 		return nil, err
 	}
 	size := sp.Size

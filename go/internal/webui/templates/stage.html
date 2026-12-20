@@ -9,18 +9,18 @@
     <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">⤓</a>
     <a class="dl" href="/img/{{.UUID}}" target="_blank" rel="noopener" title="Open this image in a new window" aria-label="Open this image in a new window">↗</a>
     <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "stackicon"}}</button>
+    <button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/info" hx-target="#dlgbody" hx-swap="innerHTML" title="All about this image: settings and prompt…" aria-label="About this image">ⓘ</button>
     {{/* Then the order of the line with Generate. */}}
     <button type="button" class="info" hx-get="/dlg/version/{{.VersionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageVer}}</button>
     <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=model" hx-target="#dlgbody" hx-swap="innerHTML" title="{{.Model}}: redraw this image with another model…">{{.ConfigName}}</button>
     <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#dlgbody" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>
     <button type="button" class="seed" data-seed="{{.Seed}}" title="Use this seed for the next Generate">seed {{.Seed}}</button>
-    {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}
+    {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}{{with .NegativePrompt}}<span title="Negative prompt: {{.}}">negative</span>{{end}}
     {{if .LoRAs}}<span title="{{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}}">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</span>{{end}}
     <span>{{secs .Duration}}</span><span>{{when .CreatedAt}}</span>
     {{if ne .Origin "generate"}}<span>{{if eq .Origin "upscale"}}redrawn{{else}}{{.Origin}}{{end}}</span>{{end}}
-    <button type="button" class="imgtoggle" data-imgtoggle title="Hide or show the image to make room for the editor"><span class="hide">Hide image</span><span class="show">Show image</span></button>
+    <button type="button" class="imgtoggle" data-imgtoggle title="Make room for the editor; a click on any image in the history shows it again">Hide image</button>
   </div>
-  <div class="uuid" title="paste into search to find this image">{{.UUID}}</div>
 {{else}}
   <div class="stage empty">No images yet.</div>
 {{end}}

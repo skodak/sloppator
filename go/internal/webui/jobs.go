@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,6 +68,9 @@ func (j jobItem) What() string {
 	}
 	if sp.Seed != nil {
 		s += fmt.Sprintf(" seed %d", *sp.Seed)
+	}
+	if o := sp.Override.String(); o != "" {
+		s += ", " + o
 	}
 	return s
 }
@@ -297,6 +301,34 @@ func sizeFrom(r *http.Request) (string, error) {
 	return size, nil
 }
 
+// overrideFrom reads the fields of "Advanced"; nil when all are empty.
+func overrideFrom(form url.Values) (*gen.Override, error) {
+	f := func(k string) string { return strings.TrimSpace(form.Get(k)) }
+	o := &gen.Override{NegativePrompt: f("negative")}
+	var err error
+	if o.Steps, err = parseSteps(f("steps")); err != nil {
+		return nil, err
+	}
+	if o.GuidanceScale, err = parseGuidance(f("guidance")); err != nil {
+		return nil, err
+	}
+	paths, scales := form["lora"], form["scale"]
+	for i, p := range paths {
+		if i >= len(scales) || strings.TrimSpace(scales[i]) == "" {
+			continue
+		}
+		scale, err := number(scales[i])
+		if err != nil {
+			return nil, fmt.Errorf("strength of the LoRA: %w", err)
+		}
+		o.LoRAs = append(o.LoRAs, config.LoRA{Path: p, Scale: scale})
+	}
+	if o.Empty() {
+		return nil, nil
+	}
+	return o, nil
+}
+
 // handlePromptGenerate saves the editor text as a version when it differs
 // (every image's version is the exact text it was made from), then queues
 // one job per seed. With a version it draws that one instead.
@@ -349,8 +381,17 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if _, err := s.cfg().Preset(cfgName); err != nil {
+	preset, err := s.cfg().Preset(cfgName)
+	if err != nil {
 		fail(w, err)
+		return
+	}
+	over, err := overrideFrom(r.PostForm)
+	if err == nil {
+		_, err = over.Apply(preset)
+	}
+	if err != nil {
+		http.Error(w, "Advanced: "+err.Error()+".", http.StatusBadRequest)
 		return
 	}
 	if v.ID == 0 {
@@ -368,7 +409,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	var jobs []store.NewJob
 	for _, seed := range seeds {
 		seed := seed
-		jobs = append(jobs, store.NewJob{PromptID: id, Params: gen.Spec{VersionID: v.ID, ConfigName: cfgName, Size: size, Seed: &seed}})
+		jobs = append(jobs, store.NewJob{PromptID: id, Params: gen.Spec{VersionID: v.ID, ConfigName: cfgName, Override: over, Size: size, Seed: &seed}})
 	}
 	if _, err := s.st.Enqueue(lane, jobs); err != nil {
 		serverError(w, err)

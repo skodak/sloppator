@@ -10,7 +10,7 @@
   </template></button>
 </form>{{end}}
 
-{{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .Current}} first{{end}}">{{if .Dirty}}<b>Unsaved changes</b> (draft kept){{else if .Current}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
+{{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .Current}} first{{end}}">{{if .Dirty}}<b title="Kept as a draft, also when you leave">Unsaved changes</b>{{else if .Current}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
 
 {{/* Model and size of the next images. The size list follows the config. */}}
 {{define "runcfg"}}<span id="runcfg" class="runcfg"{{if .RunOOB}} hx-swap-oob="true"{{end}}>
@@ -24,6 +24,22 @@
     <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
   </select>
   <input name="custom" class="gcustom" placeholder="WxH" size="9" value="{{.CustomSize}}"{{if ne .Size "custom"}} hidden{{end}} autocomplete="off">
+</span>{{end}}
+
+{{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
+
+{{/* Changes for the next images only, while ticked (app.js turns the fields off).
+     Another model replaces all this, so they are gone then; the grey text is the
+     model's own value. */}}
+{{define "runadv"}}<span id="runadv" class="runcfg"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
+  <label class="chk advbtn" title="Other steps, guidance, negative prompt or LoRA strengths for the next images; unticked, the model's own"><input type="checkbox" id="advon" aria-controls="advrow"> Advanced</label>
+  <div id="advrow" class="advrow">
+    <label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
+    <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
+    {{range .Preset.LoRAs}}<label title="{{.Path}}"><span class="advlora">{{base .Path}}</span> <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA"></label>{{end}}
+    <label class="advneg">Negative prompt <input name="negative" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
+    <button type="button" data-advsave disabled hx-get="/dlg/model?copy={{.PresetName}}" hx-include="#advrow" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
+  </div>
 </span>{{end}}
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.
