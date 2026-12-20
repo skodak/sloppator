@@ -188,8 +188,10 @@ sits under the prompts, to be visible in both cases.
 - A collection takes the place of the prompt and the history: a page of numbered
   tiles to drag into order. A click, Space or Enter reads from that image in the
   slideshow, Esc comes back. "Add to collection" starts at the one changed last, so
-  that Enter is enough. "Add images…" on its page picks from the other side: by folder,
-  in the order of the clicks, across folders. History is newest first, a collection reads forward.
+  that Enter is enough. "Add images…" on its page splits it:
+  the images of one prompt, chosen from a tree, come to the right (`from` in the URL), to be
+  dragged to their place. One tile size for both, each half scrolls by itself;
+  "End editing" closes it. History is newest first, a collection reads forward.
   "Scroll" beside Read shows it as one long strip: all images of one width (+ and -,
   kept per browser), nothing between them. The mouse can pull it, for a poor wheel
   over a remote desktop. A tile, Space or Enter opens whichever

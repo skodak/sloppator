@@ -36,7 +36,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /logout", s.handleLogout)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -91,7 +91,8 @@ func (s *Server) Handler() http.Handler {
 	p("POST /collections/{id}/images/cover", s.handleCollectionCover)
 	p("POST /collections/{id}/images/remove", s.handleCollectionImageRemove)
 	p("POST /collections/{id}/images/restore", s.handleCollectionImageRestore)
-	p("GET /dlg/collection/{id}/add", s.handleCollectionAddDialog)
+	p("GET /dlg/collection/{id}/source", s.handleSourceDialog)
+	p("POST /collections/{id}/images/put", s.handleCollectionImagePut)
 	p("GET /dlg/collect", s.handleCollectDialog)
 	p("POST /collect", s.handleCollect)
 
@@ -133,6 +134,7 @@ func staticCache(next http.Handler) http.Handler {
 type sel struct {
 	Folder, Prompt, Image int64
 	Collection            int64  // shown instead of a prompt
+	From                  int64  // the prompt beside a collection, to take images from
 	Diff, To              int64  // versions compared; To 0 = the current one, also after a save
 	View                  string // how the comparison shows: "" ignores whitespace
 }
@@ -147,7 +149,7 @@ func parseSel(q url.Values) sel {
 		n, _ := strconv.ParseInt(q.Get(k), 10, 64)
 		return max(n, 0)
 	}
-	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Diff: id("diff"), To: id("to")}
+	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), From: id("from"), Diff: id("diff"), To: id("to")}
 }
 
 // Query renders the selection back as a query string; the With* helpers
@@ -165,6 +167,7 @@ func (s sel) Query() template.URL {
 	set("prompt", s.Prompt)
 	set("image", s.Image)
 	set("collection", s.Collection)
+	set("from", s.From)
 	set("diff", s.Diff)
 	set("to", s.To)
 	return template.URL(q.Encode())
@@ -211,6 +214,7 @@ type view struct {
 
 	Collection *store.Collection // shown instead of a prompt
 	Pages      []store.CollectionImage
+	Source     *source // beside it
 
 	Prompt     *store.Prompt
 	Inherited  string // the config the prompt inherits when it sets none
@@ -304,8 +308,11 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 			return v, err
 		default:
 			v.Collection, v.Prompt = &c, nil
-			v.Sel = sel{Folder: c.FolderID, Collection: c.ID}
+			v.Sel = sel{Folder: c.FolderID, Collection: c.ID, From: v.Sel.From}
 			if v.Pages, err = s.st.CollectionImages(c.ID); err != nil {
+				return v, err
+			}
+			if err := s.loadSource(&v); err != nil {
 				return v, err
 			}
 		}

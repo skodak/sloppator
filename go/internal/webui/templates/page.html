@@ -20,7 +20,8 @@
   <main id="main">
   {{if .Collection}}
     {{template "collectionbar" .}}
-    {{template "collection" .}}
+    {{template "collhead" .}}
+    <div class="cpanes">{{template "collection" .}}{{if .Source}}{{template "source" .}}{{end}}</div>
   {{else if .Prompt}}
     {{template "promptbar" .}}
     {{template "stage" .}}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -322,33 +323,76 @@ func (s *Server) handleCollect(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// addDialog picks images for a collection from the prompts of a folder. The
-// picks are kept by the page (app.js), so they may come from several folders.
-type addDialog struct {
-	ID      int64
-	Name    string
-	Folders []addFolder
-	Prompts []addPrompt
+// source is the prompt shown beside a collection, to drag its images over.
+type source struct {
+	Prompt store.Prompt
+	Name   string
+	Images []sourceImage // newest first, as in the history
 }
 
-type addFolder struct {
-	folderRow
-	Images int
-}
-
-type addPrompt struct {
-	Prompt store.PromptSummary
-	Images []addImage
-}
-
-type addImage struct {
+type sourceImage struct {
 	store.Image
-	In bool // in the collection already
+	Ver int
+	In  bool // in the collection already
 }
 
-// handleCollectionAddDialog renders the dialog or, with ?folder=, only the
-// images of another folder.
-func (s *Server) handleCollectionAddDialog(w http.ResponseWriter, r *http.Request) {
+// loadSource fills v.Source from v.Sel.From; a prompt that is gone closes it.
+func (s *Server) loadSource(v *view) error {
+	p, err := s.st.Prompt(v.Sel.From)
+	if errors.Is(err, store.ErrNotFound) {
+		v.Sel.From = 0
+		return nil
+	} else if err != nil {
+		return err
+	}
+	src := &source{Prompt: p}
+	in := map[int64]bool{}
+	for _, page := range v.Pages {
+		in[page.ID] = true
+	}
+	versions, err := s.st.Versions(p.ID)
+	if err != nil {
+		return err
+	}
+	text := ""
+	if len(versions) > 0 {
+		text = versions[0].Text
+	}
+	src.Name = cmp.Or(p.Title, strings.TrimSpace(text), "#"+strconv.FormatInt(p.ID, 10))
+	number := map[int64]int{}
+	for _, ver := range versions {
+		number[ver.ID] = ver.Number
+	}
+	images, err := s.st.Images(p.ID)
+	if err != nil {
+		return err
+	}
+	for _, img := range images {
+		src.Images = append(src.Images, sourceImage{img, number[img.VersionID], in[img.ID]})
+	}
+	v.Source = src
+	return nil
+}
+
+// sourceNode is a folder in the tree to choose a prompt from. Folders and
+// prompts without images are left out.
+type sourceNode struct {
+	Name    string
+	Open    bool
+	Prompts []sourceChoice
+	Kids    []sourceNode
+}
+
+type sourceChoice struct {
+	store.PromptSummary
+	URL      string
+	Selected bool
+}
+
+// openAll is up to how many prompts the whole tree starts open.
+const openAll = 30
+
+func (s *Server) handleSourceDialog(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	c, err := s.st.Collection(id)
 	if err != nil {
@@ -356,71 +400,72 @@ func (s *Server) handleCollectionAddDialog(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	v := s.baseView(r)
-	d := addDialog{ID: id, Name: collectionName(c)}
-	err = func() error {
-		pages, err := s.st.CollectionImages(id)
-		if err != nil {
-			return err
-		}
-		in := map[int64]bool{}
-		for _, p := range pages {
-			in[p.ID] = true
-		}
-		counts, err := s.st.ImagesByFolder()
-		if err != nil {
-			return err
-		}
-		all, err := s.st.AllFolders()
-		if err != nil {
-			return err
-		}
-		// Start where the last image came from, else beside the collection,
-		// else anywhere there is something.
-		folder, asked := v.Sel.Folder, v.Sel.Folder != 0
-		if !asked {
-			folder = c.FolderID
-			if len(pages) > 0 {
-				folder = pages[len(pages)-1].FolderID
-			}
-		}
-		rows := flattenFolders(all, nil, 0)
-		if !asked && counts[folder] == 0 {
-			if i := slices.IndexFunc(rows, func(f folderRow) bool { return counts[f.ID] > 0 }); i >= 0 {
-				folder = rows[i].ID
-			}
-		}
-		for _, f := range rows {
-			f.Selected = f.ID == folder
-			d.Folders = append(d.Folders, addFolder{f, counts[f.ID]})
-		}
-		prompts, err := s.st.Prompts(folder)
-		if err != nil {
-			return err
-		}
-		for _, p := range prompts {
-			images, err := s.st.Images(p.ID)
-			if err != nil {
-				return err
-			}
-			if len(images) == 0 {
-				continue
-			}
-			ap := addPrompt{Prompt: p}
-			for _, img := range images {
-				ap.Images = append(ap.Images, addImage{img, in[img.ID]})
-			}
-			d.Prompts = append(d.Prompts, ap)
-		}
-		return nil
-	}()
+	tree, err := s.sourceTree(c, v.Sel.From)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	v.Dialog = d
-	name := "collectionadd"
-	if v.Sel.Folder != 0 {
-		name = "addlist"
+	v.Dialog = tree
+	s.render(w, http.StatusOK, "sourcedialog", v)
+}
+
+func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error) {
+	// Start at the prompt shown, else where the last image came from.
+	folder := c.FolderID
+	if from == 0 {
+		pages, err := s.st.CollectionImages(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if n := len(pages); n > 0 {
+			from = pages[n-1].PromptID
+		}
 	}
-	s.render(w, http.StatusOK, name, v)
+	if p, err := s.st.Prompt(from); err == nil {
+		folder = p.FolderID
+	}
+	all, err := s.st.AllFolders()
+	if err != nil {
+		return nil, err
+	}
+	prompts := map[int64][]sourceChoice{}
+	total := 0
+	for _, f := range all {
+		ps, err := s.st.Prompts(f.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range ps {
+			if p.Images > 0 {
+				prompts[f.ID] = append(prompts[f.ID], sourceChoice{p, sel{Folder: c.FolderID, Collection: c.ID, From: p.ID}.URL(), p.ID == from})
+				total++
+			}
+		}
+	}
+	var walk func(parent int64) []sourceNode
+	walk = func(parent int64) (out []sourceNode) {
+		for _, f := range all {
+			if f.ParentID.Int64 != parent {
+				continue
+			}
+			n := sourceNode{Name: f.Name, Prompts: prompts[f.ID], Kids: walk(f.ID)}
+			n.Open = total <= openAll || f.ID == folder || slices.ContainsFunc(n.Kids, func(k sourceNode) bool { return k.Open })
+			if len(n.Prompts) > 0 || len(n.Kids) > 0 {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	return walk(0), nil
+}
+
+// handleCollectionImagePut takes an image dragged over from a prompt.
+func (s *Server) handleCollectionImagePut(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	index, err := strconv.Atoi(r.PostFormValue("index"))
+	if err != nil {
+		http.Error(w, "Where to?", http.StatusBadRequest)
+		return
+	}
+	s.collectionDone(w, s.st.PutInCollection(id, formID(r, "image"), index))
 }

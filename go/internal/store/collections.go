@@ -341,27 +341,45 @@ func putBack(tx querier, image int64, places []Place) error {
 
 // MoveInCollection puts an image at index among the others.
 func (s *Store) MoveInCollection(id, image int64, index int) error {
+	return s.editCollection(id, func(tx querier) error { return placeAt(tx, id, image, index, false) })
+}
+
+// PutInCollection is MoveInCollection that also takes an image that is not in
+// the collection yet.
+func (s *Store) PutInCollection(id, image int64, index int) error {
 	return s.editCollection(id, func(tx querier) error {
-		ids, err := idList(tx, `SELECT image_id FROM collection_images WHERE collection_id = ? ORDER BY position, image_id`, id)
-		if err != nil {
+		if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, image)); err != nil {
 			return err
 		}
-		others := make([]int64, 0, len(ids))
-		for _, x := range ids {
-			if x != image {
-				others = append(others, x)
-			}
+		return placeAt(tx, id, image, index, true)
+	})
+}
+
+func placeAt(tx querier, id, image int64, index int, add bool) error {
+	ids, err := idList(tx, `SELECT image_id FROM collection_images WHERE collection_id = ? ORDER BY position, image_id`, id)
+	if err != nil {
+		return err
+	}
+	others := make([]int64, 0, len(ids))
+	for _, x := range ids {
+		if x != image {
+			others = append(others, x)
 		}
-		if len(others) == len(ids) {
+	}
+	if len(others) == len(ids) {
+		if !add {
 			return ErrNotFound
 		}
-		for i, x := range insertAt(others, index, image) {
-			if _, err := tx.Exec(`UPDATE collection_images SET position = ? WHERE collection_id = ? AND image_id = ?`, i, id, x); err != nil {
-				return err
-			}
+		if _, err := tx.Exec(`INSERT INTO collection_images (collection_id, image_id, position) VALUES (?, ?, ?)`, id, image, len(ids)); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	for i, x := range insertAt(others, index, image) {
+		if _, err := tx.Exec(`UPDATE collection_images SET position = ? WHERE collection_id = ? AND image_id = ?`, i, id, x); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetCover picks the front page, or goes back to the first image.
@@ -392,23 +410,4 @@ const (
 func (s *Store) InCollections(by string, id int64) (n int, err error) {
 	err = s.DB.QueryRow(`SELECT count(*) FROM images WHERE `+by+` = ? AND id IN (SELECT image_id FROM collection_images)`, id).Scan(&n)
 	return
-}
-
-// ImagesByFolder counts the images of the prompts in each folder.
-func (s *Store) ImagesByFolder() (map[int64]int, error) {
-	rows, err := s.DB.Query(`SELECT p.folder_id, count(*) FROM images i JOIN prompts p ON p.id = i.prompt_id GROUP BY p.folder_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]int{}
-	for rows.Next() {
-		var folder int64
-		var n int
-		if err := rows.Scan(&folder, &n); err != nil {
-			return nil, err
-		}
-		out[folder] = n
-	}
-	return out, rows.Err()
 }

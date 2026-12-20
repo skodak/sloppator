@@ -341,6 +341,26 @@ document.addEventListener('htmx:afterSwap', function () {
 });
 document.addEventListener('DOMContentLoaded', showSelected);
 document.addEventListener('htmx:historyRestore', showSelected);
+// The halves of a collection's page stay where they were, also when the whole page
+// comes anew with another prompt beside it.
+var paneWas = {};
+function eachPane(f) {
+  ['collection', 'source'].forEach(function (id) {
+    var c = document.getElementById(id);
+    if (c) f(id, c, c.dataset.collection || c.dataset.from);
+  });
+}
+document.addEventListener('htmx:beforeSwap', function () {
+  paneWas = {};
+  eachPane(function (id, c, what) { paneWas[id] = { el: c, what: what, top: c.scrollTop }; });
+});
+document.addEventListener('htmx:afterSwap', function () {
+  eachPane(function (id, c, what) {
+    var was = paneWas[id];
+    if (was && was.el !== c && was.what === what) c.scrollTop = was.top;
+  });
+  paneWas = {};
+});
 // The height of the strip's heading: what sticks below it needs to know.
 var headSize = new ResizeObserver(function (es) {
   document.documentElement.style.setProperty('--striph', es[es.length - 1].target.offsetHeight + 'px');
@@ -539,7 +559,8 @@ document.addEventListener('click', function (e) {
 // Drag and drop. Folders: drop on a folder's top or bottom quarter to put it
 // before or after, on the middle to move it inside; on the Folders heading
 // for the top level. Prompts and collections: drop on another to reorder, on a
-// folder to move it there. The images of a collection (cimage): on each other.
+// folder to move it there. The images of a collection (cimage): on each other;
+// those of the prompt beside it (simage): among them.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -553,15 +574,18 @@ function post(url, values) {
   }, function () { toast('sloppator is not reachable.'); });
 }
 function clearDrop() {
-  document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(function (x) {
-    x.classList.remove('drop-before', 'drop-after', 'drop-into');
+  document.querySelectorAll('.drop-before,.drop-after,.drop-into,.drop-v').forEach(function (x) {
+    x.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-v');
   });
 }
 // zone is where on target the pointer is: before | after | into.
+function isPage(kind) { return kind === 'cimage' || kind === 'simage'; }
 function isItem(kind) { return kind === 'prompt' || kind === 'collection'; }
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
-  if (kind === 'cimage') return e.clientX < r.left + r.width / 2 ? 'before' : 'after';
+  if (target.id === 'collection') return 'into'; // the first one
+  if (isPage(kind) && oneColumn()) return y < 0.5 ? 'before' : 'after';
+  if (isPage(kind)) return e.clientX < r.left + r.width / 2 || e.clientY < r.top ? 'before' : 'after';
   if (target.dataset.drop === 'top') return 'into';
   if (isItem(target.dataset.kind)) return y < 0.5 ? 'before' : 'after';
   if (isItem(kind)) return 'into'; // onto a folder
@@ -569,12 +593,35 @@ function zone(e, target, kind) {
 }
 function dropTarget(e) {
   if (!drag) return null;
+  if (isPage(drag.kind)) return pageTarget(e);
   var t = e.target.closest('[data-kind], [data-drop]');
   if (!t || t === drag.el) return null;
   if (drag.kind === 'folder' && isItem(t.dataset.kind)) return null;
-  if ((drag.kind === 'cimage') !== (t.dataset.kind === 'cimage')) return null;
+  if (isPage(t.dataset.kind)) return null;
   if (isItem(drag.kind) && t.dataset.drop === 'top') return null;
   return t;
+}
+// oneColumn: the images of the collection are under each other, so they are dropped
+// above or below one, not beside it.
+function oneColumn() {
+  var all = document.querySelectorAll('#collection .ctile');
+  return all.length > 0 && Array.prototype.every.call(all, function (x) { return x.offsetLeft === all[0].offsetLeft; }) &&
+    all[0].offsetWidth * 2 > document.querySelector('#collection .ctiles').clientWidth;
+}
+// pageTarget: the image of the collection under the pointer, or beside a gap the
+// nearest one; below them all the last. An empty collection itself.
+function pageTarget(e) {
+  var c = e.target.closest('#collection');
+  if (!c || !c.dataset.collection) return null;
+  var all = Array.prototype.slice.call(c.querySelectorAll('.ctile')), t = e.target.closest('.ctile'), best = Infinity;
+  if (!all.length) return c;
+  if (!t && all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) t = all[all.length - 1];
+  if (!t) all.forEach(function (x) {
+    var r = x.getBoundingClientRect();
+    var d = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+    if (d < best) { best = d; t = x; }
+  });
+  return t === drag.el ? null : t;
 }
 // Over the whole page the mouse picks images: a click that slips must not
 // drag the picture or its link away.
@@ -585,7 +632,7 @@ document.addEventListener('dragstart', function (e) {
   var el = e.target.closest && e.target.closest('[draggable="true"][data-kind]');
   if (!el) return;
   drag = { el: el, kind: el.dataset.kind, id: el.dataset.id };
-  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.effectAllowed = drag.kind === 'simage' ? 'copy' : 'move';
   e.dataTransfer.setData('text/plain', el.dataset.kind + ':' + el.dataset.id);
   el.classList.add('dragging');
 });
@@ -601,6 +648,7 @@ document.addEventListener('dragover', function (e) {
   if (!t) return;
   e.preventDefault();
   t.classList.add('drop-' + zone(e, t, drag.kind));
+  if (isPage(drag.kind) && oneColumn()) t.classList.add('drop-v');
 });
 // siblingIndex: where among the rows matching sel (minus the dragged one)
 // the target sits.
@@ -624,9 +672,9 @@ document.addEventListener('drop', function (e) {
     }
     if (String(parent) === d.id) return;
     post('/folders/' + d.id + '/move', { parent: parent, index: index });
-  } else if (d.kind === 'cimage') {
-    post('/collections/' + document.getElementById('collection').dataset.collection + '/images/move',
-      { image: d.id, index: siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });
+  } else if (isPage(d.kind)) {
+    post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
+      { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (t.dataset.kind === 'folder') {
     post('/' + d.kind + 's/' + d.id + '/move', { folder: t.dataset.id, index: 1e6 });
   } else if (isItem(t.dataset.kind)) {
@@ -1312,17 +1360,17 @@ function syncPages() {
   var page = document.getElementById('collection');
   if (!page) return;
   rootClass.remove('wide', 'big'); // left over from a prompt, by Back
-  var s = page.querySelector('.tilesize');
+  var s = document.querySelector('#collhead .tilesize');
   if (s) s.value = tileSize();
   if (tileSize() * (window.devicePixelRatio || 1) > 280) {
-    page.querySelectorAll('.ctile img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
+    document.querySelectorAll('.ctile>img[src$=".thumb"], .stile>img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
   }
 }
 ['DOMContentLoaded', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, syncPages);
 });
 document.addEventListener('keydown', function (e) {
-  if (!document.querySelector('#collection .ctile') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!document.querySelector('.ctile, .stile') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (document.querySelector('dialog[open], :popover-open') || e.target.closest('input, textarea, select, button, a')) return;
   var all = thumbs(), t = e.target.closest('.ctile'), next = null;
   if (e.key === ' ' || e.key === 'Enter' && t) openPages(t || all[0]);
@@ -1338,38 +1386,6 @@ document.addEventListener('keydown', function (e) {
   e.preventDefault();
   if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' }); }
 });
-// "Add images…" in a collection: the picks are fields of the form, so they outlive
-// a change of the folder.
-function syncAdd() {
-  var box = document.querySelector('[data-addpicks]');
-  if (!box) return;
-  var ids = Array.prototype.map.call(box.children, function (i) { return i.value; }), go = box.closest('form');
-  go.querySelectorAll('[data-addimg]').forEach(function (b) {
-    var i = ids.indexOf(b.dataset.addimg);
-    b.classList.toggle('picked', i >= 0);
-    b.dataset.n = i + 1;
-    if (!b.disabled) b.setAttribute('aria-pressed', String(i >= 0));
-  });
-  go = go.querySelector('[data-addgo]');
-  go.disabled = !ids.length;
-  go.textContent = ids.length ? 'Add ' + ids.length + (ids.length > 1 ? ' images' : ' image') : 'Add';
-}
-document.addEventListener('click', function (e) {
-  var b = e.target.closest('[data-addimg]');
-  if (!b) return;
-  var box = document.querySelector('[data-addpicks]');
-  var had = Array.prototype.find.call(box.children, function (i) { return i.value === b.dataset.addimg; });
-  if (had) had.remove();
-  else {
-    var i = document.createElement('input');
-    i.type = 'hidden';
-    i.name = 'id';
-    i.value = b.dataset.addimg;
-    box.appendChild(i);
-  }
-  syncAdd();
-});
-document.addEventListener('htmx:afterSwap', syncAdd);
 // The dialog that adds images: a new collection needs a name.
 document.addEventListener('change', function (e) {
   if (!e.target.matches('[data-collchoice]')) return;

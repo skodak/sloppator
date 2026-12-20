@@ -67,20 +67,31 @@ func TestCollectionPages(t *testing.T) {
 	must(t, c.get("/?folder="+itoa(g.ID)+"&collection=99"), 200, "Select a prompt or collection")
 	must(t, c.get("/col/collection?collection=99"), 200, "This collection is gone.")
 
-	// Its own dialog offers the images by folder, without those it has.
+	// A prompt beside it, chosen from a tree of those with images.
 	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	body = must(t, c.get("/dlg/collection/1/add"), 200, "Add images to Night — one", `" selected>Comic (4)`, "<h3>Hero</h3>",
-		`class="addthumb" data-addimg="`+itoa(img.ID)+`" aria-pressed="false"`)
-	if strings.Count(body, "addthumb in") != 3 {
+	none, _ := st.CreateEmptyPrompt(g.ID)
+	body = must(t, c.get("/dlg/collection/1/source"), 200, "<details open><summary>Comic</summary>", `class="srcrow on"`, "collection=1", "from="+itoa(p.ID), ">Hero</span>")
+	if strings.Contains(body, "from="+itoa(none.ID)+"&") || strings.Contains(body, "Story") {
+		t.Error("offers what has no images")
+	}
+	must(t, c.get("/dlg/collection/9/source"), 404)
+	body = must(t, c.get("/?collection=1&from="+itoa(p.ID)), 200, `id="collection"`, `data-from="`+itoa(p.ID)+`"`, "End editing", `<span class="srcname">Hero</span>`, `data-kind="simage" data-id="`+itoa(img.ID)+`"`)
+	if strings.Count(body, "stile in") != 3 || strings.Count(body, `data-kind="simage"`) != 1 {
 		t.Error("does not mark the three it has")
 	}
-	if body := must(t, c.get("/dlg/collection/1/add?folder="+itoa(g.ID)), 200, "No images in this folder."); strings.Contains(body, "<form") {
-		t.Error("another folder replaces the whole dialog")
+	if body := must(t, c.get("/?collection=1&from=99"), 200, "Add images…"); strings.Contains(body, `id="source"`) {
+		t.Error("shows a prompt that is gone")
 	}
-	must(t, c.get("/dlg/collection/9/add"), 404)
+	must(t, c.act("/collections/1/images/put", url.Values{"image": {itoa(img.ID)}, "index": {"1"}}), 204)
+	if order() != ids[2]+itoa(img.ID)+ids[0]+ids[1] {
+		t.Errorf("put: order %s", order())
+	}
+	if rec := c.act("/collections/1/images/put", url.Values{"image": {"99"}, "index": {"0"}}); rec.Code != 404 {
+		t.Errorf("put a missing image: %d", rec.Code)
+	}
 	if _, err := st.DeleteImage(img.ID); err != nil {
 		t.Fatal(err)
 	}

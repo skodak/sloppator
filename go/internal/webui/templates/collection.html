@@ -4,7 +4,7 @@
 
 {{define "collectionbar"}}<form class="top" hx-post="/collections/{{.Collection.ID}}" hx-trigger="change, submit" hx-swap="none">
   <label class="namelabel" for="ctitle">Collection:</label>
-  <input class="title" id="ctitle" name="title" value="{{.Collection.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off"{{if not (or .Collection.Title .Pages)}} autofocus{{end}}>
+  <input class="title" id="ctitle" name="title" value="{{.Collection.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off"{{if not (or .Collection.Title .Pages .Source)}} autofocus{{end}}>
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Collection menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/dlg/collection/{{.Collection.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
@@ -13,13 +13,22 @@
   </template></button>
 </form>{{end}}
 
-{{define "collection"}}<div id="collection" class="cpage" hx-get="/col/collection" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{with .Collection}} data-collection="{{.ID}}"{{end}}>
-{{if .Pages}}
-  <div class="chead"><button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
+{{/* The buttons, over both halves when a prompt is beside the collection. */}}
+{{define "collhead"}}<div id="collhead" hx-get="/col/collhead" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML">{{if or .Pages .Source}}
+  <div class="chead">{{if .Source}}<button type="button" class="go" data-endedit hx-get="/?folder={{.Sel.Folder}}&amp;collection={{.Sel.Collection}}" hx-target="body" hx-swap="innerHTML" hx-push-url="true">End editing</button>
+    <span class="srclabel">Images from</span>
+    <button type="button" class="srcpick" hx-get="/dlg/collection/{{.Sel.Collection}}/source?from={{.Source.Prompt.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Choose another prompt…"><span class="srcname">{{.Source.Name}}</span> ▾</button>
+    <span class="hint">Drag them from the right into the collection.</span>
+    {{else}}<button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
     <button type="button" class="go" data-scroll title="All images in one long strip; pull it with the mouse, Space goes on, + and - change the width, Esc ends">Scroll</button>
-    <button type="button" hx-get="/dlg/collection/{{.Collection.ID}}/add" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button>
-    <span class="hint">{{len .Pages}} image{{if ne (len .Pages) 1}}s{{end}}. Drag them into order; click one to read from there.</span><span class="sp"></span>
+    <button type="button" hx-get="/dlg/collection/{{.Collection.ID}}/source" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button>
+    <span class="hint">{{len .Pages}} image{{if ne (len .Pages) 1}}s{{end}}. Drag them into order; click one to read from there.</span>{{end}}<span class="sp"></span>
     <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Image size" title="Image size (+ and -)"></div>
+{{end}}</div>{{end}}
+
+{{define "collection"}}<div id="collection" class="cpage" hx-get="/col/collection" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{with .Collection}} data-collection="{{.ID}}"{{end}}>
+{{if or .Pages .Source}}
+  {{if not .Pages}}<div class="empty">Drag the first image here.</div>{{end}}
   <div class="ctiles">
   {{range $i, $p := .Pages}}<div class="ctile" id="page-{{.ID}}" tabindex="0" draggable="true" data-kind="cimage" data-id="{{.ID}}" data-image="{{.ID}}" aria-label="Page {{inc $i}}">
     <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>
@@ -33,34 +42,35 @@
   </div>
 {{else if .Collection}}
   <div class="empty"><div>No images yet.<br>
-    <button type="button" class="go" hx-get="/dlg/collection/{{.Collection.ID}}/add" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button><br>
+    <button type="button" class="go" hx-get="/dlg/collection/{{.Collection.ID}}/source" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button><br>
     Or add them while you look at a prompt, with {{template "stackicon"}} under its image.</div></div>
 {{else}}<div class="empty">This collection is gone.</div>{{end}}
 </div>{{end}}
 
-{{/* The picks are hidden fields of the form, in the order of the clicks; another
-     folder replaces only the list. */}}
-{{define "collectionadd"}}{{with .Dialog}}
-<form class="dlgform addform" hx-post="/collect" hx-swap="none">
-  <h2>Add images to {{.Name}}</h2>
-  <input type="hidden" name="collection" value="{{.ID}}">
-  <div data-addpicks hidden></div>
-  <label>From folder
-    <select name="folder" autofocus hx-get="/dlg/collection/{{.ID}}/add" hx-trigger="change" hx-target="#addlist" hx-swap="outerHTML">
-      {{range .Folders}}<option value="{{.ID}}"{{if .Selected}} selected{{else if not .Images}} disabled{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}{{if .Images}} ({{.Images}}){{end}}</option>{{end}}
-    </select></label>
-  {{template "addlist" $}}
-  <div class="btns"><span class="hint">Click them in reading order.</span><span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    <button class="go" data-addgo disabled>Add</button>
-  </div>
-</form>
-{{end}}{{end}}
+{{/* Beside the collection: the images of one prompt, to drag over. Both halves
+     have the same tile size and scroll on their own. */}}
+{{define "source"}}<div id="source" class="cpage" hx-get="/col/source" hx-trigger="mig:images from:body, mig:prompts from:body" hx-swap="outerHTML"{{with .Source}} data-from="{{.Prompt.ID}}"{{end}}>
+{{with .Source}}
+  {{if .Images}}<div class="ctiles">
+  {{range .Images}}<div class="stile{{if .In}} in{{end}}"{{if .In}} title="In the collection already"{{else}} draggable="true" data-kind="simage" data-id="{{.ID}}" title="Drag it into the collection"{{end}}>
+    <img src="/img/{{.UUID}}.thumb" alt="image {{.ID}}" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>
+    <div class="cbar">{{if .Favorite}}<span class="star">★</span>{{end}}<span>rev{{.Ver}}</span><span class="sp"></span>{{if .In}}<span>added</span>{{end}}</div>
+  </div>{{end}}
+  </div>{{else}}<div class="empty">This prompt has no images.</div>{{end}}
+{{else}}<div class="empty">This prompt is gone.</div>{{end}}
+</div>{{end}}
 
-{{define "addlist"}}<div id="addlist" class="addlist">{{range .Dialog.Prompts}}
-  <h3>{{label .Prompt}}</h3>
-  <div class="addthumbs">{{range .Images}}<button type="button" class="addthumb{{if .In}} in{{end}}" data-addimg="{{.ID}}"{{if .In}} disabled title="In the collection already"{{else}} aria-pressed="false"{{end}}><img src="/img/{{.UUID}}.thumb" alt="image {{.ID}}" loading="lazy">{{if .Favorite}}<i class="star">★</i>{{end}}</button>{{end}}</div>
-{{else}}<p class="hint">No images in this folder.</p>{{end}}</div>{{end}}
+{{define "sourcedialog"}}
+<div class="dlgform srcdlg">
+  <h2>Add images from which prompt?</h2>
+  <div class="srctree">{{range .Dialog}}{{template "sourcenode" .}}{{else}}<p class="hint">No prompt has images yet.</p>{{end}}</div>
+  <div class="btns"><span class="sp"></span><button type="button" data-dlgclose>Cancel</button></div>
+</div>
+{{end}}
+{{define "sourcenode"}}<details{{if .Open}} open{{end}}><summary>{{.Name}}</summary>
+  {{range .Prompts}}<a class="srcrow{{if .Selected}} on{{end}}" href="{{.URL}}" hx-boost="true"{{if .Selected}} autofocus{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="" loading="lazy">{{end}}<span class="srctext">{{label .PromptSummary}}</span><span class="hint">{{.Images}}</span></a>{{end}}
+  {{range .Kids}}{{template "sourcenode" .}}{{end}}
+</details>{{end}}
 
 {{define "removed"}}Taken out of the collection.
 <button type="button" hx-post="/collections/{{.Dialog.CollectionID}}/images/restore" hx-vals='{{json .Dialog.Vals}}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}
