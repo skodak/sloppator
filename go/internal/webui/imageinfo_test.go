@@ -38,7 +38,21 @@ func TestImageInfo(t *testing.T) {
 	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/upscale", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
 	drain(s)
 	imgs, _ = st.Images(p.ID)
-	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "image #"+itoa(imgs[1].ID)+", strength 0.5")
+	from := "image #" + itoa(imgs[1].ID)
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, from+", strength 0.5", from+"</span></a>, strength 0.5",
+		`href="/?folder=`+itoa(f.ID)+`&amp;image=`+itoa(imgs[1].ID)+`&amp;prompt=`+itoa(p.ID)+`"`, "/img/"+imgs[1].UUID+".thumb")
+	// An edit of a copy: the link leads to the other prompt, until that image is gone.
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit"+q, nil), 204)
+	ps, _ := st.Prompts(f.ID)
+	starts, _ := st.Images(ps[len(ps)-1].ID)
+	copied := "/dlg/image/" + itoa(starts[0].ID) + "/info"
+	must(t, c.get(copied), 200, "<dt>Copy of</dt>", `image=`+itoa(imgs[0].ID)+`&amp;prompt=`+itoa(p.ID)+`"`)
+	if _, err := st.DeleteImage(imgs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if body := must(t, c.get(copied), 200, "copy of image #"+itoa(imgs[0].ID)); strings.Contains(body, "infoimg") {
+		t.Error("links to a deleted image")
+	}
 	delete(s.cfg().Configs, "styled")
 	if body := must(t, c.get(path), 200, "styled (not in Settings any more)"); strings.Contains(body, "infonow") {
 		t.Error("compares with a model that is gone")

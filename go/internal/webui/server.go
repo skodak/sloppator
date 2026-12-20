@@ -124,15 +124,6 @@ func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Ser
 // uploadsDir holds images uploaded to be described, until their job ends.
 func (s *Server) uploadsDir() string { return filepath.Join(s.st.Dir, "uploads") }
 
-// stash is the data folder when it is not the default one, for the page to
-// show which sloppator this is.
-func (s *Server) stash() string {
-	if def, err := config.Dir(); err == nil && s.st.Dir == def {
-		return ""
-	}
-	return s.st.Dir
-}
-
 // settle runs a watcher pass now, after a change made by a request.
 func (s *Server) settle() { s.watch.tick() }
 

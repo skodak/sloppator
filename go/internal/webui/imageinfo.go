@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -16,7 +17,33 @@ import (
 
 // infoRow is one line about an image. Now is what its image model has today,
 // when that is something else.
-type infoRow struct{ Label, Value, Now string }
+type infoRow struct {
+	Label, Value, Now string
+	Image             *infoImage // what Value begins with
+}
+
+// infoImage is an image this one was made from, to open it.
+type infoImage struct{ URL, UUID, Name, Rest string }
+
+// sourceRow names another image. Its id is not taken again while an image made
+// from it exists: new ids are above all others.
+func (s *Server) sourceRow(label string, id int64, rest string) (infoRow, error) {
+	row := infoRow{Label: label, Value: fmt.Sprintf("image #%d", id)}
+	img, err := s.st.Image(id)
+	if errors.Is(err, store.ErrNotFound) {
+		row.Value += " (deleted)" + rest
+		return row, nil
+	} else if err != nil {
+		return row, err
+	}
+	p, err := s.st.Prompt(img.PromptID)
+	if err != nil {
+		return row, err
+	}
+	row.Image = &infoImage{URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: id}.URL(), UUID: img.UUID, Name: row.Value, Rest: rest}
+	row.Value += rest
+	return row, nil
+}
 
 type infoDialog struct {
 	Image store.Image
@@ -77,7 +104,13 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		return d, err
 	}
 	if img.Origin == "start" {
-		d.Rows = []infoRow{{Label: "Start image of", Value: promptName(p)}, {Label: "From", Value: orNone(ver.Note)},
+		from := infoRow{Label: "From", Value: orNone(ver.Note)}
+		if img.SourceImageID.Valid {
+			if from, err = s.sourceRow("Copy of", img.SourceImageID.Int64, ""); err != nil {
+				return d, err
+			}
+		}
+		d.Rows = []infoRow{{Label: "Start image of", Value: promptName(p)}, from,
 			{Label: "Size", Value: img.Size}, {Label: "Added", Value: img.CreatedAt.Local().Format("2 Jan 2006 15:04")}, {Label: "File", Value: img.File}}
 		return d, nil
 	}
@@ -95,7 +128,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		if !known || today == value {
 			today = ""
 		}
-		d.Rows = append(d.Rows, infoRow{label, value, today})
+		d.Rows = append(d.Rows, infoRow{Label: label, Value: value, Now: today})
 	}
 	name := img.ConfigName
 	if !known {
@@ -114,18 +147,26 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		d.Rows[i].Now = "files in another folder"
 	}
 	if source != 0 {
-		from := fmt.Sprintf("image #%d", source)
+		rest := ""
 		if req.Strength != nil {
-			from += ", strength " + num(*req.Strength)
+			rest = ", strength " + num(*req.Strength)
 		}
 		label := "Redrawn from"
 		if img.Origin == gen.Edit {
 			label = "Edited from"
 		}
-		add(label, from)
+		row, err := s.sourceRow(label, source, rest)
+		if err != nil {
+			return d, err
+		}
+		d.Rows = append(d.Rows, row)
 	}
 	if img.Origin == gen.Replay && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
-		add("Regenerated from", fmt.Sprintf("image #%d", img.SourceImageID.Int64))
+		row, err := s.sourceRow("Regenerated from", img.SourceImageID.Int64, "")
+		if err != nil {
+			return d, err
+		}
+		d.Rows = append(d.Rows, row)
 	}
 	title := "#" + strconv.FormatInt(p.ID, 10)
 	if p.Title != "" {

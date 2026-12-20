@@ -782,13 +782,21 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	to := sel{Folder: p.FolderID}
+	if p.Edits() { // back to the image it was made from
+		if img, err := s.st.StartSource(id); err == nil && img.PromptID != id {
+			if from, err := s.st.Prompt(img.PromptID); err == nil {
+				to = sel{Folder: from.FolderID, Prompt: from.ID, Image: img.ID}
+			}
+		}
+	}
 	if err := s.st.DeletePrompt(id); err != nil {
 		fail(w, err)
 		return
 	}
 	s.stopDeleted()
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID})
+	navigate(w, to)
 }
 
 // versionDialog confirms deleting one version of a prompt's text.

@@ -73,6 +73,7 @@ type settingsView struct {
 	Model       modelForm // of the page setModel
 	Requests    requestsForm
 	License     string // of the page setAbout
+	Stash       string // its folder, likewise
 	Sizes       sizesForm
 	Note, Error string
 }
@@ -207,7 +208,7 @@ func (s *Server) settingsView(v *view) {
 	}
 	if v.Sel.Settings == setAbout {
 		b, _ := staticFS.ReadFile("static/LICENSE.txt")
-		d.License = string(b)
+		d.License, d.Stash = string(b), s.st.Dir
 	}
 	def := c.DefaultName()
 	for name, p := range c.Configs {

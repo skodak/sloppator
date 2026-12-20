@@ -164,7 +164,7 @@
 {{define "infodialog"}}{{with .Dialog}}{{$name := .Name}}
 <div class="dlgform infodlg">
   <h2>About this image</h2>
-  <dl class="infolist">{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}</dd>{{end}}</dl>
+  <dl class="infolist">{{range .Rows}}<dt>{{.Label}}</dt><dd>{{with .Image}}<a class="infoimg" href="{{.URL}}" title="Open {{.Name}}"><img src="/img/{{.UUID}}.thumb" alt=""> <span class="link">{{.Name}}</span></a>{{.Rest}}{{else}}{{.Value}}{{end}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}</dd>{{end}}</dl>
   {{with .Image.Prompt}}<div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.}}</div>{{end}}
   <div class="copytext" hidden>{{.Text}}</div>
   <div class="btns"><span class="sp"></span>

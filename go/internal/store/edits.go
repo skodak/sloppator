@@ -139,6 +139,19 @@ func (s *Store) BaseImage(p Prompt) (Image, error) {
 	return startImage(s.DB, p.ID)
 }
 
+// StartSource is the image of the stash that an edit began with a copy of, or
+// ErrNotFound: it began with a file, or that image is gone.
+func (s *Store) StartSource(promptID int64) (Image, error) {
+	img, err := startImage(s.DB, promptID)
+	if err != nil {
+		return Image{}, err
+	}
+	if !img.SourceImageID.Valid {
+		return Image{}, ErrNotFound
+	}
+	return s.Image(img.SourceImageID.Int64)
+}
+
 // SetBase makes the next edits of the image's prompt start from it.
 func (s *Store) SetBase(imageID int64) error {
 	res, err := s.DB.Exec(`UPDATE prompts SET updated_at = ?2,

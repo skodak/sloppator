@@ -162,6 +162,21 @@ func TestEditInNewPrompt(t *testing.T) {
 		t.Error("no start image")
 	}
 	must(t, c.act("/prompts/"+itoa(n.ID)+"/copy", nil), 204)
+
+	// Deleting an edit goes back to the image it was made from, while there is one.
+	deleted := func(id int64, want sel) {
+		t.Helper()
+		rec := c.act("/prompts/"+itoa(id)+"/delete", nil)
+		must(t, rec, 204)
+		if got := rec.Header().Get("HX-Redirect"); got != want.URL() {
+			t.Errorf("went to %s, not %s", got, want.URL())
+		}
+	}
+	deleted(e.ID, sel{Folder: f.ID, Prompt: p.ID, Image: img.ID})
+	if _, err := st.DeleteImage(img.ID); err != nil {
+		t.Fatal(err)
+	}
+	deleted(n.ID, sel{Folder: f.ID})
 }
 
 func TestAIForEdits(t *testing.T) {

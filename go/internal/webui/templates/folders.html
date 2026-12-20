@@ -1,5 +1,5 @@
 {{define "folders"}}<nav class="col folders" id="folders" hx-get="/col/folders" hx-trigger="mig:prompts from:body, mig:seen from:body" hx-swap="outerHTML">
-  <div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><span class="app-name">Sloppator{{with .Stash}} <span class="stash" title="{{.}}">{{base .}}</span>{{end}}</span></div>
+  <div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><a class="app-name" href="/?settings=about" hx-boost="true" draggable="false" title="About Sloppator">Sloppator</a></div>
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>

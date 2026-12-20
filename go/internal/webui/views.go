@@ -222,7 +222,6 @@ func (s *Server) diffMode(r *http.Request) string {
 // view is what every template gets.
 type view struct {
 	Version string
-	Stash   string // the --stash folder; "" for the default one
 	Epoch   string
 	CSRF    string
 	Open    bool // no password set: nothing to log out of
@@ -295,7 +294,7 @@ type diffView struct {
 }
 
 func (s *Server) baseView(r *http.Request) view {
-	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
+	v := view{Version: s.version, Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
 	if v.Sel.Diff != 0 {
 		v.Sel.View = s.diffMode(r)
 	}

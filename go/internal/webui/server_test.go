@@ -261,8 +261,8 @@ func twoLogins(t *testing.T, port string) {
 	}
 	for s, st := range map[*Server]*store.Store{a: sa, b: sb} {
 		c.h = s.Handler()
-		// Also: the page names the folder, as it is not the default one.
-		if rec := c.get("/?folder=0"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `class="stash" title="`+st.Dir+`"`) {
+		// About names the folder.
+		if rec := c.get("/?settings=about"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "<code>"+st.Dir+"</code>") {
 			t.Errorf("port %s: %d", s.cfg().Web.Listen, rec.Code)
 		}
 	}
@@ -270,10 +270,6 @@ func twoLogins(t *testing.T, port string) {
 	name := a.cookie(sessionCookie)
 	if a.st.Dir = "/moved"; a.cookie(sessionCookie) != name {
 		t.Error("the cookie depends on the folder")
-	}
-	t.Setenv("HOME", "/nowhere")
-	if a.st.Dir = "/nowhere/.sloppator"; a.stash() != "" {
-		t.Error("the default folder is named")
 	}
 }
 
