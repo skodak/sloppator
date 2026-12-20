@@ -1027,6 +1027,7 @@ function refillSeeds() {
 }
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSeeds); });
 refillSeeds();
+document.addEventListener('DOMContentLoaded', refillAdv);
 // Settings. The folder one came from opens with the prompt that was open in it; a form with changes asks before they
 // are lost (capture phase: before htmx follows a link).
 function keepPlace() {
@@ -1096,10 +1097,34 @@ document.addEventListener('change', function (e) {
     syncAdv();
   } else if (e.target.matches('.gconfig')) { // at once: a quick Generate must not send them with the other model
     advFields().forEach(function (i) { i.value = ''; });
+    keepAdv();
     syncAdv();
   }
 }, true);
-document.addEventListener('input', function (e) { if (e.target.closest('#advrow')) syncAdv(); });
+document.addEventListener('input', function (e) { if (e.target.closest('#advrow')) { keepAdv(); syncAdv(); } });
+// What is typed there stays with its prompt until the tab closes, as the seeds do, for
+// the model it was typed for: another one, or other LoRAs, have other fields.
+var advs = {}; // by prompt id: {fields, values}
+try { advs = JSON.parse(sessionStorage.getItem('mig.adv')) || {}; } catch (_) {}
+function advKey() {
+  return advFields().map(function (i) { return i.name; }).concat(Array.prototype.map.call(document.querySelectorAll('#advrow input[type=hidden]'), function (i) { return i.value; })).join('\n');
+}
+function keepAdv(id) {
+  if (id === undefined) id = seedPrompt();
+  if (!id) return;
+  var values = id === seedPrompt() ? advFields().map(function (i) { return i.value; }) : [];
+  if (values.some(function (v) { return v.trim(); })) advs[id] = { fields: advKey(), values: values };
+  else delete advs[id];
+  try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
+}
+function refillAdv() {
+  var id = seedPrompt(), a = id && advs[id], f = advFields();
+  if (!a || !f.length || f.some(function (i) { return i.value; })) return;
+  if (a.fields !== advKey()) { keepAdv(id); return; } // another model now: they are gone
+  f.forEach(function (i, n) { i.value = a.values[n] || ''; });
+  syncAdv();
+}
+['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillAdv); });
 ['DOMContentLoaded', 'htmx:afterSwap', 'htmx:oobAfterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, syncAdv);
 });
@@ -1652,10 +1677,10 @@ document.addEventListener('htmx:beforeRequest', function (e) {
 // A new prompt can get the number of a deleted one, but not its text.
 document.addEventListener('htmx:beforeOnLoad', function (e) {
   var to = /[?&]prompt=(\d+)/.exec(e.detail.xhr.getResponseHeader('HX-Redirect') || '');
-  if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) { keepAsk(to[1], ''); keepSeeds(to[1], ''); }
+  if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) { keepAsk(to[1], ''); keepSeeds(to[1], ''); delete advs[to[1]]; keepAdv(to[1]); }
 });
 document.addEventListener('submit', function (e) {
-  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); } catch (_) {}
+  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
 });
 // The cursor outlives a refresh of the bar, which any AI job can cause.
 var typed = null;

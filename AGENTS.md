@@ -138,7 +138,8 @@ notes take a request's first line, so start one with a short line.
 **Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
 browser tab closes (`sessionStorage`, as the Ask field), to compare versions. "Advanced" changes steps, guidance, the negative
 prompt or LoRA strengths for the next images only (`gen.Override`, stored with the job);
-they apply while it is ticked, until another model is chosen, and can be saved as a new image model.
+they apply while it is ticked, until another model is chosen, and stay with the prompt
+as the seeds do, and can be saved as a new image model.
 ⓘ under an image lists all it was made from, and what its image model has now where that
 differs. The selector beside Generate draws an older revision as it is and leaves
 the editor alone; the button then names it, and typing goes back to "latest". Image models have
