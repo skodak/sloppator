@@ -187,7 +187,8 @@ sits under the prompts, to be visible in both cases.
   that Enter is enough. "Add images…" on its page picks from the other side: by folder,
   in the order of the clicks, across folders. History is newest first, a collection reads forward.
   "Scroll" beside Read shows it as one long strip: all images of one width (+ and -,
-  kept per browser), nothing between them. A tile, Space or Enter opens whichever
+  kept per browser), nothing between them. The mouse can pull it, for a poor wheel
+  over a remote desktop. A tile, Space or Enter opens whichever
   of the two was used last.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they
   have nothing to do.

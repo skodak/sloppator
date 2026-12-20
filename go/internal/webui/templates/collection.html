@@ -16,7 +16,7 @@
 {{define "collection"}}<div id="collection" class="cpage" hx-get="/col/collection" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{with .Collection}} data-collection="{{.ID}}"{{end}}>
 {{if .Pages}}
   <div class="chead"><button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
-    <button type="button" class="go" data-scroll title="All images in one long strip; Space goes on, + and - change the width, Esc ends">Scroll</button>
+    <button type="button" class="go" data-scroll title="All images in one long strip; pull it with the mouse, Space goes on, + and - change the width, Esc ends">Scroll</button>
     <button type="button" hx-get="/dlg/collection/{{.Collection.ID}}/add" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button>
     <span class="hint">{{len .Pages}} image{{if ne (len .Pages) 1}}s{{end}}. Drag them into order; click one to read from there.</span><span class="sp"></span>
     <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Image size" title="Image size (+ and -)"></div>

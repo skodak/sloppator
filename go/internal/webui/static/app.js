@@ -1228,8 +1228,30 @@ document.addEventListener('scroll', function (e) {
   if (stripOn() && e.target === stripEl('.scroller')) stripCount();
 }, true);
 document.addEventListener('pointermove', function (e) {
-  if (!stripOn()) return;
+  if (!stripOn() || stripEl('.scroller').classList.contains('held')) return;
   if (e.clientY >= window.innerHeight * 0.85) stripBar(null); else if (!stripEl('.showbox').classList.contains('quiet')) stripBar(1000);
+});
+// Pull the strip with the mouse, as a wheel can be poor over a remote desktop.
+// A finger does so by itself.
+document.addEventListener('pointerdown', function (e) {
+  var box = e.target.closest && e.target.closest('#scroll .scroller');
+  if (!box || e.button !== 0 || e.pointerType === 'touch' || e.clientX >= box.getBoundingClientRect().left + box.clientWidth) return; // its scrollbar
+  var y = e.clientY;
+  function move(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    box.scrollTop += y - ev.clientY;
+    y = ev.clientY;
+  }
+  function up(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    box.classList.remove('held');
+    box.removeEventListener('pointermove', move);
+    box.removeEventListener('lostpointercapture', up);
+  }
+  box.setPointerCapture(e.pointerId);
+  box.classList.add('held');
+  box.addEventListener('pointermove', move);
+  box.addEventListener('lostpointercapture', up); // released, cancelled or closed
 });
 // No key reaches the page underneath; the browser itself scrolls with Space,
 // the arrows, Page Up and Down, Home and End.

@@ -333,7 +333,8 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .showbar input[type=number]{width:4.6em;padding:3px 6px}
 @media(prefers-reduced-motion:reduce){.showbar{transition:none}}
 /* the long strip: one width for all, nothing between the images */
-.scroller{height:100%;overflow-y:auto;outline:none}
+.scroller{height:100%;overflow-y:auto;outline:none;user-select:none;-webkit-user-select:none}
+.showbox:not(.quiet) .scroller{cursor:grab}.showbox .scroller.held{cursor:grabbing}
 .longstrip{width:var(--strip,800px);max-width:100%;margin:0 auto}
 .longstrip img{display:block;width:100%;height:auto}
 
