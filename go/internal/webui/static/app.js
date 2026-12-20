@@ -722,7 +722,7 @@ document.addEventListener('pointerdown', function (e) {
 });
 // The big image: the stage covers everything but the history (.big on <html>),
 // which goes on working: clicks, arrows and swipes change the image. A click on
-// it, Esc or Space closes it. What it covers is hidden, so no key gets there.
+// the picture opens it; a click anywhere on it, Esc or Space closes it. What it covers is hidden, so no key gets there.
 function big() { return document.documentElement.classList.contains('big'); }
 function setBig(on) {
   var strip = document.getElementById('strip');
@@ -733,10 +733,11 @@ function setBig(on) {
 window.addEventListener('resize', function () {
   if (big()) document.documentElement.style.setProperty('--stripw', document.getElementById('strip').offsetWidth + 'px');
 });
-var bigShut = -1e9; // when a click closed it: the rest of a double click does nothing
+var bigClick = -1e9; // when a click opened or closed it: the rest of a double click does nothing
 window.addEventListener('click', function (e) {
-  if (big() && stageLink(e)) { setBig(false); bigShut = e.timeStamp; }
-  else if (!(e.detail > 1 && e.timeStamp - bigShut < 600)) return;
+  if (e.detail > 1 && e.timeStamp - bigClick < 600) ; // nothing
+  else if (big() && stageLink(e)) { setBig(false); bigClick = e.timeStamp; }
+  else return;
   e.preventDefault();
   e.stopPropagation();
 }, true);
@@ -756,7 +757,7 @@ document.addEventListener('keydown', function (e) {
     if (big() && (!document.querySelector('#stage .stage a') || document.querySelector('#diff .difftext'))) setBig(false);
   });
 });
-// Dragging the image itself does the same: down is bigger, up smaller. A press that hardly moves stays a click, which opens the image.
+// Dragging the image itself does the same: down is bigger, up smaller. A press that hardly moves stays a click, which makes it big.
 // <html> takes the pointer, as the stage can be replaced meanwhile.
 // The link fills the stage; the white beside the picture is no part of it.
 var sized = false; // the click at the end of such a drag does nothing
@@ -772,12 +773,18 @@ document.addEventListener('pointermove', function (e) {
   if (!a) return;
   var on = big() || onPicture(a, e);
   a.classList.toggle('beside', !on);
-  a.title = big() ? '' : on ? 'Click: open in a new window. Drag down or up: bigger or smaller.' : '';
+  a.title = big() ? '' : on ? 'Click: full view. Drag down or up: bigger or smaller.' : '';
 });
 ['click', 'auxclick'].forEach(function (type) { // aux: the middle button opens too
   document.addEventListener(type, function (e) {
     var a = stageLink(e);
-    if (a && e.detail && !onPicture(a, e)) e.preventDefault(); // detail 0: from the keyboard
+    if (!a) return;
+    if (e.detail && !onPicture(a, e)) { e.preventDefault(); return; } // detail 0: from the keyboard
+    // With a modifier or the middle button it is a link to the image.
+    if (type !== 'click' || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setBig(true);
+    bigClick = e.timeStamp;
   });
 });
 document.addEventListener('pointerdown', function (e) {
