@@ -67,6 +67,38 @@ func settingsServer(t *testing.T) (*Server, *store.Store, *client) {
 	return s, st, c
 }
 
+// A model downloaded while mlx-serve runs shows without a restart of it.
+func TestRescan(t *testing.T) {
+	s, _, c := settingsServer(t)
+	can, added := false, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + r.URL.Path {
+		case "GET/v1/models":
+			if added {
+				w.Write([]byte(`{"data":[{"id":"x/new","capabilities":["image"]}]}`))
+			} else {
+				w.Write([]byte(`{"data":[]}`))
+			}
+		case "POST/v1/models/rescan":
+			if !can {
+				http.NotFound(w, r)
+				return
+			}
+			added = true
+			w.Write([]byte(`{"added":1}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "no image model yet", "Restart mlx-serve")
+	can = true
+	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "x/new", "Ready.")
+	if len(s.cfg().Configs) != 1 {
+		t.Errorf("%+v", s.cfg().Configs)
+	}
+}
+
 func TestFirstSetup(t *testing.T) {
 	s, _, c := settingsServer(t)
 	srv := modelServer(t, "", "x/pic", "x/chat")

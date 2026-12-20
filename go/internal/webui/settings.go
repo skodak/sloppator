@@ -59,8 +59,8 @@ type settingsView struct {
 	Known       bool   // the server was asked before
 	Checking    bool   // the page is to ask it now
 	Parts       bool   // the parts that follow the answer come on their own
-	Small, Big  string // what to download then
-	SmallChat   string
+	GetImage    string // what to download then
+	GetChat     string
 	Chat        string
 	Chats       []modelOption
 	ChatMissing bool   // no chat model chosen
@@ -119,7 +119,16 @@ func (s *Server) askInfo(r *http.Request) (mlx.Info, string) {
 func (s *Server) serverInfo(r *http.Request) (info mlx.Info, why string) {
 	ctx, cancel := context.WithTimeout(r.Context(), setup.Timeout)
 	defer cancel()
-	info, err := s.mlx().Info(ctx)
+	client := s.mlx()
+	info, err := client.Info(ctx)
+	if err == nil {
+		// Models may have been downloaded since it started. If this fails, the first answer is still good.
+		if added, err := client.Rescan(ctx); err == nil && added > 0 {
+			if again, err := client.Info(ctx); err == nil {
+				info = again
+			}
+		}
+	}
 	var ue *url.Error
 	switch {
 	case err == nil:
@@ -172,7 +181,7 @@ func (s *Server) settingsView(v *view) {
 	info, why, at := s.lastInfo()
 	c := s.cfg()
 	d := &settingsView{Endpoint: c.Endpoint, HasKey: c.APIKey != "", Found: len(info.Models), Offline: why,
-		Small: setup.SmallImage, Big: setup.BigImage, SmallChat: setup.SmallChat,
+		GetImage: setup.ImageModel, GetChat: setup.ChatModel,
 		Chat: c.Chat.Model, Chats: modelOptions(info.Of(mlx.KindChat), c.Chat.Model, why == "" && !at.IsZero()), ChatMissing: c.Chat.Model == "", Thinking: c.Chat.Thinking}
 	if t := c.Chat.Temperature; t != nil {
 		d.Temperature = strconv.FormatFloat(*t, 'f', -1, 64)

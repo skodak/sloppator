@@ -108,9 +108,10 @@ them back); a running one finishes.
 restart (`Config.Update`, which keeps what it does not know, the file before as
 `config.json.bak`, and the address a running server has). Code reads `s.cfg()` each time
 and never keeps it. A new config holds only the usual address of mlx-serve. While there
-are no image models, `/` opens Settings, which asks `/v1/models` and makes a config
-of every model in `setup.go` that is there: the smallest is the default, or a bigger one
-when the Mac says it has the memory. If nothing answers, the user
+are no image models, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
+looks for new models only at its start) and makes a config
+of every model in `setup.go` that is there: the first in that list is the default
+(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
 full paths on the machine of mlx-serve, so only their form is checked; their order is kept, as it
 changes the image slightly (same seed, tested 2026-12-19); newer versions of

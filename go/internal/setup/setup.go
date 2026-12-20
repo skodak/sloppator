@@ -15,30 +15,21 @@ import (
 // Timeout is how long to wait for the list of models.
 const Timeout = 4 * time.Second
 
-// known are the image models with a good name of their own, smallest first.
+// The recommended models. Both work together on a Mac with 24 GB.
+const (
+	ImageModel = "ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit"
+	ChatModel  = "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit"
+)
+
+// known are the image models with a good name of their own. The first one that is
+// there becomes the default.
 var known = []struct{ id, name string }{
-	{SmallImage, "flux-klein-4b"},
+	{ImageModel, "qwen-4bit"},
+	{"ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit", "qwen-8bit"},
+	{"Runpod/FLUX.2-klein-4B-mflux-4bit", "flux-klein-4b"},
 	{"ddalcu/Krea-2-Turbo-MLX-Serve-mixed-4-8", "krea-turbo"},
 	{"mlx-community/flux2-klein-9b-4bit", "flux-klein-9b"},
-	{"ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit", "qwen-4bit"},
-	{BigImage, "qwen-8bit"},
 }
-
-// What to use with little and with much memory.
-const (
-	SmallImage = "Runpod/FLUX.2-klein-4B-mflux-4bit"
-	BigImage   = "ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit"
-
-	SmallChat = "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit"
-	BigChat   = "ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit"
-)
-
-// Memory from which the big models are the first choice. The image and the
-// chat model should fit together.
-const (
-	bigImageMiB = 48 << 10
-	bigChatMiB  = 96 << 10
-)
 
 // Choice is a first configuration.
 type Choice struct {
@@ -77,24 +68,19 @@ func Name(id string, taken map[string]config.Preset) string {
 }
 
 // Choose makes a preset for every known image model on the server, or for all
-// image models when it knows none. The default is the smallest, unless the
-// machine says it has the memory for more.
+// image models when it knows none; then the smallest is the default.
 func Choose(info mlx.Info) Choice {
 	c := Choice{Presets: map[string]config.Preset{}}
 	add := func(name, id string) { c.Presets[name] = config.Preset{Model: id} }
-	var names []string // smallest first
 	for _, k := range known {
 		if info.Has(k.id) {
 			add(k.name, k.id)
-			names = append(names, k.name)
+			if c.Default == "" {
+				c.Default = k.name
+			}
 		}
 	}
-	if len(names) > 0 {
-		c.Default = names[0]
-		if info.MemoryMiB >= bigImageMiB {
-			c.Default = names[len(names)-1]
-		}
-	} else {
+	if c.Default == "" {
 		var least int64
 		for _, m := range info.Models {
 			if m.Kind != mlx.KindImage {
@@ -112,11 +98,8 @@ func Choose(info mlx.Info) Choice {
 }
 
 func chooseChat(info mlx.Info) string {
-	if info.MemoryMiB >= bigChatMiB && info.Has(BigChat) {
-		return BigChat
-	}
-	if info.Has(SmallChat) {
-		return SmallChat
+	if info.Has(ChatModel) {
+		return ChatModel
 	}
 	// Else the biggest that leaves half of the memory, or just the smallest.
 	var fits, least mlx.Model

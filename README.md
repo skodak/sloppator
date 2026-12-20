@@ -14,16 +14,14 @@ You need an Apple Silicon Mac running
 [mlx-serve](https://github.com/ddalcu/mlx-serve#install). Its app will do, or its
 command line tool:
 
-    mlx-serve pull ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit    # makes the images
-    mlx-serve pull ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit           # optional: "Ask AI"
+    mlx-serve pull ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit    # makes the images
+    mlx-serve pull prism-ml/Ternary-Bonsai-2-27B-mlx-2bit        # optional: "Ask AI"
     mlx-serve serve
 
-Both models are big. On a Mac with 24 GB take these instead:
+Both together run on a MacBook Air with 24 GB.
 
-    mlx-serve pull Runpod/FLUX.2-klein-4B-mflux-4bit
-    mlx-serve pull prism-ml/Ternary-Bonsai-2-27B-mlx-2bit
-
-Sloppator finds the models by itself. Others, and LoRAs, are added in Settings.
+Sloppator finds the models by itself. If one you have downloaded does not show,
+restart mlx-serve. Other models, and LoRAs, are added in Settings.
 
 Then build Sloppator, on that Mac or on any Mac or Linux machine that can reach
 it. Install Go from [go.dev](https://go.dev/dl/), and:
@@ -69,8 +67,9 @@ No Go needed. In a terminal on the Mac:
 
 For Linux take `sloppator-linux-amd64` or `sloppator-linux-arm64`. The Mac
 program is not signed by Apple. That does not matter with `curl`, but macOS
-blocks it when downloaded with a browser; if you trust it, allow it once with
-`xattr -d com.apple.quarantine FILE`.
+blocks it when it was downloaded with a browser or came by AirDrop. If you trust
+it, allow it once with `xattr -d com.apple.quarantine FILE`. Or click: run it, press
+"Allow Anyway" in System Settings, Privacy & Security, run it again and confirm.
 
 ## Collections
 

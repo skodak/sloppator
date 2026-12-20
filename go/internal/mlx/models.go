@@ -63,12 +63,11 @@ func (i Info) Has(id string) bool {
 	return slices.ContainsFunc(i.Models, func(m Model) bool { return m.ID == id })
 }
 
-// Info asks which models there are.
-func (c *Client) Info(ctx context.Context) (Info, error) {
-	var info Info
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.Endpoint, "/")+"/v1/models", nil)
+// send makes a request without a body.
+func (c *Client) send(ctx context.Context, method, path string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.Endpoint, "/")+path, nil)
 	if err != nil {
-		return info, err
+		return nil, err
 	}
 	if c.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
@@ -77,7 +76,29 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	res, err := hc.Do(req)
+	return hc.Do(req)
+}
+
+// Rescan makes mlx-serve look for models downloaded since it started, which it
+// does not do by itself, and tells how many it found. Older versions cannot.
+func (c *Client) Rescan(ctx context.Context) (int, error) {
+	res, err := c.send(ctx, http.MethodPost, "/v1/models/rescan")
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return 0, errorFrom(res)
+	}
+	var found struct{ Added int }
+	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&found)
+	return found.Added, err
+}
+
+// Info asks which models there are.
+func (c *Client) Info(ctx context.Context) (Info, error) {
+	var info Info
+	res, err := c.send(ctx, http.MethodGet, "/v1/models")
 	if err != nil {
 		return info, err
 	}

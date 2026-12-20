@@ -69,8 +69,8 @@
   <p class="hint">Start mlx-serve, or type the address of the Mac it runs on, such as http://192.168.1.20:11234 or http://127.0.0.1:11234 if on the same computer.</p>
   {{else}}<p>Connected: {{.Found}} model{{if ne .Found 1}}s{{end}}.</p>{{end}}
   {{if .NoImages}}<p>mlx-serve has no image model yet. Download one on its Mac, then press Connect:</p>
-  <pre class="cmds">mlx-serve pull {{.Small}}    # small, for 24 GB
-mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
+  <pre class="cmds">mlx-serve pull {{.GetImage}}</pre>
+  <p class="hint">Downloaded already? Restart mlx-serve, then press Connect: older versions see new models only after a restart.</p>{{end}}
   {{/* Above the models, where a long list of them does not hide it. */}}
   <h3>Ask AI</h3>
   {{/* Saved at once. Not a form, which Enter would send a second time. The ids let
@@ -88,7 +88,7 @@ mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
   </div>
   <p class="hint">Best left empty and unticked. Temperature: about 0.3 keeps closer to what you ask, about 1 brings more varied ideas. Thinking can help with hard requests, such as contradictions, but takes much longer.</p>
   </div>
-  {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.SmallChat}}</p>{{end}}
+  {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.GetChat}}</p>{{end}}
   {{/* All the server has, under full names. "+ Use" makes an image model of one. */}}
   {{if not .Offline}}
   {{with .Images}}<h3>Image models</h3>
