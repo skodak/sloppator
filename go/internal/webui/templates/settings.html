@@ -145,10 +145,10 @@
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
   <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>
-  <label>Colour of its images in the history <select name="color">
-    <option value="">none</option>
-    {{$c := .Color}}{{range colors}}<option value="{{.}}"{{if eq . $c}} selected{{end}}>{{.}}</option>{{end}}
-  </select></label>
+  <fieldset class="swatches"><legend>Colour of its images in the history</legend>
+    <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>
+    {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
+  </fieldset>
   <fieldset class="loras"><legend>LoRAs</legend>
     <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors. On a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname. Strength 1 is normal. Another order changes the image a little.</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>

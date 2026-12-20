@@ -98,7 +98,8 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
   `config.json`: model, LoRAs, steps, guidance, negative prompt.
   `default` names the one used where no folder or prompt sets one. Optionally a
-  colour (`color`, a fixed palette), shown as a strip on its images in the history,
+  colour (`color`, a fixed palette, chosen from swatches), shown as a thin strip at the right
+  edge of its images in the history and behind its name under the picture,
   to tell drafts from finals.
 
 ## How it works
@@ -157,8 +158,7 @@ differs. The selector beside Generate draws an older revision as it is and leave
 the editor alone; the button then names it, and typing goes back to "latest". Image models have
 no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
 stash without one when it is opened, and never changed by an upgrade. A prompt opens with
-the size used last in it, a new one with the first of the list; another model leaves it. Tiles in the
-history name their config when a prompt's images have several. Redraw (`upscale` in code
+the size used last in it, a new one with the first of the list; another model leaves it. Tiles in the history show their seed. Redraw (`upscale` in code
 and database; a click on an image's size or model) is image-to-image from the
 stored PNG at strength 0.5, in another size, with other models (one image each)
 or both; the result belongs to the same version. Its sizes are the same list; in another shape

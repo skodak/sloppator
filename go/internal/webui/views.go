@@ -262,7 +262,6 @@ type view struct {
 
 	Prompt        *store.Prompt
 	Inherited     string            // the config the prompt inherits when it sets none
-	Mixed         bool              // the images come from several configs: show which
 	Flagged       map[int64]bool    // flagged images of the prompt
 	FlaggedImages []flaggedItem     // the Flagged page
 	Remakeable    int               // of them, those that can be made again
@@ -431,7 +430,6 @@ func (s *Server) promptView(v *view) error {
 	byVersion := map[int64][]store.Image{}
 	for _, img := range images {
 		byVersion[img.VersionID] = append(byVersion[img.VersionID], img)
-		v.Mixed = v.Mixed || img.Origin != "start" && img.ConfigName != images[0].ConfigName
 	}
 	for i, ver := range versions {
 		it := versionItem{Version: ver, Current: i == 0, Images: byVersion[ver.ID]}

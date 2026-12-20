@@ -112,7 +112,9 @@ func TestFlagged(t *testing.T) {
 	if m := imgs[0]; m.ConfigName != "final" || m.Model != "full" || m.Origin != "replay" || m.VersionID != a.VersionID || m.Steps != 40 {
 		t.Errorf("recorded %+v", m)
 	}
-	must(t, c.get("/"+q), 200, `class="mstrip mc-purple"`)
+	if body := must(t, c.get("/"+q), 200, `class="mstrip mc-purple"`, `<span class="mpill mc-purple">final</span>`); strings.Contains(body, `class="mname"`) {
+		t.Error("coloured models named on the tiles")
+	}
 }
 
 func eqInts(a, b []int64) bool {

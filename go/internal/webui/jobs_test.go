@@ -152,7 +152,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("guided request %+v", last)
 	}
 
-	must(t, c.get("/"+q), 200, `<span class="mname">guided</span>`)
+	must(t, c.get("/"+q), 200, `title="guided: qwen-g, `)
 
 	// Replay: the exact stored request, same seed, no matter today's config.
 	src := imgs[1] // seed 7, v1, default

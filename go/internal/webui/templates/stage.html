@@ -14,8 +14,8 @@
     {{/* Then the order of the line with Generate. Edits are not redrawn. */}}
     {{if $start}}<span>Start image</span><span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{else}}
     <button type="button" class="info" hx-get="/dlg/version/{{.VersionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageVer}}</button>
-    {{if $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=model" hx-target="#dlgbody" hx-swap="innerHTML" title="{{.Model}}: redraw this image with another model…">{{.ConfigName}}</button>
-    <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#dlgbody" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>{{else}}<span title="{{.Model}}">{{.ConfigName}}</span>
+    {{if $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=model" hx-target="#dlgbody" hx-swap="innerHTML" title="{{.Model}}: redraw this image with another model…">{{with index $.Colors .ConfigName}}<span class="mpill mc-{{.}}">{{end}}{{.ConfigName}}{{if index $.Colors .ConfigName}}</span>{{end}}</button>
+    <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#dlgbody" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>{{else}}<span title="{{.Model}}"{{with index $.Colors .ConfigName}} class="mpill mc-{{.}}"{{end}}>{{.ConfigName}}</span>
     <span>{{.Size}}</span>{{end}}
     <button type="button" class="seed" data-seed="{{.Seed}}" title="Use this seed for the next Generate">seed {{.Seed}}</button>
     {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}{{with .NegativePrompt}}<span title="Negative prompt: {{.}}">negative</span>{{end}}
