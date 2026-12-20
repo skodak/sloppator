@@ -33,7 +33,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("POST /login", s.handleLogin)
 	p := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.private(h)) }
+	p("GET /dlg/leave", s.handleLeaveDialog)
 	p("POST /logout", s.handleLogout)
+	p("POST /stop", s.handleStop)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
 	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "unseen"} {
@@ -105,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/status", s.queueSection("status"))
 	p("GET /col/pjobs", s.queueSection("pjobs"))
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
+	p("GET /jobs/{id}/result", s.handleJobResult)
 	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
 	p("POST /images/{id}/replay", s.handleImageReplay)
 	p("GET /dlg/image/{id}/info", s.handleImageInfo)

@@ -100,19 +100,16 @@ func TestPromptsAndVersions(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.MakeFolderPath("x")
 	text := "A lighthouse.\n\n## Style\n- photo "
-	p, v, created, err := st.FindOrCreatePrompt(f.ID, text, "cli")
-	if err != nil || !created || v.Number != 1 || v.Text != text {
-		t.Fatalf("create: %v %v %v %v", p, v, created, err)
+	p, v, err := st.CreatePrompt(f.ID, text, "edit")
+	if err != nil || v.Number != 1 || v.Text != text {
+		t.Fatalf("create: %v %v %v", p, v, err)
 	}
-	// Same text, byte for byte: same prompt.
-	p2, _, created, err := st.FindOrCreatePrompt(f.ID, text, "cli")
-	if err != nil || created || p2.ID != p.ID {
-		t.Fatalf("find: %v %v %v", p2, created, err)
+	// One trailing space less is another text: formatting counts.
+	if got, err := st.Version(v.ID); err != nil || got.Text != text {
+		t.Fatalf("whitespace must stay: %q %v", got.Text, err)
 	}
-	// One trailing space less is a different prompt: formatting counts.
-	p3, _, created, err := st.FindOrCreatePrompt(f.ID, strings.TrimSpace(text), "cli")
-	if err != nil || !created || p3.ID == p.ID {
-		t.Fatalf("whitespace must matter: %v %v %v", p3, created, err)
+	if _, _, err := st.CreatePrompt(f.ID, strings.TrimSpace(text), "edit"); err != nil {
+		t.Fatal(err)
 	}
 	v2, err := st.AddVersion(p.ID, "A lighthouse at dusk.", "edit", "")
 	if err != nil || v2.Number != 2 {
@@ -122,13 +119,8 @@ func TestPromptsAndVersions(t *testing.T) {
 	if err != nil || latest.ID != v2.ID {
 		t.Fatalf("LatestVersion: %v %v", latest, err)
 	}
-	// The old text no longer matches: only the current version counts.
-	_, _, created, _ = st.FindOrCreatePrompt(f.ID, text, "cli")
-	if !created {
-		t.Fatal("matched a superseded version")
-	}
 	list, err := st.Prompts(f.ID)
-	if err != nil || len(list) != 3 || list[0].ID != p.ID || list[0].Latest.Number != 2 {
+	if err != nil || len(list) != 2 || list[0].ID != p.ID || list[0].Latest.Number != 2 {
 		t.Fatalf("Prompts: %+v %v", list, err)
 	}
 }

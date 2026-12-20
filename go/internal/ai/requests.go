@@ -9,10 +9,16 @@ import (
 	"strings"
 )
 
-// Ready is a ready-made request: the ⋮ menu beside the Ask field puts its
-// text into the field, where it can be changed before it is sent.
+// Ready is a ready-made request of the ⋮ menu beside the Ask field. One for prompts
+// goes into that field, one for edits is an instruction already and goes into the
+// editor.
 type Ready struct {
 	Name, Text string
+}
+
+// Requests are the ready-made requests by what they are for.
+type Requests struct {
+	Prompts, Edits []Ready
 }
 
 //go:embed requests.md
@@ -21,61 +27,118 @@ var builtin string
 // BuiltinRequests is the text of the requests that come with the program.
 func BuiltinRequests() string { return builtin }
 
-// ParseRequests reads requests written as Markdown: a "# Name" line, below
-// it the text. A name without text is its own text. "## Name", the form used
-// at first, still works; deeper headings belong to the text.
-func ParseRequests(md string) ([]Ready, error) {
-	var out []Ready
+// The headings of the two types.
+const (
+	forPrompts = "Prompts"
+	forEdits   = "Edits"
+)
+
+// requestType reads the line that begins a type.
+func requestType(line string) string {
+	if name, deep, ok := heading(line); ok && !deep {
+		for _, t := range []string{forPrompts, forEdits} {
+			if strings.EqualFold(name, t) {
+				return t
+			}
+		}
+	}
+	return ""
+}
+
+// ParseRequests reads requests written as Markdown: "# Prompts" or "# Edits", below
+// it "## Name" lines, each with its text below. A name without text is its own
+// text. Deeper headings belong to the text. The form used before there were
+// types, only "# Name" or "## Name", is all for prompts.
+func ParseRequests(md string) (Requests, error) {
+	var out Requests
 	var body []string
+	var to *[]Ready // of the current type
+	open := false   // a request has begun
 	end := func() {
-		if len(out) == 0 {
+		if !open {
 			return
 		}
-		r := &out[len(out)-1]
+		r := &(*to)[len(*to)-1]
 		if r.Text = strings.TrimSpace(strings.Join(body, "\n")); r.Text == "" {
 			r.Text = r.Name
 		}
+		open = false
 	}
-	for i, line := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") {
-		if name, ok := requestName(line); ok {
-			if name == "" {
-				return nil, fmt.Errorf("line %d: the name is missing after #", i+1)
-			}
+	for i, line := range strings.Split(TypedRequests(md), "\n") {
+		if t := requestType(line); t != "" {
 			end()
-			out, body = append(out, Ready{Name: name}), nil
+			if to = &out.Prompts; t == forEdits {
+				to = &out.Edits
+			}
 			continue
 		}
-		if len(out) == 0 && strings.TrimSpace(line) != "" {
-			return nil, fmt.Errorf("line %d: every request starts with a line like \"# Name\"", i+1)
+		name, deep, ok := heading(line)
+		switch {
+		case ok && name == "":
+			return Requests{}, fmt.Errorf("line %d: the name is missing after #", i+1)
+		case ok && !deep:
+			return Requests{}, fmt.Errorf("line %d: # is only for \"# Prompts\" and \"# Edits\", a name needs two: \"## %s\"", i+1, name)
+		case ok && to == nil:
+			return Requests{}, fmt.Errorf("line %d: \"# Prompts\" or \"# Edits\" must come first", i+1)
+		case ok:
+			end()
+			*to, body, open = append(*to, Ready{Name: name}), nil, true
+		case !open && strings.TrimSpace(line) != "":
+			return Requests{}, fmt.Errorf("line %d: every request starts with a line like \"## Name\"", i+1)
+		default:
+			body = append(body, line)
 		}
-		body = append(body, line)
 	}
 	end()
 	return out, nil
 }
 
-// requestName reads a line that starts a request. A single # needs a space
-// after it, so that "#1" can begin a line of text.
-func requestName(line string) (string, bool) {
-	name, ok := strings.CutPrefix(line, "##")
-	if ok {
+// TypedRequests gives requests without types the heading "# Prompts"; only the lines
+// with names change. Others, and what cannot be read, stay as they are.
+func TypedRequests(md string) string {
+	md = strings.ReplaceAll(md, "\r\n", "\n")
+	lines := strings.Split(md, "\n")
+	named := false
+	for i, line := range lines {
+		if requestType(line) != "" {
+			return md
+		}
+		name, _, ok := heading(line)
+		if !ok && !named && strings.TrimSpace(line) != "" || ok && name == "" {
+			return md
+		}
+		if ok {
+			named = true
+			lines[i] = "## " + name
+		}
+	}
+	if !named {
+		return md
+	}
+	return "# " + forPrompts + "\n\n" + strings.Join(lines, "\n")
+}
+
+// heading reads a line with # or ##. A single # needs a space after it, so that "#1"
+// can begin a line of text.
+func heading(line string) (name string, deep, ok bool) {
+	if name, deep = strings.CutPrefix(line, "##"); deep {
 		ok = !strings.HasPrefix(name, "#")
 	} else if name, ok = strings.CutPrefix(line, "#"); ok {
 		ok = strings.TrimSpace(name) == "" || name[0] == ' ' || name[0] == '\t'
 	}
-	return strings.TrimSpace(name), ok
+	return strings.TrimSpace(name), deep, ok
 }
 
 func requestsFile(dir string) string { return filepath.Join(dir, "requests.md") }
 
 // OwnRequests reads the user's own requests from the instructions folder;
-// "" when there are none yet.
+// "" when there are none yet. Older files come with the types added.
 func OwnRequests(dir string) (string, error) {
 	b, err := os.ReadFile(requestsFile(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
-	return string(b), err
+	return TypedRequests(string(b)), err
 }
 
 // SaveOwnRequests checks and writes them; a failed write leaves the old file.
@@ -83,6 +146,7 @@ func SaveOwnRequests(dir, md string) error {
 	if _, err := ParseRequests(md); err != nil {
 		return err
 	}
+	md = TypedRequests(md)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

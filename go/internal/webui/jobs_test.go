@@ -101,7 +101,7 @@ func TestGenerateQueue(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	body := must(t, c.get("/"+q), 200, `<option value="1024x1024" selected>`, `id="genbtn"`, "Queue idle")
+	body := must(t, c.get("/"+q), 200, `<option value="512x512" selected>`, `id="genbtn"`, "Queue idle")
 	_ = body
 
 	// Empty text is refused; typed seeds win over the count.
@@ -148,7 +148,7 @@ func TestGenerateQueue(t *testing.T) {
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"1"}}), 200, "rev2 saved")
 	drain(s)
 	last := fake.reqs[len(fake.reqs)-1]
-	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "1024x1024" || last.Prompt != "a red fox" {
+	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "512x512" || last.Prompt != "a red fox" {
 		t.Errorf("guided request %+v", last)
 	}
 
@@ -175,7 +175,7 @@ func TestGenerateQueue(t *testing.T) {
 	if rec := c.get("/dlg/version/9999/prompt"); rec.Code != 404 {
 		t.Errorf("unknown version: %d", rec.Code)
 	}
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="768x768">`, `value="1024x1024"`, "default (same)", `name="config" value="guided"`, `aria-label="Prompt">a fox</div>`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x900">1600x900 (crops the edges)</option>`, "default (same)", `name="config" value="guided"`, `aria-label="Prompt">a fox</div>`)
 	if strings.Contains(body, "/replay") {
 		t.Error("replay button is back")
 	}

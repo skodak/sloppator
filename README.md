@@ -1,9 +1,12 @@
 # Sloppator
 
 A vibe-coded tool for creating slop for personal consumption, created by a
-nerd who knew nothing about AI, but knew he hated Python.
+nerd who knew nothing about AI, but hated Python enough to refuse to install it on
+his Mac. Then he found mlx-serve, which keeps repeating "no Python". Love at first
+sight.
 
-In practice: a web UI image generator for mlx-serve, written in Go.
+In practice: a web UI image generator for mlx-serve, written in Go. No Python here
+either, so that nobody else has to install it on their Mac.
 
 ## Install
 
@@ -36,18 +39,25 @@ address.
 
 ### Password
 
-On your own machine you do not need one. If somebody else uses it too, start once
-with `sloppator --web=PASSWORD`; it is remembered. To get rid of it, delete the
-file `~/.sloppator/password`.
+On your own machine you do not need one, unless somebody else uses it too or you are
+as paranoid as the author: `sloppator --password`. It asks, and just Enter removes
+the password again.
 
-To open Sloppator from other machines, or to run it in a container, a password is
-required:
+There is CSRF protection either way. For pictures of raccoons.
 
-    sloppator --web=PASSWORD --host=0.0.0.0:8090
+To open Sloppator from other machines, or to run it in a container, let it listen on
+all networks. That needs a password, so it asks for one if there is none yet:
+
+    sloppator --web --listen=0.0.0.0
+
+Options are saved in the stash: next time `sloppator --web` is enough, and
+`--listen=127.0.0.1` goes back. By an IP address it can be opened at once; to use a
+name, add it: `--hosts=mymac.local`. Where nobody can be asked, give the password
+too: `--password=PASSWORD`.
 
 There is no HTTPS, so do that only in a network you trust. In a container, keep
-the stash on a volume and point `--endpoint` at the Mac: `127.0.0.1` is the
-container itself there.
+the stash on a volume, and when Settings ask for mlx-serve, give the address of the
+Mac: `127.0.0.1` is the container itself there.
 
 ### Ready-made program
 
@@ -81,12 +91,10 @@ Everything sloppator makes lives in one folder, your stash: prompts, images,
 settings and web password. The default one is `~/.sloppator`. Want another one for
 the things you don't show people?
 
-    sloppator --stash=~/private --web=secret    # first time: sets its password
     sloppator --stash=~/private --web
 
 To move a stash, move the folder. To open two at once, give the second its own
-port: `--host=127.0.0.1:8091`, or in its `config.json`
-`"web": {"listen": "127.0.0.1:8091"}`. A stash is
+port: `--listen=127.0.0.1:8091`. A stash is
 separate, not encrypted: whoever can read the folder can see the images.
 
 Something looks broken? `sloppator --doctor` looks for missing files and broken

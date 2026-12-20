@@ -166,39 +166,6 @@ func addVersion(tx querier, promptID int64, text, source, note string) (Version,
 	return Version{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t}, nil
 }
 
-// FindOrCreatePrompt returns the prompt in folderID whose current version
-// has exactly this text, or appends a new prompt with it as v1. Text is
-// compared byte for byte: formatting is part of the prompt.
-func (s *Store) FindOrCreatePrompt(folderID int64, text, source string) (Prompt, Version, bool, error) {
-	tx, err := s.DB.Begin()
-	if err != nil {
-		return Prompt{}, Version{}, false, err
-	}
-	defer tx.Rollback()
-	row := tx.QueryRow(`SELECT p.id FROM prompts p
-		JOIN prompt_versions v ON v.prompt_id = p.id
-		WHERE p.folder_id = ? AND v.text = ? AND p.kind = 'generate'
-		  AND v.number = (SELECT max(number) FROM prompt_versions WHERE prompt_id = p.id)
-		ORDER BY p.position, p.id LIMIT 1`, folderID, text)
-	var id int64
-	switch err := row.Scan(&id); {
-	case err == nil:
-		p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
-		if err != nil {
-			return Prompt{}, Version{}, false, err
-		}
-		v, err := latestVersion(tx, id)
-		return p, v, false, err
-	case !errors.Is(err, sql.ErrNoRows):
-		return Prompt{}, Version{}, false, err
-	}
-	p, v, err := createPrompt(tx, folderID, text, source)
-	if err != nil {
-		return Prompt{}, Version{}, false, err
-	}
-	return p, v, true, tx.Commit()
-}
-
 // InheritedConfig returns the config name that applies to a prompt: its
 // own, else the nearest folder's above it, else "".
 func (s *Store) InheritedConfig(promptID int64) (string, error) {

@@ -286,6 +286,22 @@ func TestReadyRequests(t *testing.T) {
 	if strings.Contains(body, "aireq") || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
 		t.Errorf("saving: %v %s", rec.Header(), body)
 	}
+	// Each kind of prompt has its own; those for edits are for the editor.
+	e, err := st.CreateEditPrompt(f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetStart(e.ID, pngBytes(t), 0, "x.png"); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.act("/requests", url.Values{"text": {"# Edits\n## Hat\nAdd a hat.\n# Prompts\n## Night\nAt night."}}), 200)
+	eq := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(e.ID)
+	if body := must(t, c.get("/"+eq), 200, `data-filledit="Add a hat.">Hat</button>`, ">Upscale</button>"); strings.Contains(body, "data-fillask") || strings.Contains(body, "Night</button>") {
+		t.Error("requests for prompts beside an edit")
+	}
+	if body := must(t, c.get("/"+q), 200, `data-fillask="At night.">Night</button>`); strings.Contains(body, "data-filledit") {
+		t.Error("requests for edits beside a prompt")
+	}
 	must(t, c.act("/requests", url.Values{"text": {"# Night <3\nMake it \"night\".\nKeep the rest."}}), 200) // no prompt open
 	must(t, c.get("/"+q), 200, "Night &lt;3</button>")
 	// The whole request goes to the model, its first line into titles.

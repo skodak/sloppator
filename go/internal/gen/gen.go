@@ -1,6 +1,6 @@
 // Package gen turns what the user asks for (a prompt version with a config,
 // size and seed; a replay; an upscale) into an mlx-serve request, runs it,
-// and records the image. The CLI and the web queue both use it.
+// and records the image. The queue of the web UI uses it.
 package gen
 
 import (
@@ -13,8 +13,6 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -268,7 +266,7 @@ type Client interface {
 
 // Run sends the request, streaming progress (with previews when preview is
 // set), and records the image. jobID links the image to its queue job (0 =
-// none, the CLI).
+// none).
 func (j *Job) Run(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
 	req := j.Req
 	if preview {
@@ -309,38 +307,16 @@ func ParseSeeds(s string) ([]int64, error) {
 	return out, nil
 }
 
-// UpscaleSizes are the sizes offered to redraw an image of this size bigger,
-// smallest first: 1.5 and 2 times the sides (in steps of 16, as the models
-// need) and those of sizes with the same aspect ratio (within 2%).
-func UpscaleSizes(sizes []string, size string) []string {
-	w, h, ok := dims(size)
-	if !ok {
-		return nil
+// SameShape tells whether two sizes have the same aspect ratio, within 2%. A redraw in
+// another one loses edges: mlx-serve takes the middle, it never stretches.
+func SameShape(a, b string) bool {
+	aw, ah, ok1 := dims(a)
+	bw, bh, ok2 := dims(b)
+	if !ok1 || !ok2 {
+		return false
 	}
-	var out []string
-	for _, f := range []float64{1.5, 2} {
-		side := func(n int) int { return int(math.Round(float64(n)*f/16)) * 16 }
-		if s := fmt.Sprintf("%dx%d", side(w), side(h)); config.ValidSize(s) {
-			out = append(out, s)
-		}
-	}
-	for _, p := range sizes {
-		pw, ph, _ := dims(p)
-		if pw*ph <= w*h || slices.Contains(out, p) {
-			continue
-		}
-		r, pr := float64(w)/float64(h), float64(pw)/float64(ph)
-		if pr/r > 1.02 || r/pr > 1.02 {
-			continue
-		}
-		out = append(out, p)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		wi, hi, _ := dims(out[i])
-		wj, hj, _ := dims(out[j])
-		return wi*hi < wj*hj
-	})
-	return out
+	r := float64(aw) / float64(ah) / (float64(bw) / float64(bh))
+	return r < 1.02 && r > 1/1.02
 }
 
 // maxSide is the longest side Qwen-Image makes.

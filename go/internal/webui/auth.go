@@ -2,10 +2,10 @@ package webui
 
 // Access control. The web UI listens on loopback by default, for a browser on
 // the same machine or a local HTTPS proxy such as the mpd caddy
-// (https://<project>.<NNN>.mpd.test/); --host can open it to the network. So:
+// (https://<project>.<NNN>.mpd.test/); --listen can open it to the network. So:
 //
 //   - a password login: bcrypt hash in ~/.sloppator/password, set with
-//     `sloppator --web=NEWPASSWORD`; a login is a random token in an HttpOnly
+//     `sloppator --password`; a login is a random token in an HttpOnly
 //     cookie, kept 30 days, stored only as its sha256 (store/sessions.go).
 //     Without a password file there is no login, but only on loopback and
 //     never through a proxy (noPassword, direct);
@@ -85,19 +85,29 @@ func SetPassword(file, password string) error {
 	return os.Rename(tmp, file)
 }
 
+// NeedsPassword reports whether other machines could connect to addr while no
+// password is set.
+func NeedsPassword(addr, file string) bool {
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	tcp, err := net.ResolveTCPAddr("tcp", addr)
+	return err == nil && !tcp.IP.IsLoopback() // Serve tells about a bad address
+}
+
 // readPasswordHash loads the stored hash; a missing file is an error that
 // says how to set one.
 func readPasswordHash(file string) ([]byte, error) {
 	b, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("no web password yet, and it is required to listen beyond this machine: start with sloppator --web=NEWPASSWORD")
+		return nil, errors.New("no web password yet, and it is required to listen beyond this machine: set one with sloppator --password")
 	}
 	if err != nil {
 		return nil, err
 	}
 	h := []byte(strings.TrimSpace(string(b)))
 	if _, err := bcrypt.Cost(h); err != nil {
-		return nil, errors.New(file + " is not a bcrypt hash: set a new password with sloppator --web=NEWPASSWORD")
+		return nil, errors.New(file + " is not a bcrypt hash: set a new password with sloppator --password")
 	}
 	return h, nil
 }
@@ -156,12 +166,12 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.hostAllowed(r.Host) {
 			http.Error(w, "sloppator does not answer to the host "+r.Host+
-				" (add it to web.hosts in config.json)", http.StatusForbidden)
+				" (add it with sloppator --hosts)", http.StatusForbidden)
 			return
 		}
 		if s.noPassword() && !direct(r) {
 			http.Error(w, "without a password sloppator answers only to localhost, not through a proxy"+
-				" (set one with sloppator --web=NEWPASSWORD)", http.StatusForbidden)
+				" (set one with sloppator --password)", http.StatusForbidden)
 			return
 		}
 		token := ""
@@ -376,6 +386,30 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
+
+// handleLeaveDialog asks what to leave: this login or, for good, the program.
+func (s *Server) handleLeaveDialog(w http.ResponseWriter, r *http.Request) {
+	v := s.baseView(r)
+	q, err := s.queue(false, 0)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	v.Queue = q
+	s.render(w, http.StatusOK, "leavedialog", v)
+}
+
+// handleStop ends the program, as Ctrl+C in its terminal does.
+func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
+	trigger(w, "mig:stopped", nil)
+	w.WriteHeader(http.StatusNoContent)
+	// The process may be gone before the server would send this by itself.
+	_ = http.NewResponseController(w).Flush()
+	s.stop()
+}
+
+// stop ends Serve.
+func (s *Server) stop() { s.quitOnce.Do(func() { close(s.quit) }) }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.cookie(sessionCookie)); err == nil {

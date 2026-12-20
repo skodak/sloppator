@@ -47,7 +47,7 @@ func (s *Store) DeleteSessions(all bool) error {
 
 // Stamp is a cheap fingerprint of the database content the web UI shows. The
 // web UI's watcher compares it once a second, so changes made by another
-// process (the CLI) reach open pages too. Drafts are left out on purpose:
+// process reach open pages too. Drafts are left out on purpose:
 // typing must not refresh anything.
 type Stamp struct {
 	// Images: count, max id, which ones are starred (the sum of their ids:

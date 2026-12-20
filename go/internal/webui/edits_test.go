@@ -228,9 +228,9 @@ func TestSizes(t *testing.T) {
 	}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
 	s.SetClient(fake)
-	must(t, c.get("/?settings=general"), 200, "Image sizes", "1024x1024\n1152x864")
+	must(t, c.get("/?settings=general"), 200, "Image sizes", "512x512\n1024x1024")
 	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\nhuge"}}), 200, "Line 2: &#34;huge&#34; is not a size", "640x480\nhuge</textarea>", "changed")
-	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\r\n 512 X 768 \r\n"}}), 200, "Saved.", "640x480\n512x768</textarea>")
+	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\r\n 512 X 768 \r\n"}}), 200, "Saved.", "640x480\n512x768\n</textarea>")
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
@@ -267,5 +267,55 @@ func TestSizes(t *testing.T) {
 	if r := fake.reqs[len(fake.reqs)-1]; r.Size != "640x480" {
 		t.Errorf("sent %q", r.Size)
 	}
-	must(t, c.act("/settings/sizes", url.Values{"text": {""}}), 200, "1024x1024\n1152x864")
+	must(t, c.act("/settings/sizes", url.Values{"text": {""}}), 200, "512x512\n1024x1024")
+}
+
+func TestAwaitedImage(t *testing.T) {
+	s, st, c, _ := aiServer(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreateEditPrompt(f.ID)
+	if _, err := st.SetStart(p.ID, pngBytes(t), 0, "a.png"); err != nil {
+		t.Fatal(err)
+	}
+	pid := itoa(p.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	// A page waits for its result only while there is no other image in the queue.
+	gen := func(v url.Values) string {
+		t.Helper()
+		v.Set("text", "Remove the hand.")
+		rec := c.act("/prompts/"+pid+"/generate"+q, v)
+		must(t, rec, 200)
+		return rec.Header().Get("HX-Trigger")
+	}
+	if h := gen(url.Values{"count": {"2"}}); strings.Contains(h, "mig:await") {
+		t.Error("two images: " + h)
+	}
+	if h := gen(url.Values{}); strings.Contains(h, "mig:await") {
+		t.Error("behind others: " + h)
+	}
+	drain(s)
+	h := gen(url.Values{"asap": {"1"}})
+	js, _ := st.QueuedJobs()
+	job := "/jobs/" + itoa(js[0].ID) + "/result"
+	if !strings.Contains(h, `"mig:await":{"job":`+itoa(js[0].ID)+`}`) || !strings.Contains(h, "mig:toast") {
+		t.Error(h)
+	}
+	must(t, c.get(job), 202)
+	drain(s)
+	ims, _ := st.Images(p.ID)
+	if body := must(t, c.get(job), 200); body != itoa(ims[0].ID) {
+		t.Errorf("result %q, image %d", body, ims[0].ID)
+	}
+	gen(url.Values{})
+	must(t, c.get(job), 204) // more work came
+	drain(s)
+	must(t, c.get("/jobs/999999/result"), 204)
+
+	// The same for Generate.
+	g, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	rec := c.act("/prompts/"+itoa(g.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(g.ID), url.Values{"text": {"A cat."}})
+	if must(t, rec, 200); !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:await") {
+		t.Error("Generate: " + rec.Header().Get("HX-Trigger"))
+	}
+	drain(s)
 }

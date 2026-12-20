@@ -215,7 +215,7 @@ func TestEventsStream(t *testing.T) {
 	sc.Scan() // retry:
 	sc.Scan() // blank
 
-	// A change made "by the CLI" reaches the stream through the watcher.
+	// A change made by another process reaches the stream through the watcher.
 	if _, err := st.MakeFolderPath("New"); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestNoPassword(t *testing.T) {
 	if err := os.Remove(s.passwordFile); err != nil {
 		t.Fatal(err)
 	}
-	if rec := local.get("/?folder=0"); rec.Code != 200 || strings.Contains(rec.Body.String(), "/logout") {
+	if rec := local.get("/?folder=0"); rec.Code != 200 || strings.Contains(rec.Body.String(), "Log out") || !strings.Contains(rec.Body.String(), "Stop Sloppator…") {
 		t.Errorf("no password: %d, or a logout button", rec.Code)
 	}
 	form := url.Values{"name": {"Comic"}, "parent": {"0"}}
@@ -316,5 +316,40 @@ func TestNoPassword(t *testing.T) {
 	}
 	if err := s.Serve(io.Discard, "0.0.0.0:0"); err == nil || !strings.Contains(err.Error(), "required") {
 		t.Errorf("Serve on every network without a password: %v", err)
+	}
+}
+
+// Stopping from the page ends Serve, and only with the CSRF token.
+func TestStop(t *testing.T) {
+	s, _ := newTestServer(t)
+	c := newClient(t, s.Handler())
+	if rec := c.post("/stop", url.Values{}, "https://"+c.host); rec.Code == http.StatusNoContent {
+		t.Error("stopped without a login")
+	}
+	c.login(t)
+	must(t, c.get("/?folder=0"), 200, "Log out…")
+	must(t, c.get("/dlg/leave"), 200, `action="/logout"`, `hx-post="/stop"`, "for all browsers")
+	if rec := c.post("/stop", url.Values{}, "https://"+c.host); rec.Code != http.StatusForbidden {
+		t.Errorf("no CSRF token: %d", rec.Code)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(io.Discard, "127.0.0.1:0") }()
+	select {
+	case err := <-done:
+		t.Fatal("ended by itself: ", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	rec := c.act("/stop", nil)
+	if must(t, rec, 204); !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:stopped") {
+		t.Error(rec.Header())
+	}
+	must(t, c.act("/stop", nil), 204) // a second click
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("still running")
 	}
 }

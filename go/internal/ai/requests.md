@@ -1,27 +1,55 @@
-# Remove what can't be seen
+# Prompts
+
+## Remove what can't be seen
 
 Remove what the camera can't see.
 The image model draws everything the prompt names, even things said to be hidden. Work out the camera's view, then delete the whole description of everything that is covered, behind something, turned away or outside the frame, together with the remark that it is hidden. Example: "a long closed coat, under it a red dress with white dots, not visible" becomes "a long closed coat".
 Of a person seen from behind, delete the expression, eyes and other features of the face. Of a person who looks away but whose face still shows, keep the expression and say how the face is seen, such as "in profile".
 The pose, the action and the framing stay as they are.
 
-# Fix contradictions
+## Fix contradictions
 
 Fix contradictions.
 Go through the prompt and compare every statement with all the others: numbers (three boats, but only two described), time of day, weather and sky, light, colours, clothes, age, pose, what the hands do (in the pockets, but holding something), positions, framing, kind of picture. Where two can't both be true in one picture, keep the one that fits the rest better and change or delete the other.
 Unusual things are meant: they are no contradiction.
 
-# Fix the faces
+## Fix the faces
 
 Make the faces clear.
 For every person whose face shows, say in plain words which way the face is turned, where the eyes look and what the expression is, so that the three fit together. Describe an expression by what is seen (raised eyebrows, a half smile), not by thoughts. Invent no new mood.
 
-# Add detail
+## Add detail
 
 Add detail.
 Where the prompt is vague, add concrete things the camera sees: materials, colours, textures, light, background, positions. Change nothing about the subject, the story, the composition or the style, and add no praise such as "stunning" or "8k". At most half as long again.
 
-# Make it shorter
+## Make it shorter
 
 Make it shorter, about half as long.
 Delete repetition, praise such as "stunning" or "8k", and story or feelings that can't be seen. Keep the subject, the action, looks and clothes, setting, light, framing, style and any text in quotes.
+
+# Edits
+
+## Upscale
+
+Upscale this image. Keep everything exactly the same.
+
+## Extend to the sides
+
+Extend the scene to the left and right. Keep everything else exactly the same.
+
+## Extend up and down
+
+Extend the scene above and below. Keep everything else exactly the same.
+
+## Remove something
+
+Remove [the extra hand on the left]. Keep everything else exactly the same.
+
+## Replace something
+
+Replace [the wooden spoon] with [a carrot]. Keep everything else exactly the same.
+
+## Change the background
+
+Change the background to [a beach at sunset]. Keep the people, their poses and the framing exactly the same.

@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,7 +83,7 @@ func TestSizes(t *testing.T) {
 	var file struct {
 		Sizes [][2]int `json:"sizes"`
 	}
-	if err := json.Unmarshal(b, &file); err != nil || len(file.Sizes) != len(DefaultSizes) || file.Sizes[1] != [2]int{1152, 864} {
+	if err := json.Unmarshal(b, &file); err != nil || len(file.Sizes) != len(DefaultSizes) || file.Sizes[1] != [2]int{1024, 1024} {
 		t.Errorf("file: %s %v", b, err)
 	}
 	for _, own := range []string{`["640x640", "512x768"]`, `[[640, 640], [512, 768]]`} {
@@ -111,7 +112,6 @@ func TestSetListen(t *testing.T) {
 		"::1":            "[::1]:8091",
 		"[::1]":          "[::1]:8091",
 		"[::]:9000":      "[::]:9000",
-		"":               "",
 		":9000":          "",
 		"0.0.0.0:":       "",
 		"0.0.0.0:http":   "",
@@ -132,14 +132,44 @@ func TestSetListen(t *testing.T) {
 	}
 }
 
-func TestSetEndpoint(t *testing.T) {
-	for in, ok := range map[string]bool{
-		"http://127.0.0.1:11234": true, "https://mac.example/x": true,
-		"": false, "127.0.0.1:11234": false, "mac:11234": false, "http://": false, "http://:11234": false,
-	} {
-		if err := new(Config).SetEndpoint(in); (err == nil) != ok {
-			t.Errorf("SetEndpoint(%q): %v", in, err)
+func TestSetHosts(t *testing.T) {
+	c := &Config{}
+	if err := c.SetHosts("MyMac.local, *.example.com  a"); err != nil || !slices.Equal(c.Web.Hosts, []string{"mymac.local", "*.example.com", "a"}) {
+		t.Errorf("%v %v", c.Web.Hosts, err)
+	}
+	if err := c.SetHosts(""); err != nil || c.Web.Hosts != nil {
+		t.Errorf("%v %v", c.Web.Hosts, err)
+	}
+	for _, bad := range []string{"http://a", "a:8090", "*."} {
+		if err := c.SetHosts(bad); err == nil {
+			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// --listen and --hosts are written; another change leaves them, and a running
+// server, alone.
+func TestUpdateWeb(t *testing.T) {
+	dir := t.TempDir()
+	c, _, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := c.Update(func(n *Config) error { return errors.Join(n.SetListen("0.0.0.0"), n.SetHosts("mymac.local")) })
+	if err != nil || n.Web.Listen != "0.0.0.0:8090" {
+		t.Fatal(n, err)
+	}
+	if n, err = c.Update(func(n *Config) error { n.HideAds = true; return nil }); err != nil || n.Web.Listen != DefaultListen {
+		t.Fatal(n, err)
+	}
+	if c, _, err = Load(dir); err != nil || c.Web.Listen != "0.0.0.0:8090" || !slices.Equal(c.Web.Hosts, []string{"mymac.local"}) {
+		t.Fatal(c, err)
+	}
+	if _, err = c.Update(func(n *Config) error { return errors.Join(n.SetListen(""), n.SetHosts("")) }); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "config.json")); strings.Contains(string(b), "web") {
+		t.Errorf("%s", b)
 	}
 }
 

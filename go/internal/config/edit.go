@@ -21,7 +21,7 @@ const DefaultEndpoint = "http://127.0.0.1:11234"
 // Update changes config.json: edit gets what the file says now, and only the
 // settings that the UI has are written back, so anything else in the file
 // stays. The file before is kept as config.json.bak. It returns the new
-// config to use, with this run's --host and --endpoint still in force; c
+// config to use; c
 // itself does not change, as jobs may be reading it.
 func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if c.path == "" { // tests: nothing on disk
@@ -53,9 +53,12 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	n.fillEndpoint()
 	n.fullLoRAPaths()
 	delete(raw, "lora_dir")
+	was := n.Web
 	if err := edit(n); err != nil {
 		return nil, err
 	}
+	web := n.Web // before validate fills in the defaults
+	webSet := web.Listen != was.Listen || !slices.Equal(web.Hosts, was.Hosts)
 	if err := n.validate(); err != nil {
 		return nil, err
 	}
@@ -80,6 +83,11 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	); err != nil {
 		return nil, err
 	}
+	if webSet {
+		if err := set("web", web, web.Listen == "" && len(web.Hosts) == 0); err != nil {
+			return nil, err
+		}
+	}
 	out, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {
 		return nil, err
@@ -90,9 +98,8 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if err := replaceFile(file, append(out, '\n')); err != nil {
 		return nil, err
 	}
-	n.Web = c.Web
-	if c.forced {
-		n.Endpoint, n.forced = c.Endpoint, true
+	if !webSet { // a running server stays where it is
+		n.Web = c.Web
 	}
 	return n, nil
 }
@@ -104,9 +111,6 @@ func replaceFile(file string, data []byte) error {
 	}
 	return os.Rename(file+".tmp", file)
 }
-
-// EndpointForced reports that --endpoint decides, not the file.
-func (c *Config) EndpointForced() bool { return c.forced }
 
 func (c *Config) fillEndpoint() {
 	if c.Endpoint == "" {

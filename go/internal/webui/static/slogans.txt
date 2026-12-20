@@ -16,3 +16,4 @@ Look away and your image gets slower
 Each ad you watch feeds one sloppator
 Want Sloppator Pro? Just rename the Go binary
 Slop responsibly: no more than 3 slops a day recommended
+Sloppators are the natural predators of pythons

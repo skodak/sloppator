@@ -1,6 +1,6 @@
 # Sloppator: notes for agents (and the odd human)
 
-Single-user web UI and CLI for making images with
+Single-user web UI for making images with
 [mlx-serve](https://github.com/ddalcu/mlx-serve): write and version prompts,
 generate many seeds cheaply, keep the good ones, rerun the weak ones later.
 Go, SQLite, htmx, one small script. This file holds the rules, the design and
@@ -39,7 +39,7 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 
 ## Code
 
-    go/cmd/sloppator/    CLI, --web, --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go); oldhome.go moves ~/.migwebui (the old name)
+    go/cmd/sloppator/    the command: --web, the settings --password, --listen and --hosts (password.go asks for them), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go); oldhome.go moves ~/.migwebui (the old name)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
@@ -73,7 +73,7 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 - **Version** ("revision" and "rev7" in everything the user sees; `version` in
   code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
   `restore`, `cli`, `copy`) and a note. Made by "Save changes", by Generate when
-  the text differs and by Accept (`restore` is from older builds). An old one is
+  the text differs and by Accept (`restore` and `cli` are from older builds). An old one is
   generated with the selector beside Generate, or copied with "Copy to clipboard". Typing only autosaves the draft.
 - **Image**: belongs to one prompt and the version it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
@@ -100,16 +100,15 @@ even alone, as another program uses mlx-serve, it is sent again every 3 seconds 
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
 queued again. Deleting an image drops the waiting jobs that start from it (Undo brings
-them back); a running one finishes. The CLI bypasses the queue on purpose and just fails when something
-is wrong.
+them back); a running one finishes.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
 restart (`Config.Update`, which keeps what it does not know, the file before as
-`config.json.bak`, and `--host` and `--endpoint` in force). Code reads `s.cfg()` each time
+`config.json.bak`, and the address a running server has). Code reads `s.cfg()` each time
 and never keeps it. A new config holds only the usual address of mlx-serve. While there
 are no image models, `/` opens Settings, which asks `/v1/models` and makes a config
 of every model in `setup.go` that is there: the smallest is the default, or a bigger one
-when the Mac says it has the memory. The CLI does the same. If nothing answers, the user
+when the Mac says it has the memory. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
 full paths on the machine of mlx-serve, so only their form is checked; their order is kept, as it
 changes the image slightly (same seed, tested 2026-12-19); newer versions of
@@ -122,10 +121,13 @@ answer as the next one; Discard leaves the draft alone. While a proposal shows,
 Save, Show changes and Generate are off, as they would act on text it hides. Calls
 are stateless; the fixed instructions come first to keep mlx-serve's prefix
 cache useful; reasoning is off and no temperature is sent, unless Settings say so (`chat` in the config).
-Ready-made requests (`ai/requests.md`, `# Name` and the text below) and the
-user's own (`instructions/requests.md` in the stash, "My AI requests…") are in the
-⋮ menu beside the Ask field, with "Describe image". They only fill the field, to be changed before
-sending. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
+Ready-made requests (`ai/requests.md`) and the user's own (`instructions/requests.md`
+in the stash, "My AI requests…") are in the ⋮ menu beside the Ask field, with "Describe
+image". In both files `# Prompts` or `# Edits` says what the requests below are for, and
+each is `## Name` with its text; the menu has only the fitting ones. Those for prompts fill
+the Ask field, to be changed before sending. Those for edits are finished instructions: they
+go into the editor, below what is there, with the first [part] selected to type over it. A
+file from before there were types counts as all prompts, and is rewritten only by Save. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
 leaves the ready-made ones out, there and on that page, never "Describe image". Ask hides the image, to make room for the answer; it stays hidden until
 a click in the history (there is no other way back: "Hide image" takes its whole line). "Describe image" leaves it. A discarded or failed request comes back into it. Titles and version
 notes take a request's first line, so start one with a short line.
@@ -143,7 +145,8 @@ the size used last in it, a new one with the first of the list; another model le
 history name their config when a prompt's images have several. Redraw (`upscale` in code
 and database; a click on an image's size or model) is image-to-image from the
 stored PNG at strength 0.5, in another size, with other models (one image each)
-or both; the result belongs to the same version. It can make a row of
+or both; the result belongs to the same version. Its sizes are the same list; in another shape
+mlx-serve keeps the middle and cuts off the edges, it never stretches. It can make a row of
 variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which change
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
@@ -155,24 +158,34 @@ get the picture without its one flaw. Tested 2026-12-20: the composition holds e
 at ±0.2; for the user ±0.1 changed a smile and ±0.4, the default, gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
 request) has a route but no button: it confused people.
 
+**Showing the result.** The image of Generate or "Request edit" comes to the stage by
+itself and is not new, but only if it was the one image in the queue, before and after,
+and the user has done nothing since (`mig:await` in `app.js`). Who watches sees it, who
+does something else is not interrupted.
+
 **Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
 that of the image (`gen.SizeLike`) unless one is chosen. Edits are not redrawn or
-regenerated, as their text does not describe the picture, nor made by "generate many"
-or the CLI. Uploaded files are turned upright and shrunk to 2048 pixels, the most a model
+regenerated, as their text does not describe the picture, nor made by "generate many".
+Uploaded files are turned upright and shrunk to 2048 pixels, the most a model
 makes. Ask AI has its own instructions for them (`instructions/edit.md`), and gets the
-image to look at; a model that cannot see is asked again without it. The built-in
-requests and "Describe image" are about descriptions and left out.
+image to look at; a model that cannot see is asked again without it. "Describe image"
+is about descriptions and left out.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch
 themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai`, `reload`. A change
-calls `settle()`, which also notices changes made by the CLI.
+calls `settle()`, which also notices changes made by another process.
+
+**Stopping.** "Log out…" ("Stop Sloppator…" without a password) also offers to stop the
+program (`/stop`), the same as Ctrl+C: the running job is queued again at the next start.
 
 **Access.** Password login, CSRF cookie and token, Origin and Fetch Metadata
 checks, a Host allow-list (`web.hosts`), strict CSP. Listens on loopback
-(`web.listen`), also behind a local HTTPS proxy; `--host=ADDR[:PORT]` changes it
-for one run, as `--endpoint=URL` does for mlx-serve. A password is required
-beyond loopback. On loopback it is optional: without a `password` file there is
+(`web.listen`), also behind a local HTTPS proxy. `--listen`, `--hosts` and `--password`
+save to the stash, alone or before `--web` starts; without a value they ask in the terminal
+and fail where there is none, and an empty answer is the default or no password. Nothing is
+for one run only. A password is required
+beyond loopback: `--web` asks for one when there is none. On loopback it is optional: without a `password` file there is
 no login, but only `localhost` and loopback addresses are answered and proxied
 requests are refused.
 

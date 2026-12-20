@@ -36,12 +36,12 @@
        and with them anything typed meanwhile. */}}
   <form class="setform" hx-post="/settings/server" hx-target="#setpage" hx-swap="outerHTML" hx-disabled-elt="find fieldset"><fieldset class="plain">
     <div class="setline">
-      <label class="grow">Address <input name="endpoint" value="{{.Endpoint}}" required autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11234"{{if .Forced}} readonly{{end}}{{if and $.OOB (or .Offline .Error)}} autofocus{{end}}></label>
+      <label class="grow">Address <input name="endpoint" value="{{.Endpoint}}" required autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11234"{{if and $.OOB (or .Offline .Error)}} autofocus{{end}}></label>
       {{/* Not type=password: browsers would offer logins for the address. */}}
-      <label>API key <input name="api_key" class="secret" autocomplete="off" spellcheck="false" size="14" placeholder="{{if .HasKey}}saved{{else}}usually none{{end}}"{{if .Forced}} readonly{{end}}></label>
-      {{if not .Forced}}<button class="go"><span class="rest">Connect</span><span class="busy">{{template "spinner"}} Connecting…</span></button>{{end}}
+      <label>API key <input name="api_key" class="secret" autocomplete="off" spellcheck="false" size="14" placeholder="{{if .HasKey}}saved{{else}}usually none{{end}}"></label>
+      <button class="go"><span class="rest">Connect</span><span class="busy">{{template "spinner"}} Connecting…</span></button>
     </div>
-    {{if .Forced}}<p class="hint">Set with --endpoint for this run.</p>{{else if .HasKey}}<label class="chk"><input type="checkbox" name="forget" value="1"> Forget the API key</label>{{end}}
+    {{if .HasKey}}<label class="chk"><input type="checkbox" name="forget" value="1"> Forget the API key</label>{{end}}
   </fieldset></form>
   {{template "setstatus" $}}
   {{else}}

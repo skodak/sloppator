@@ -228,11 +228,18 @@ type aiMenu struct {
 // once. A file broken by hand shows none; the dialog tells why.
 func (s *Server) aiMenu(p store.Prompt) aiMenu {
 	var m aiMenu
-	if !s.cfg().HideBuiltin && !p.Edits() { // they are about descriptions
-		m.Builtin, _ = ai.ParseRequests(ai.BuiltinRequests())
+	fitting := func(md string) []ai.Ready {
+		all, _ := ai.ParseRequests(md)
+		if p.Edits() {
+			return all.Edits
+		}
+		return all.Prompts
+	}
+	if !s.cfg().HideBuiltin {
+		m.Builtin = fitting(ai.BuiltinRequests())
 	}
 	if own, err := ai.OwnRequests(s.instrDir); err == nil {
-		m.Own, _ = ai.ParseRequests(own)
+		m.Own = fitting(own)
 	}
 	return m
 }
@@ -268,6 +275,8 @@ func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
 	err := ai.SaveOwnRequests(s.instrDir, d.Text)
 	if err != nil {
 		d.Error, d.Note = capitalize(err.Error())+".", ""
+	} else {
+		d.Text = ai.TypedRequests(d.Text) // as it is in the file
 	}
 	if v := s.baseView(r); v.Sel.Settings != "" {
 		v.Set = &settingsView{Requests: d}

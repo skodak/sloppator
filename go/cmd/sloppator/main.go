@@ -1,12 +1,8 @@
-// Command sloppator generates images through mlx-serve and records them.
+// Command sloppator runs the web UI, which makes images through mlx-serve and records them.
 //
-//	sloppator --folder=PATH [--config=NAME] [--seed=N] [--size=WxH] "prompt"
-//	sloppator --prompt=ID   [--config=NAME] [--seed=N] [--size=WxH]
-//	sloppator ls [PATH]
-//	sloppator mkdir PATH
 //	sloppator --doctor
 //	sloppator --backup=FILE.tgz
-//	sloppator --web[=NEWPASSWORD] [--host=ADDR[:PORT]] [--endpoint=URL]
+//	sloppator [--web] [--password[=NEW]] [--listen[=ADDR[:PORT]]] [--hosts[=NAME,NAME]]
 //
 // Each takes --stash=DIR, the folder of the config, database and images.
 package main
@@ -17,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
@@ -35,63 +32,39 @@ func main() {
 }
 
 const usageText = `Usage:
-  sloppator --folder=PATH [options] "prompt"   generate into the prompt in PATH with this
-                                              exact text (created if there is none)
-  sloppator --prompt=ID [options]              generate from a prompt's current revision
-  sloppator ls [PATH]                          list folders and prompts
-  sloppator mkdir PATH                         create folders (like mkdir -p)
-  sloppator --web[=NEWPASSWORD]                run the web UI; with a new password,
-                                              set it first and log everyone out
-    --host=ADDR[:PORT]                        listen there (default: web.listen in
-                                              the config, else 127.0.0.1:8090);
-                                              0.0.0.0 is every network and needs
-                                              a password
-    --endpoint=URL                            where mlx-serve is (default: endpoint
-                                              in the config, a new one has
-                                              http://127.0.0.1:11234)
-  sloppator --doctor                           look for damage in the stash: missing
-                                              files, broken links; changes nothing
-  sloppator --backup=FILE.tgz                  pack the whole stash into a new file;
-                                              the web UI may run meanwhile
+  sloppator --web                  start the web UI
+  sloppator --doctor               check the stash for damage
+  sloppator --backup=FILE.tgz      pack the stash into a file
   sloppator --version
 
-PATH is folder names joined by "/", e.g. Rooftop/ch1/p3.
+Settings, saved in the stash. Without a value they ask. Also together with --web:
+  --password[=NEW]                 set or remove the web password
+  --listen[=ADDR[:PORT]]           where to listen (default 127.0.0.1:8090)
+  --hosts[=NAME,NAME]              DNS names to answer to, such as mymac.local
 
-Every command takes --stash=DIR: your stash, the folder with everything in it
-(config.json, password, AI instructions, database, images). A new one is made
-when it does not exist. Default: ~/.sloppator.
-
-Options:
+With any of them:
+  --stash=DIR                      use another stash folder (default ~/.sloppator/)
 `
 
 func usage(fs *flag.FlagSet) {
 	fmt.Fprint(fs.Output(), usageText)
-	fs.PrintDefaults()
 	if dir, err := home(); err == nil {
 		fmt.Fprintf(fs.Output(), "\nConfig file: %s\n", filepath.Join(dir, "config.json"))
 	}
 }
 
-type options struct {
-	folder, preset, size string
-	promptID, seed       int64
-}
-
-// webArg pulls --web / --web=PASSWORD out of args. It is not a flag.Flag
-// because it is both a switch and an option, which package flag cannot say.
-func webArg(args []string) (rest []string, web bool, password string) {
+// takeArg pulls --name or --name=VALUE out of args. Such an option is not a
+// flag.Flag because it is both a switch and an option, which package flag cannot say.
+func takeArg(args []string, want string) (rest []string, found bool, value string) {
 	for _, a := range args {
-		name, val, hasVal := strings.Cut(a, "=")
-		if name == "-web" || name == "--web" {
-			web = true
-			if hasVal {
-				password = val
-			}
+		name, val, _ := strings.Cut(a, "=")
+		if name == "-"+want || name == "--"+want {
+			found, value = true, val
 			continue
 		}
 		rest = append(rest, a)
 	}
-	return rest, web, password
+	return rest, found, value
 }
 
 // stashDir is --stash, "" for the default folder.
@@ -129,50 +102,80 @@ func home() (string, error) {
 	return config.Dir()
 }
 
-func runWeb(args []string, password string) error {
-	fs := flag.NewFlagSet("sloppator --web", flag.ContinueOnError)
-	var host, endpoint *string
-	fs.Func("host", "listen on `ADDR[:PORT]`", func(v string) error { host = &v; return nil })
-	fs.Func("endpoint", "`URL` of mlx-serve", func(v string) error { endpoint = &v; return nil })
-	fs.Usage = func() { fmt.Fprint(fs.Output(), strings.TrimSuffix(usageText, "\nOptions:\n")) }
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
+// examples fills a new stash.
+func examples(st *store.Store) error {
+	if !st.New {
+		return nil
 	}
-	if fs.NArg() != 0 {
-		return fmt.Errorf("--web takes only --host and --endpoint, got %s", strings.Join(fs.Args(), " "))
-	}
+	return st.AddExamples()
+}
+
+// settings are the options that are saved in the stash: nil = not given, "" = to be
+// asked for.
+type settings struct{ password, listen, hosts *string }
+
+// runStash saves what is given and then, with web, starts the web UI.
+func runStash(set settings, web bool) error {
 	return withStore(func(cfg *config.Config, st *store.Store) error {
-		if st.New {
-			if err := st.AddExamples(); err != nil {
-				return err
-			}
-		}
-		if host != nil {
-			if err := cfg.SetListen(*host); err != nil {
-				return fmt.Errorf("--host: %w", err)
-			}
-		}
-		if endpoint != nil {
-			if err := cfg.SetEndpoint(*endpoint); err != nil {
-				return fmt.Errorf("--endpoint: %w", err)
-			}
+		if err := examples(st); err != nil {
+			return err
 		}
 		pwFile := filepath.Join(filepath.Dir(cfg.Path()), "password")
-		// The same one again, as from the shell history, logs nobody out.
-		if password != "" && !webui.IsPassword(pwFile, password) {
-			if err := webui.SetPassword(pwFile, password); err != nil {
+		cfg, err := saveSettings(cfg, st, set, pwFile)
+		if err != nil || !web {
+			return err
+		}
+		if webui.NeedsPassword(cfg.Web.Listen, pwFile) {
+			fmt.Fprintf(os.Stderr, "Other machines can connect to %s, so it needs a password.\n", cfg.Web.Listen)
+			password, err := askNewPassword("New web password: ", false)
+			if err != nil {
 				return err
 			}
-			if err := st.DeleteSessions(true); err != nil {
+			if err := savePassword(st, pwFile, password); err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "new web password saved in %s; all browsers logged out\n", pwFile)
 		}
 		return webui.New(cfg, st, version, pwFile).Serve(os.Stderr, cfg.Web.Listen)
 	})
+}
+
+func saveSettings(cfg *config.Config, st *store.Store, set settings, pwFile string) (*config.Config, error) {
+	for _, o := range []struct {
+		value       *string
+		ask         string
+		now         func(*config.Config) string
+		save        func(*config.Config, string) error
+		name, after string
+	}{
+		{set.listen, "Listen on ADDR[:PORT] (just Enter for " + config.DefaultListen + "): ",
+			func(c *config.Config) string { return c.Web.Listen }, (*config.Config).SetListen, "--listen", "listens on"},
+		{set.hosts, "DNS names to answer to, all of them (just Enter for the default): ",
+			func(c *config.Config) string { return strings.Join(c.Web.Hosts, ", ") }, (*config.Config).SetHosts, "--hosts", "answers to"},
+	} {
+		if o.value == nil {
+			continue
+		}
+		v := *o.value
+		if v == "" {
+			var err error
+			if v, err = askLine("Now: " + o.now(cfg) + "\n" + o.ask); err != nil {
+				return nil, fmt.Errorf("%s: %w", o.name, err)
+			}
+		}
+		n, err := cfg.Update(func(c *config.Config) error { return o.save(c, strings.TrimSpace(v)) })
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", o.name, err)
+		}
+		// Read again: Update keeps the old one where nothing changed.
+		if cfg, _, err = config.Load(filepath.Dir(n.Path())); err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(os.Stderr, "saved: %s %s from the next start on\n", o.after, o.now(cfg))
+	}
+	if set.password != nil {
+		return cfg, changePassword(st, pwFile, *set.password)
+	}
+	return cfg, nil
 }
 
 func run(args []string) error {
@@ -180,17 +183,35 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	args, web, password := webArg(args)
-	if web {
-		return runWeb(args, password)
+	args, web, value := takeArg(args, "web")
+	if value != "" {
+		return errors.New("--web takes no value; the password is set with --password")
+	}
+	var set settings
+	saving := false
+	for name, to := range map[string]**string{"password": &set.password, "listen": &set.listen, "hosts": &set.hosts} {
+		var given bool
+		var v string
+		if args, given, v = takeArg(args, name); given {
+			*to, saving = &v, true
+		}
+	}
+	for _, a := range args {
+		switch name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "="); {
+		case !strings.HasPrefix(a, "-"):
+		case name == "host":
+			return errors.New("--host is now --listen=ADDR[:PORT], and is saved")
+		case name == "endpoint":
+			return errors.New("there is no --endpoint: the address of mlx-serve is in Settings of the web UI")
+		}
+	}
+	if (web || saving) && (len(args) == 0 || !slices.Contains([]string{"-h", "-help", "--help"}, args[0])) {
+		if len(args) != 0 {
+			return fmt.Errorf("%q does not go with these options; values come after =, as in --listen=0.0.0.0:8090", args[0])
+		}
+		return runStash(set, web)
 	}
 	fs := flag.NewFlagSet("sloppator", flag.ContinueOnError)
-	var o options
-	fs.StringVar(&o.folder, "folder", "", "folder `PATH` to generate into")
-	fs.Int64Var(&o.promptID, "prompt", 0, "prompt `ID` to generate from")
-	fs.StringVar(&o.preset, "config", "", "named configuration from config.json (default: inherited, else \"default\")")
-	fs.Int64Var(&o.seed, "seed", -1, "seed (default: random)")
-	fs.StringVar(&o.size, "size", "", "image size `WxH` (default: the first in Settings)")
 	checkUp := fs.Bool("doctor", false, "look for damage in the stash and exit")
 	var backupFile string
 	fs.Func("backup", "pack the stash into the new `FILE.tgz` and exit", func(v string) error {
@@ -203,91 +224,28 @@ func run(args []string) error {
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() { usage(fs) }
 
-	// Allow flags before and after positional arguments.
-	var positional []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return nil
-			}
-			return err
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
 		}
-		args = fs.Args()
-		if len(args) == 0 {
-			break
-		}
-		positional = append(positional, args[0])
-		args = args[1:]
+		return err
+	}
+	if fs.NArg() != 0 {
+		usage(fs)
+		return fmt.Errorf("what is %q? Images are made in the web UI: sloppator --web", strings.Join(fs.Args(), " "))
 	}
 	if *showVersion {
 		fmt.Println("sloppator", version)
 		return nil
 	}
 	if *checkUp {
-		if len(positional) != 0 {
-			return errors.New("--doctor takes only --stash")
-		}
 		return doctor(os.Stdout)
 	}
 	if backupFile != "" {
-		if len(positional) != 0 {
-			return fmt.Errorf("--backup takes only --stash=DIR, got %s", strings.Join(positional, " "))
-		}
 		return backup(os.Stdout, backupFile)
 	}
-
-	if len(positional) > 0 {
-		switch positional[0] {
-		case "ls":
-			if len(positional) > 2 {
-				return errors.New("usage: sloppator ls [PATH]")
-			}
-			path := ""
-			if len(positional) == 2 {
-				path = positional[1]
-			}
-			return withStore(func(_ *config.Config, st *store.Store) error { return list(st, path) })
-		case "mkdir":
-			if len(positional) != 2 {
-				return errors.New("usage: sloppator mkdir PATH")
-			}
-			return withStore(func(_ *config.Config, st *store.Store) error {
-				f, err := st.MakeFolderPath(positional[1])
-				if err != nil {
-					return err
-				}
-				path, err := st.FolderPath(f.ID)
-				if err != nil {
-					return err
-				}
-				fmt.Println(path)
-				return nil
-			})
-		}
-	}
-
-	switch {
-	case o.folder != "" && o.promptID != 0:
-		return errors.New("use either --folder or --prompt, not both")
-	case o.folder != "":
-		if len(positional) != 1 || positional[0] == "" {
-			usage(fs)
-			return errors.New("--folder needs exactly one quoted prompt")
-		}
-		return withStore(func(cfg *config.Config, st *store.Store) error {
-			return generate(cfg, st, o, positional[0])
-		})
-	case o.promptID != 0:
-		if len(positional) != 0 {
-			return errors.New("--prompt takes no prompt text: it uses the prompt's current revision")
-		}
-		return withStore(func(cfg *config.Config, st *store.Store) error {
-			return generate(cfg, st, o, "")
-		})
-	default:
-		usage(fs)
-		return errors.New("say where the image belongs: --folder=PATH \"prompt\" or --prompt=ID")
-	}
+	usage(fs)
+	return nil
 }
 
 // withStore loads the config and opens the database for fn.

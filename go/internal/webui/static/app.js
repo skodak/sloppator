@@ -68,6 +68,17 @@ function connectEvents() {
     }
   };
 }
+// Stopped from this page: nothing here works any more, so only that is said.
+// The class also keeps connectEvents from trying again.
+document.addEventListener('mig:stopped', function () {
+  var t = document.getElementById('stoppedpage');
+  if (!t) return;
+  disconnectEvents();
+  var page = t.content.cloneNode(true);
+  document.body.className = 'login';
+  document.body.replaceChildren(page);
+  document.title = 'sloppator';
+});
 function disconnectEvents() { clearTimeout(esRetry); if (es) { es.close(); es = null; } }
 document.addEventListener('DOMContentLoaded', connectEvents);
 // A hidden tab drops its stream (browsers cap connections per origin over
@@ -556,6 +567,48 @@ document.addEventListener('click', function (e) {
   if (dot) dot.remove();
 });
 
+// Generate (and "Request edit") shows its result by itself, as a click on it in the history would,
+// when it was the only image in the queue and the user has done nothing since.
+// Any input ends the waiting; moving the mouse, or a modifier key alone
+// (switching windows), does not.
+var acts = 0, actsAtGo = 0, awaited = null; // {job, image}
+['pointerdown', 'keydown', 'wheel', 'input', 'paste', 'drop'].forEach(function (type) {
+  document.addEventListener(type, function (e) {
+    if (!e.isTrusted || /^(Shift|Control|Alt|Meta)$/.test(e.key || '')) return;
+    acts++;
+    awaited = null;
+  }, { capture: true, passive: true });
+});
+document.addEventListener('htmx:beforeRequest', function (e) {
+  if (e.detail.elt.id === 'genbtn') { actsAtGo = acts; awaited = null; }
+});
+document.addEventListener('mig:await', function (e) {
+  if (acts !== actsAtGo) return;
+  awaited = { job: e.detail.job, image: null };
+  askAwaited();
+});
+document.addEventListener('mig:queue', askAwaited, true); // it does not bubble
+function askAwaited() {
+  var a = awaited;
+  if (!a || a.image) return;
+  fetch('/jobs/' + a.job + '/result', { credentials: 'same-origin' }).then(function (r) {
+    if (r.status === 202 || a !== awaited) return;
+    if (r.status !== 200) { awaited = null; return; }
+    return r.text().then(function (id) {
+      if (a === awaited) { a.image = id; showAwaited(); }
+    });
+  }).catch(function () {}); // the next queue event asks again
+}
+// The history must have the image and not be about to be replaced.
+function showAwaited() {
+  if (!awaited || !awaited.image || loading.strip || loading.stage) return;
+  var t = document.querySelector('#strip .thumb[data-image="' + awaited.image + '"]');
+  if (!t) return;
+  awaited = null;
+  t.click();
+}
+document.addEventListener('htmx:afterSettle', function () { setTimeout(showAwaited, 0); });
+
 // Drag and drop. Folders: drop on a folder's top or bottom quarter to put it
 // before or after, on the middle to move it inside; on the Folders heading
 // for the top level. Prompts and collections: drop on another to reorder, on a
@@ -977,6 +1030,11 @@ document.addEventListener('change', formChanged);
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-rowdel],[data-rowup]');
   if (b) formChanged(e);
+  if (e.target.closest('[data-stop]') && unsaved() && !confirm('Stop without saving your changes?')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   var a = e.target.closest('a[href]');
   if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
   var f = unsaved();
@@ -1474,6 +1532,22 @@ document.addEventListener('click', function (e) {
   growAsk(f);
   f.setSelectionRange(0, 0);
   f.scrollTop = 0;
+});
+// One for an edit is the instruction itself: it goes into the editor, below what is
+// there, with its first [part] selected to type over it.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-filledit]'), ed = b && editor();
+  if (!ed) return;
+  var text = b.dataset.filledit, blank = !ed.value.trim();
+  ed.focus();
+  ed.setSelectionRange(blank ? 0 : ed.value.length, ed.value.length);
+  if (!blank && !/\n$/.test(ed.value)) text = '\n' + text;
+  if (!document.execCommand('insertText', false, text)) { // as in mig:settext
+    ed.setRangeText(text, ed.selectionStart, ed.selectionEnd, 'end');
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  var end = ed.selectionEnd, part = /\[[^\]\n]+\]/.exec(text);
+  if (part) ed.setSelectionRange(end - text.length + part.index, end - text.length + part.index + part[0].length);
 });
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-askclear]'), f = b && b.parentNode.querySelector('.aireq');

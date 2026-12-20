@@ -122,7 +122,7 @@
   <div class="ro"><label for="redrawsize">Size</label><div class="sizebox">
     <select name="size" id="redrawsize" class="gsize"{{if ne .Pick "model"}} autofocus{{end}}>
       <option value="{{.Image.Size}}">{{.Image.Size}} (same)</option>
-      {{range .Sizes}}<option value="{{.}}">{{.}}</option>{{end}}
+      {{range .Sizes}}<option value="{{.Size}}">{{.Size}}{{if .Crops}} (crops the edges){{end}}</option>{{end}}
       <option value="custom">Custom…</option>
     </select>
     <span class="gcustom" hidden><input type="number" name="cw" value="{{.W}}" min="16" max="8192" required disabled aria-label="Width"> ×
@@ -200,12 +200,27 @@
 </form>
 {{end}}{{end}}
 
-{{define "reqhelp"}}<p>They show in the ⋮ menu beside the Ask field and fill it when picked. Each is a line with # and a name, and below it what to ask.</p>{{end}}
+{{define "reqhelp"}}<p>They show in the ⋮ menu beside the Ask field. Those under "# Prompts" fill that field, to have the AI change your prompt. Those under "# Edits" are for editing images and go straight into the editor. Each is a line with ## and a name, and below it the text. A part in [brackets] is selected, to type over it.</p>
+<p>With each request the AI sees the text in the editor, also unsaved. When editing an image it sees the one marked ✎ too, which the next edit starts from, if the chat model can see images. It does not see earlier revisions.</p>{{end}}
 
-{{define "reqfields"}}{{if not .Unreadable}}<textarea name="text" rows="14" spellcheck="false" aria-label="My AI requests" placeholder="# Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.">
+{{define "reqfields"}}{{if not .Unreadable}}<textarea name="text" rows="14" spellcheck="false" aria-label="My AI requests" placeholder="# Prompts&#10;&#10;## Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.&#10;&#10;# Edits&#10;&#10;## Add a hat&#10;Add [a red hat]. Keep everything else exactly the same.">
 {{.Text}}</textarea>{{end}}
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{end}}
 
 {{define "estimates"}}{{range .Dialog}}<span class="est" id="{{.ID}}" hx-swap-oob="true">{{.Text}}</span>{{end}}{{end}}
 
 {{define "placed"}}{{if .}}, <b>{{.}} of them in collections</b>, from where they go too{{end}}{{end}}
+
+{{/* Log out, or stop the program; without a password only the second. */}}
+{{define "leavedialog"}}<form class="dlgform" method="post" action="/logout">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <h2>{{if .Open}}Stop Sloppator?{{else}}Log out?{{end}}</h2>
+  <p>{{if not .Open}}You can also stop Sloppator, for all browsers. {{end}}Once stopped, it has to be started again in the terminal.{{with .Queue}}{{if or .Running .Total}} The queue goes on then; an image being made now starts over.{{end}}{{end}}</p>
+  <div class="btns">
+    {{if not .Open}}<button type="button" class="danger" data-stop hx-post="/stop" hx-swap="none">Stop Sloppator</button>{{end}}
+    <span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    {{if .Open}}<button type="button" class="danger" data-stop hx-post="/stop" hx-swap="none">Stop Sloppator</button>{{else}}<button class="go">Log out</button>{{end}}
+  </div>
+  <template id="stoppedpage"><div class="loginbox"><h1>Sloppator has stopped</h1><p>Start it again in the terminal:</p><code>sloppator --web</code><a href="/">Reload</a></div></template>
+</form>{{end}}

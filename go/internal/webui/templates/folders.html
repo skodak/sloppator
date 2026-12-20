@@ -16,7 +16,7 @@
 {{define "sidefoot"}}<button type="button" class="siderow" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">+ Add folder</button>
 <div class="sidefoot">
   <a class="siderow{{if .Sel.Settings}} on{{end}}" href="/?settings=server" hx-boost="true">Settings</a>
-  {{if not .Open}}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="siderow">Log out</button></form>{{end}}
+  <button type="button" class="siderow" hx-get="/dlg/leave" hx-target="#dlgbody" hx-swap="innerHTML">{{if .Open}}Stop Sloppator…{{else}}Log out…{{end}}</button>
   <div class="verlabel">Version {{.Version}}</div>
 </div>{{end}}
 

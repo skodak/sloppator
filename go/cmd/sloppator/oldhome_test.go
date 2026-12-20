@@ -102,8 +102,18 @@ func TestStash(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(home, ".migwebui"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"--stash=~/a/b", "mkdir", "X"}, {"mkdir", "--stash", filepath.Join(home, "a", "b"), "Y"}} {
-		if err := run(args); err != nil {
+	open := func(args ...string) error {
+		rest, err := stashArg(args)
+		if err != nil {
+			return err
+		}
+		return withStore(func(_ *config.Config, st *store.Store) error {
+			_, err := st.MakeFolderPath(rest[0])
+			return err
+		})
+	}
+	for _, args := range [][]string{{"--stash=~/a/b", "X"}, {"Y", "--stash", filepath.Join(home, "a", "b")}} {
+		if err := open(args...); err != nil {
 			t.Fatal(args, err)
 		}
 	}
@@ -129,7 +139,7 @@ func TestStash(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"endpoint": "http://mac:1", "data_dir": "`+dd+`", "configs": {"default": {"model": "x"}}}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := run([]string{"--stash=" + dir, "ls"})
+		err := open("--stash="+dir, "X")
 		if ok != (err == nil) || !ok && !strings.Contains(err.Error(), "no longer a setting") {
 			t.Errorf("data_dir %s: %v", dd, err)
 		}

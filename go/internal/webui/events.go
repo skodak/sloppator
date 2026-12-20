@@ -11,8 +11,8 @@ package webui
 // both safe.
 //
 // One emitter per fact: what only this process knows (job progress, the
-// queue) is emitted where it happens; database content, which the CLI can
-// change too, is emitted only by the watcher below, which compares
+// queue) is emitted where it happens; database content, which another
+// process can change too, is emitted only by the watcher below, which compares
 // store.Stamp once a second.
 
 import (
@@ -109,7 +109,7 @@ func (h *hub) notify(evs ...event) {
 	}
 }
 
-// watcher turns database changes made by anyone (this process or the CLI)
+// watcher turns database changes made by anyone (this process or another)
 // into events.
 type watcher struct {
 	mu    sync.Mutex // one pass at a time: the ticker's and settle's

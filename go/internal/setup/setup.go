@@ -3,7 +3,6 @@
 package setup
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -161,16 +160,4 @@ func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
 		}
 		return nil
 	})
-}
-
-// Auto asks the server and fills the config: for the CLI, where nobody can
-// be asked.
-func Auto(ctx context.Context, cfg *config.Config) (*config.Config, error) {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
-	info, err := (&mlx.Client{Endpoint: cfg.Endpoint, APIKey: cfg.APIKey}).Info(ctx)
-	if err != nil {
-		return cfg, err
-	}
-	return Fill(cfg, info)
 }

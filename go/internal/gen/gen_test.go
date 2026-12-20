@@ -5,19 +5,13 @@ import (
 	"testing"
 )
 
-func TestUpscaleSizes(t *testing.T) {
-	list := []string{"1024x1024", "768x768", "512x512", "832x1248", "1248x832", "1344x768", "768x1344"}
-	for size, want := range map[string][]string{
-		"512x512":   {"768x768", "1024x1024"},
-		"256x256":   {"384x384", "512x512", "768x768", "1024x1024"},
-		"1024x1024": {"1536x1536", "2048x2048"},
-		"416x624":   {"624x944", "832x1248"},
-		"768x1344":  {"1152x2016", "1536x2688"},
-		"5000x5000": {"7504x7504"},
-		"bad":       nil,
-	} {
-		if got := UpscaleSizes(list, size); !slices.Equal(got, want) {
-			t.Errorf("UpscaleSizes(%s) = %v, want %v", size, got, want)
+func TestSameShape(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"512x512", "1024x1024", true}, {"1600x896", "1600x900", true}, {"1024x1024", "1600x900", false}, {"1200x1600", "1600x1200", false}, {"", "512x512", false}} {
+		if got := SameShape(c.a, c.b); got != c.want {
+			t.Errorf("%s and %s: %v", c.a, c.b, got)
 		}
 	}
 }

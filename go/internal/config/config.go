@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // LoRA is one .safetensors file on the mlx-serve machine and its scale.
@@ -101,8 +101,7 @@ type Config struct {
 	Sizes Sizes `json:"sizes,omitempty"`
 	Web   Web   `json:"web,omitzero"`
 
-	path   string
-	forced bool // the endpoint is from --endpoint
+	path string
 }
 
 // Sizes are "WxH" each; the file has them as [[W, H], ...], older ones as ["WxH", ...].
@@ -141,9 +140,9 @@ func (s *Sizes) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// DefaultSizes are what a stash begins with: about one megapixel in the usual
-// shapes, all in steps of 32 pixels, and two small squares for drafts.
-var DefaultSizes = Sizes{"1024x1024", "1152x864", "864x1152", "1248x832", "832x1248", "1536x864", "864x1536", "768x768", "512x512"}
+// DefaultSizes are what a stash begins with. The first one is where every new prompt
+// starts: small, so quick to try things.
+var DefaultSizes = Sizes{"512x512", "1024x1024", "1600x1200", "1200x1600", "1600x900"}
 
 // KeepSizes writes DefaultSizes into a config without sizes, when its stash is opened.
 // From then on they are the user's: another list in a later version changes
@@ -227,13 +226,13 @@ func (c *Config) validate() error {
 		}
 	}
 	if c.Web.Listen == "" {
-		c.Web.Listen = "127.0.0.1:8090"
+		c.Web.Listen = DefaultListen
 	}
 	if c.Web.Hosts == nil {
 		c.Web.Hosts = []string{"*.mpd.test"}
 	}
 	for _, h := range c.Web.Hosts {
-		if strings.TrimPrefix(h, "*.") == "" || strings.ContainsAny(h, "/: ") {
+		if !validHost(h) {
 			return fmt.Errorf("%s: web.hosts: %q is not a host name or *.suffix", c.path, h)
 		}
 	}
@@ -285,16 +284,27 @@ func ValidSize(s string) bool {
 	return true
 }
 
-// SetListen overrides web.listen for this run with ADDR or ADDR:PORT; without
-// a port the configured one stays.
+// DefaultListen is for browsers on the same machine only.
+const DefaultListen = "127.0.0.1:8090"
+
+// SetListen sets web.listen to ADDR or ADDR:PORT; without a port the one there
+// stays. "" is the default.
 func (c *Config) SetListen(addr string) error {
+	if addr == "" {
+		c.Web.Listen = ""
+		return nil
+	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil { // no port, perhaps a bare IPv6 address
 		host = strings.TrimSuffix(strings.TrimPrefix(addr, "["), "]")
 		if strings.Contains(host, ":") && net.ParseIP(host) == nil {
 			return fmt.Errorf("%q is not ADDR or ADDR:PORT, e.g. 0.0.0.0:8090", addr)
 		}
-		if _, port, err = net.SplitHostPort(c.Web.Listen); err != nil {
+		old := c.Web.Listen
+		if old == "" {
+			old = DefaultListen
+		}
+		if _, port, err = net.SplitHostPort(old); err != nil {
 			return fmt.Errorf("%s: web.listen: %w", c.path, err)
 		}
 	}
@@ -305,14 +315,21 @@ func (c *Config) SetListen(addr string) error {
 	return nil
 }
 
-// SetEndpoint overrides the mlx-serve address for this run.
-func (c *Config) SetEndpoint(endpoint string) error {
-	u, err := url.Parse(endpoint)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return fmt.Errorf("%q is not an address of mlx-serve, e.g. http://127.0.0.1:11234", endpoint)
+// SetHosts sets web.hosts to the names in text, between commas or spaces. "" is
+// the default.
+func (c *Config) SetHosts(text string) error {
+	c.Web.Hosts = nil
+	for _, h := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if !validHost(h) {
+			return fmt.Errorf("%q is not a name such as mymac.local or *.example.com", h)
+		}
+		c.Web.Hosts = append(c.Web.Hosts, h)
 	}
-	c.Endpoint, c.forced = endpoint, true
 	return nil
+}
+
+func validHost(h string) bool {
+	return strings.TrimPrefix(h, "*.") != "" && !strings.ContainsAny(h, "/: ")
 }
 
 // Path is the config file's location.

@@ -26,7 +26,7 @@ func TestUpdate(t *testing.T) {
 	if c, _, err = Load(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(c.SetListen("127.0.0.1:77"), c.SetEndpoint("http://run:2")); err != nil {
+	if err := c.SetListen("127.0.0.1:77"); err != nil {
 		t.Fatal(err)
 	}
 	n, err := c.Update(func(n *Config) error {
@@ -39,8 +39,8 @@ func TestUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// This run keeps its --host and --endpoint; the old config is untouched.
-	if n.Endpoint != "http://run:2" || !n.EndpointForced() || n.Web.Listen != "127.0.0.1:77" || n.DefaultName() != "b" || len(c.Configs) != 1 {
+	// A running server keeps its address; the old config is untouched.
+	if n.Endpoint != "http://mac:1" || n.Web.Listen != "127.0.0.1:77" || n.DefaultName() != "b" || len(c.Configs) != 1 {
 		t.Errorf("%+v", n)
 	}
 	f, _, err := Load(dir)

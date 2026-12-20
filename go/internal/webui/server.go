@@ -56,6 +56,8 @@ type Server struct {
 	chatRunner   *runner // "Ask AI"
 	instrDir     string  // the AI instruction files
 	models       modelList
+	quit         chan struct{} // closed by stop
+	quitOnce     sync.Once
 }
 
 // cfg is the configuration now. Do not keep it: Settings replaces it.
@@ -107,6 +109,7 @@ func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Ser
 		epoch:        strconv.FormatInt(time.Now().UnixNano(), 36),
 		hosts:        cfg.Web.Hosts,
 		passwordFile: passwordFile,
+		quit:         make(chan struct{}),
 	}
 	s.conf.Store(cfg)
 	s.SetClient(liveClient{s})
@@ -183,6 +186,14 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	go func() {
+		select {
+		case <-s.quit:
+			fmt.Fprintln(out, "stopped from the web UI")
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	go s.runner.run(ctx)
 	go s.chatRunner.run(ctx)
 	go func() {
@@ -193,7 +204,7 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	}()
 	fmt.Fprintf(out, "sloppator web UI listening on http://%s\n", ln.Addr())
 	if s.noPassword() {
-		fmt.Fprintln(out, "no password: open to everyone on this machine (set one with --web=NEWPASSWORD)")
+		fmt.Fprintln(out, "no password: open to everyone on this machine (set one with --password)")
 	}
 	if !s.loopback {
 		fmt.Fprintln(out, "warning: other machines can connect, and without an HTTPS proxy the password and images travel unencrypted")

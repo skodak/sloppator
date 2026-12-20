@@ -143,12 +143,9 @@ func TestEditPrompt(t *testing.T) {
 	if ims, _ := st.Images(cp.ID); len(ims) != 1 {
 		t.Fatalf("%d images", len(ims))
 	}
-	// Edits are not drawn with the folder, nor found by the CLI.
+	// Edits are not drawn with the folder.
 	if ps, _ := st.BatchPrompts(f.ID, true, false); len(ps) != 2 {
 		t.Fatalf("%d prompts in a batch", len(ps))
-	}
-	if q, _, created, err := st.FindOrCreatePrompt(f.ID, "Remove the spoon.", "cli"); err != nil || !created || q.Edits() {
-		t.Fatal(q, created, err)
 	}
 	if err := st.DeletePrompt(p.ID); err != nil {
 		t.Fatal(err)

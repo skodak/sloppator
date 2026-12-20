@@ -51,7 +51,6 @@ type presetRow struct {
 
 type settingsView struct {
 	Endpoint    string
-	Forced      bool // by --endpoint
 	HasKey      bool
 	Found       int    // models on the server
 	Offline     string // why there is no list
@@ -169,7 +168,7 @@ func modelOptions(models []mlx.Model, current string, online bool) []modelOption
 func (s *Server) settingsView(v *view) {
 	info, why, at := s.lastInfo()
 	c := s.cfg()
-	d := &settingsView{Endpoint: c.Endpoint, Forced: c.EndpointForced(), HasKey: c.APIKey != "", Found: len(info.Models), Offline: why,
+	d := &settingsView{Endpoint: c.Endpoint, HasKey: c.APIKey != "", Found: len(info.Models), Offline: why,
 		Small: setup.SmallImage, Big: setup.BigImage, SmallChat: setup.SmallChat,
 		Chat: c.Chat.Model, Chats: modelOptions(info.Of(mlx.KindChat), c.Chat.Model, why == "" && !at.IsZero()), ChatMissing: c.Chat.Model == "", Thinking: c.Chat.Thinking}
 	if t := c.Chat.Temperature; t != nil {
@@ -200,7 +199,7 @@ func (s *Server) settingsView(v *view) {
 			v.Sel = sel{Settings: setServer}
 		}
 	}
-	d.Sizes.Text = strings.Join(c.SizeList(), "\n")
+	d.Sizes.Text = sizeLines(c.SizeList())
 	if v.Sel.Settings == setRequests {
 		d.Requests = s.requestsForm()
 	}
@@ -261,9 +260,6 @@ func (s *Server) firstModels(r *http.Request) (note, problem string) {
 func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimSpace(r.PostFormValue("api_key"))
 	err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
-		if c.EndpointForced() {
-			return nil, errors.New("the address was given with --endpoint")
-		}
 		to, err := config.CleanEndpoint(r.PostFormValue("endpoint"))
 		if err != nil {
 			return nil, err
@@ -320,6 +316,9 @@ func (s *Server) handleSettingsShow(set func(c *config.Config, show bool)) http.
 // sizesForm is the list of sizes as typed.
 type sizesForm struct{ Text, Note, Error string }
 
+// sizeLines ends with a newline, so that the next size can be typed at once.
+func sizeLines(sizes []string) string { return strings.Join(sizes, "\n") + "\n" }
+
 func (s *Server) handleSettingsSizes(w http.ResponseWriter, r *http.Request) {
 	d := sizesForm{Text: formText(r)}
 	sizes, err := config.ParseSizes(d.Text)
@@ -331,7 +330,7 @@ func (s *Server) handleSettingsSizes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.Error = capitalize(err.Error()) + "."
 	} else {
-		d.Text, d.Note = strings.Join(sizes, "\n"), "Saved."
+		d.Text, d.Note = sizeLines(sizes), "Saved."
 	}
 	v := s.baseView(r)
 	v.Set = &settingsView{Sizes: d}

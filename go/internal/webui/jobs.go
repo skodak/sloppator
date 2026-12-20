@@ -441,13 +441,76 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		sp.VersionID, sp.Seed = v.ID, &seed
 		jobs = append(jobs, store.NewJob{PromptID: id, Params: sp})
 	}
-	if _, err := s.st.Enqueue(lane, jobs); err != nil {
+	alone := false
+	if len(jobs) == 1 {
+		if alone, err = s.noOtherImages(0); err != nil {
+			serverError(w, err)
+			return
+		}
+	}
+	ids, err := s.st.Enqueue(lane, jobs)
+	if err != nil {
 		serverError(w, err)
 		return
 	}
 	s.settle() // a new version, if the text changed
 	s.queued(w, len(jobs), lane)
+	if alone { // the page may wait for the result, to show it
+		triggerAlso(w, "mig:await", map[string]int64{"job": ids[0]})
+	}
 	s.section("edstatus")(w, r)
+}
+
+// noOtherImages tells whether no image but that of job id is waiting or being made.
+func (s *Server) noOtherImages(id int64) (bool, error) {
+	queued, err := s.st.QueuedJobs()
+	if err != nil {
+		return false, err
+	}
+	running, err := s.st.RunningJobs()
+	if err != nil {
+		return false, err
+	}
+	for _, j := range append(queued, running...) {
+		if j.ID != id && j.Lane != store.LaneChat {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// handleJobResult answers a page that waits for its image: the id of the image, 202
+// while there is none yet, 204 when there will be none to show by itself: the job
+// failed or is gone, or there is other work in the queue.
+func (s *Server) handleJobResult(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	w.Header().Set("Cache-Control", "no-store")
+	j, err := s.st.Job(id)
+	alone := false
+	if err == nil {
+		alone, err = s.noOtherImages(id)
+	}
+	switch {
+	case err != nil && !errors.Is(err, store.ErrNotFound):
+		serverError(w, err)
+		return
+	case alone && (j.State == store.JobQueued || j.State == store.JobRunning):
+		w.WriteHeader(http.StatusAccepted)
+		return
+	case alone && j.State == store.JobDone && j.PromptID.Valid:
+		ims, err := s.st.Images(j.PromptID.Int64)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		for _, img := range ims {
+			if img.JobID.Valid && img.JobID.Int64 == id {
+				fmt.Fprint(w, img.ID)
+				return
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleImageReplay resends an image's stored request, with typed seeds if
@@ -490,9 +553,15 @@ func (s *Server) handleImageReplay(w http.ResponseWriter, r *http.Request) {
 // redrawDialog asks for the size and model of a redraw.
 type redrawDialog struct {
 	Image store.Image
-	W, H  string   // of the image, to start a custom size from
-	Sizes []string // bigger ones
-	Pick  string   // what was clicked: "model" gets the focus, "lora" opens Regenerate
+	W, H  string       // of the image, to start a custom size from
+	Sizes []redrawSize // the list, without the image's own
+	Pick  string       // what was clicked: "model" gets the focus, "lora" opens Regenerate
+}
+
+// redrawSize is a size to redraw in; one of another shape cuts off edges.
+type redrawSize struct {
+	Size  string
+	Crops bool
 }
 
 func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
@@ -511,7 +580,13 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.baseView(r)
 	iw, ih, _ := strings.Cut(img.Size, "x")
-	v.Dialog = redrawDialog{Image: img, W: iw, H: ih, Sizes: gen.UpscaleSizes(s.cfg().SizeList(), img.Size), Pick: r.URL.Query().Get("pick")}
+	var sizes []redrawSize
+	for _, size := range s.cfg().SizeList() {
+		if size != img.Size {
+			sizes = append(sizes, redrawSize{size, !gen.SameShape(size, img.Size)})
+		}
+	}
+	v.Dialog = redrawDialog{Image: img, W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick")}
 	s.render(w, http.StatusOK, "redrawdialog", v)
 }
 
@@ -965,11 +1040,14 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 // trigger2 adds an event without detail to HX-Trigger, keeping one already set.
-func trigger2(w http.ResponseWriter, name string) {
+func trigger2(w http.ResponseWriter, name string) { triggerAlso(w, name, nil) }
+
+// triggerAlso is trigger2 with a detail.
+func triggerAlso(w http.ResponseWriter, name string, detail any) {
 	m := map[string]any{}
 	if cur := w.Header().Get("HX-Trigger"); cur != "" {
 		_ = json.Unmarshal([]byte(cur), &m)
 	}
-	m[name] = nil
+	m[name] = detail
 	w.Header().Set("HX-Trigger", headerJSON(m))
 }

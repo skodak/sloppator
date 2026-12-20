@@ -151,7 +151,7 @@ func (s *Store) PromptJobs(promptID int64) ([]Job, error) {
 }
 
 // LastSize is the size last asked for with a prompt, not counting redraws; "" if
-// none was. The CLI leaves no job, only the image.
+// none was. Images made by the CLI of older builds have no job.
 func (s *Store) LastSize(promptID int64) (size string, err error) {
 	err = s.DB.QueryRow(`SELECT size FROM (
 			SELECT created_at, json_extract(params, '$.size') AS size FROM jobs
