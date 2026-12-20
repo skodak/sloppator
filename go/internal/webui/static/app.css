@@ -85,6 +85,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .left .colhead,.nofold .mid .colhead{padding-left:38px}
 .siderow{display:block;flex:none;width:calc(100% - 12px);margin:0 6px;padding:4px 8px;background:none;color:var(--ink2);text-align:left}
 .siderow:hover{background:var(--hov);color:var(--ink);filter:none}
+a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
 .verlabel{padding:4px 14px;color:var(--ink3);font-size:11px}
 .nofold .left{display:none}
@@ -103,6 +104,34 @@ body.login{display:grid;place-items:center;background:var(--side)}
 /* the page of a collection, in the place of a prompt and its history */
 .app:has(#collection)>main{grid-column:3/-1;overflow:hidden}
 .nofold .app:has(#collection)>main{grid-column:2/-1}
+/* Settings: the list in the place of the prompts, a page in the place of the rest */
+.app:has(#setpage)>main{grid-column:3/-1}.nofold .app:has(#setpage)>main{grid-column:2/-1}
+.setpage .dlgform{max-width:680px;gap:14px;padding:20px 28px 40px}.setpage .dlgform h2{font-size:17px;overflow-wrap:anywhere}
+.plain{display:grid;gap:8px;margin:0;padding:0;border:0}.plain:disabled{opacity:.6}
+.busy,.htmx-request .rest{display:none}.htmx-request .busy{display:inline}
+/* my requests and the built-in ones side by side */
+.setpage .wide2{max-width:1500px}.cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.cols2>*{display:grid;gap:8px}.setpage .cols2 :is(textarea,pre){height:max(280px,calc(100vh - 290px));margin:0}
+.requests:has([name=show]:not(:checked)) .cols2{grid-template-columns:1fr}.requests:has([name=show]:not(:checked)) .cols2 section{display:none}
+.setpage .cols2 pre{max-height:none;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--side)}
+.menu hr:first-child{display:none}
+.setstatus{display:grid;gap:14px}.setform.htmx-request~.setstatus{opacity:.4}
+/* shown only when it takes a moment, so that a quick answer does not flicker */
+.spinner{display:inline-block;width:12px;height:12px;margin:0 2px;vertical-align:-2px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+.setlist .spinner,.connecting{color:var(--acc)}
+.connecting{animation:late .3s step-end}.setlist .spinner{animation:spin .8s linear infinite,late .3s step-end}
+@keyframes spin{to{transform:rotate(1turn)}}@keyframes late{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:4s}}
+.setpage .setform{display:grid;gap:8px}.setpage form.dlgform{gap:14px}
+/* a line above the image models and one below them */
+.setlist .plist{gap:2px;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid var(--sep)}
+.setlist h3{margin:8px -8px 4px;padding:12px 16px 0;border-top:1px solid var(--sep);font-size:12px;color:var(--ink2)}
+.setitem{display:grid;padding:5px 8px;border-radius:6px}.setitem:hover{background:var(--hov)}.setitem.on{background:var(--sel)}
+.setitem b{font-weight:500;overflow-wrap:anywhere}.setitem.on b{font-weight:600}
+.plug{margin-left:3px;vertical-align:-1px;fill:none;stroke:var(--acc);stroke-width:1.4;stroke-linejoin:round}.plug.off{stroke:var(--err)}
+.setitem .isdef{color:var(--acc)}.setitem .ismissing{color:var(--err)}.setitem small.err{color:var(--err)}
+.setitem small{color:var(--ink2);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setform:not(.changed) .whenchanged,.setform.changed .unlesschanged{display:none}
 .cpage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .chead{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:10px 18px;background:var(--win)}
 .chead .tilesize{display:block;width:180px;padding:0;accent-color:var(--acc)}
@@ -306,10 +335,11 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .setline{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.setline .grow{flex:1 1 220px}.setline button{padding:8px 14px}
 .secret{-webkit-text-security:disc}
 .note{background:var(--sel);border-radius:8px;padding:8px 12px}
-.presets{list-style:none;padding:0;display:grid;gap:2px}.presets li{display:flex;align-items:center;gap:8px}
-.presets .pick{flex:1;min-width:0;display:grid;text-align:left;background:none;padding:5px 8px}.presets .pick:hover{background:var(--hov);filter:none}
-.presets small{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.isdef{color:var(--ink2);font-size:12px;padding:0 10px}.quiet{background:none;color:var(--ink2);font-size:12px}
+.served{list-style:none;padding:0}.served li{display:flex;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--sep)}
+.served span{flex:1;overflow-wrap:anywhere}.served small{display:block;color:var(--ink2)}.served button{flex:none}
+.served .pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.link{color:var(--acc);text-decoration:underline}
+.pill{padding:1px 10px;border-radius:999px;background:var(--sel);color:var(--ink);font-size:12px;line-height:18px}.pill:hover{background:var(--acc);color:var(--onacc)}
 .loras{border:1px solid var(--sep);border-radius:8px;padding:8px 12px 12px;margin:0;display:grid;gap:8px;min-width:0}.loras legend{color:var(--ink2);font-size:12px;padding:0 4px}
 .lorarow{display:flex;gap:6px;margin-bottom:6px}.lorarow [name=lora]{flex:1;min-width:0}
 .lorarow:first-child [data-rowup]{visibility:hidden}

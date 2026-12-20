@@ -5,6 +5,7 @@ package setup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -47,6 +48,35 @@ type Choice struct {
 	Chat    string // "" = the server has none
 }
 
+// Name is what an image model is called without asking: its usual short name or
+// the last part of its id, made different from those in taken.
+func Name(id string, taken map[string]config.Preset) string {
+	free := func(name string) bool {
+		for other := range taken {
+			if strings.EqualFold(other, name) {
+				return false
+			}
+		}
+		return true
+	}
+	name := id[strings.LastIndex(id, "/")+1:]
+	for _, k := range known {
+		if k.id == id {
+			name = k.name
+		}
+	}
+	if !free(name) && strings.Contains(id, "/") {
+		name = strings.ReplaceAll(id, "/", "-")
+	}
+	if r := []rune(name); len(r) > 60 { // 64 at most, with a number
+		name = string(r[:60])
+	}
+	for base, n := name, 2; !free(name); n++ {
+		name = fmt.Sprintf("%s %d", base, n)
+	}
+	return name
+}
+
 // Choose makes a preset for every known image model on the server, or for all
 // image models when it knows none. The default is the smallest, unless the
 // machine says it has the memory for more.
@@ -71,10 +101,7 @@ func Choose(info mlx.Info) Choice {
 			if m.Kind != mlx.KindImage {
 				continue
 			}
-			name := m.ID[strings.LastIndex(m.ID, "/")+1:]
-			if _, taken := c.Presets[name]; taken {
-				name = strings.ReplaceAll(m.ID, "/", "-")
-			}
+			name := Name(m.ID, c.Presets)
 			add(name, m.ID)
 			if c.Default == "" || m.Bytes < least {
 				c.Default, least = name, m.Bytes

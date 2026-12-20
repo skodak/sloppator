@@ -55,6 +55,7 @@ type Server struct {
 	runner       *runner // images
 	chatRunner   *runner // "Ask AI"
 	instrDir     string  // the AI instruction files
+	models       modelList
 }
 
 // cfg is the configuration now. Do not keep it: Settings replaces it.

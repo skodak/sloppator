@@ -942,6 +942,52 @@ function syncCount() {
   if (s && c) c.hidden = s.value.trim() !== '';
 }
 document.addEventListener('input', function (e) { if (e.target.id === 'gseeds') syncCount(); });
+// Settings. The folder one came from opens with the prompt that was open in it; a form with changes asks before they
+// are lost (capture phase: before htmx follows a link).
+function keepPlace() {
+  if (/[?&]settings=/.test(location.search)) return;
+  try { sessionStorage.setItem('mig.back', location.pathname + location.search); } catch (_) {}
+}
+['DOMContentLoaded', 'htmx:beforeRequest', 'htmx:pushedIntoHistory'].forEach(function (t) { document.addEventListener(t, keepPlace); });
+// The answer to the question whether the server is there (#setcheck), when another page is
+// shown by then: that one asks itself. Its target is <body>, as events of an element that is
+// gone do not get here. A list of models in use stays as it is.
+document.addEventListener('htmx:beforeSwap', function (e) {
+  var by = e.detail.requestConfig && e.detail.requestConfig.elt;
+  if (by && by.id === 'setcheck' && !by.isConnected) e.detail.shouldSwap = false;
+});
+document.addEventListener('htmx:oobBeforeSwap', function (e) {
+  if (e.detail.target && e.detail.target.id === 'setmodels' && unsaved()) e.detail.shouldSwap = false;
+});
+function unsaved() { return document.querySelector('form[data-guard].changed'); }
+function formChanged(e) {
+  var f = e.target.closest && e.target.closest('form[data-guard]');
+  if (f) f.classList.add('changed');
+}
+document.addEventListener('input', formChanged);
+document.addEventListener('change', formChanged);
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-rowdel],[data-rowup]');
+  if (b) formChanged(e);
+  var a = e.target.closest('a[href]');
+  if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  var f = unsaved();
+  if (f && !confirm('Leave without saving your changes?')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+  if (f) f.classList.remove('changed');
+  if (!document.getElementById('setpage') || !a.closest('.folders')) return;
+  var back = null;
+  try { back = sessionStorage.getItem('mig.back'); } catch (_) {}
+  var folder = new URLSearchParams(a.search).get('folder');
+  if (!back || !folder || new URLSearchParams(back.split('?')[1]).get('folder') !== folder) return;
+  e.preventDefault();
+  e.stopPropagation();
+  location.assign(back);
+}, true);
+window.addEventListener('beforeunload', function (e) { if (unsaved()) e.preventDefault(); });
 // "Advanced": settings other than the model's for the next images. Unticked, the
 // fields are off, so nothing hidden is sent; ticked again, what was typed is back.
 function advFields() { return Array.prototype.slice.call(document.querySelectorAll('#advrow input:not([type=hidden])')); }
@@ -1682,7 +1728,11 @@ var adEffects = [
   { transform: 'skewX(60deg) translateX(110%)' },
   { transform: 'scaleY(0) translateY(60px)', filter: 'blur(3px)' }, // melts
 ];
-function adsOff() { try { return !!localStorage.getItem('mig.noads'); } catch (_) { return false; } }
+// Off in Settings (data-off), or dismissed with × for the rest of the day in this browser.
+function adsOff() {
+  if (document.querySelector('#ad[data-off]')) return true;
+  try { return localStorage.getItem('mig.noads') === new Date().toDateString(); } catch (_) { return false; }
+}
 function adPlay(el, out) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
   var away = adEffects[Math.floor(Math.random() * adEffects.length)], here = {};
@@ -1730,17 +1780,20 @@ function adTick() {
 setInterval(adTick, 1000);
 // Another page: the same ad goes on, without an effect.
 document.addEventListener('htmx:afterSwap', function () {
-  var box = document.getElementById('ad'), c = document.querySelector('[data-ads]');
-  if (c) c.checked = !adsOff();
+  var box = document.getElementById('ad');
   if (!box || !box.hidden || !ad.text || adsOff() || Date.now() - ad.busy > 3000) return;
   box.dataset.look = ad.look;
   box.querySelector('span').textContent = ad.text;
   box.hidden = false;
 });
-function setAds(on) { try { localStorage.setItem('mig.noads', on ? '' : '1'); } catch (_) {} adTick(); }
+function dismissAds(yes) { try { localStorage.setItem('mig.noads', yes ? new Date().toDateString() : ''); } catch (_) {} adTick(); }
 document.addEventListener('click', function (e) {
   if (!e.target.closest('[data-noads]')) return;
-  setAds(false);
-  toast('Ads removed, for free. If you miss them: Settings.', 5000);
+  dismissAds(true);
+  toast('No more ads today, for free. For good: Settings.', 5000);
 });
-document.addEventListener('change', function (e) { if (e.target.matches('[data-ads]')) setAds(e.target.checked); });
+document.addEventListener('change', function (e) {
+  if (!e.target.matches('[data-ads]')) return;
+  document.getElementById('ad').toggleAttribute('data-off', !e.target.checked);
+  dismissAds(false); // who ticks it wants to see them
+});

@@ -122,6 +122,9 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest, onDelta func(text st
 // ErrNoRoom: mlx-serve cannot load the model beside what it is busy with.
 var ErrNoRoom = errors.New("no memory for the model")
 
+// ErrBlind: the chat model cannot see the image it was sent.
+var ErrBlind = errors.New("this chat model cannot see images: choose one with image-to-text in Settings")
+
 // noRoom is mlx-serve's own message, recognized as ErrNoRoom.
 type noRoom string
 
@@ -140,6 +143,9 @@ func errorFrom(res *http.Response) error {
 	if json.Unmarshal(msg, &e) == nil && e.Error.Message != "" {
 		if e.Error.Type == "out_of_memory" {
 			return noRoom(res.Status + ": " + e.Error.Message)
+		}
+		if res.StatusCode == http.StatusBadRequest && strings.Contains(e.Error.Message, "without its vision tower") {
+			return ErrBlind
 		}
 		return fmt.Errorf("%s: %s", res.Status, e.Error.Message)
 	}

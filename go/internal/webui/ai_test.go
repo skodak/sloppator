@@ -270,6 +270,17 @@ func TestReadyRequests(t *testing.T) {
 	if body := must(t, c.get("/dlg/requests"), 200); strings.Contains(body, "oops") {
 		t.Error("the broken text was saved")
 	}
+	// The same on the page of Settings.
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"oops"}}), 200, `id="setreq"`, "Line 1: every request starts")
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Day\nMake it day."}}), 200, `id="setreq"`, "Saved.", "# Day")
+	must(t, c.get("/?settings=requests"), 200, "# Day\nMake it day.</textarea>")
+	must(t, c.get("/?settings=requests"), 200, `name="show" value="1" hx-post="/settings/builtin" hx-trigger="change" hx-swap="none" checked`, "# Fix contradictions")
+	s.cfg().HideBuiltin = true
+	if body := must(t, c.get("/"+q), 200, "My AI requests…"); strings.Contains(body, "Fix contradictions</button>") {
+		t.Error("the built-in requests are still in the menu")
+	}
+	s.cfg().HideBuiltin = false
+	must(t, c.get("/"+q), 200, "Fix contradictions</button>")
 	rec := c.act("/requests"+q, url.Values{"text": {"# Night <3\r\nMake it \"night\".\r\nKeep the rest."}})
 	body := must(t, rec, 200, `hx-swap-oob="true"`, "Night &lt;3</button>", "Make it &#34;night&#34;.\nKeep the rest.")
 	if strings.Contains(body, "aireq") || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {

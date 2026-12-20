@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -151,7 +152,9 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 	}
 	var text string
 	err := r.fit(ctx, "Waiting for the image", func() (err error) {
-		text, err = ai.Run(ctx, r.client, r.s.cfg().Chat.Model, r.s.instrDir, sp, img, onText)
+		c := r.s.cfg().Chat
+		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
+		text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, img, onText)
 		return err
 	})
 	return text, err
@@ -225,38 +228,53 @@ type aiMenu struct {
 // once. A file broken by hand shows none; the dialog tells why.
 func (s *Server) aiMenu() aiMenu {
 	var m aiMenu
-	m.Builtin, _ = ai.ParseRequests(ai.BuiltinRequests())
+	if !s.cfg().HideBuiltin {
+		m.Builtin, _ = ai.ParseRequests(ai.BuiltinRequests())
+	}
 	if own, err := ai.OwnRequests(s.instrDir); err == nil {
 		m.Own, _ = ai.ParseRequests(own)
 	}
 	return m
 }
 
-// requestsDialog edits the user's own requests.
-type requestsDialog struct {
-	Text, Builtin, Error string
+// requestsForm edits the user's own requests: on a page of Settings, or in a
+// dialog over a prompt, where the Ask field may hold something typed.
+type requestsForm struct {
+	Text, Builtin, Note, Error string
+	ShowBuiltin                bool // in the menu
+	Unreadable                 bool // never an empty field to save over them
+}
+
+func (s *Server) requestsForm() requestsForm {
+	own, err := ai.OwnRequests(s.instrDir)
+	d := requestsForm{Text: own, Builtin: ai.BuiltinRequests(), ShowBuiltin: !s.cfg().HideBuiltin, Unreadable: err != nil}
+	if err == nil {
+		_, err = ai.ParseRequests(own)
+	}
+	if err != nil {
+		d.Error = capitalize(err.Error()) + "."
+	}
+	return d
 }
 
 func (s *Server) handleRequestsDialog(w http.ResponseWriter, r *http.Request) {
-	own, err := ai.OwnRequests(s.instrDir)
-	if err != nil {
-		serverError(w, err) // never an empty field to save over them
-		return
-	}
-	d := requestsDialog{Text: own, Builtin: ai.BuiltinRequests()}
-	if _, err := ai.ParseRequests(own); err != nil {
-		d.Error = capitalize(err.Error()) + "."
-	}
 	v := s.baseView(r)
-	v.Dialog = d
+	v.Dialog = s.requestsForm()
 	s.render(w, http.StatusOK, "requestsdialog", v)
 }
 
 func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
-	text := formText(r)
-	if err := ai.SaveOwnRequests(s.instrDir, text); err != nil {
-		v := s.baseView(r)
-		v.Dialog = requestsDialog{Text: text, Builtin: ai.BuiltinRequests(), Error: capitalize(err.Error()) + "."}
+	d := requestsForm{Text: formText(r), Builtin: ai.BuiltinRequests(), Note: "Saved."}
+	err := ai.SaveOwnRequests(s.instrDir, d.Text)
+	if err != nil {
+		d.Error, d.Note = capitalize(err.Error())+".", ""
+	}
+	if v := s.baseView(r); v.Sel.Settings != "" {
+		v.Set = &settingsView{Requests: d}
+		s.render(w, http.StatusOK, "setreqsaved", v)
+		return
+	} else if err != nil {
+		v.Dialog = d
 		s.render(w, http.StatusOK, "requestsdialog", v)
 		return
 	}

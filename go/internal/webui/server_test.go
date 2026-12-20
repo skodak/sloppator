@@ -141,7 +141,7 @@ func TestLoginFlow(t *testing.T) {
 	}
 	c.login(t)
 
-	rec = c.get("/")
+	rec = c.get("/?folder=0") // "/" opens Settings while there are no models
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `hx-headers='{"X-CSRF-Token":"`+c.cookies[csrfCookie]+`"}'`) {
 		t.Fatalf("home: %d %s", rec.Code, rec.Body)
 	}
@@ -262,7 +262,7 @@ func twoLogins(t *testing.T, port string) {
 	for s, st := range map[*Server]*store.Store{a: sa, b: sb} {
 		c.h = s.Handler()
 		// Also: the page names the folder, as it is not the default one.
-		if rec := c.get("/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `class="stash" title="`+st.Dir+`"`) {
+		if rec := c.get("/?folder=0"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `class="stash" title="`+st.Dir+`"`) {
 			t.Errorf("port %s: %d", s.cfg().Web.Listen, rec.Code)
 		}
 	}
@@ -289,7 +289,7 @@ func TestNoPassword(t *testing.T) {
 	if err := os.Remove(s.passwordFile); err != nil {
 		t.Fatal(err)
 	}
-	if rec := local.get("/"); rec.Code != 200 || strings.Contains(rec.Body.String(), "/logout") {
+	if rec := local.get("/?folder=0"); rec.Code != 200 || strings.Contains(rec.Body.String(), "/logout") {
 		t.Errorf("no password: %d, or a logout button", rec.Code)
 	}
 	form := url.Values{"name": {"Comic"}, "parent": {"0"}}

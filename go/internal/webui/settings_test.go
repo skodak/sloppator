@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
@@ -27,7 +28,14 @@ func modelServer(t *testing.T, key string, models ...string) *httptest.Server {
 			if strings.Contains(id, "chat") {
 				kind = "chat"
 			}
-			data = append(data, m{"id": id, "capabilities": []string{kind}, "bytes_on_disk": 5e9})
+			kinds := []string{kind}
+			if strings.Contains(id, "voice") {
+				kinds = []string{"audio", "speech"}
+			}
+			if strings.Contains(id, "eyes") {
+				kinds = append(kinds, "vision")
+			}
+			data = append(data, m{"id": id, "capabilities": kinds, "bytes_on_disk": 5e9, "loaded": !strings.Contains(id, "cold")})
 		}
 		_ = json.NewEncoder(w).Encode(m{"data": data, "machine": m{"total_mib": 24576}})
 	}))
@@ -61,7 +69,10 @@ func settingsServer(t *testing.T) (*Server, *store.Store, *client) {
 func TestFirstSetup(t *testing.T) {
 	s, _, c := settingsServer(t)
 	srv := modelServer(t, "", "x/pic", "x/chat")
-	must(t, c.get("/"), 200, `hx-post="/settings/setup"`)
+	if rec := c.get("/"); rec.Code != 303 || rec.Header().Get("Location") != "/?settings=server" {
+		t.Errorf("first visit: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	must(t, c.get("/?settings=server"), 200, "mlx-serve") // asks the usual address, perhaps in vain
 
 	gone := httptest.NewServer(nil)
 	gone.Close()
@@ -73,13 +84,28 @@ func TestFirstSetup(t *testing.T) {
 	none := modelServer(t, "", "x/chat")
 	must(t, c.act("/settings/server", url.Values{"endpoint": {none.URL}}), 200, "no image model yet", "mlx-serve pull")
 
-	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.", "Connected: 2 models", "<b>pic</b>", `value="x/chat" selected`)
+	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.", "Connected: 2 models", `<b>pic <span class="isdef"`, `id="setlist" hx-swap-oob="true"`)
+	must(t, c.get("/?settings=server"), 200, `value="x/chat" selected`)
 	if c := s.cfg(); c.Configs["pic"].Model != "x/pic" || c.Chat.Model != "x/chat" || c.DefaultName() != "pic" || s.mlx().Endpoint != srv.URL {
 		t.Errorf("%+v", c)
 	}
-	if body := must(t, c.get("/"), 200); strings.Contains(body, "/settings/setup") {
+	if body := must(t, c.get("/?settings=server"), 200, "Connected"); strings.Contains(body, "/settings/setup") {
 		t.Error("asks again")
 	}
+	// Anything else in the URL falls back to the first page.
+	must(t, c.get("/?settings=nonsense"), 200, "<h2>LLM API endpoint</h2>")
+	must(t, c.get("/?settings=model&model=gone"), 200, "<h2>LLM API endpoint</h2>")
+	must(t, c.get("/?settings=general"), 200, "data-ads", `hx-swap="none" checked`, `class="ad" hidden`)
+	must(t, c.act("/settings/ads", url.Values{}), 204)
+	if !s.cfg().HideAds {
+		t.Error("ads stay on")
+	}
+	if body := must(t, c.get("/?settings=general"), 200, `class="ad" data-off hidden`); strings.Contains(body, `hx-swap="none" checked`) {
+		t.Error("the box of the ads is still ticked")
+	}
+	must(t, c.act("/settings/ads", url.Values{"show": {"1"}}), 204)
+	must(t, c.get("/"), 200, `class="ad" hidden`)
+	must(t, c.get("/"), 200)
 }
 
 func TestAPIKeyStaysWithItsServer(t *testing.T) {
@@ -98,13 +124,31 @@ func TestAPIKeyStaysWithItsServer(t *testing.T) {
 
 func TestImageModels(t *testing.T) {
 	s, st, c := settingsServer(t)
-	srv := modelServer(t, "", "x/pic", "x/chat")
+	srv := modelServer(t, "", "x/pic", "x/chat", "x/voice")
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.")
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 
-	must(t, c.get("/dlg/model"), 200, "New image model", `value="x/pic"`)
+	// Adding: a model in use needs a name, a copy too, another one does not.
+	must(t, c.get("/?settings=server"), 200, "x/pic (5.0 GB)", `href="/?model=pic&amp;settings=model"`, "+ Use</button>", `value="x/chat" selected`, `href="https://github.com/ddalcu/mlx-serve"`, "Other types of models", "<small>audio, speech</small>")
+	must(t, c.get("/dlg/model/new"), 400)
+	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}}), 200, "in use already", `value="x-pic"`)
+	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}, "name": {"PIC"}}), 200, "named pic already")
+	to := func(want string, v url.Values) {
+		t.Helper()
+		if rec := c.act("/settings/model/new", v); rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/?model="+want+"&settings=model" {
+			t.Errorf("%v: %d %q %s", v, rec.Code, rec.Header().Get("HX-Redirect"), rec.Body)
+		}
+	}
+	to("other", url.Values{"model": {"y/other"}})
+	to("my+pic", url.Values{"model": {"x/pic"}, "name": {"my pic"}})
+	must(t, c.get("/?model=my+pic&settings=model"), 200, "Image model: my pic", `class="ismissing"`)
+	must(t, c.get("/?model=other&settings=model"), 200, "Image model: other", "y/other (not on the server)")
+	to("styled", url.Values{"copy": {"other"}, "name": {"styled"}})
+	if g := s.cfg().Configs["styled"]; g.Model != "y/other" || g.DefaultSize != "1024x1024" {
+		t.Errorf("%+v", g)
+	}
 	must(t, c.get("/dlg/model/lora"), 200, `name="lora"`)
 	form := func(old, name string, more ...string) url.Values {
 		u := url.Values{"old": {old}, "name": {name}, "model": {"x/pic"}, "size": {"64x64"}, "lora": {"", "/l/a.safetensors"}, "scale": {"1", "0,5"}}
@@ -114,23 +158,30 @@ func TestImageModels(t *testing.T) {
 		return u
 	}
 	for what, u := range map[string]url.Values{
-		"full path is needed": form("", "n", "lora", "a.safetensors", "scale", "1"),
-		"already":             form("", "PIC"),
-		"Steps must be":       form("", "n", "steps", "many"),
-		"Guidance must be":    form("", "n", "guidance", "-1"),
-		"write it as WxH":     form("", "n", "size", "big"),
-		"Choose a model":      form("", "n", "model", ""),
-		"1 to 64 characters":  form("", " "),
+		"full path is needed": form("styled", "n", "lora", "a.safetensors", "scale", "1"),
+		"already":             form("styled", "PIC"),
+		"Steps must be":       form("styled", "n", "steps", "many"),
+		"Guidance must be":    form("styled", "n", "guidance", "-1"),
+		"write it as WxH":     form("styled", "n", "size", "big"),
+		"Choose a model":      form("styled", "n", "model", ""),
+		"1 to 64 characters":  form("styled", " "),
 		"not there any more":  form("gone", "n"),
 	} {
-		must(t, c.act("/settings/model", u), 200, what, `name="old"`)
+		must(t, c.act("/settings/model", u), 200, what)
 	}
-	// Saved: the dialog and the model list under the editor.
-	must(t, c.act("/settings/model"+q, form("", "styled", "guidance", "2,5", "steps", "8")), 200, "Saved styled.", "+ 1 LoRA", `hx-swap-oob="true"`, `<option value="styled">`)
+	must(t, c.act("/settings/model", form("styled", "styled", "guidance", "2,5", "steps", "8")), 200, "Saved.", "<small>1 LoRA</small>", `hx-swap-oob="true"`)
 	got := s.cfg().Configs["styled"]
 	if got.Steps != 8 || *got.GuidanceScale != 2.5 || len(got.LoRAs) != 1 || got.LoRAs[0] != (config.LoRA{Path: "/l/a.safetensors", Scale: 0.5}) {
 		t.Errorf("%+v", got)
 	}
+
+	// "Save as image model" under the editor: the list there gets it, nothing else moves.
+	rec := c.act("/settings/model/new"+q, url.Values{"copy": {"styled"}, "name": {"strong"}, "steps": {"12"}, "lora": {"/l/a.safetensors"}, "scale": {"0.9"}})
+	must(t, rec, 200, `<option value="strong">`, `hx-swap-oob="true"`)
+	if g := s.cfg().Configs["strong"]; g.Steps != 12 || g.LoRAs[0].Scale != 0.9 || *g.GuidanceScale != 2.5 || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
+		t.Errorf("%+v", g)
+	}
+	must(t, c.get("/dlg/model/new?copy=styled&steps=12&lora=/l/a.safetensors&scale=0.9"), 200, `value="styled copy"`, `name="steps" value="12"`, `name="scale" value="0.9"`)
 
 	// A rename is followed everywhere.
 	if err := st.UpdateFolder(f.ID, "f", "styled"); err != nil {
@@ -140,11 +191,11 @@ func TestImageModels(t *testing.T) {
 	if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{VersionID: v.ID, ConfigName: "styled"}}}); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/settings/model"+q, form("styled", "anime")), 200, "Saved anime.", `value="anime" selected`)
+	must(t, c.act("/settings/model"+q, form("styled", "anime")), 200, "Saved.", "Image model: anime")
 	if fo, pr, n, err := st.ConfigUse("anime"); fo != 1 || pr != 1 || n != 1 || err != nil {
 		t.Errorf("renamed: %d %d %d %v", fo, pr, n, err)
 	}
-	must(t, c.act("/settings/default", url.Values{"name": {"anime"}}), 200, "Saved.")
+	must(t, c.act("/settings/default", url.Values{"name": {"anime"}}), 200, "This is the default now.")
 	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 200, "Images are waiting")
 	if _, err := st.DB.Exec(`UPDATE jobs SET state = 'cancelled'`); err != nil {
 		t.Fatal(err)
@@ -152,8 +203,8 @@ func TestImageModels(t *testing.T) {
 	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 200, "This is the default")
 	must(t, c.act("/settings/default", url.Values{"name": {"pic"}}), 200)
 	must(t, c.get("/dlg/model/delete?name=anime"), 200, "1 folder and 1 prompt set it")
-	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 200, "Deleted anime.")
-	if name, _ := s.st.InheritedConfig(p.ID); name != "" || len(s.cfg().Configs) != 1 {
+	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 204)
+	if name, _ := s.st.InheritedConfig(p.ID); name != "" || s.cfg().Configs["anime"].Model != "" {
 		t.Errorf("after the delete: %q %v", name, s.cfg().Configs)
 	}
 	// The default can be renamed too.
@@ -161,8 +212,92 @@ func TestImageModels(t *testing.T) {
 	if s.cfg().DefaultName() != "main" {
 		t.Error(s.cfg().DefaultName())
 	}
-	must(t, c.act("/settings/chat", url.Values{"model": {""}}), 200, "Saved.")
+	must(t, c.act("/settings/chat?settings=server", url.Values{"model": {""}}), 200, "Saved.", `id="setstatus" class="setstatus" hx-swap-oob="true"`)
 	if s.cfg().Chat.Model != "" {
 		t.Error("chat model stays")
+	}
+}
+
+// A page never waits for the server: it comes at once and asks from the browser.
+func TestSettingsDoNotWait(t *testing.T) {
+	s, _, c := settingsServer(t)
+	srv := modelServer(t, "", "x/pic", "x/chat")
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error { n.Endpoint = srv.URL; return nil })
+	}); err != nil {
+		t.Fatal(err)
+	}
+	asks := `hx-post="/settings/check"`
+	if body := must(t, c.get("/?settings=server"), 200, asks, "Connecting…", `name="endpoint"`); strings.Contains(body, "x/pic") {
+		t.Error("the page waited for the models")
+	}
+	// The answer brings the parts, not the address, and chooses the first models.
+	body := must(t, c.act("/settings/check?settings=server", nil), 200, `id="setlist" hx-swap-oob="true"`, `id="setstatus" class="setstatus" hx-swap-oob="true"`, "Ready.", "x/pic")
+	if strings.Contains(body, `name="endpoint"`) || strings.Contains(body, asks) {
+		t.Errorf("more than the parts: %s", body)
+	}
+	if body := must(t, c.get("/?settings=server"), 200, "Connected"); strings.Contains(body, asks) {
+		t.Error("asks again at once")
+	}
+	s.models.at = s.models.at.Add(-time.Minute)
+	must(t, c.get("/?settings=model&model=pic"), 200, asks, `value="x/pic" selected`)
+	must(t, c.act("/settings/check?settings=model&model=pic", nil), 200, `<select id="setmodels" name="model" required hx-swap-oob="true">`)
+	srv.Close()
+	must(t, c.act("/settings/check?settings=requests", nil), 200, "not connected")
+	must(t, c.get("/?settings=server"), 200, asks) // a failure is asked again each time
+}
+
+func TestShowBuiltinRequests(t *testing.T) {
+	s, _, c := settingsServer(t)
+	for _, show := range []string{"", "1"} {
+		must(t, c.act("/settings/builtin", url.Values{"show": {show}}), 204)
+		saved, _, err := config.Load(s.st.Dir)
+		if err != nil || saved.HideBuiltin != (show == "") || s.cfg().HideBuiltin != (show == "") {
+			t.Errorf("show %q: saved %v, in use %v, %v", show, saved.HideBuiltin, s.cfg().HideBuiltin, err)
+		}
+		if body := must(t, c.get("/?settings=requests"), 200, "Show built-in requests"); strings.Contains(body, `hx-swap="none" checked`) != (show == "1") {
+			t.Errorf("show %q: the box is wrong", show)
+		}
+	}
+}
+
+func TestChatSettings(t *testing.T) {
+	s, _, c := settingsServer(t)
+	save := func(model, temperature, thinking string, want ...string) config.Chat {
+		t.Helper()
+		must(t, c.act("/settings/chat?settings=server", url.Values{"model": {model}, "temperature": {temperature}, "thinking": {thinking}}), 200, want...)
+		saved, _, err := config.Load(s.st.Dir)
+		if err != nil || saved.Chat.Model != s.cfg().Chat.Model || saved.Chat.Thinking != s.cfg().Chat.Thinking {
+			t.Errorf("saved %+v, in use %+v, %v", saved.Chat, s.cfg().Chat, err)
+		}
+		return saved.Chat
+	}
+	if g := save("x/chat", "0,3", "1", "Saved."); g.Temperature == nil || *g.Temperature != 0.3 || !g.Thinking {
+		t.Errorf("%+v", g)
+	}
+	for _, bad := range []string{"warm", "-1", "2.1", "NaN"} {
+		if g := save("x/chat", bad, "1", "Temperature must be a number from 0 to 2"); g.Temperature == nil || *g.Temperature != 0.3 {
+			t.Errorf("%s: %+v", bad, g)
+		}
+	}
+	// Without a model the settings stay; 0 is not the same as empty.
+	if g := save("", "0", "1", "Saved."); g.Temperature == nil || *g.Temperature != 0 || !g.Thinking {
+		t.Errorf("%+v", g)
+	}
+	if g := save("", "", "", "Saved."); g != (config.Chat{}) {
+		t.Errorf("%+v", g)
+	}
+}
+
+func TestChatSees(t *testing.T) {
+	_, _, c := settingsServer(t)
+	srv := modelServer(t, "", "x/pic", "x/chat", "x/chat-eyes", "x/chat-cold")
+	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "x/chat (5.0 GB)</option>", "x/chat-eyes (5.0 GB), image-to-text</option>")
+	const blind = "This one cannot see images"
+	must(t, c.act("/settings/chat?settings=server", url.Values{"model": {"x/chat"}}), 200, blind)
+	for _, model := range []string{"x/chat-eyes", "x/chat-cold", ""} {
+		if body := must(t, c.act("/settings/chat?settings=server", url.Values{"model": {model}}), 200, "Saved."); strings.Contains(body, blind) {
+			t.Errorf("%q is said to be blind", model)
+		}
 	}
 }

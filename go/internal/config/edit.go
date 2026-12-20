@@ -70,7 +70,9 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if err := errors.Join(
 		set("endpoint", n.Endpoint, false),
 		set("api_key", n.APIKey, n.APIKey == ""),
-		set("chat", n.Chat, n.Chat.Model == ""),
+		set("chat", n.Chat, n.Chat == Chat{}),
+		set("hide_builtin_requests", true, !n.HideBuiltin),
+		set("hide_ads", true, !n.HideAds),
 		set("default", n.Default, n.Default == ""),
 		set("configs", n.Configs, len(n.Configs) == 0),
 	); err != nil {

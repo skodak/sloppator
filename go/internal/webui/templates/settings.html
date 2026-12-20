@@ -1,63 +1,125 @@
-{{define "settingsdialog"}}{{with .Dialog}}
-<div class="dlgform settings">
-  <h2>Settings</h2>
-  {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
-  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
-  <form class="setpart" data-withsel hx-post="/settings/server" hx-target="#dlgbody" hx-swap="innerHTML">
-    <h3>mlx-serve</h3>
+{{/* Settings: the list stands where the prompts of a folder do, the page of the
+     chosen line beside it. Both come along with the answer to every change. */}}
+{{define "setlist"}}<section class="col prompts setlist" id="setlist"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  <div class="colhead"><span class="fpath">Settings</span></div>
+  {{with .Set}}{{$at := $.Sel.Settings}}<div class="plist">
+    <a class="setitem{{if eq $at "server"}} on{{end}}" href="/?settings=server" hx-boost="true"><b>LLM API endpoint {{if and .Checking (or .Offline (not .Known))}}{{template "spinner"}}{{else}}{{template "plugicon" .Offline}}{{end}}</b>{{if and .Offline (not .Checking)}}<small class="err">not connected</small>{{end}}</a>
+    <a class="setitem{{if eq $at "requests"}} on{{end}}" href="/?settings=requests" hx-boost="true"><b>My AI requests</b></a>
+    <a class="setitem{{if eq $at "general"}} on{{end}}" href="/?settings=general" hx-boost="true"><b>General settings</b></a>
+    <h3>Configured image models</h3>
+    {{range .Presets}}<a class="setitem{{if and (eq $at "model") (eq .Name $.Sel.Model)}} on{{end}}" href="/?{{.URL}}" hx-boost="true" title="{{.Model}}"><b>{{.Name}}{{if .Default}} <span class="isdef" role="img" aria-label="default" title="The default, used where no folder or prompt sets another">✓</span>{{end}}{{if .Missing}} <span class="ismissing" role="img" aria-label="missing" title="The server does not have its model: {{.Model}}">✗</span>{{else if and $.Set.Offline (not $.Set.Checking)}} <span class="ismissing" role="img" aria-label="not available" title="Not available: the server is not connected">✗</span>{{end}}</b>
+      {{if .LoRAs}}<small>{{.LoRAs}} LoRA{{if ne .LoRAs 1}}s{{end}}</small>{{end}}</a>
+    {{else}}<p class="hint">None yet.</p>{{end}}
+  </div>{{end}}
+</section>{{end}}
+
+{{/* Plug and socket: together, or apart when there is a reason (.) why. */}}
+{{define "plugicon"}}<svg class="plug{{if .}} off{{end}}" viewBox="0 0 20 12" width="20" height="12" role="img" aria-label="{{if .}}not connected{{else}}connected{{end}}"><title>{{if .}}{{.}}{{else}}Connected{{end}}</title>
+{{- if .}}<path d="M0 6h2M18 6h2M7 2H5a3 4 0 0 0 0 8h2zM13 2h2a3 4 0 0 1 0 8h-2zM7 4h2.5M7 8h2.5"/>{{else}}<path d="M1 6h4M15 6h4M10 2H8a3 4 0 0 0 0 8h2zM10 2h2a3 4 0 0 1 0 8h-2z"/>{{end}}</svg>{{end}}
+
+{{define "spinner"}}<span class="spinner" role="img" aria-label="connecting"></span>{{end}}
+
+{{/* What depends on the answer of the server. */}}
+{{define "setparts"}}{{template "setlist" .}}{{if eq .Sel.Settings "server"}}{{template "setstatus" .}}{{else if eq .Sel.Settings "model"}}{{template "setmodels" .}}{{end}}{{end}}
+
+{{define "setanswer"}}{{template "setpage" .}}{{template "setlist" .}}{{end}}
+
+{{define "setpage"}}<div id="setpage" class="setpage">{{with .Set}}{{$at := $.Sel.Settings}}
+{{/* The page is there at once; this asks the server, and the answer fills the parts. */}}
+{{if .Checking}}<div hidden id="setcheck" data-withsel hx-post="/settings/check" hx-trigger="load" hx-target="body" hx-swap="none"></div>{{end}}
+{{if eq $at "model"}}{{template "setmodel" $}}{{else if eq $at "requests"}}{{template "setrequests" $}}{{else}}<div class="dlgform settings">
+  <h2>{{if eq $at "server"}}LLM API endpoint{{else}}General settings{{end}}</h2>
+  {{if eq $at "server"}}
+  <p>The server that runs the models, on this computer or on another one. It needs an OpenAI-style API for images and chat.</p>
+  <p><b>Strongly recommended: <a class="link" href="https://github.com/ddalcu/mlx-serve" target="_blank" rel="noopener noreferrer">mlx-serve</a></b>. Sloppator is made for it and tested only with it.</p>
+  {{/* Off while it connects, which can take seconds: the answer replaces the fields,
+       and with them anything typed meanwhile. */}}
+  <form class="setform" hx-post="/settings/server" hx-target="#setpage" hx-swap="outerHTML" hx-disabled-elt="find fieldset"><fieldset class="plain">
     <div class="setline">
-      <label class="grow">Address <input name="endpoint" value="{{.Endpoint}}" required autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11234"{{if .Forced}} readonly{{end}}></label>
+      <label class="grow">Address <input name="endpoint" value="{{.Endpoint}}" required autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11234"{{if .Forced}} readonly{{end}}{{if and $.OOB (or .Offline .Error)}} autofocus{{end}}></label>
       {{/* Not type=password: browsers would offer logins for the address. */}}
       <label>API key <input name="api_key" class="secret" autocomplete="off" spellcheck="false" size="14" placeholder="{{if .HasKey}}saved{{else}}usually none{{end}}"{{if .Forced}} readonly{{end}}></label>
-      {{if not .Forced}}<button>Connect</button>{{end}}
+      {{if not .Forced}}<button class="go"><span class="rest">Connect</span><span class="busy">{{template "spinner"}} Connecting…</span></button>{{end}}
     </div>
     {{if .Forced}}<p class="hint">Set with --endpoint for this run.</p>{{else if .HasKey}}<label class="chk"><input type="checkbox" name="forget" value="1"> Forget the API key</label>{{end}}
-    {{if .Offline}}<p class="err">{{.Offline}}</p>
-    <p class="hint">Start mlx-serve, or type the address of the Mac it runs on, such as http://192.168.1.20:11234.</p>
-    {{else}}<p class="hint">Connected: {{.Found}} model{{if ne .Found 1}}s{{end}}.</p>{{end}}
-  </form>
+  </fieldset></form>
+  {{template "setstatus" $}}
+  {{else}}
+  <label class="chk"><input type="checkbox" name="show" value="1" data-ads hx-post="/settings/ads" hx-trigger="change" hx-swap="none"{{if $.Ads}} checked{{end}}> Show ads for sloppator while it works</label>
+  {{end}}
+</div>{{end}}{{end}}</div>{{end}}
 
-  <div class="setpart">
-    <h3>Image models</h3>
-    {{if .NoImages}}<p>mlx-serve has no image model yet. Download one on its Mac, then press Connect:</p>
-    <pre class="cmds">mlx-serve pull {{.Small}}    # small, for 24 GB
+{{define "setstatus"}}<div id="setstatus" class="setstatus"{{if .Set.Parts}} hx-swap-oob="true"{{end}}>{{with .Set}}
+  {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+  {{if .Checking}}<p class="connecting" role="status">{{template "spinner"}} Connecting…</p>{{else}}
+  {{if .Offline}}<p class="err">{{.Offline}}</p>
+  <p class="hint">Start mlx-serve, or type the address of the Mac it runs on, such as http://192.168.1.20:11234 or http://127.0.0.1:11234 if on the same computer.</p>
+  {{else}}<p>Connected: {{.Found}} model{{if ne .Found 1}}s{{end}}.</p>{{end}}
+  {{if .NoImages}}<p>mlx-serve has no image model yet. Download one on its Mac, then press Connect:</p>
+  <pre class="cmds">mlx-serve pull {{.Small}}    # small, for 24 GB
 mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
-    {{if .Presets}}<ul class="presets">{{range .Presets}}<li>
-      <button type="button" class="pick" hx-get="/dlg/model?name={{.Name}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Change {{.Name}}"><b>{{.Name}}</b>
-        <small>{{model .Model}}{{if .LoRAs}} + {{.LoRAs}} LoRA{{if ne .LoRAs 1}}s{{end}}{{end}}{{if .Missing}} <span class="err">not on the server</span>{{end}}</small></button>
-      {{if .Default}}<span class="isdef">default</span>{{else}}<button type="button" class="quiet" data-withsel hx-post="/settings/default" hx-vals='{"name":{{json .Name}}}' hx-target="#dlgbody" hx-swap="innerHTML">Make default</button>{{end}}
-    </li>{{end}}</ul>{{end}}
-    <div><button type="button" hx-get="/dlg/model" hx-target="#dlgbody" hx-swap="innerHTML">+ Add image model</button></div>
+  {{/* Above the models, where a long list of them does not hide it. */}}
+  <h3>Ask AI</h3>
+  {{/* Saved at once. Not a form, which Enter would send a second time. The ids let
+       htmx keep the focus over the swap. */}}
+  <div class="setform" data-withsel hx-post="/settings/chat" hx-trigger="change" hx-include="this" hx-swap="none">
+  <label>Chat model: writes and changes prompts; with image-to-text it also describes images
+    <select id="chatmodel" name="model">
+      <option value="">(none)</option>
+      {{range .Chats}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select></label>
+  {{if .ChatBlind}}<p class="hint">This one cannot see images: "Describe image" needs a model with image-to-text.</p>{{end}}
+  <div class="setline">
+    <label>Temperature <input id="chattemp" name="temperature" value="{{.Temperature}}" size="14" inputmode="decimal" autocomplete="off" placeholder="server's own"></label>
+    <label class="chk"><input id="chatthink" type="checkbox" name="thinking" value="1"{{if .Thinking}} checked{{end}}> Think before answering</label>
   </div>
-
-  <div class="setpart">
-    <h3>Ask AI</h3>
-    <label>Chat model
-      <select name="model" data-withsel hx-post="/settings/chat" hx-trigger="change" hx-target="#dlgbody" hx-swap="innerHTML">
-        <option value="">(none)</option>
-        {{range .Chats}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-      </select></label>
-    {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.SmallChat}}</p>{{end}}
+  <p class="hint">Best left empty and unticked. Temperature: about 0.3 keeps closer to what you ask, about 1 brings more varied ideas. Thinking can help with hard requests, such as contradictions, but takes much longer.</p>
   </div>
-  <label class="chk"><input type="checkbox" data-ads> Show ads for sloppator while it works (in this browser)</label>
-  <div class="btns"><span class="sp"></span><button type="button" class="go" data-dlgclose>Close</button></div>
-</div>
-{{end}}{{if .RunOOB}}{{template "runcfgadv" .}}{{end}}{{end}}
+  {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.SmallChat}}</p>{{end}}
+  {{/* All the server has, under full names. "+ Use" makes an image model of one. */}}
+  {{if not .Offline}}
+  {{with .Images}}<h3>Image models</h3>
+  <ul class="served">{{range .}}<li><span>{{.Label}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}</span>
+    <button type="button" hx-post="/settings/model/new" hx-vals='{"model":{{json .ID}}}' hx-target="#dlgbody" hx-swap="innerHTML"{{if .Used}} title="Once more, under another name and with its own settings"{{end}}>+ Use</button></li>{{end}}</ul>{{end}}
+  {{with .Others}}<h3>Other types of models</h3>
+  <ul class="served">{{range .}}<li><span>{{.Label}}{{with .Types}}<small>{{.}}</small>{{end}}</span></li>{{end}}</ul>{{end}}
+  {{end}}
+  {{end}}{{end}}</div>{{end}}
 
-{{define "modeldialog"}}{{with .Dialog}}
-<form class="dlgform settings" data-withsel hx-post="/settings/model" hx-target="#dlgbody" hx-swap="innerHTML">
-  <h2>{{if .Old}}Image model {{.Old}}{{else}}New image model{{end}}</h2>
+{{define "setrequests"}}<div class="dlgform settings requests wide2">{{with .Set.Requests}}
+  <h2>My AI requests</h2>
+  {{template "reqhelp"}}
+  {{/* Saved at once and swaps nothing, as the text below may be half written. */}}
+  <label class="chk"><input type="checkbox" name="show" value="1" hx-post="/settings/builtin" hx-trigger="change" hx-swap="none"{{if .ShowBuiltin}} checked{{end}}> Show built-in requests</label>
+  <div class="cols2">
+    {{template "setreqform" .}}
+    <section><h3>Built-in requests</h3>
+      <pre tabindex="0" aria-label="Built-in requests">{{.Builtin}}</pre></section>
+  </div>{{end}}
+</div>{{end}}
+
+{{define "setreqsaved"}}{{template "setreqform" .Set.Requests}}{{end}}
+{{define "setreqform"}}<form id="setreq" class="setform{{if .Error}} changed{{end}}" data-guard data-withsel hx-post="/requests" hx-target="#setreq" hx-swap="outerHTML">
+  <h3>My requests</h3>
+  {{template "reqfields" .}}
+  {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
+  {{if not .Unreadable}}<div class="btns whenchanged"><button class="go">Save changes</button></div>{{end}}
+</form>{{end}}
+
+{{define "setmodels"}}{{with .Set}}<select id="setmodels" name="model" required{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Model.Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
+
+{{/* Save shows once something is changed, the other buttons until then (.changed, app.js). */}}
+{{define "setmodel"}}{{with .Set.Model}}
+<form class="dlgform settings setform{{if .Error}} changed{{end}}" data-guard hx-post="/settings/model" hx-target="#setpage" hx-swap="outerHTML">
+  <h2>Image model: {{.Old}}</h2>
+  {{with $.Set.Note}}<p class="note" role="status">{{.}}</p>{{end}}
+  {{with $.Set.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <input type="hidden" name="old" value="{{.Old}}">
-  <label>Name <input name="name" value="{{.Name}}" required maxlength="64" autofocus autocomplete="off" placeholder="as you want to see it in the lists"></label>
+  <label>Name <input name="name" value="{{.Name}}" required maxlength="64" autocomplete="off" placeholder="as you want to see it in the lists"></label>
   <label>Model
-    {{if .Models}}<select name="model" required>{{if not .Model}}<option value="">Choose…</option>{{end}}{{range .Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-    {{else}}<input name="model" value="{{.Model}}" required autocomplete="off" spellcheck="false" placeholder="its name in mlx-serve">{{end}}</label>
-  {{with .Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
-  <fieldset class="loras"><legend>LoRAs</legend>
-    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors. On a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname. Strength 1 is normal. Another order changes the image a little.</p>
-    <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
-    <div><button type="button" hx-get="/dlg/model/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
-  </fieldset>
+    {{template "setmodels" $}}</label>
+  {{with $.Set.Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
   <div class="setline">
     <label>Size <input name="size" value="{{.Size}}" size="11" list="sizes" autocomplete="off" placeholder="model's own"></label>
     <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
@@ -65,16 +127,35 @@ mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
   </div>
   <datalist id="sizes">{{range $.Sizes}}<option value="{{.}}"></option>{{end}}</datalist>
   <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>
+  <fieldset class="loras"><legend>LoRAs</legend>
+    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors. On a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname. Strength 1 is normal. Another order changes the image a little.</p>
+    <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
+    <div><button type="button" hx-get="/dlg/model/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
+  </fieldset>
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
-  <div class="btns">
-    {{if .CanDelete}}<button type="button" class="bad" hx-get="/dlg/model/delete?name={{.Old}}" hx-target="#dlgbody" hx-swap="innerHTML">Delete…</button>{{end}}
-    {{if .Old}}<button type="button" hx-get="/dlg/model?copy={{.Old}}" hx-target="#dlgbody" hx-swap="innerHTML">Duplicate</button>{{end}}
+  <div class="btns whenchanged"><button class="go">Save changes</button></div>
+  <div class="btns unlesschanged">
+    {{if .Default}}<span class="hint">The default, used where no folder or prompt sets another.</span>
+    {{else}}<button type="button" hx-post="/settings/default" hx-vals='{"name":{{json .Old}}}' hx-target="#setpage" hx-swap="outerHTML">Make default</button>{{end}}
+    <button type="button" hx-get="/dlg/model/new" hx-vals='{"copy":{{json .Old}}}' hx-target="#dlgbody" hx-swap="innerHTML">Duplicate…</button>
     <span class="sp"></span>
-    <button type="button" hx-get="/dlg/settings" hx-target="#dlgbody" hx-swap="innerHTML">Cancel</button>
-    <button class="go">Save</button>
+    {{if not .Default}}<button type="button" class="bad" hx-get="/dlg/model/delete" hx-vals='{"name":{{json .Old}}}' hx-target="#dlgbody" hx-swap="innerHTML">Delete…</button>{{end}}
   </div>
 </form>
 {{end}}{{end}}
+
+{{define "modelnewdialog"}}{{with .Dialog}}<form class="dlgform settings" data-withsel hx-post="/settings/model/new" hx-target="#dlgbody" hx-swap="innerHTML">
+  <h2>{{if .Copy}}Save a copy of {{.Copy}}{{else}}Add image model{{end}}</h2>
+  {{if .Copy}}<input type="hidden" name="copy" value="{{.Copy}}">{{else}}<input type="hidden" name="model" value="{{.Model}}">
+  <p>{{.Model}} is in use already. Give this one its own name:</p>{{end}}
+  {{range .Carry}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}
+  <label>Name <input name="name" value="{{.Name}}" required maxlength="64" autofocus autocomplete="off"></label>
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">{{if .Copy}}Save{{else}}Add{{end}}</button>
+  </div>
+</form>{{end}}{{end}}
 
 {{define "lorarow"}}{{template "lorafields" .Dialog}}{{end}}
 {{define "lorafields"}}<div class="lorarow">
@@ -85,14 +166,15 @@ mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
 </div>{{end}}
 
 {{define "modeldeletedialog"}}{{with .Dialog}}
-<form class="dlgform settings" data-withsel hx-post="/settings/model/delete" hx-target="#dlgbody" hx-swap="innerHTML">
+<form class="dlgform settings" hx-post="/settings/model/delete" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>Delete image model {{.Name}}?</h2>
   <input type="hidden" name="name" value="{{.Name}}">
   <p>Only these settings go: images made with it stay, and so do the files of the model.</p>
   {{if or .Folders .Prompts}}<p>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} and {{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}} set it. They will inherit their model again.</p>{{end}}
   {{if .Queued}}<p class="err">{{.Queued}} waiting image{{if ne .Queued 1}}s{{end}} need it: let them finish or cancel them first.</p>{{end}}
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <div class="btns"><span class="sp"></span>
-    <button type="button" hx-get="/dlg/settings" hx-target="#dlgbody" hx-swap="innerHTML">Cancel</button>
+    <button type="button" data-dlgclose>Cancel</button>
     {{if not .Queued}}<button class="danger">Delete</button>{{end}}
   </div>
 </form>

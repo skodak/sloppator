@@ -97,11 +97,11 @@ queued again. Deleting an image drops the waiting jobs that start from it (Undo 
 them back); a running one finishes. The CLI bypasses the queue on purpose and just fails when something
 is wrong.
 
-**Settings.** Nobody edits `config.json` by hand; the dialog does, at once and without a
+**Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
 restart (`Config.Update`, which keeps what it does not know, the file before as
 `config.json.bak`, and `--host` and `--endpoint` in force). Code reads `s.cfg()` each time
 and never keeps it. A new config holds only the usual address of mlx-serve. While there
-are no image models, the page opens Settings, which asks `/v1/models` and makes a config
+are no image models, `/` opens Settings, which asks `/v1/models` and makes a config
 of every model in `setup.go` that is there: the smallest is the default, or a bigger one
 when the Mac says it has the memory. The CLI does the same. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
@@ -115,11 +115,12 @@ proposal shown as a diff. Accept saves unsaved edits as a version and then the
 answer as the next one; Discard leaves the draft alone. While a proposal shows,
 Save, Show changes and Generate are off, as they would act on text it hides. Calls
 are stateless; the fixed instructions come first to keep mlx-serve's prefix
-cache useful; reasoning is off.
+cache useful; reasoning is off and no temperature is sent, unless Settings say so (`chat` in the config).
 Ready-made requests (`ai/requests.md`, `# Name` and the text below) and the
 user's own (`instructions/requests.md` in the stash, "My AI requests…") are in the
 ⋮ menu beside the Ask field, with "Describe image". They only fill the field, to be changed before
-sending. Ask hides the image, to make room for the answer; it stays hidden until
+sending. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
+leaves the ready-made ones out, there and on that page, never "Describe image". Ask hides the image, to make room for the answer; it stays hidden until
 a click in the history (there is no other way back: "Hide image" takes its whole line). "Describe image" leaves it. A discarded or failed request comes back into it. Titles and version
 notes take a request's first line, so start one with a short line.
 
@@ -165,8 +166,17 @@ browser); dragging a prompt onto it shows them until the drop. The queue status
 sits under the prompts, to be visible in both cases.
 
 - A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
+- Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
+  a list (LLM API endpoint, My AI requests, General settings, the configured image models)
+  and the page of the chosen one. Dialogs are for short questions. The first has the
+  address of mlx-serve, all its image models under full names, to use them from there, and
+  the chat model. A page never waits for the server: it shows the last answer, and where
+  that is old asks from the browser, with a spinner, which replaces only the parts that
+  depend on it. A name is asked only when a model is in use already; then its page
+  opens. Save shows once something is changed, and leaving asks. The folder one came from
+  opens with the prompt that was open in it.
 - "+ Add folder" and "+ Add prompt" stand under their lists. What belongs to the
-  whole stash (Settings, AI requests, log out) is at the bottom of the folder column:
+  whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
 - `--web` gives a new stash the folder "Experiments" (`store/example.go`): a
   prompt to generate, one with contradictions for the AI to fix, and an empty one
@@ -201,8 +211,8 @@ sits under the prompts, to be visible in both cases.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
 - While the queue works, sloppator advertises itself under the progress: `static/slogans.txt`,
-  a line each, two or three lines high in the narrow column. Silly is right here. × or
-  Settings turns it off (kept per browser).
+  a line each, two or three lines high in the narrow column. Silly is right here. General
+  settings turns it off (`hide_ads`); × only until tomorrow, in that browser.
 - Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on
   blue (`--ai`) so that it does not pass for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.
@@ -223,6 +233,8 @@ Traps:
   `headerJSON`.
 - New `<img>` elements are blank until decoded, which flickers. `app.js` puts
   the old elements back after a swap and holds the old stage picture.
+- What is typed while a request runs is lost if its answer replaces the field. Where the
+  answer can take seconds, turn the fields off (`hx-disabled-elt`).
 - An instant answer can beat the region that waits for it (see `load delay` in
   `ai.html`).
 - In browser tests, wait until htmx has bound the swapped content; a click
@@ -246,7 +258,12 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 Data model, web shell, browsing and editing, queue and generation, AI and
 collections are done. Next:
 
-1. A prototype of a new middle panel.
+1. A **Welcome** page with a live status in steps: mlx-serve, an image model, a chat
+   model (optional), the first image. Shown at `/` until dismissed (a session cookie),
+   can be turned off; everything can be looked at without mlx-serve. It replaces the
+   redirect of `/` to Settings and to the first prompt. Entries beside the folders open
+   a list in the second column (Settings; later search) or a whole page.
+   Then a prototype of a new middle panel.
 2. **Search** through all revisions, titles and folder names (the FTS5 index is
    already filled); an image uuid or file name jumps to its image.
 3. A reading view of a prompt: formatted Markdown, only for display.

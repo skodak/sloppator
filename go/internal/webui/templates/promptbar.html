@@ -38,7 +38,7 @@
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
     {{range .Preset.LoRAs}}<label title="{{.Path}}"><span class="advlora">{{base .Path}}</span> <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA"></label>{{end}}
     <label class="advneg">Negative prompt <input name="negative" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
-    <button type="button" data-advsave disabled hx-get="/dlg/model?copy={{.PresetName}}" hx-include="#advrow" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
+    <button type="button" data-advsave disabled hx-get="/dlg/model/new?copy={{.PresetName}}" hx-include="#advrow" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
   </div>
 </span>{{end}}
 

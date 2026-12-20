@@ -134,16 +134,17 @@ func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
 }
 
 // Run sends one chat job and returns the cleaned answer. img is the image
-// for describe (a data: URL, see ImageDataURL).
-func Run(ctx context.Context, c Client, model, instrDir string, sp Spec, img string, onDelta func(string)) (string, error) {
+// for describe (a data: URL, see ImageDataURL). req has the model and its settings.
+func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp Spec, img string, onDelta func(string)) (string, error) {
 	if err := sp.Valid(); err != nil {
 		return "", err
 	}
-	text, err := c.Chat(ctx, mlx.ChatRequest{
-		Model:     model,
-		Messages:  Messages(Instructions(instrDir, sp.Task), sp, img),
-		MaxTokens: 2048,
-	}, onDelta)
+	req.Messages = Messages(Instructions(instrDir, sp.Task), sp, img)
+	req.MaxTokens = 2048
+	if req.EnableThinking {
+		req.MaxTokens = 16384 // the thoughts count too
+	}
+	text, err := c.Chat(ctx, req, onDelta)
 	if err != nil {
 		return "", err
 	}

@@ -3,6 +3,7 @@ package setup
 import (
 	"testing"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
 )
 
@@ -30,6 +31,18 @@ func TestChoose(t *testing.T) {
 		}
 		if _, ok := got.Presets[got.Default]; !ok && c.n > 0 {
 			t.Errorf("%s: the default is not there", c.what)
+		}
+	}
+}
+
+func TestName(t *testing.T) {
+	taken := map[string]config.Preset{"PIC": {}, "b-pic": {}, "qwen-8bit": {}}
+	for id, want := range map[string]string{
+		"a/new": "new", "plain": "plain", SmallImage: "flux-klein-4b",
+		"a/pic": "a-pic", "b/pic": "b-pic 2", "pic": "pic 2",
+	} {
+		if got := Name(id, taken); got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
 		}
 	}
 }

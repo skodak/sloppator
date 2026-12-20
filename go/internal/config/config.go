@@ -69,6 +69,10 @@ type Web struct {
 // Chat is the one chat model configuration.
 type Chat struct {
 	Model string `json:"model"`
+	// Temperature is sent only when set; else the server has its own.
+	Temperature *float64 `json:"temperature,omitempty"`
+	// Thinking lets the model reason before it answers.
+	Thinking bool `json:"thinking,omitempty"`
 }
 
 // Config is the whole config file.
@@ -84,6 +88,10 @@ type Config struct {
 	// Chat is the text model (vision-capable for image-to-text) used to
 	// write, improve and describe prompts.
 	Chat Chat `json:"chat"`
+	// HideBuiltin leaves the built-in requests out of the menu of Ask AI.
+	HideBuiltin bool `json:"hide_builtin_requests,omitempty"`
+	// HideAds: sloppator does not advertise itself while the queue works.
+	HideAds bool `json:"hide_ads,omitempty"`
 	// Default names the config used where neither a folder nor a prompt sets
 	// one; see DefaultName.
 	Default string            `json:"default,omitempty"`

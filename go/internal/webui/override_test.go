@@ -22,7 +22,7 @@ func TestAdvanced(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.get("/"+q), 200, `name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="8"`, `placeholder="2.5"`, `placeholder="blurry"`,
-		`>b.safetensors</span>`, `placeholder="0.5"`, `hx-get="/dlg/model?copy=default"`)
+		`>b.safetensors</span>`, `placeholder="0.5"`, `hx-get="/dlg/model/new?copy=default"`)
 	generate := func(more url.Values) int {
 		form := url.Values{"asap": {"1"}, "text": {"a fox"}, "seeds": {"7"}, "lora": {"/l/a.safetensors", "/l/b.safetensors"}, "scale": {"", ""}}
 		for k, v := range more {
@@ -65,5 +65,12 @@ func TestAdvanced(t *testing.T) {
 	// As a new image model.
 	all.Set("copy", "default")
 	all["lora"] = []string{"/l/a.safetensors", "/l/b.safetensors"}
-	must(t, c.get("/dlg/model?"+all.Encode()), 200, `value="default copy"`, `name="steps" value="20"`, `name="guidance" value="3,5"`, `name="negative" value="ugly"`, `name="scale" value="1"`, `name="scale" value="0"`)
+	must(t, c.get("/dlg/model/new?"+all.Encode()), 200, `value="default copy"`, `name="steps" value="20"`, `name="guidance" value="3,5"`, `name="negative" value="ugly"`, `name="scale" value=""`, `name="scale" value="0"`)
+	all.Set("name", "bold")
+	if rec := c.act("/settings/model/new", all); rec.Code != 204 {
+		t.Fatalf("copy: %d %s", rec.Code, rec.Body)
+	}
+	if g := s.cfg().Configs["bold"]; g.Steps != 20 || *g.GuidanceScale != 3.5 || g.NegativePrompt != "ugly" || g.LoRAs[0].Scale != 1 || g.LoRAs[1].Scale != 0 {
+		t.Errorf("%+v", g)
+	}
 }

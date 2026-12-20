@@ -23,7 +23,7 @@ import (
 // Handler is the whole UI: the mux under the guard and security headers.
 //
 // The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V or
-// /?folder=F&collection=C,
+// /?folder=F&collection=C, or /?settings=PAGE&model=NAME,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -55,12 +55,14 @@ func (s *Server) Handler() http.Handler {
 	p("POST /dlg/prompt/{id}/changes", s.handleChangesDialog)
 	p("POST /prompts/{id}/discard", s.handlePromptDiscard)
 	p("GET /col/aibar", s.aiSection)
-	p("GET /dlg/settings", s.handleSettingsDialog)
-	p("POST /settings/setup", s.handleSetup)
+	p("POST /settings/check", s.handleSettingsCheck)
 	p("POST /settings/server", s.handleSettingsServer)
 	p("POST /settings/chat", s.handleSettingsChat)
+	p("POST /settings/builtin", s.handleSettingsShow(func(c *config.Config, show bool) { c.HideBuiltin = !show }))
+	p("POST /settings/ads", s.handleSettingsShow(func(c *config.Config, show bool) { c.HideAds = !show }))
 	p("POST /settings/default", s.handleSettingsDefault)
-	p("GET /dlg/model", s.handleModelDialog)
+	p("GET /dlg/model/new", s.handleModelNewDialog)
+	p("POST /settings/model/new", s.handleModelNew)
 	p("POST /settings/model", s.handleModelSave)
 	p("GET /dlg/model/lora", s.handleLoRARow)
 	p("GET /dlg/model/delete", s.handleModelDeleteDialog)
@@ -137,6 +139,8 @@ type sel struct {
 	From                  int64  // the prompt beside a collection, to take images from
 	Diff, To              int64  // versions compared; To 0 = the current one, also after a save
 	View                  string // how the comparison shows: "" ignores whitespace
+	Settings              string // a page of Settings (settings.go), shown instead of all that
+	Model                 string // the image model of setModel
 }
 
 const (
@@ -149,13 +153,19 @@ func parseSel(q url.Values) sel {
 		n, _ := strconv.ParseInt(q.Get(k), 10, 64)
 		return max(n, 0)
 	}
+	if p := q.Get("settings"); p != "" {
+		if !slices.Contains(setPages, p) {
+			p = setServer
+		}
+		return sel{Settings: p, Model: q.Get("model")}
+	}
 	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), From: id("from"), Diff: id("diff"), To: id("to")}
 }
 
 // Query renders the selection back as a query string; the With* helpers
 // change one part, for links. It is a template.URL because html/template
 // treats any attribute named *url* (hx-push-url) or href as a URL and would
-// otherwise percent-encode the whole query; the values here are numbers.
+// otherwise percent-encode the whole query; the values here are encoded.
 func (s sel) Query() template.URL {
 	q := url.Values{}
 	set := func(k string, v int64) {
@@ -170,6 +180,12 @@ func (s sel) Query() template.URL {
 	set("from", s.From)
 	set("diff", s.Diff)
 	set("to", s.To)
+	if s.Settings != "" {
+		q.Set("settings", s.Settings)
+	}
+	if s.Model != "" {
+		q.Set("model", s.Model)
+	}
 	return template.URL(q.Encode())
 }
 
@@ -203,6 +219,7 @@ type view struct {
 	Epoch   string
 	CSRF    string
 	Open    bool // no password set: nothing to log out of
+	Ads     bool // sloppator advertises itself while the queue works
 	Error   string
 	Sel     sel
 	Configs []string
@@ -227,6 +244,8 @@ type view struct {
 	Image      *store.Image // the one on the stage
 	ImageVer   int          // the number of its version
 	Diff       *diffView
+
+	Set *settingsView // a page of Settings
 
 	Dialog any // dialog-specific data
 	Undo   string
@@ -268,7 +287,7 @@ type diffView struct {
 }
 
 func (s *Server) baseView(r *http.Request) view {
-	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
+	v := view{Version: s.version, Stash: s.stash(), Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
 	if v.Sel.Diff != 0 {
 		v.Sel.View = s.diffMode(r)
 	}
@@ -468,6 +487,11 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 }
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	// Nothing can be made without a model: choose the first ones, or ask.
+	if r.URL.RawQuery == "" && len(s.cfg().Configs) == 0 {
+		http.Redirect(w, r, sel{Settings: setServer}.URL(), http.StatusSeeOther)
+		return
+	}
 	// Nothing made yet: a new user lands in the first example.
 	if r.URL.RawQuery == "" {
 		p, ok, err := s.st.StartPrompt()
@@ -496,6 +520,9 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer s.settle()
+	}
+	if v.Sel.Settings != "" {
+		s.settingsView(&v)
 	}
 	s.render(w, http.StatusOK, "page", v)
 }

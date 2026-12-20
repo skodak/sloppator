@@ -11,17 +11,19 @@
   <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
   <div class="left">{{template "folders" .}}{{template "sidefoot" .}}</div>
   <div class="mid">
-    {{template "prompts" .}}
+    {{if .Set}}{{template "setlist" .}}
+    {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
-    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}
+    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}{{end}}
     {{template "status" .}}
     {{/* Filled by app.js while the queue works; outside the region, which is
          redrawn with every step. */}}
-    <div id="ad" class="ad" hidden><div><span></span></div><button type="button" data-noads title="Remove ads (free)" aria-label="Remove ads">×</button></div>
+    <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><div><span></span></div><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
   </div>
   <main id="main">
-  {{if .Collection}}
+  {{if .Set}}{{template "setpage" .}}
+  {{else if .Collection}}
     {{template "collectionbar" .}}
     {{template "collhead" .}}
     <div class="cpanes">{{template "collection" .}}{{if .Source}}{{template "source" .}}{{end}}</div>
@@ -67,11 +69,9 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt or collection, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not .Collection}}{{template "strip" .}}{{end}}
+  {{if not (or .Collection .Set)}}{{template "strip" .}}{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
-{{/* Nothing can be made without a model: choose the first ones, or ask. */}}
-{{if not .Configs}}<div hidden data-withsel hx-post="/settings/setup" hx-trigger="load" hx-target="#dlgbody" hx-swap="innerHTML"></div>{{end}}
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}
 <dialog id="show" aria-label="Slideshow"><div class="showbox" tabindex="-1">
   <img alt="">

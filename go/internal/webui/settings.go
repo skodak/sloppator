@@ -1,19 +1,23 @@
 package webui
 
 // Settings: the mlx-serve address, the chat model and the image models
-// ("configs" in config.json). Everything offered comes from the server's own
-// list of models; every change is written to config.json at once.
+// ("configs" in config.json), each a page beside the list of them all.
+// Everything offered comes from the server's own list of models; every change
+// is written to config.json at once.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
@@ -28,25 +32,84 @@ type modelOption struct {
 	Selected  bool
 }
 
+// The pages of Settings, ?settings= in the URL.
+const (
+	setServer   = "server"   // mlx-serve, its models, the chat model
+	setRequests = "requests" // the user's own AI requests
+	setGeneral  = "general"
+	setModel    = "model" // one image model, named by ?model=
+)
+
+var setPages = []string{setServer, setRequests, setGeneral, setModel}
+
 type presetRow struct {
 	Name, Model      string
 	LoRAs            int
 	Default, Missing bool // Missing: the server does not have the model
+	URL              template.URL
 }
 
-type settingsDialog struct {
+type settingsView struct {
 	Endpoint    string
 	Forced      bool // by --endpoint
 	HasKey      bool
 	Found       int    // models on the server
 	Offline     string // why there is no list
 	NoImages    bool   // the server has no image model
+	Known       bool   // the server was asked before
+	Checking    bool   // the page is to ask it now
+	Parts       bool   // the parts that follow the answer come on their own
 	Small, Big  string // what to download then
 	SmallChat   string
+	Chat        string
 	Chats       []modelOption
-	ChatMissing bool // no chat model chosen
+	ChatMissing bool   // no chat model chosen
+	Temperature string // of the chat model; "" for the server's own
+	Thinking    bool
+	ChatBlind   bool          // the chat model cannot describe images
+	Images      []serverModel // what the server has, with who uses it
+	Others      []serverModel // neither for images nor for chat
 	Presets     []presetRow
+	Model       modelForm // of the page setModel
+	Requests    requestsForm
 	Note, Error string
+}
+
+// modelList is the last answer of mlx-serve. Pages show it at once and never wait for
+// a machine that may be off: where it is old, they ask again from the browser
+// (handleSettingsCheck).
+type modelList struct {
+	sync.Mutex
+	endpoint, key string
+	at            time.Time // zero = never asked
+	info          mlx.Info
+	why           string
+}
+
+const modelListAge = 10 * time.Second
+
+// lastInfo is the last answer from the current address; at is zero without one.
+func (s *Server) lastInfo() (info mlx.Info, why string, at time.Time) {
+	c, l := s.cfg(), &s.models
+	l.Lock()
+	defer l.Unlock()
+	if l.endpoint != c.Endpoint || l.key != c.APIKey {
+		return
+	}
+	return l.info, l.why, l.at
+}
+
+// askInfo asks and keeps the answer. It does not hold the lock meanwhile.
+func (s *Server) askInfo(r *http.Request) (mlx.Info, string) {
+	c, l := s.cfg(), &s.models
+	info, why := s.serverInfo(r)
+	if r.Context().Err() != nil { // the browser went away: that says nothing
+		return info, why
+	}
+	l.Lock()
+	defer l.Unlock()
+	l.endpoint, l.key, l.at, l.info, l.why = c.Endpoint, c.APIKey, time.Now(), info, why
+	return info, why
 }
 
 // serverInfo asks mlx-serve for its models; why says in words what failed.
@@ -84,7 +147,11 @@ func modelOptions(models []mlx.Model, current string, online bool) []modelOption
 	found := false
 	for _, m := range models {
 		found = found || m.ID == current
-		out = append(out, modelOption{ID: m.ID, Label: gib(m), Selected: m.ID == current})
+		label := gib(m)
+		if m.Kind == mlx.KindChat && m.Sees() {
+			label += ", image-to-text"
+		}
+		out = append(out, modelOption{ID: m.ID, Label: label, Selected: m.ID == current})
 	}
 	if current != "" && !found {
 		label := current
@@ -96,60 +163,95 @@ func modelOptions(models []mlx.Model, current string, online bool) []modelOption
 	return out
 }
 
-// showSettings renders the dialog as things are now. After a change, the
-// model list under the editor comes along.
-func (s *Server) showSettings(w http.ResponseWriter, r *http.Request, changed bool, note, problem string) {
-	info, why := s.serverInfo(r)
-	s.renderSettings(w, r, info, why, changed, note, problem)
-}
-
-func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, info mlx.Info, why string, changed bool, note, problem string) {
+// settingsView fills the list of pages and the page of v.Sel from the last answer of
+// the server. Checking says that it has to be asked again.
+func (s *Server) settingsView(v *view) {
+	info, why, at := s.lastInfo()
 	c := s.cfg()
-	d := settingsDialog{Endpoint: c.Endpoint, Forced: c.EndpointForced(), HasKey: c.APIKey != "", Found: len(info.Models), Offline: why,
+	d := &settingsView{Endpoint: c.Endpoint, Forced: c.EndpointForced(), HasKey: c.APIKey != "", Found: len(info.Models), Offline: why,
 		Small: setup.SmallImage, Big: setup.BigImage, SmallChat: setup.SmallChat,
-		Chats: modelOptions(info.Of(mlx.KindChat), c.Chat.Model, why == ""), ChatMissing: c.Chat.Model == "",
-		Note: note, Error: problem}
-	d.NoImages = why == "" && len(info.Of(mlx.KindImage)) == 0
+		Chat: c.Chat.Model, Chats: modelOptions(info.Of(mlx.KindChat), c.Chat.Model, why == "" && !at.IsZero()), ChatMissing: c.Chat.Model == "", Thinking: c.Chat.Thinking}
+	if t := c.Chat.Temperature; t != nil {
+		d.Temperature = strconv.FormatFloat(*t, 'f', -1, 64)
+	}
+	d.Known = !at.IsZero()
+	d.Checking = time.Since(at) > modelListAge || (why != "" && v.Sel.Settings == setServer)
+	d.NoImages = d.Known && why == "" && len(info.Of(mlx.KindImage)) == 0
+	for _, m := range info.Of(mlx.KindImage) {
+		sm := serverModel{ID: m.ID, Label: gib(m)}
+		for _, name := range usedBy(c, m.ID) {
+			sm.Used = append(sm.Used, usedLink{name, sel{Settings: setModel, Model: name}.Query()})
+		}
+		d.Images = append(d.Images, sm)
+	}
+	for _, m := range info.Models {
+		d.ChatBlind = d.ChatBlind || m.ID == c.Chat.Model && m.Blind()
+		if m.Kind == mlx.KindOther {
+			d.Others = append(d.Others, serverModel{ID: m.ID, Label: gib(m), Types: strings.Join(m.Types, ", ")})
+		}
+	}
+	if v.Sel.Settings == setModel {
+		if p, err := c.Preset(v.Sel.Model); err == nil && v.Sel.Model != "" {
+			d.Model = formOf(p)
+			d.Model.Old, d.Model.Name = v.Sel.Model, v.Sel.Model
+			d.Model.fill(c, info, why == "" && d.Known)
+		} else { // renamed or deleted in another tab
+			v.Sel = sel{Settings: setServer}
+		}
+	}
+	if v.Sel.Settings == setRequests {
+		d.Requests = s.requestsForm()
+	}
 	def := c.DefaultName()
 	for name, p := range c.Configs {
-		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, LoRAs: len(p.LoRAs), Default: name == def, Missing: why == "" && !info.Has(p.Model)})
+		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
+			URL: sel{Settings: setModel, Model: name}.Query()})
 	}
-	sort.Slice(d.Presets, func(i, j int) bool { return d.Presets[i].Name < d.Presets[j].Name })
+	sort.Slice(d.Presets, func(i, j int) bool {
+		return strings.ToLower(d.Presets[i].Name) < strings.ToLower(d.Presets[j].Name)
+	})
+	v.Set = d
+}
+
+// showSettings answers a change made on the page at: that page and the list.
+func (s *Server) showSettings(w http.ResponseWriter, r *http.Request, at sel, note, problem string) {
 	v := s.baseView(r)
-	if changed {
-		full, err := s.fullView(r)
-		if err != nil {
-			serverError(w, err)
-			return
-		}
-		v, v.RunOOB = full, full.Prompt != nil
-	}
-	v.Dialog = d
-	s.render(w, http.StatusOK, "settingsdialog", v)
+	v.Sel = at
+	s.settingsView(&v)
+	v.Set.Note, v.Set.Error, v.Set.Checking, v.OOB = note, problem, false, true
+	s.render(w, http.StatusOK, "setanswer", v)
 }
 
-func (s *Server) handleSettingsDialog(w http.ResponseWriter, r *http.Request) {
-	s.showSettings(w, r, false, "", "")
+// showParts answers with what depends on the server: not the fields for its
+// address, in which someone may be typing.
+func (s *Server) showParts(w http.ResponseWriter, r *http.Request, note, problem string) {
+	v := s.baseView(r)
+	s.settingsView(&v)
+	v.Set.Note, v.Set.Error, v.Set.Checking, v.Set.Parts, v.OOB = note, problem, false, true, true
+	s.render(w, http.StatusOK, "setparts", v)
 }
 
-// handleSetup is sent by the page itself while there is no image model: with
-// a server that has some, the first choice is made without any question.
-func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) { s.fillSettings(w, r, "") }
+// handleSettingsCheck is sent by a page with an old answer, or none.
+func (s *Server) handleSettingsCheck(w http.ResponseWriter, r *http.Request) {
+	note, problem := s.firstModels(r)
+	s.showParts(w, r, note, problem)
+}
 
-// fillSettings shows the dialog, after choosing models if there are none.
-func (s *Server) fillSettings(w http.ResponseWriter, r *http.Request, note string) {
-	info, why := s.serverInfo(r)
-	problem := ""
-	if why == "" && len(s.cfg().Configs) == 0 {
-		err := s.saveConfig(func(c *config.Config) (*config.Config, error) { return setup.Fill(c, info) })
-		switch {
-		case err == nil:
-			note = "Ready. These models were chosen from what mlx-serve has; change them here, now or later."
-		case !errors.Is(err, setup.ErrNoModels): // the dialog says that one at length
-			problem = capitalize(err.Error()) + "."
-		}
+// firstModels asks the server. While there is no image model, and the server has
+// some, the first choice is made without any question.
+func (s *Server) firstModels(r *http.Request) (note, problem string) {
+	info, why := s.askInfo(r)
+	if why != "" || len(s.cfg().Configs) > 0 {
+		return "", ""
 	}
-	s.renderSettings(w, r, info, why, true, note, problem)
+	err := s.saveConfig(func(c *config.Config) (*config.Config, error) { return setup.Fill(c, info) })
+	switch {
+	case err == nil:
+		note = "Ready. The image models in the list were chosen from what mlx-serve has; change them now or later."
+	case !errors.Is(err, setup.ErrNoModels): // the page says that one at length
+		problem = capitalize(err.Error()) + "."
+	}
+	return note, problem
 }
 
 // handleSettingsServer saves the address and the API key. A key belongs to
@@ -173,108 +275,231 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request) {
 		})
 	})
 	if err != nil {
-		s.showSettings(w, r, false, "", capitalize(err.Error())+".")
+		s.showSettings(w, r, sel{Settings: setServer}, "", capitalize(err.Error())+".")
 		return
 	}
-	s.fillSettings(w, r, "")
-}
-
-// change runs one edit of config.json and shows the dialog again.
-func (s *Server) change(w http.ResponseWriter, r *http.Request, note string, edit func(*config.Config) error) {
-	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) { return c.Update(edit) }); err != nil {
-		s.showSettings(w, r, false, "", capitalize(err.Error())+".")
-		return
-	}
-	s.showSettings(w, r, true, note, "")
+	note, problem := s.firstModels(r)
+	s.showSettings(w, r, sel{Settings: setServer}, note, problem)
 }
 
 func (s *Server) handleSettingsChat(w http.ResponseWriter, r *http.Request) {
-	model := r.PostFormValue("model")
-	s.change(w, r, "Saved.", func(n *config.Config) error { n.Chat.Model = model; return nil })
+	chat := config.Chat{Model: r.PostFormValue("model"), Thinking: r.PostFormValue("thinking") != ""}
+	note, problem := "Saved.", ""
+	temperature, err := parseTemperature(strings.TrimSpace(r.PostFormValue("temperature")))
+	if err != nil { // the rest is right: save it
+		chat.Temperature = s.cfg().Chat.Temperature
+		note, problem = "", capitalize(err.Error())+"."
+	} else {
+		chat.Temperature = temperature
+	}
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error { n.Chat = chat; return nil })
+	}); err != nil {
+		note, problem = "", capitalize(err.Error())+"."
+	}
+	s.showParts(w, r, note, problem)
+}
+
+// handleSettingsShow saves a "Show …" box at once. It answers with nothing to
+// swap: someone may be typing on the page.
+func (s *Server) handleSettingsShow(set func(c *config.Config, show bool)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		show := r.PostFormValue("show") != ""
+		if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+			return c.Update(func(n *config.Config) error { set(n, show); return nil })
+		}); err != nil {
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (s *Server) handleSettingsDefault(w http.ResponseWriter, r *http.Request) {
 	name := r.PostFormValue("name")
-	s.change(w, r, "Saved.", func(n *config.Config) error {
-		if _, err := n.Preset(name); err != nil {
-			return err
-		}
-		n.Default = name
-		return nil
-	})
+	note, problem := "This is the default now.", ""
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			if _, err := n.Preset(name); err != nil {
+				return err
+			}
+			n.Default = name
+			return nil
+		})
+	}); err != nil {
+		note, problem = "", capitalize(err.Error())+"."
+	}
+	s.showSettings(w, r, sel{Settings: setModel, Model: name}, note, problem)
 }
 
 // ---- one image model
 
 type loraRow struct{ Path, Scale string }
 
-type modelDialog struct {
+// modelForm is an image model as typed.
+type modelForm struct {
 	Old                             string // its name before; "" = a new one
 	Name, Model                     string
 	Models                          []modelOption
 	Size, Steps, Guidance, Negative string
 	LoRAs                           []loraRow
-	Offline                         string
-	CanDelete                       bool
+	Default                         bool
 	Error                           string
 }
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
-func (s *Server) handleModelDialog(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	c := s.cfg()
-	d := modelDialog{Size: "1024x1024"}
-	from := q.Get("name")
-	if from == "" {
-		from = q.Get("copy")
+func formOf(p config.Preset) modelForm {
+	d := modelForm{Model: p.Model, Size: p.DefaultSize, Negative: p.NegativePrompt}
+	if p.Steps > 0 {
+		d.Steps = strconv.Itoa(p.Steps)
 	}
-	if from != "" {
-		p, err := c.Preset(from)
+	if p.GuidanceScale != nil {
+		d.Guidance = num(*p.GuidanceScale)
+	}
+	for _, l := range p.LoRAs {
+		d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale)})
+	}
+	return d
+}
+
+func (d *modelForm) fill(c *config.Config, info mlx.Info, online bool) {
+	d.Models = modelOptions(info.Of(mlx.KindImage), d.Model, online)
+	d.Default = d.Old != "" && d.Old == c.DefaultName()
+}
+
+// advance puts in what "Advanced" under the editor changes.
+func (d *modelForm) advance(q url.Values) {
+	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative} {
+		if v := strings.TrimSpace(q.Get(k)); v != "" {
+			*to = v
+		}
+	}
+	for i, path := range q["lora"] {
+		for j := range d.LoRAs {
+			if d.LoRAs[j].Path == path && i < len(q["scale"]) && strings.TrimSpace(q["scale"][i]) != "" {
+				d.LoRAs[j].Scale = q["scale"][i]
+			}
+		}
+	}
+}
+
+// ---- a new one: "+ Use" beside a model of the server, or a copy under a new name
+
+type serverModel struct {
+	ID, Label string
+	Types     string     // what else it is for
+	Used      []usedLink // the image models that use it
+}
+
+type usedLink struct {
+	Name string
+	URL  template.URL
+}
+
+// newModelDialog asks for the name of a copy, or of one more for a model in use.
+type newModelDialog struct {
+	Model, Copy string
+	Name        string
+	Carry       []struct{ Key, Value string } // the changes of "Advanced", to be sent along
+	Error       string
+}
+
+func (s *Server) handleModelNewDialog(w http.ResponseWriter, r *http.Request) {
+	s.renderModelNew(w, r, newModelDialog{Copy: r.URL.Query().Get("copy")}, r.URL.Query())
+}
+
+func (s *Server) renderModelNew(w http.ResponseWriter, r *http.Request, d newModelDialog, q url.Values) {
+	c := s.cfg()
+	switch {
+	case d.Copy != "":
+		if _, err := c.Preset(d.Copy); err != nil {
+			fail(w, err)
+			return
+		}
+		if d.Name == "" {
+			d.Name = setup.Name(d.Copy+" copy", c.Configs)
+		}
+		for _, k := range []string{"steps", "guidance", "negative", "lora", "scale"} {
+			for _, v := range q[k] {
+				d.Carry = append(d.Carry, struct{ Key, Value string }{k, strings.TrimSpace(v)})
+			}
+		}
+	case d.Model != "":
+		if d.Name == "" {
+			d.Name = setup.Name(d.Model, c.Configs)
+		}
+	default:
+		fail(w, errors.New("which model?"))
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "modelnewdialog", v)
+}
+
+func usedBy(c *config.Config, model string) []string {
+	var names []string
+	for name, p := range c.Configs {
+		if p.Model == model {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// handleModelNew adds one and opens its page; from under the editor it only
+// joins the list there. The name is asked only for a copy, or when the
+// model is in use already.
+func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	c := s.cfg()
+	d := newModelDialog{Model: strings.TrimSpace(r.PostForm.Get("model")), Copy: r.PostForm.Get("copy"), Name: strings.TrimSpace(r.PostForm.Get("name"))}
+	f := modelForm{Model: d.Model, Size: "1024x1024"}
+	if d.Copy != "" {
+		p, err := c.Preset(d.Copy)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		d.Model, d.Size, d.Negative = p.Model, p.DefaultSize, p.NegativePrompt
-		if p.Steps > 0 {
-			d.Steps = strconv.Itoa(p.Steps)
+		f = formOf(p)
+		f.advance(r.PostForm)
+	} else if !r.PostForm.Has("name") && d.Model != "" {
+		if len(usedBy(c, d.Model)) > 0 {
+			s.renderModelNew(w, r, d, nil)
+			return
 		}
-		if p.GuidanceScale != nil {
-			d.Guidance = num(*p.GuidanceScale)
-		}
-		for _, l := range p.LoRAs {
-			d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale)})
-		}
+		d.Name = setup.Name(d.Model, c.Configs)
 	}
-	if q.Get("copy") != "" { // with what "Advanced" changes
-		for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative} {
-			if v := strings.TrimSpace(q.Get(k)); v != "" {
-				*to = v
-			}
-		}
-		for i, path := range q["lora"] {
-			for j := range d.LoRAs {
-				if d.LoRAs[j].Path == path && i < len(q["scale"]) && strings.TrimSpace(q["scale"][i]) != "" {
-					d.LoRAs[j].Scale = q["scale"][i]
-				}
-			}
-		}
+	f.Name = d.Name
+	p, err := f.preset()
+	if err == nil {
+		err = s.saveConfig(func(c *config.Config) (*config.Config, error) {
+			return c.Update(func(n *config.Config) error { return putPreset(n, "", f.Name, p) })
+		})
 	}
-	d.Old = q.Get("name")
-	if d.Name = d.Old; d.Old == "" && from != "" {
-		d.Name = from + " copy"
+	if err != nil {
+		d.Error = capitalize(err.Error()) + "."
+		s.renderModelNew(w, r, d, r.PostForm)
+		return
 	}
-	s.renderModel(w, r, d)
-}
-
-func (s *Server) renderModel(w http.ResponseWriter, r *http.Request, d modelDialog) {
-	info, why := s.serverInfo(r)
-	d.Offline = why
-	d.Models = modelOptions(info.Of(mlx.KindImage), d.Model, why == "")
-	d.CanDelete = d.Old != "" && d.Old != s.cfg().DefaultName()
-	v := s.baseView(r)
-	v.Dialog = d
-	s.render(w, http.StatusOK, "modeldialog", v)
+	v, err := s.fullView(r)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if v.Prompt == nil {
+		navigate(w, sel{Settings: setModel, Model: f.Name})
+		return
+	}
+	v.RunOOB = true
+	w.Header().Set("HX-Trigger-After-Settle", headerJSON(map[string]any{"mig:dlgclose": nil,
+		"mig:toast": map[string]string{"text": "Saved as " + f.Name + ". Choose it in the list of models."}}))
+	s.render(w, http.StatusOK, "runcfgadv", v)
 }
 
 func (s *Server) handleLoRARow(w http.ResponseWriter, r *http.Request) {
@@ -314,8 +539,19 @@ func parseGuidance(s string) (*float64, error) {
 	return &g, nil
 }
 
+func parseTemperature(s string) (*float64, error) {
+	if s == "" {
+		return nil, nil
+	}
+	t, err := number(s)
+	if err != nil || t < 0 || t > 2 {
+		return nil, errors.New("temperature must be a number from 0 to 2, or empty")
+	}
+	return &t, nil
+}
+
 // preset reads the form; rows without a path are dropped.
-func (d modelDialog) preset() (config.Preset, error) {
+func (d modelForm) preset() (config.Preset, error) {
 	p := config.Preset{Model: d.Model, DefaultSize: d.Size, NegativePrompt: d.Negative}
 	if err := config.CheckName(d.Name); err != nil {
 		return p, err
@@ -358,7 +594,7 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := modelDialog{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Size: f("size"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative")}
+	d := modelForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Size: f("size"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative")}
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {
@@ -366,6 +602,9 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p, err := d.preset()
+	if err == nil && d.Old == "" {
+		err = errors.New("which image model?")
+	}
 	if err == nil {
 		// File first: a rename that fails after it leaves names without a
 		// model, which the page shows, and nothing lost.
@@ -377,13 +616,27 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 			return n, err
 		})
 	}
-	if err != nil {
-		d.Error = capitalize(err.Error()) + "."
-		s.renderModel(w, r, d)
+	if err != nil { // what was typed stays
+		v := s.baseView(r)
+		v.Sel = sel{Settings: setModel, Model: d.Old}
+		s.settingsView(&v)
+		v.Set.Checking = false
+		if v.Sel.Settings == setModel {
+			d.Error = capitalize(err.Error()) + "."
+			info, why, at := s.lastInfo()
+			d.fill(s.cfg(), info, why == "" && !at.IsZero())
+			v.Set.Model = d
+		} else {
+			v.Set.Error = capitalize(err.Error()) + "."
+		}
+		v.OOB = true
+		s.render(w, http.StatusOK, "setanswer", v)
 		return
 	}
 	s.settle()
-	s.showSettings(w, r, true, "Saved "+d.Name+".", "")
+	at := sel{Settings: setModel, Model: d.Name}
+	w.Header().Set("HX-Replace-Url", at.URL())
+	s.showSettings(w, r, at, "Saved.", "")
 }
 
 // putPreset adds or replaces one, perhaps under a new name.
@@ -411,10 +664,14 @@ func putPreset(n *config.Config, old, name string, p config.Preset) error {
 type modelDeleteDialog struct {
 	Name                     string
 	Folders, Prompts, Queued int
+	Error                    string
 }
 
 func (s *Server) handleModelDeleteDialog(w http.ResponseWriter, r *http.Request) {
-	d := modelDeleteDialog{Name: r.URL.Query().Get("name")}
+	s.renderModelDelete(w, r, modelDeleteDialog{Name: r.URL.Query().Get("name")})
+}
+
+func (s *Server) renderModelDelete(w http.ResponseWriter, r *http.Request, d modelDeleteDialog) {
 	var err error
 	if d.Folders, d.Prompts, d.Queued, err = s.st.ConfigUse(d.Name); err != nil {
 		serverError(w, err)
@@ -447,9 +704,9 @@ func (s *Server) handleModelDelete(w http.ResponseWriter, r *http.Request) {
 		return n, s.st.RenameConfig(name, "")
 	})
 	if err != nil {
-		s.showSettings(w, r, false, "", capitalize(err.Error())+".")
+		s.renderModelDelete(w, r, modelDeleteDialog{Name: name, Error: capitalize(err.Error()) + "."})
 		return
 	}
 	s.settle()
-	s.showSettings(w, r, true, "Deleted "+name+".", "")
+	navigate(w, sel{Settings: setServer})
 }

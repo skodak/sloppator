@@ -175,17 +175,21 @@
 {{define "requestsdialog"}}{{with .Dialog}}
 <form class="dlgform requests" data-withsel hx-post="/requests" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>My AI requests</h2>
-  <p>They show in the ⋮ menu beside the Ask field and fill it when picked. Each is a line with # and a name, and below it what to ask.</p>
-  <textarea name="text" rows="14" autofocus spellcheck="false" aria-label="My AI requests" placeholder="# Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.">
-{{.Text}}</textarea>
-  {{with .Error}}<p class="err">{{.}}</p>{{end}}
+  {{template "reqhelp"}}
+  {{template "reqfields" .}}
   <details><summary>The built-in ones, to borrow from</summary><pre tabindex="0">{{.Builtin}}</pre></details>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
-    <button class="go">Save</button>
+    {{if not .Unreadable}}<button class="go">Save</button>{{end}}
   </div>
 </form>
 {{end}}{{end}}
+
+{{define "reqhelp"}}<p>They show in the ⋮ menu beside the Ask field and fill it when picked. Each is a line with # and a name, and below it what to ask.</p>{{end}}
+
+{{define "reqfields"}}{{if not .Unreadable}}<textarea name="text" rows="14" spellcheck="false" aria-label="My AI requests" placeholder="# Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.">
+{{.Text}}</textarea>{{end}}
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{end}}
 
 {{define "estimates"}}{{range .Dialog}}<span class="est" id="{{.ID}}" hx-swap-oob="true">{{.Text}}</span>{{end}}{{end}}
 

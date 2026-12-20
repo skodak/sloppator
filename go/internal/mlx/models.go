@@ -21,9 +21,18 @@ const (
 // Model is one model mlx-serve has on its disk.
 type Model struct {
 	ID    string
-	Kind  string // "" when the server does not say
-	Bytes int64  // on disk
+	Kind  string   // "" when the server does not say
+	Bytes int64    // on disk
+	Types []string // what it can do, in the words of the server
+	// Loaded: in memory now. mlx-serve may know only then that a model sees images.
+	Loaded bool
 }
+
+// Sees tells whether a chat model is known to describe images.
+func (m Model) Sees() bool { return slices.Contains(m.Types, "vision") }
+
+// Blind tells whether it is known not to.
+func (m Model) Blind() bool { return m.Kind == KindChat && m.Loaded && !m.Sees() }
 
 // Info is what mlx-serve says about itself.
 type Info struct {
@@ -80,6 +89,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		Data []struct {
 			ID           string   `json:"id"`
 			Capabilities []string `json:"capabilities"`
+			Loaded       bool     `json:"loaded"`
 			Bytes        int64    `json:"bytes_on_disk"`
 		} `json:"data"`
 		Machine struct {
@@ -103,7 +113,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		case len(m.Capabilities) > 0:
 			kind = KindOther
 		}
-		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes})
+		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded})
 	}
 	return info, nil
 }
