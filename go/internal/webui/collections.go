@@ -385,6 +385,7 @@ type sourceNode struct {
 
 type sourceChoice struct {
 	store.PromptSummary
+	In       int // how many of its images are in the collection
 	URL      string
 	Selected bool
 }
@@ -412,14 +413,16 @@ func (s *Server) handleSourceDialog(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error) {
 	// Start at the prompt shown, else where the last image came from.
 	folder := c.FolderID
-	if from == 0 {
-		pages, err := s.st.CollectionImages(c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if n := len(pages); n > 0 {
-			from = pages[n-1].PromptID
-		}
+	pages, err := s.st.CollectionImages(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	in := map[int64]int{} // by prompt
+	for _, p := range pages {
+		in[p.PromptID]++
+	}
+	if n := len(pages); from == 0 && n > 0 {
+		from = pages[n-1].PromptID
 	}
 	if p, err := s.st.Prompt(from); err == nil {
 		folder = p.FolderID
@@ -437,7 +440,7 @@ func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error
 		}
 		for _, p := range ps {
 			if p.Images > 0 {
-				prompts[f.ID] = append(prompts[f.ID], sourceChoice{p, sel{Folder: c.FolderID, Collection: c.ID, From: p.ID}.URL(), p.ID == from})
+				prompts[f.ID] = append(prompts[f.ID], sourceChoice{p, in[p.ID], sel{Folder: c.FolderID, Collection: c.ID, From: p.ID}.URL(), p.ID == from})
 				total++
 			}
 		}

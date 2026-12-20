@@ -68,7 +68,7 @@
 </div>
 {{end}}
 {{define "sourcenode"}}<details{{if .Open}} open{{end}}><summary>{{.Name}}</summary>
-  {{range .Prompts}}<a class="srcrow{{if .Selected}} on{{end}}" href="{{.URL}}" hx-boost="true"{{if .Selected}} autofocus{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="" loading="lazy">{{end}}<span class="srctext">{{label .PromptSummary}}</span><span class="hint">{{.Images}}</span></a>{{end}}
+  {{range .Prompts}}<a class="srcrow{{if .Selected}} on{{end}}" href="{{.URL}}" hx-boost="true"{{if .Selected}} autofocus{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="" loading="lazy">{{end}}<span class="srctext">{{label .PromptSummary}}</span><span class="srccount{{if eq .In .Images}} all{{end}}" title="{{.In}} of {{.Images}} images are in the collection">{{.In}}/{{.Images}}</span></a>{{end}}
   {{range .Kids}}{{template "sourcenode" .}}{{end}}
 </details>{{end}}
 

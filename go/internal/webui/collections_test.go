@@ -73,7 +73,7 @@ func TestCollectionPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	none, _ := st.CreateEmptyPrompt(g.ID)
-	body = must(t, c.get("/dlg/collection/1/source"), 200, "<details open><summary>Comic</summary>", `class="srcrow on"`, "collection=1", "from="+itoa(p.ID), ">Hero</span>")
+	body = must(t, c.get("/dlg/collection/1/source"), 200, "<details open><summary>Comic</summary>", `class="srcrow on"`, "collection=1", "from="+itoa(p.ID), ">Hero</span>", ">3/4</span>")
 	if strings.Contains(body, "from="+itoa(none.ID)+"&") || strings.Contains(body, "Story") {
 		t.Error("offers what has no images")
 	}
