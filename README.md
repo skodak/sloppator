@@ -76,6 +76,9 @@ port: `--host=127.0.0.1:8091`, or in its `config.json`
 `"web": {"listen": "127.0.0.1:8091"}`. A stash is
 separate, not encrypted: whoever can read the folder can see the images.
 
+Something looks broken? `sloppator --doctor` looks for missing files and broken
+links in the stash. It only looks, and may do so while the web UI runs.
+
 Optionally, open the stash in an incognito window.
 
 ## License

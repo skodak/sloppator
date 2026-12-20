@@ -57,8 +57,10 @@ func scanJob(r interface{ Scan(...any) error }) (Job, error) {
 	return j, err
 }
 
-func (s *Store) jobs(query string, args ...any) ([]Job, error) {
-	rows, err := s.DB.Query(query, args...)
+func (s *Store) jobs(query string, args ...any) ([]Job, error) { return jobsOf(s.DB, query, args...) }
+
+func jobsOf(q querier, query string, args ...any) ([]Job, error) {
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

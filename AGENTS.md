@@ -38,7 +38,7 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 
 ## Code
 
-    go/cmd/sloppator/    CLI, --web, --stash; oldhome.go moves ~/.migwebui (the old name)
+    go/cmd/sloppator/    CLI, --web, --stash, --doctor (checks in store/doctor.go, read-only); oldhome.go moves ~/.migwebui (the old name)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
@@ -86,7 +86,8 @@ job waits until it can run alone, before anything new starts (`gate.go`). Refuse
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
-queued again. The CLI bypasses the queue on purpose and just fails when something
+queued again. Deleting an image drops the waiting jobs that start from it (Undo brings
+them back); a running one finishes. The CLI bypasses the queue on purpose and just fails when something
 is wrong.
 
 **Settings.** Nobody edits `config.json` by hand; the dialog does, at once and without a

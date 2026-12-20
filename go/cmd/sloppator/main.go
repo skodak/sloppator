@@ -4,6 +4,7 @@
 //	sloppator --prompt=ID   [--config=NAME] [--seed=N] [--size=WxH]
 //	sloppator ls [PATH]
 //	sloppator mkdir PATH
+//	sloppator --doctor
 //	sloppator --web[=NEWPASSWORD] [--host=ADDR[:PORT]] [--endpoint=URL]
 //
 // Each takes --stash=DIR, the folder of the config, database and images.
@@ -47,6 +48,8 @@ const usageText = `Usage:
     --endpoint=URL                            where mlx-serve is (default: endpoint
                                               in the config, a new one has
                                               http://127.0.0.1:11234)
+  sloppator --doctor                           look for damage in the stash: missing
+                                              files, broken links; changes nothing
   sloppator --version
 
 PATH is folder names joined by "/", e.g. Rooftop/ch1/p3.
@@ -185,6 +188,7 @@ func run(args []string) error {
 	fs.StringVar(&o.preset, "config", "", "named configuration from config.json (default: inherited, else \"default\")")
 	fs.Int64Var(&o.seed, "seed", -1, "seed (default: random)")
 	fs.StringVar(&o.size, "size", "", "image size `WxH` (default: the config's default_size)")
+	checkUp := fs.Bool("doctor", false, "look for damage in the stash and exit")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() { usage(fs) }
 
@@ -207,6 +211,12 @@ func run(args []string) error {
 	if *showVersion {
 		fmt.Println("sloppator", version)
 		return nil
+	}
+	if *checkUp {
+		if len(positional) != 0 {
+			return errors.New("--doctor takes only --stash")
+		}
+		return doctor(os.Stdout)
 	}
 
 	if len(positional) > 0 {

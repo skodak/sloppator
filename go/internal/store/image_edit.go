@@ -105,6 +105,7 @@ type DeletedImage struct {
 	Image
 	Snippets []int64 // snippet_version_ids it was rendered with
 	Sources  []int64 // images whose source_image_id was this one
+	Waiting  []Job   // jobs that were to start from it
 }
 
 func (s *Store) undoDir() string { return filepath.Join(s.Dir, "undo") }
@@ -135,6 +136,16 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'image' AND ref_id = ?`, id); err != nil {
 		return nil, err
 	}
+	// The jobs that start from it go too, also the failed ones, which could be
+	// sent again: SQLite may give the image's id to the next one saved. A
+	// running one has the picture already and may finish (AddImage).
+	const its = `json_extract(params, '$.source_image_id') = ?`
+	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`DELETE FROM jobs WHERE state IN ('queued', 'failed', 'cancelled') AND `+its, id); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(`DELETE FROM images WHERE id = ?`, id); err != nil {
 		return nil, err
 	}
@@ -155,7 +166,8 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	return d, nil
 }
 
-// UndoDelete puts a deleted image back as it was, same id and uuid.
+// UndoDelete puts a deleted image back as it was, with its waiting jobs. The
+// uuid is the same; the id too, unless a newer image has taken it.
 func (s *Store) UndoDelete(d *DeletedImage) error {
 	img := d.Image
 	park := s.parked(img.File)
@@ -176,13 +188,28 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	if img.TemplateValues == nil {
 		values = []byte("{}")
 	}
-	if _, err := tx.Exec(`INSERT INTO images (`+imageCols+`)
+	var taken bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM images WHERE id = ?)`, img.ID).Scan(&taken); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`INSERT INTO images (`+imageCols+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		img.ID, img.UUID, img.PromptID, img.VersionID, img.JobID, img.Origin, img.SourceImageID,
+		sql.NullInt64{Int64: img.ID, Valid: !taken}, img.UUID, img.PromptID, img.VersionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.ConfigName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
-		string(loras), string(values), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen); err != nil {
+		string(loras), string(values), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
+	if err != nil {
 		return err
+	}
+	if img.ID, err = res.LastInsertId(); err != nil {
+		return err
+	}
+	for _, j := range d.Waiting {
+		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, position, prompt_id, params, created_at)
+			VALUES (?, ?, ?, ?, json_set(?, '$.source_image_id', ?), ?)`,
+			j.GroupID, j.Lane, j.Position, j.PromptID, string(j.Params), img.ID, j.Created); err != nil {
+			return err
+		}
 	}
 	// Another image may have been starred since: that newer choice stays.
 	if _, err := tx.Exec(`UPDATE images SET favorite = 0 WHERE id = ?1 AND EXISTS

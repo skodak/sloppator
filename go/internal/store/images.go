@@ -102,11 +102,12 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 		return err
 	}
 	defer tx.Rollback()
+	// The source may have been deleted while this one was made from it.
 	res, err := tx.Exec(`INSERT INTO images
 		(uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file,
 		 config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
 		 loras, template_values, request, duration_ms, favorite, seen)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.UUID, img.PromptID, img.VersionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.ConfigName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,

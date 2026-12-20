@@ -308,6 +308,7 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(ds) > 0 {
 		s.settle()
+		s.hub.notify(event{Topic: evQueue}) // waiting redraws of them are gone
 	}
 	if ferr != nil && len(ds) == 0 {
 		fail(w, ferr)
@@ -346,6 +347,8 @@ func (s *Server) handleUndo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.settle()
+	s.poke() // their waiting jobs are back
+	s.hub.notify(event{Topic: evQueue})
 	if ferr != nil {
 		fail(w, ferr)
 		return

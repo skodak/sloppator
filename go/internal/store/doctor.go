@@ -1,0 +1,191 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"image/png"
+	"io/fs"
+	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Report is what Examine found in a stash.
+type Report struct {
+	Folders, Prompts, Versions, Images, Waiting int
+
+	Problems []string
+}
+
+func (r *Report) add(format string, args ...any) {
+	r.Problems = append(r.Problems, fmt.Sprintf(format, args...))
+}
+
+// Examine looks for damage in the stash in dir and changes nothing, so it may
+// run beside the web UI. hasConfig tells whether config.json has an image model
+// of that name. An error means that it could not look at all.
+func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
+	path := filepath.Join(dir, "database.sqlite")
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	// The files first: an image saved meanwhile is then in both lists or only
+	// in the database, where its file is looked for again.
+	files, err := imageFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path}).String()+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+
+	r := &Report{}
+	damage, err := stringList(db, `SELECT integrity_check FROM pragma_integrity_check WHERE integrity_check <> 'ok'`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	for _, d := range damage {
+		r.add("database: %s", d)
+	}
+	var version int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return nil, err
+	}
+	if version != SchemaVersion {
+		r.add("database: version %d, this sloppator has %d (an older one is upgraded at the next start); the rest was not checked", version, SchemaVersion)
+		return r, nil
+	}
+	if err := r.rows(db, hasConfig); err != nil {
+		return nil, err
+	}
+	return r, r.images(db, dir, files)
+}
+
+// rows checks what the rows of the database say about each other.
+func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM folders), (SELECT count(*) FROM prompts),
+		(SELECT count(*) FROM prompt_versions), (SELECT count(*) FROM images),
+		(SELECT count(*) FROM jobs WHERE state = 'queued')`).
+		Scan(&r.Folders, &r.Prompts, &r.Versions, &r.Images, &r.Waiting); err != nil {
+		return err
+	}
+	for _, c := range []struct{ what, query string }{
+		{"database: %s", `SELECT "table" || ' row ' || ifnull(rowid, '?') || ' points at a missing row of ' || parent FROM pragma_foreign_key_check`},
+		{"folder %s is inside itself, so it is not shown", `WITH RECURSIVE seen(id) AS (SELECT id FROM folders WHERE parent_id IS NULL
+			UNION SELECT f.id FROM folders f JOIN seen ON f.parent_id = seen.id)
+			SELECT '#' || id || ' ' || name FROM folders WHERE id NOT IN seen`},
+		{"waiting job %s: the image it starts from is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
+			AND json_extract(params, '$.source_image_id') NOT IN (SELECT id FROM images)`},
+		{"waiting job %s: its revision is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
+			AND json_extract(params, '$.version_id') NOT IN (SELECT id FROM prompt_versions)`},
+	} {
+		found, err := stringList(db, c.query)
+		if err != nil {
+			return err
+		}
+		for _, f := range found {
+			r.add(c.what, f)
+		}
+	}
+
+	rows, err := db.Query(`SELECT 'folder ' || name, config_name FROM folders WHERE config_name <> ''
+		UNION ALL SELECT 'prompt #' || id, config_name FROM prompts WHERE config_name <> ''
+		UNION ALL SELECT 'waiting job #' || id, json_extract(params, '$.config_name') FROM jobs
+			WHERE state = 'queued' AND json_extract(params, '$.config_name') <> ''`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var what, name string
+		if err := rows.Scan(&what, &name); err != nil {
+			return err
+		}
+		if !hasConfig(name) {
+			r.add("%s uses the image model %q, which is not in Settings", what, name)
+		}
+	}
+	return rows.Err()
+}
+
+// imageFiles lists the files under images/, as images.file names them.
+func imageFiles(dir string) (map[string]time.Time, error) {
+	files := map[string]time.Time{}
+	err := filepath.WalkDir(filepath.Join(dir, "images"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || d.Name() == ".DS_Store" {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil // deleted meanwhile, or no images yet
+			}
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		if fi, err := d.Info(); err == nil {
+			files[filepath.ToSlash(rel)] = fi.ModTime()
+		}
+		return nil
+	})
+	return files, err
+}
+
+// images compares the images in the database with the files on the disk.
+func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time) error {
+	names, err := stringList(db, `SELECT file FROM images ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		thumb := ThumbFile(name)
+		delete(files, name)
+		delete(files, thumb)
+		abs := filepath.Join(dir, filepath.FromSlash(name))
+		pngErr := checkPNG(abs)
+		_, thumbErr := os.Stat(ThumbFile(abs))
+		if pngErr == nil && thumbErr == nil {
+			continue
+		}
+		var still bool // not deleted meanwhile
+		if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM images WHERE file = ?)`, name).Scan(&still); err != nil {
+			return err
+		}
+		switch {
+		case !still:
+		case errors.Is(pngErr, fs.ErrNotExist):
+			r.add("%s is missing", name)
+		case pngErr != nil:
+			r.add("%s cannot be read: %v", name, pngErr)
+		default:
+			r.add("%s is missing", thumb)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if time.Since(files[name]) < time.Minute {
+			continue // perhaps being saved just now
+		}
+		if strings.HasPrefix(filepath.Base(name), ".tmp-") {
+			r.add("%s is left from an interrupted save; it can be deleted", name)
+		} else {
+			r.add("%s belongs to no prompt", name)
+		}
+	}
+	return nil
+}
+
+func checkPNG(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = png.DecodeConfig(f)
+	return err
+}
