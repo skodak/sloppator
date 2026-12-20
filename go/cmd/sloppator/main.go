@@ -236,6 +236,7 @@ func run(args []string) error {
 	}
 	if *showVersion {
 		fmt.Println("sloppator", version)
+		fmt.Println("MIT license, see: https://github.com/skodak/sloppator")
 		return nil
 	}
 	if *checkUp {

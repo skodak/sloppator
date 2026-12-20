@@ -87,7 +87,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .siderow:hover{background:var(--hov);color:var(--ink);filter:none}
 a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
-.verlabel{padding:4px 14px;color:var(--ink3);font-size:11px}
+.verlabel{display:block;padding:4px 14px;color:var(--ink3);font-size:11px}.verlabel:hover{color:var(--acc);text-decoration:underline}
 .nofold .left{display:none}
 .nofold .app{grid-template-columns:200px minmax(0,920px) minmax(236px,1fr)}
 
