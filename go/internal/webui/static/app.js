@@ -767,7 +767,12 @@ document.addEventListener('dragenter', function (e) {
 });
 
 // Actions announce themselves with HX-Trigger: {"mig:toast": {"text": …}}.
-document.addEventListener('mig:toast', function (e) { toast(e.detail.text, 4000); });
+// The same text again drops in again, so that a second "Saved." is seen.
+document.addEventListener('mig:toast', function (e) {
+  var t = document.getElementById('toast');
+  if (t) { t.classList.remove('show'); void t.offsetWidth; }
+  toast(e.detail.text, 4000);
+});
 
 // The revision Generate draws. An old one stays chosen until another prompt is
 // opened or the text is edited, and the button names it.

@@ -247,9 +247,9 @@ func (s *Server) aiMenu(p store.Prompt) aiMenu {
 // requestsForm edits the user's own requests: on a page of Settings, or in a
 // dialog over a prompt, where the Ask field may hold something typed.
 type requestsForm struct {
-	Text, Builtin, Note, Error string
-	ShowBuiltin                bool // in the menu
-	Unreadable                 bool // never an empty field to save over them
+	Text, Builtin, Error string
+	ShowBuiltin          bool // in the menu
+	Unreadable           bool // never an empty field to save over them
 }
 
 func (s *Server) requestsForm() requestsForm {
@@ -271,11 +271,12 @@ func (s *Server) handleRequestsDialog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
-	d := requestsForm{Text: formText(r), Builtin: ai.BuiltinRequests(), Note: "Saved."}
+	d := requestsForm{Text: formText(r), Builtin: ai.BuiltinRequests()}
 	err := ai.SaveOwnRequests(s.instrDir, d.Text)
 	if err != nil {
-		d.Error, d.Note = capitalize(err.Error())+".", ""
+		d.Error = capitalize(err.Error()) + "."
 	} else {
+		say(w, "Saved.")
 		d.Text = ai.TypedRequests(d.Text) // as it is in the file
 	}
 	if v := s.baseView(r); v.Sel.Settings != "" {

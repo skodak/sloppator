@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -297,6 +298,22 @@ func TestChatSees(t *testing.T) {
 	for _, model := range []string{"x/chat-eyes", "x/chat-cold", ""} {
 		if body := must(t, c.act("/settings/chat?settings=server", url.Values{"model": {model}}), 200, "Saved."); strings.Contains(body, blind) {
 			t.Errorf("%q is said to be blind", model)
+		}
+	}
+}
+
+// The program carries the licenses: it is passed around without the other files.
+func TestAbout(t *testing.T) {
+	_, _, c := settingsServer(t)
+	must(t, c.get("/?settings=about"), 200, "About Sloppator", "Permission is hereby granted", "github.com/skodak/sloppator", "/static/NOTICE.txt")
+	for _, name := range []string{"LICENSE", "NOTICE"} {
+		want, err := os.ReadFile("../../../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := c.get("/static/" + name + ".txt")
+		if rec.Code != 200 || rec.Body.String() != string(want) || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") {
+			t.Errorf("%s differs from static/%s.txt: copy it there", name, name)
 		}
 	}
 }

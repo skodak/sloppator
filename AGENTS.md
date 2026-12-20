@@ -35,7 +35,9 @@ the plan; keep it true when you change something it describes.
     make test vet fmt-check
     make build-static   # dist/: Linux amd64/arm64, macOS arm64, with LICENSE and NOTICE
 
-A new or updated Go module, or htmx: update `NOTICE` with its license.
+A new or updated Go module, or htmx: update `NOTICE` with its license. `LICENSE` and `NOTICE`
+are copied to `go/internal/webui/static/*.txt`, so that a program passed around alone has them
+(Settings, About); a test compares them.
 
 ## Code
 
@@ -200,7 +202,7 @@ sits under the prompts, to be visible in both cases.
 
 - A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
-  a list (LLM API endpoint, My AI requests, General settings, the configured image models)
+  a list (LLM API endpoint, My AI requests, General settings, the configured image models, About)
   and the page of the chosen one. Dialogs are for short questions. The first has the
   address of mlx-serve, all its image models under full names, to use them from there, and
   the chat model. A page never waits for the server: it shows the last answer, and where

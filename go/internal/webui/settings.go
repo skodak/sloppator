@@ -38,9 +38,10 @@ const (
 	setRequests = "requests" // the user's own AI requests
 	setGeneral  = "general"
 	setModel    = "model" // one image model, named by ?model=
+	setAbout    = "about" // version and licenses
 )
 
-var setPages = []string{setServer, setRequests, setGeneral, setModel}
+var setPages = []string{setServer, setRequests, setGeneral, setModel, setAbout}
 
 type presetRow struct {
 	Name, Model      string
@@ -71,6 +72,7 @@ type settingsView struct {
 	Presets     []presetRow
 	Model       modelForm // of the page setModel
 	Requests    requestsForm
+	License     string // of the page setAbout
 	Sizes       sizesForm
 	Note, Error string
 }
@@ -203,6 +205,10 @@ func (s *Server) settingsView(v *view) {
 	if v.Sel.Settings == setRequests {
 		d.Requests = s.requestsForm()
 	}
+	if v.Sel.Settings == setAbout {
+		b, _ := staticFS.ReadFile("static/LICENSE.txt")
+		d.License = string(b)
+	}
 	def := c.DefaultName()
 	for name, p := range c.Configs {
 		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
@@ -212,6 +218,11 @@ func (s *Server) settingsView(v *view) {
 		return strings.ToLower(d.Presets[i].Name) < strings.ToLower(d.Presets[j].Name)
 	})
 	v.Set = d
+}
+
+// say shows a short message over the page, which it does not change.
+func say(w http.ResponseWriter, text string) {
+	trigger(w, "mig:toast", map[string]string{"text": text})
 }
 
 // showSettings answers a change made on the page at: that page and the list.
@@ -282,20 +293,23 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSettingsChat(w http.ResponseWriter, r *http.Request) {
 	chat := config.Chat{Model: r.PostFormValue("model"), Thinking: r.PostFormValue("thinking") != ""}
-	note, problem := "Saved.", ""
+	problem := ""
 	temperature, err := parseTemperature(strings.TrimSpace(r.PostFormValue("temperature")))
 	if err != nil { // the rest is right: save it
 		chat.Temperature = s.cfg().Chat.Temperature
-		note, problem = "", capitalize(err.Error())+"."
+		problem = capitalize(err.Error()) + "."
 	} else {
 		chat.Temperature = temperature
 	}
 	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
 		return c.Update(func(n *config.Config) error { n.Chat = chat; return nil })
 	}); err != nil {
-		note, problem = "", capitalize(err.Error())+"."
+		problem = capitalize(err.Error()) + "."
 	}
-	s.showParts(w, r, note, problem)
+	if problem == "" {
+		say(w, "Saved.")
+	}
+	s.showParts(w, r, "", problem)
 }
 
 // handleSettingsShow saves a "Show …" box at once. It answers with nothing to
@@ -314,7 +328,7 @@ func (s *Server) handleSettingsShow(set func(c *config.Config, show bool)) http.
 }
 
 // sizesForm is the list of sizes as typed.
-type sizesForm struct{ Text, Note, Error string }
+type sizesForm struct{ Text, Error string }
 
 // sizeLines ends with a newline, so that the next size can be typed at once.
 func sizeLines(sizes []string) string { return strings.Join(sizes, "\n") + "\n" }
@@ -330,7 +344,8 @@ func (s *Server) handleSettingsSizes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.Error = capitalize(err.Error()) + "."
 	} else {
-		d.Text, d.Note = sizeLines(sizes), "Saved."
+		d.Text = sizeLines(sizes)
+		say(w, "Saved.")
 	}
 	v := s.baseView(r)
 	v.Set = &settingsView{Sizes: d}
@@ -339,7 +354,7 @@ func (s *Server) handleSettingsSizes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSettingsDefault(w http.ResponseWriter, r *http.Request) {
 	name := r.PostFormValue("name")
-	note, problem := "This is the default now.", ""
+	problem := ""
 	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
 		return c.Update(func(n *config.Config) error {
 			if _, err := n.Preset(name); err != nil {
@@ -349,9 +364,11 @@ func (s *Server) handleSettingsDefault(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 	}); err != nil {
-		note, problem = "", capitalize(err.Error())+"."
+		problem = capitalize(err.Error()) + "."
+	} else {
+		say(w, "This is the default now.")
 	}
-	s.showSettings(w, r, sel{Settings: setModel, Model: name}, note, problem)
+	s.showSettings(w, r, sel{Settings: setModel, Model: name}, "", problem)
 }
 
 // ---- one image model
@@ -658,7 +675,8 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 	s.settle()
 	at := sel{Settings: setModel, Model: d.Name}
 	w.Header().Set("HX-Replace-Url", at.URL())
-	s.showSettings(w, r, at, "Saved.", "")
+	say(w, "Saved.")
+	s.showSettings(w, r, at, "", "")
 }
 
 // putPreset adds or replaces one, perhaps under a new name.

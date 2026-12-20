@@ -113,7 +113,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .setpage .wide2{max-width:1500px}.cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 .cols2>*{display:grid;gap:8px}.setpage .cols2 :is(textarea,pre){height:max(280px,calc(100vh - 290px));margin:0}
 .requests:has([name=show]:not(:checked)) .cols2{grid-template-columns:1fr}.requests:has([name=show]:not(:checked)) .cols2 section{display:none}
-.setpage .cols2 pre{max-height:none;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--side)}
+.setpage .cols2 pre,.setpage pre.license{max-height:none;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--side)}
 .menu hr:first-child{display:none}
 .setstatus{display:grid;gap:14px}.setform.htmx-request~.setstatus{opacity:.4}
 /* shown only when it takes a moment, so that a quick answer does not flicker */
@@ -126,6 +126,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* a line above the image models and one below them */
 .setlist .plist{gap:2px;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid var(--sep)}
 .setlist h3{margin:8px -8px 4px;padding:12px 16px 0;border-top:1px solid var(--sep);font-size:12px;color:var(--ink2)}
+.setlist hr{width:auto;margin:8px -8px;border:0;border-top:1px solid var(--sep)}
 .setitem{display:grid;padding:5px 8px;border-radius:6px}.setitem:hover{background:var(--hov)}.setitem.on{background:var(--sel)}
 .setitem b{font-weight:500;overflow-wrap:anywhere}.setitem.on b{font-weight:600}
 .plug{margin-left:3px;vertical-align:-1px;fill:none;stroke:var(--acc);stroke-width:1.4;stroke-linejoin:round}.plug.off{stroke:var(--err)}
@@ -366,7 +367,8 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .danger{background:var(--err);color:var(--onerr)}
 .toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:var(--ink);color:var(--win);
   padding:8px 14px;border-radius:8px;display:none;gap:10px;align-items:center;max-width:80vw;z-index:10}
-.toast.show{display:flex}
+.toast.show{display:flex;animation:toast .25s ease-out}
+@keyframes toast{from{opacity:0;transform:translate(-50%,-16px)}}
 .toast button{background:none;color:var(--acc);font-weight:600}
 
 /* slideshow: black in both themes; the bar fades out until the pointer comes

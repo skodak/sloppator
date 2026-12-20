@@ -32,8 +32,8 @@ func must(t *testing.T, rec *httptest.ResponseRecorder, code int, contains ...st
 	if rec.Code != code {
 		t.Fatalf("status %d, want %d: %s", rec.Code, code, body)
 	}
-	for _, s := range contains {
-		if !strings.Contains(body, s) {
+	for _, s := range contains { // messages over the page are in the header
+		if !strings.Contains(body, s) && !strings.Contains(rec.Header().Get("HX-Trigger"), s) {
 			t.Fatalf("response lacks %q:\n%s", s, body)
 		}
 	}
