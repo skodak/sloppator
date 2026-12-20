@@ -48,6 +48,13 @@ func (j jobItem) What() string {
 	sp := j.Spec
 	switch sp.Origin {
 	case gen.Replay:
+		if len(sp.LoRAs) > 0 {
+			s := fmt.Sprintf("regenerate #%d, LoRA", sp.SourceImageID)
+			for _, l := range sp.LoRAs {
+				s += " ×" + num(l.Scale)
+			}
+			return s
+		}
 		if sp.Seed != nil {
 			return fmt.Sprintf("replay #%d, seed %d", sp.SourceImageID, *sp.Seed)
 		}
@@ -537,8 +544,41 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 	return out, nil
 }
 
-// handleImageUpscale queues a redraw: image-to-image from the stored PNG, with
-// the image's own settings or other configs.
+// regenerateSpecs reads the other half of the redraw dialog: the request of img once
+// more, with the same seed and slightly different LoRAs.
+func regenerateSpecs(r *http.Request, img store.Image) ([]gen.Spec, error) {
+	if len(img.LoRAs) == 0 {
+		return nil, errors.New("This image was made without LoRAs.")
+	}
+	n, err := strconv.Atoi(r.Form.Get("rcount"))
+	if err != nil || n < 1 || n > 50 {
+		return nil, errors.New("Make 1 to 50 images.")
+	}
+	order, spread := r.Form.Get("lorder") != "", 0.0
+	if r.Form.Get("lstrength") != "" {
+		if spread, err = number(r.Form.Get("lspread")); err != nil || spread < 0.001 || spread > 1 {
+			return nil, errors.New("Change the strengths by 0.001 to 1.")
+		}
+	}
+	if !order && spread == 0 {
+		return nil, errors.New("Tick what to change.")
+	}
+	var loras []config.LoRA
+	for _, l := range img.LoRAs {
+		loras = append(loras, config.LoRA{Path: l.Path, Scale: l.Scale})
+	}
+	var out []gen.Spec
+	for _, ls := range gen.ShuffleLoRAs(loras, n, order, spread) {
+		out = append(out, gen.Spec{Origin: gen.Replay, SourceImageID: img.ID, LoRAs: ls})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("There is no other order: change the strengths too.")
+	}
+	return out, nil
+}
+
+// handleImageUpscale queues what the redraw dialog asks for: image-to-image from the
+// stored PNG, with the image's own settings or other configs, or a regeneration.
 func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -554,7 +594,12 @@ func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	specs, err := s.redrawSpecs(r, img, r.Form.Get("vary"))
+	var specs []gen.Spec
+	if r.Form.Get("how") == "regenerate" {
+		specs, err = regenerateSpecs(r, img)
+	} else {
+		specs, err = s.redrawSpecs(r, img, r.Form.Get("vary"))
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -639,20 +684,41 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 			known = known && ok
 			total += d
 		}
-		e.Text = "1 image"
-		if len(specs) != 1 {
-			e.Text = strconv.Itoa(len(specs)) + " images"
-		}
-		if known {
-			e.Text += " in " + roughly(total)
+		e.Text = promise(len(specs), total, known)
+		out = append(out, e)
+	}
+	if len(img.LoRAs) > 0 { // from scratch, all the steps, unless it was a redraw itself
+		e := estimate{ID: "est-lora"}
+		if specs, err := regenerateSpecs(r, img); err != nil {
+			if r.Form.Get("how") == "regenerate" {
+				e.Text = err.Error()
+			}
 		} else {
-			e.Text += ", no idea yet how long"
+			ts, err := s.st.Timings(img.Model, img.Steps, img.GuidanceScale, img.Origin == gen.Upscale)
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			d, known := gen.Estimate(ts, img.Size)
+			e.Text = promise(len(specs), time.Duration(len(specs))*d, known)
 		}
 		out = append(out, e)
 	}
 	v := s.baseView(r)
 	v.Dialog = out
 	s.render(w, http.StatusOK, "estimates", v)
+}
+
+// promise words how many images there will be and how long they take.
+func promise(n int, d time.Duration, known bool) string {
+	s := "1 image"
+	if n != 1 {
+		s = strconv.Itoa(n) + " images"
+	}
+	if known {
+		return s + " in " + roughly(d)
+	}
+	return s + ", no idea yet how long"
 }
 
 // roughly words a duration without false precision.

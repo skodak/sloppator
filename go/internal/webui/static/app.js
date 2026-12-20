@@ -747,6 +747,14 @@ document.addEventListener('change', function (e) {
   f.forEach(function (i) { i.disabled = c.hidden; });
   if (!c.hidden) { f[0].focus(); f[0].select(); }
 });
+// Redraw or regenerate: the fields of the other one are hidden and not sent.
+document.addEventListener('change', function (e) {
+  if (!e.target.matches('input[name=how]')) return;
+  e.target.form.querySelectorAll('[data-how]').forEach(function (x) {
+    x.hidden = x.dataset.how !== e.target.value;
+    if (x.matches('fieldset')) x.disabled = x.hidden;
+  });
+});
 // The redraw dialog's variations: only the numbers the choice needs show. The
 // others are disabled, as a bad number nobody sees would block the form.
 document.addEventListener('change', function (e) {

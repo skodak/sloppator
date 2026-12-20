@@ -107,7 +107,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* Settings: the list in the place of the prompts, a page in the place of the rest */
 .app:has(#setpage)>main{grid-column:3/-1}.nofold .app:has(#setpage)>main{grid-column:2/-1}
 .setpage .dlgform{max-width:680px;gap:14px;padding:20px 28px 40px}.setpage .dlgform h2{font-size:17px;overflow-wrap:anywhere}
-.plain{display:grid;gap:8px;margin:0;padding:0;border:0}.plain:disabled{opacity:.6}
+.plain{display:grid;gap:8px;margin:0;padding:0;border:0}.plain:disabled{opacity:.6}.plain[hidden]{display:none}.lottery .plain{gap:12px}
 .busy,.htmx-request .rest{display:none}.htmx-request .busy{display:inline}
 /* my requests and the built-in ones side by side */
 .setpage .wide2{max-width:1500px}.cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
@@ -468,7 +468,7 @@ dialog:has(.rotext,.changes){width:min(860px,94vw)}
 .card:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
 .lottery .rotext{max-height:24vh}
-.vary input{width:60px;padding:3px 6px}
+.vary input:not([type=checkbox]){width:60px;padding:3px 6px}.lspread{display:flex;gap:4px;align-items:center}
 .dlgform .chk{display:flex;gap:6px;color:var(--ink);font-size:13px}
 .ro{display:grid;gap:4px;color:var(--ink2);font-size:12px;min-width:0}
 .copyfield{position:fixed;opacity:0}

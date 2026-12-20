@@ -37,7 +37,8 @@ const (
 
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: VersionID, ConfigName, Override, Size, Seed;
-//   - replay: SourceImageID, Seed (nil = the source's own);
+//   - replay: SourceImageID, Seed (nil = the source's own), LoRAs (none = the
+//     source's own). With LoRAs the UI calls it "regenerate";
 //   - upscale: SourceImageID, Size, Strength, Seed (nil = the source's own),
 //     ConfigName ("" = the source's own settings). The UI calls it "redraw": the size may stay the same.
 type Spec struct {
@@ -49,6 +50,8 @@ type Spec struct {
 	Seed          *int64    `json:"seed,omitempty"`
 	SourceImageID int64     `json:"source_image_id,omitempty"`
 	Strength      *float64  `json:"strength,omitempty"`
+	// LoRAs are all LoRAs of a replay in their order, with their strengths.
+	LoRAs []config.LoRA `json:"loras,omitempty"`
 }
 
 // RandomSeed is a fresh seed in mlx-serve's range.
@@ -160,6 +163,14 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 		}
 		if sp.Seed != nil {
 			req.Seed = *sp.Seed
+		}
+		if len(sp.LoRAs) > 0 {
+			req.LoRAPaths, req.LoRAScales, img.LoRAs = nil, nil, nil
+			for _, l := range sp.LoRAs {
+				req.LoRAPaths = append(req.LoRAPaths, l.Path)
+				req.LoRAScales = append(req.LoRAScales, l.Scale)
+				img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
+			}
 		}
 	case Upscale:
 		if !config.ValidSize(sp.Size) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -110,6 +111,9 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			from += ", strength " + num(*req.Strength)
 		}
 		add("Redrawn from", from)
+	}
+	if img.Origin == gen.Replay && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
+		add("Regenerated from", fmt.Sprintf("image #%d", img.SourceImageID.Int64))
 	}
 	title := "#" + strconv.FormatInt(p.ID, 10)
 	if p.Title != "" {

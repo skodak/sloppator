@@ -140,8 +140,12 @@ variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which 
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
 images. "rev7" beside them shows the text; "Copy to clipboard" is for
-pasting it into this or a new prompt. Replay (resend the exact stored request) has a
-route but no button for now: it confused people.
+pasting it into this or a new prompt. The other half of the dialog, for images with
+LoRAs, is Regenerate (`replay` with `loras`, `gen/shuffle.go`): the stored request from
+scratch, same seed, with LoRA strengths up to ±0.4 away or (off by default) in another order, to
+get the picture without its one flaw. Tested 2026-12-20: the composition holds even
+at ±0.2; for the user ±0.1 changed a smile and ±0.4, the default, gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
+request) has a route but no button: it confused people.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch

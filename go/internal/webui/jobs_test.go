@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -544,4 +545,67 @@ func TestRedrawEstimate(t *testing.T) {
 	// Guidance doubles the work: other settings say nothing.
 	must(t, c.get(url+"&config=guided"), 200, ">2 images, no idea yet how long<")
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?size=custom&cw=&ch=9&config="), 200, `hx-swap-oob="true"></span>`)
+}
+
+// Regenerate: the same request with other LoRAs, whatever the config says today.
+func TestRegenerate(t *testing.T) {
+	s, st := newTestServer(t)
+	fake := &fakeMLX{png: pngBytes(t)}
+	s.runner.client = fake
+	lora := func(path string, scale float64) config.LoRA { return config.LoRA{Path: path, Scale: scale} }
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8, LoRAs: []config.LoRA{lora("/a", 1), lora("/b", 0.8)}}, "plain": {Model: "qwen"}}
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _, _ := st.CreatePrompt(f.ID, "a cook", "edit")
+	gen := func(cfg string) store.Image {
+		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"a cook"}, "config": {cfg}, "seeds": {"7"}, "size": {"512x512"}}), 200)
+		drain(s)
+		imgs, _ := st.Images(p.ID)
+		return imgs[0]
+	}
+	plain, src := gen("plain"), gen("default")
+	if body := must(t, c.get("/dlg/image/"+itoa(plain.ID)+"/redraw"), 200); strings.Contains(body, "Regenerate") {
+		t.Error("offered without LoRAs")
+	}
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate"`, "Shuffle the order")
+	to := "/images/" + itoa(src.ID) + "/upscale"
+	form := func(more ...string) url.Values {
+		u := url.Values{"how": {"regenerate"}, "rcount": {"4"}}
+		for i := 0; i < len(more); i += 2 {
+			u.Set(more[i], more[i+1])
+		}
+		return u
+	}
+	for _, bad := range []url.Values{form(), form("lstrength", "1", "lspread", "x"), form("lstrength", "1", "lspread", "0"), form("lorder", "1", "rcount", "51")} {
+		if rec := c.act(to, bad); rec.Code != 400 {
+			t.Errorf("%v: %d", bad, rec.Code)
+		}
+	}
+	if rec := c.act("/images/"+itoa(plain.ID)+"/upscale", form("lorder", "1")); rec.Code != 400 {
+		t.Errorf("without LoRAs: %d", rec.Code)
+	}
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?how=regenerate&rcount=4&lorder=1"), 200, `id="est-lora" hx-swap-oob="true">1 image`)
+
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "other"}}
+	fake.reqs = nil
+	must(t, c.act(to, form("lstrength", "1", "lspread", "0,05", "lorder", "1")), 204)
+	must(t, c.get("/col/pjobs?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "regenerate #"+itoa(src.ID)+", LoRA ×")
+	drain(s)
+	if len(fake.reqs) != 4 {
+		t.Fatalf("%d requests", len(fake.reqs))
+	}
+	seen := map[string]bool{}
+	for _, r := range fake.reqs {
+		if r.Model != "qwen" || r.Seed != 7 || r.Size != "512x512" || r.Steps != 8 || r.Prompt != "a cook" || r.Image != "" || len(r.LoRAPaths) != 2 || len(r.LoRAScales) != 2 {
+			t.Errorf("%+v", r)
+		}
+		seen[fmt.Sprint(r.LoRAPaths, r.LoRAScales)] = true
+	}
+	imgs, _ := st.Images(p.ID)
+	got := imgs[0]
+	if len(seen) != 4 || got.Origin != "replay" || got.SourceImageID.Int64 != src.ID || got.VersionID != src.VersionID || len(got.LoRAs) != 2 || got.LoRAs[0].Scale == 1 && got.LoRAs[1].Scale == 0.8 {
+		t.Errorf("%d different, %+v", len(seen), got)
+	}
+	must(t, c.get("/dlg/image/"+itoa(got.ID)+"/info"), 200, "Regenerated from", "image #"+itoa(src.ID))
 }
