@@ -1,12 +1,12 @@
 package gen
 
 import (
-	"github.com/skodak/sloppator/go/internal/config"
 	"slices"
 	"testing"
 )
 
 func TestUpscaleSizes(t *testing.T) {
+	list := []string{"1024x1024", "768x768", "512x512", "832x1248", "1248x832", "1344x768", "768x1344"}
 	for size, want := range map[string][]string{
 		"512x512":   {"768x768", "1024x1024"},
 		"256x256":   {"384x384", "512x512", "768x768", "1024x1024"},
@@ -16,7 +16,7 @@ func TestUpscaleSizes(t *testing.T) {
 		"5000x5000": {"7504x7504"},
 		"bad":       nil,
 	} {
-		if got := UpscaleSizes(config.DefaultSizes, size); !slices.Equal(got, want) {
+		if got := UpscaleSizes(list, size); !slices.Equal(got, want) {
 			t.Errorf("UpscaleSizes(%s) = %v, want %v", size, got, want)
 		}
 	}

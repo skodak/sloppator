@@ -21,7 +21,7 @@
   </select>
   <select name="size" class="gsize" title="Size">
     {{if .Prompt.Edits}}<option value="" title="The size of the image it starts from">Like the image</option>{{end}}
-    {{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}{{if eq . $.DefaultSize}} (default){{end}}</option>{{end}}
+    {{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}</option>{{end}}
     <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
   </select>
   <input name="custom" class="gcustom" placeholder="WxH" size="9" value="{{.CustomSize}}"{{if ne .Size "custom"}} hidden{{end}} autocomplete="off">
@@ -39,7 +39,7 @@
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
     {{range .Preset.LoRAs}}<label title="{{.Path}}"><span class="advlora">{{base .Path}}</span> <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA"></label>{{end}}
     <label class="advneg">Negative prompt <input name="negative" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
-    <button type="button" data-advsave disabled hx-get="/dlg/model/new?copy={{.PresetName}}" hx-include="#advrow" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
+    <button type="button" data-advsave disabled hx-get="/dlg/model/new?copy={{.PresetName}}" hx-include="#advrow, #runcfg" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
   </div>
 </span>{{end}}
 

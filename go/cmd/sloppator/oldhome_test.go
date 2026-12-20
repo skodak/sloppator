@@ -22,7 +22,7 @@ func oldHome(t *testing.T, dataDir string) (home string, st *store.Store) {
 	if _, err := st.CreateFolder(0, "Comic"); err != nil {
 		t.Fatal(err)
 	}
-	cfg := `{"endpoint": "http://mac:1",   "data_dir" : "` + strings.ReplaceAll(dataDir, "HOME", home) + `", "configs": {"default": {"model": "migwebui/x"}}}`
+	cfg := `{"endpoint": "http://mac:1",   "data_dir" : "` + strings.ReplaceAll(dataDir, "HOME", home) + `", "sizes": [[512, 512]], "configs": {"default": {"model": "migwebui/x"}}}`
 	if err := os.WriteFile(filepath.Join(old, "config.json"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}

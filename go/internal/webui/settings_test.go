@@ -146,12 +146,12 @@ func TestImageModels(t *testing.T) {
 	must(t, c.get("/?model=my+pic&settings=model"), 200, "Image model: my pic", `class="ismissing"`)
 	must(t, c.get("/?model=other&settings=model"), 200, "Image model: other", "y/other (not on the server)")
 	to("styled", url.Values{"copy": {"other"}, "name": {"styled"}})
-	if g := s.cfg().Configs["styled"]; g.Model != "y/other" || g.DefaultSize != "1024x1024" {
+	if g := s.cfg().Configs["styled"]; g.Model != "y/other" {
 		t.Errorf("%+v", g)
 	}
 	must(t, c.get("/dlg/model/lora"), 200, `name="lora"`)
 	form := func(old, name string, more ...string) url.Values {
-		u := url.Values{"old": {old}, "name": {name}, "model": {"x/pic"}, "size": {"64x64"}, "lora": {"", "/l/a.safetensors"}, "scale": {"1", "0,5"}}
+		u := url.Values{"old": {old}, "name": {name}, "model": {"x/pic"}, "lora": {"", "/l/a.safetensors"}, "scale": {"1", "0,5"}}
 		for i := 0; i < len(more); i += 2 {
 			u.Set(more[i], more[i+1])
 		}
@@ -162,7 +162,6 @@ func TestImageModels(t *testing.T) {
 		"already":             form("styled", "PIC"),
 		"Steps must be":       form("styled", "n", "steps", "many"),
 		"Guidance must be":    form("styled", "n", "guidance", "-1"),
-		"write it as WxH":     form("styled", "n", "size", "big"),
 		"Choose a model":      form("styled", "n", "model", ""),
 		"1 to 64 characters":  form("styled", " "),
 		"not there any more":  form("gone", "n"),

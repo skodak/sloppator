@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,7 +49,6 @@ func (l LoRA) MarshalJSON() ([]byte, error) {
 // Zero values are left out of the request so the model's defaults apply.
 type Preset struct {
 	Model          string   `json:"model"`
-	DefaultSize    string   `json:"default_size,omitempty"`
 	Steps          int      `json:"steps,omitempty"`
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
@@ -96,19 +96,71 @@ type Config struct {
 	// one; see DefaultName.
 	Default string            `json:"default,omitempty"`
 	Configs map[string]Preset `json:"configs"`
-	// Sizes are the image sizes offered; none = DefaultSizes.
-	Sizes []string `json:"sizes,omitempty"`
-	Web   Web      `json:"web,omitzero"`
+	// Sizes are the image sizes offered for every model, the first one chosen;
+	// see KeepSizes.
+	Sizes Sizes `json:"sizes,omitempty"`
+	Web   Web   `json:"web,omitzero"`
 
 	path   string
 	forced bool // the endpoint is from --endpoint
 }
 
-// DefaultSizes are offered when the config has no sizes: about one megapixel
-// in the usual shapes, and two small squares for drafts.
-var DefaultSizes = []string{"1024x1024", "768x768", "512x512", "832x1248", "1248x832", "1344x768", "768x1344"}
+// Sizes are "WxH" each; the file has them as [[W, H], ...], older ones as ["WxH", ...].
+type Sizes []string
 
-// SizeList is the sizes to offer, in the order of the config.
+func (s Sizes) MarshalJSON() ([]byte, error) {
+	out := [][2]int{}
+	for _, size := range s {
+		a, b, _ := strings.Cut(size, "x")
+		w, err1 := strconv.Atoi(a)
+		h, err2 := strconv.Atoi(b)
+		if err := errors.Join(err1, err2); err != nil {
+			return nil, err
+		}
+		out = append(out, [2]int{w, h})
+	}
+	return json.Marshal(out)
+}
+
+func (s *Sizes) UnmarshalJSON(b []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return fmt.Errorf("sizes must be [[width, height], ...], got %s", b)
+	}
+	*s = nil
+	for _, r := range raw {
+		var size string
+		var n []int
+		if json.Unmarshal(r, &n) == nil && len(n) == 2 {
+			size = fmt.Sprintf("%dx%d", n[0], n[1])
+		} else if json.Unmarshal(r, &size) != nil {
+			return fmt.Errorf("sizes: each must be [width, height], got %s", r)
+		}
+		*s = append(*s, size)
+	}
+	return nil
+}
+
+// DefaultSizes are what a stash begins with: about one megapixel in the usual
+// shapes, all in steps of 32 pixels, and two small squares for drafts.
+var DefaultSizes = Sizes{"1024x1024", "1152x864", "864x1152", "1248x832", "832x1248", "1536x864", "864x1536", "768x768", "512x512"}
+
+// KeepSizes writes DefaultSizes into a config without sizes, when its stash is opened.
+// From then on they are the user's: another list in a later version changes
+// nothing there.
+func (c *Config) KeepSizes() (*Config, error) {
+	if len(c.Sizes) > 0 {
+		return c, nil
+	}
+	return c.Update(func(n *Config) error {
+		if len(n.Sizes) == 0 {
+			n.Sizes = slices.Clone(DefaultSizes)
+		}
+		return nil
+	})
+}
+
+// SizeList is the sizes to offer, in the order of the config. It is never empty.
 func (c *Config) SizeList() []string {
 	if len(c.Sizes) == 0 {
 		return DefaultSizes
@@ -135,7 +187,8 @@ func Load(dir string) (cfg *Config, created bool, err error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, false, err
 		}
-		out, _ := json.MarshalIndent(map[string]string{"endpoint": cfg.Endpoint}, "", "  ")
+		cfg.Sizes = slices.Clone(DefaultSizes)
+		out, _ := json.MarshalIndent(map[string]any{"endpoint": cfg.Endpoint, "sizes": cfg.Sizes}, "", "  ")
 		if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
 			return nil, false, err
 		}
@@ -170,7 +223,7 @@ func (c *Config) validate() error {
 	c.fillEndpoint()
 	for _, s := range c.Sizes {
 		if !ValidSize(s) {
-			return fmt.Errorf("%s: sizes: %q is not WxH, e.g. 768x1344", c.path, s)
+			return fmt.Errorf("%s: sizes: %s is not a size, e.g. [768, 1344]", c.path, s)
 		}
 	}
 	if c.Web.Listen == "" {
@@ -187,9 +240,6 @@ func (c *Config) validate() error {
 	for name, p := range c.Configs {
 		if p.Model == "" {
 			return fmt.Errorf("%s: config %q has no model", c.path, name)
-		}
-		if p.DefaultSize != "" && !ValidSize(p.DefaultSize) {
-			return fmt.Errorf("%s: config %q: default_size must be WxH, e.g. 1024x1024: %q", c.path, name, p.DefaultSize)
 		}
 		if len(p.LoRAs) > 8 {
 			return fmt.Errorf("%s: config %q has more than 8 loras", c.path, name)

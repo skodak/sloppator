@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -74,6 +75,7 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 		set("hide_builtin_requests", true, !n.HideBuiltin),
 		set("hide_ads", true, !n.HideAds),
 		set("default", n.Default, n.Default == ""),
+		set("sizes", n.Sizes, len(n.Sizes) == 0),
 		set("configs", n.Configs, len(n.Configs) == 0),
 	); err != nil {
 		return nil, err
@@ -142,6 +144,38 @@ func CleanEndpoint(s string) (string, error) {
 	u.Path = strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/v1")
 	u.Fragment = ""
 	return u.String(), nil
+}
+
+// maxSizes bounds the menus of sizes.
+const maxSizes = 100
+
+// ParseSizes reads a list of sizes as typed, one WxH on a line. An empty one is
+// DefaultSizes.
+func ParseSizes(text string) (Sizes, error) {
+	var out Sizes
+	for i, line := range strings.Split(text, "\n") {
+		s := strings.ToLower(strings.Join(strings.Fields(line), ""))
+		if s == "" {
+			continue
+		}
+		w, h, _ := strings.Cut(strings.ReplaceAll(s, "×", "x"), "x")
+		a, err1 := strconv.Atoi(w)
+		b, err2 := strconv.Atoi(h)
+		size := fmt.Sprintf("%dx%d", a, b)
+		if err1 != nil || err2 != nil || !ValidSize(size) {
+			return nil, fmt.Errorf("line %d: %q is not a size, such as 1024x768", i+1, strings.TrimSpace(line))
+		}
+		if !slices.Contains(out, size) {
+			out = append(out, size)
+		}
+	}
+	if len(out) > maxSizes {
+		return nil, fmt.Errorf("at most %d sizes", maxSizes)
+	}
+	if len(out) == 0 {
+		return slices.Clone(DefaultSizes), nil
+	}
+	return out, nil
 }
 
 // CheckName is the rule for names of image models.

@@ -67,11 +67,36 @@ func TestSizes(t *testing.T) {
 		c, _, err := Load(dir)
 		return c, err
 	}
-	if c, err := load(""); err != nil || !slices.Equal(c.SizeList(), DefaultSizes) {
+	c, err := load("")
+	if err != nil || !slices.Equal(c.SizeList(), DefaultSizes) {
 		t.Errorf("none: %v", err)
 	}
-	if c, err := load(`, "sizes": ["640x640", "512x768"]`); err != nil || !slices.Equal(c.SizeList(), []string{"640x640", "512x768"}) {
-		t.Errorf("own: %v", err)
+	if b, _ := os.ReadFile(filepath.Join(dir, "config.json")); strings.Contains(string(b), "sizes") {
+		t.Error("reading wrote them")
+	}
+	if c, err = c.KeepSizes(); err != nil || len(c.Sizes) != len(DefaultSizes) {
+		t.Errorf("%v %v", c, err)
+	}
+	// Written down at once, so that a later list of defaults changes nothing here.
+	b, _ := os.ReadFile(filepath.Join(dir, "config.json"))
+	var file struct {
+		Sizes [][2]int `json:"sizes"`
+	}
+	if err := json.Unmarshal(b, &file); err != nil || len(file.Sizes) != len(DefaultSizes) || file.Sizes[1] != [2]int{1152, 864} {
+		t.Errorf("file: %s %v", b, err)
+	}
+	for _, own := range []string{`["640x640", "512x768"]`, `[[640, 640], [512, 768]]`} {
+		if c, err := load(`, "sizes": ` + own); err != nil || !slices.Equal(c.SizeList(), []string{"640x640", "512x768"}) {
+			t.Errorf("own %s: %v", own, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "config.json")); !strings.Contains(string(b), "[[640, 640]") {
+		t.Errorf("own sizes were touched: %s", b)
+	}
+	for _, bad := range []string{`[[640]]`, `[[0, 5]]`, `[[1.5, 2]]`, `7`} {
+		if _, err := load(`, "sizes": ` + bad); err == nil || !strings.Contains(err.Error(), "sizes") {
+			t.Errorf("%s: %v", bad, err)
+		}
 	}
 	if _, err := load(`, "sizes": ["big"]`); err == nil || !strings.Contains(err.Error(), "sizes") {
 		t.Errorf("bad size: %v", err)
@@ -114,6 +139,21 @@ func TestSetEndpoint(t *testing.T) {
 	} {
 		if err := new(Config).SetEndpoint(in); (err == nil) != ok {
 			t.Errorf("SetEndpoint(%q): %v", in, err)
+		}
+	}
+}
+
+func TestParseSizes(t *testing.T) {
+	got, err := ParseSizes(" 1024 x 768\n\n512X512\r\n640×480\n512x512\n")
+	if err != nil || !slices.Equal(got, Sizes{"1024x768", "512x512", "640x480"}) {
+		t.Errorf("%v %v", got, err)
+	}
+	if got, err := ParseSizes(" \n"); err != nil || !slices.Equal(got, DefaultSizes) {
+		t.Errorf("empty: %v %v", got, err)
+	}
+	for _, bad := range []string{"1024x768\nbig", "1024x768\n512", "1024x768\n9000x512", "1024x768\n-5x512", "1024x768\n1x2x3"} {
+		if _, err := ParseSizes(bad); err == nil || !strings.HasPrefix(err.Error(), "line 2:") {
+			t.Errorf("%q: %v", bad, err)
 		}
 	}
 }

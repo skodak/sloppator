@@ -82,7 +82,7 @@ func Name(id string, taken map[string]config.Preset) string {
 // machine says it has the memory for more.
 func Choose(info mlx.Info) Choice {
 	c := Choice{Presets: map[string]config.Preset{}}
-	add := func(name, id string) { c.Presets[name] = config.Preset{Model: id, DefaultSize: "1024x1024"} }
+	add := func(name, id string) { c.Presets[name] = config.Preset{Model: id} }
 	var names []string // smallest first
 	for _, k := range known {
 		if info.Has(k.id) {

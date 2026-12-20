@@ -78,7 +78,7 @@
   <label class="chk"><input type="checkbox" name="needs_work" value="1"{{if .Needs}} checked{{end}}> Only prompts that need work</label>
   <label class="chk"><input type="checkbox" name="recursive" value="1" checked> Include subfolders</label>
   <label>Images per prompt <input type="number" name="count" value="2" min="1" max="10000" required></label>
-  <label>Size <select name="size">{{range .Sizes}}<option{{if eq . "512x512"}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Size <select name="size">{{range .Sizes}}<option>{{.}}</option>{{end}}</select></label>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <button class="go">Queue</button>

@@ -55,7 +55,7 @@ func onlyEdit(t *testing.T, st *store.Store, folder int64) store.PromptSummary {
 
 func TestEditAnImage(t *testing.T) {
 	s, st, c, fake := aiServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", DefaultSize: "512x512", LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
 	f, _ := st.CreateFolder(0, "f")
 	fid := itoa(f.ID)
 	must(t, c.act("/prompts", url.Values{"folder": {fid}, "kind": {"edit"}}), 204)
@@ -218,4 +218,54 @@ func TestModelThatCannotEdit(t *testing.T) {
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"x"}}), 200)
 	drain(s)
 	must(t, c.get("/dlg/queue"), 200, "cannot edit images. Qwen-Image 2.1 and FLUX.2 klein can")
+}
+
+func TestSizes(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "other"}}
+	if _, err := s.cfg().Update(func(n *config.Config) error { n.Configs = s.cfg().Configs; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	must(t, c.get("/?settings=general"), 200, "Image sizes", "1024x1024\n1152x864")
+	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\nhuge"}}), 200, "Line 2: &#34;huge&#34; is not a size", "640x480\nhuge</textarea>", "changed")
+	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\r\n 512 X 768 \r\n"}}), 200, "Saved.", "640x480\n512x768</textarea>")
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	generate := func(size, custom string) {
+		t.Helper()
+		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a fox"}, "size": {size}, "custom": {custom}}), 200)
+		drain(s)
+	}
+	selected := func(size string) {
+		t.Helper()
+		must(t, c.get("/"+q), 200, `<option value="`+size+`" selected>`)
+	}
+	selected("640x480") // the first one
+	generate("512x768", "")
+	selected("512x768")
+	// Another model leaves the size as it is chosen on the page.
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/config"+q, url.Values{"config": {"other"}, "size": {"640x480"}}), 200, `<option value="640x480" selected>`)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/config"+q, url.Values{"config": {""}, "size": {"custom"}, "custom": {"96x"}}), 200, `<option value="custom" selected>`, `value="96x"`)
+	generate("custom", "96x64")
+	must(t, c.get("/"+q), 200, `<option value="custom" selected>`, `value="96x64"`)
+	if r := fake.reqs[1]; r.Size != "96x64" {
+		t.Errorf("sent %s", r.Size)
+	}
+	// A redraw is not what the prompt is drawn at.
+	ims, _ := st.Images(p.ID)
+	must(t, c.act("/images/"+itoa(ims[0].ID)+"/upscale", url.Values{"size": {"640x480"}, "config": {""}}), 204)
+	drain(s)
+	must(t, c.get("/"+q), 200, `value="96x64"`)
+	if size, err := st.LastSize(p.ID); err != nil || size != "96x64" {
+		t.Error(size, err)
+	}
+	// None asked for: the first one.
+	generate("", "")
+	if r := fake.reqs[len(fake.reqs)-1]; r.Size != "640x480" {
+		t.Errorf("sent %q", r.Size)
+	}
+	must(t, c.act("/settings/sizes", url.Values{"text": {""}}), 200, "1024x1024\n1152x864")
 }

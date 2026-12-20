@@ -190,7 +190,7 @@ func run(args []string) error {
 	fs.Int64Var(&o.promptID, "prompt", 0, "prompt `ID` to generate from")
 	fs.StringVar(&o.preset, "config", "", "named configuration from config.json (default: inherited, else \"default\")")
 	fs.Int64Var(&o.seed, "seed", -1, "seed (default: random)")
-	fs.StringVar(&o.size, "size", "", "image size `WxH` (default: the config's default_size)")
+	fs.StringVar(&o.size, "size", "", "image size `WxH` (default: the first in Settings)")
 	checkUp := fs.Bool("doctor", false, "look for damage in the stash and exit")
 	var backupFile string
 	fs.Func("backup", "pack the stash into the new `FILE.tgz` and exit", func(v string) error {
@@ -307,6 +307,10 @@ func withStore(fn func(*config.Config, *store.Store) error) error {
 	}
 	if created {
 		fmt.Fprintf(os.Stderr, "wrote default config %s\n", cfg.Path())
+	}
+	// Not worth failing: the same sizes are used either way.
+	if n, err := cfg.KeepSizes(); err == nil {
+		cfg = n
 	}
 	st, err := store.Open(dir)
 	if err != nil {

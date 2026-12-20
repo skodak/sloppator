@@ -131,6 +131,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .plug{margin-left:3px;vertical-align:-1px;fill:none;stroke:var(--acc);stroke-width:1.4;stroke-linejoin:round}.plug.off{stroke:var(--err)}
 .setitem .isdef{color:var(--acc)}.setitem .ismissing{color:var(--err)}.setitem small.err{color:var(--err)}
 .setitem small{color:var(--ink2);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#setsizes{margin-top:10px}#setsizes textarea{width:220px;padding:8px 12px;background:var(--input);border:1px solid var(--sep);border-radius:8px;line-height:1.6;resize:vertical}
 .setform:not(.changed) .whenchanged,.setform.changed .unlesschanged{display:none}
 .cpage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .chead{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:10px 18px;background:var(--win)}

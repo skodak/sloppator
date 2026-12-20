@@ -150,6 +150,20 @@ func (s *Store) PromptJobs(promptID int64) ([]Job, error) {
 		ORDER BY state = 'queued', CASE lane WHEN 'chat' THEN 0 WHEN 'priority' THEN 1 ELSE 2 END, position`, promptID)
 }
 
+// LastSize is the size last asked for with a prompt, not counting redraws; "" if
+// none was. The CLI leaves no job, only the image.
+func (s *Store) LastSize(promptID int64) (size string, err error) {
+	err = s.DB.QueryRow(`SELECT size FROM (
+			SELECT created_at, json_extract(params, '$.size') AS size FROM jobs
+				WHERE prompt_id = ?1 AND lane <> 'chat' AND ifnull(json_extract(params, '$.origin'), 'generate') = 'generate'
+			UNION ALL SELECT created_at, size FROM images WHERE prompt_id = ?1 AND origin = 'generate' AND job_id IS NULL)
+		WHERE size <> '' ORDER BY created_at DESC LIMIT 1`, promptID).Scan(&size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return size, err
+}
+
 // StartJob marks a queued job running. ok is false if it is no longer
 // queued (cancelled meanwhile).
 func (s *Store) StartJob(id int64) (ok bool, err error) {

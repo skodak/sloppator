@@ -72,6 +72,7 @@ type settingsView struct {
 	Presets     []presetRow
 	Model       modelForm // of the page setModel
 	Requests    requestsForm
+	Sizes       sizesForm
 	Note, Error string
 }
 
@@ -199,6 +200,7 @@ func (s *Server) settingsView(v *view) {
 			v.Sel = sel{Settings: setServer}
 		}
 	}
+	d.Sizes.Text = strings.Join(c.SizeList(), "\n")
 	if v.Sel.Settings == setRequests {
 		d.Requests = s.requestsForm()
 	}
@@ -315,6 +317,27 @@ func (s *Server) handleSettingsShow(set func(c *config.Config, show bool)) http.
 	}
 }
 
+// sizesForm is the list of sizes as typed.
+type sizesForm struct{ Text, Note, Error string }
+
+func (s *Server) handleSettingsSizes(w http.ResponseWriter, r *http.Request) {
+	d := sizesForm{Text: formText(r)}
+	sizes, err := config.ParseSizes(d.Text)
+	if err == nil {
+		err = s.saveConfig(func(c *config.Config) (*config.Config, error) {
+			return c.Update(func(n *config.Config) error { n.Sizes = sizes; return nil })
+		})
+	}
+	if err != nil {
+		d.Error = capitalize(err.Error()) + "."
+	} else {
+		d.Text, d.Note = strings.Join(sizes, "\n"), "Saved."
+	}
+	v := s.baseView(r)
+	v.Set = &settingsView{Sizes: d}
+	s.render(w, http.StatusOK, "setsizes", v)
+}
+
 func (s *Server) handleSettingsDefault(w http.ResponseWriter, r *http.Request) {
 	name := r.PostFormValue("name")
 	note, problem := "This is the default now.", ""
@@ -338,19 +361,19 @@ type loraRow struct{ Path, Scale string }
 
 // modelForm is an image model as typed.
 type modelForm struct {
-	Old                             string // its name before; "" = a new one
-	Name, Model                     string
-	Models                          []modelOption
-	Size, Steps, Guidance, Negative string
-	LoRAs                           []loraRow
-	Default                         bool
-	Error                           string
+	Old                       string // its name before; "" = a new one
+	Name, Model               string
+	Models                    []modelOption
+	Steps, Guidance, Negative string
+	LoRAs                     []loraRow
+	Default                   bool
+	Error                     string
 }
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) modelForm {
-	d := modelForm{Model: p.Model, Size: p.DefaultSize, Negative: p.NegativePrompt}
+	d := modelForm{Model: p.Model, Negative: p.NegativePrompt}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -420,7 +443,7 @@ func (s *Server) renderModelNew(w http.ResponseWriter, r *http.Request, d newMod
 		if d.Name == "" {
 			d.Name = setup.Name(d.Copy+" copy", c.Configs)
 		}
-		for _, k := range []string{"steps", "guidance", "negative", "lora", "scale"} {
+		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "lora", "scale"} {
 			for _, v := range q[k] {
 				d.Carry = append(d.Carry, struct{ Key, Value string }{k, strings.TrimSpace(v)})
 			}
@@ -459,7 +482,7 @@ func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
 	}
 	c := s.cfg()
 	d := newModelDialog{Model: strings.TrimSpace(r.PostForm.Get("model")), Copy: r.PostForm.Get("copy"), Name: strings.TrimSpace(r.PostForm.Get("name"))}
-	f := modelForm{Model: d.Model, Size: "1024x1024"}
+	f := modelForm{Model: d.Model}
 	if d.Copy != "" {
 		p, err := c.Preset(d.Copy)
 		if err != nil {
@@ -495,6 +518,9 @@ func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
 	if v.Prompt == nil {
 		navigate(w, sel{Settings: setModel, Model: f.Name})
 		return
+	}
+	if r.PostForm.Has("size") { // as it is chosen there
+		v.setSize(r.PostForm.Get("size"), r.PostForm.Get("custom"))
 	}
 	v.RunOOB = true
 	w.Header().Set("HX-Trigger-After-Settle", headerJSON(map[string]any{"mig:dlgclose": nil,
@@ -552,15 +578,12 @@ func parseTemperature(s string) (*float64, error) {
 
 // preset reads the form; rows without a path are dropped.
 func (d modelForm) preset() (config.Preset, error) {
-	p := config.Preset{Model: d.Model, DefaultSize: d.Size, NegativePrompt: d.Negative}
+	p := config.Preset{Model: d.Model, NegativePrompt: d.Negative}
 	if err := config.CheckName(d.Name); err != nil {
 		return p, err
 	}
 	if d.Model == "" {
 		return p, errors.New("choose a model")
-	}
-	if d.Size != "" && !config.ValidSize(d.Size) {
-		return p, fmt.Errorf("size %q: write it as WxH, e.g. 1024x1024", d.Size)
 	}
 	var err error
 	if p.Steps, err = parseSteps(d.Steps); err != nil {
@@ -594,7 +617,7 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := modelForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Size: f("size"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative")}
+	d := modelForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative")}
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {

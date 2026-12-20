@@ -85,7 +85,7 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
   An image is in one at most once. ★ picks the front page, the picture of its tile;
   else it is the first image.
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
-  `config.json`: model, LoRAs, default size, steps, guidance, negative prompt.
+  `config.json`: model, LoRAs, steps, guidance, negative prompt.
   `default` names the one used where no folder or prompt sets one.
 
 ## How it works
@@ -136,8 +136,10 @@ prompt or LoRA strengths for the next images only (`gen.Override`, stored with t
 they apply while it is ticked, until another model is chosen, and can be saved as a new image model.
 ⓘ under an image lists all it was made from, and what its image model has now where that
 differs. The selector beside Generate draws an older revision as it is and leaves
-the editor alone; the button then names it, and typing goes back to "latest". Sizes come from `sizes` in the config file. Changing the model
-moves a size left at the default to the new default. Tiles in the
+the editor alone; the button then names it, and typing goes back to "latest". Image models have
+no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
+stash without one when it is opened, and never changed by an upgrade. A prompt opens with
+the size used last in it, a new one with the first of the list; another model leaves it. Tiles in the
 history name their config when a prompt's images have several. Redraw (`upscale` in code
 and database; a click on an image's size or model) is image-to-image from the
 stored PNG at strength 0.5, in another size, with other models (one image each)

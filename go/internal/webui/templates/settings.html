@@ -46,8 +46,19 @@
   {{template "setstatus" $}}
   {{else}}
   <label class="chk"><input type="checkbox" name="show" value="1" data-ads hx-post="/settings/ads" hx-trigger="change" hx-swap="none"{{if $.Ads}} checked{{end}}> Show ads for sloppator while it works</label>
+  {{template "setsizes" $}}
   {{end}}
 </div>{{end}}{{end}}</div>{{end}}
+
+{{define "setsizes"}}{{with .Set.Sizes}}<form id="setsizes" class="setform{{if .Error}} changed{{end}}" data-guard data-withsel hx-post="/settings/sizes" hx-target="#setsizes" hx-swap="outerHTML">
+  <h3>Image sizes</h3>
+  <p class="hint">Width x height, one on a line, offered in this order for all image models. A new prompt starts with the first one; after that each prompt keeps the size you used last in it. Use multiples of 32: Qwen-Image rounds others down.</p>
+  <textarea name="text" rows="12" cols="16" spellcheck="false" autocomplete="off" aria-label="Image sizes" placeholder="Save it empty to get the built-in sizes back.">
+{{.Text}}</textarea>
+  {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+  <div class="btns whenchanged"><button class="go">Save changes</button></div>
+</form>{{end}}{{end}}
 
 {{define "setstatus"}}<div id="setstatus" class="setstatus"{{if .Set.Parts}} hx-swap-oob="true"{{end}}>{{with .Set}}
   {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
@@ -121,11 +132,9 @@ mlx-serve pull {{.Big}}    # big, better</pre>{{end}}
     {{template "setmodels" $}}</label>
   {{with $.Set.Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
   <div class="setline">
-    <label>Size <input name="size" value="{{.Size}}" size="11" list="sizes" autocomplete="off" placeholder="model's own"></label>
     <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
-  <datalist id="sizes">{{range $.Sizes}}<option value="{{.}}"></option>{{end}}</datalist>
   <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>
   <fieldset class="loras"><legend>LoRAs</legend>
     <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors. On a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname. Strength 1 is normal. Another order changes the image a little.</p>

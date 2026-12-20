@@ -63,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /settings/chat", s.handleSettingsChat)
 	p("POST /settings/builtin", s.handleSettingsShow(func(c *config.Config, show bool) { c.HideBuiltin = !show }))
 	p("POST /settings/ads", s.handleSettingsShow(func(c *config.Config, show bool) { c.HideAds = !show }))
+	p("POST /settings/sizes", s.handleSettingsSizes)
 	p("POST /settings/default", s.handleSettingsDefault)
 	p("GET /dlg/model/new", s.handleModelNewDialog)
 	p("POST /settings/model/new", s.handleModelNew)
@@ -255,16 +256,15 @@ type view struct {
 	Dialog any // dialog-specific data
 	Undo   string
 
-	Queue       *queueView
-	AI          *aiView       // the AI bar
-	Sizes       []string      // size presets
-	Preset      config.Preset // the prompt's config
-	PresetName  string
-	DefaultSize string // the prompt's config's default_size
-	Size        string // the size selected: a preset or "custom"
-	CustomSize  string
-	RunOOB      bool // the model and size fields come along with a dialog
-	AdvOOB      bool // the advanced ones come along with those
+	Queue      *queueView
+	AI         *aiView       // the AI bar
+	Sizes      []string      // size presets
+	Preset     config.Preset // the prompt's config
+	PresetName string
+	Size       string // the size selected: a preset or "custom"
+	CustomSize string
+	RunOOB     bool // the model and size fields come along with a dialog
+	AdvOOB     bool // the advanced ones come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -450,14 +450,15 @@ func (s *Server) promptView(v *view) error {
 		return err
 	}
 	if preset, ok := s.cfg().Configs[cfgName]; ok {
-		v.Preset, v.PresetName, v.DefaultSize = preset, cfgName, preset.DefaultSize
+		v.Preset, v.PresetName = preset, cfgName
 	}
-	if v.DefaultSize != "" && !slices.Contains(v.Sizes, v.DefaultSize) {
-		v.Sizes = append([]string{v.DefaultSize}, v.Sizes...)
-	}
-	v.Size = v.DefaultSize
-	if p.Edits() { // like the image it starts from
-		v.Size, v.DefaultSize = "", ""
+	if !p.Edits() { // an edit begins with "like the image"
+		last, err := s.st.LastSize(p.ID)
+		if err != nil {
+			return err
+		}
+		v.setSize(last, last)
+	} else {
 		if base, err := s.st.BaseImage(*p); err == nil {
 			v.Base = &base
 		} else if !errors.Is(err, store.ErrNotFound) {
@@ -474,6 +475,20 @@ func (s *Server) promptView(v *view) error {
 		v.ImageVer = ver.Number
 	}
 	return s.aiView(v)
+}
+
+// setSize selects a size of the list, "custom" with that size, or the first one when
+// there is none. "" is a choice only for an edit.
+func (v *view) setSize(size, custom string) {
+	v.CustomSize = ""
+	switch {
+	case slices.Contains(v.Sizes, size) || size == "" && v.Prompt.Edits():
+		v.Size = size
+	case size == "":
+		v.Size = v.Sizes[0]
+	default:
+		v.Size, v.CustomSize = "custom", custom
+	}
 }
 
 // flattenFolders orders folders depth-first, children in their manual

@@ -540,8 +540,7 @@ func (s *Server) promptConfig(p *store.Prompt, name string) error {
 }
 
 // handlePromptConfig saves the config and answers with the config and size
-// fields: a size left at the old config's default moves to the new one's, a
-// size chosen by hand stays.
+// fields. The size stays as it is chosen.
 func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -551,11 +550,6 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.Prompt(id)
 	if err != nil {
 		fail(w, err)
-		return
-	}
-	old, err := s.effectiveConfig(p)
-	if err != nil {
-		serverError(w, err)
 		return
 	}
 	if err := s.promptConfig(&p, r.PostFormValue("config")); err != nil {
@@ -568,8 +562,8 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if size := r.PostFormValue("size"); (v.Prompt.Edits() || size != s.cfg().Configs[old].DefaultSize) && (size == "custom" || slices.Contains(v.Sizes, size)) {
-		v.Size, v.CustomSize = size, r.PostFormValue("custom")
+	if r.PostForm.Has("size") {
+		v.setSize(r.PostForm.Get("size"), r.PostForm.Get("custom"))
 	}
 	v.AdvOOB = true
 	s.render(w, http.StatusOK, "runcfgadv", v)

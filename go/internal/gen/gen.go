@@ -120,7 +120,7 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		}
 	}
 	if size == "" {
-		size = preset.DefaultSize
+		size = cfg.SizeList()[0]
 	}
 	if size != "" && !config.ValidSize(size) {
 		return nil, fmt.Errorf("bad size %q: expected WxH, e.g. 512x512", size)

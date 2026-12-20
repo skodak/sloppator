@@ -89,7 +89,7 @@ func TestGenerateQueue(t *testing.T) {
 	g := 2.5
 	s.cfg().Endpoint = "http://mlx"
 	s.cfg().Configs = map[string]config.Preset{
-		"default": {Model: "qwen", DefaultSize: "768x768"},
+		"default": {Model: "qwen"},
 		"guided":  {Model: "qwen-g", GuidanceScale: &g, NegativePrompt: "blurry"},
 	}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
@@ -101,7 +101,7 @@ func TestGenerateQueue(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	body := must(t, c.get("/"+q), 200, `768x768 (default)`, `id="genbtn"`, "Queue idle")
+	body := must(t, c.get("/"+q), 200, `<option value="1024x1024" selected>`, `id="genbtn"`, "Queue idle")
 	_ = body
 
 	// Empty text is refused; typed seeds win over the count.
@@ -148,7 +148,7 @@ func TestGenerateQueue(t *testing.T) {
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"1"}}), 200, "rev2 saved")
 	drain(s)
 	last := fake.reqs[len(fake.reqs)-1]
-	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "" || last.Prompt != "a red fox" {
+	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "1024x1024" || last.Prompt != "a red fox" {
 		t.Errorf("guided request %+v", last)
 	}
 
