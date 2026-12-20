@@ -22,6 +22,7 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .go{background:var(--acc);color:var(--onacc);padding:6px 16px;font-weight:600}
 .hint{color:var(--ink3);padding:4px 14px;margin:0}
 .err{color:var(--err);margin:0}
+.consent{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--err);color:var(--onerr);font-size:16px;font-weight:700;text-align:center}
 
 /* columns */
 /* The editor stops growing at 920px; past that the image strip takes the room. */
@@ -198,13 +199,19 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 /* An edit: the page that asks for its image, and the marks of what is edited. */
 .sending .aifile{opacity:.5;cursor:progress}
 .startpick{padding:18px;display:flex;flex-direction:column;gap:12px}
-.startpick .aifile{padding:44px 18px}
+/* Four seconds to think before the upload; app.js takes no file earlier either. */
+.startpick .aifile{padding:44px 18px;animation:reveal .4s 4s backwards}
+.consent{animation:loom 4s ease-in-out backwards}
+@keyframes reveal{from{visibility:hidden;opacity:0}}
+@keyframes loom{0%{opacity:0;transform:translateY(70px) scale(.8)}15%,80%{opacity:1;transform:translateY(70px) scale(1.05)}}
+@media(prefers-reduced-motion:reduce){.consent{animation:none}}
 .startpick h3{margin:8px 0 0;font-size:13px;color:var(--ink2)}
 .recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .recent button{padding:0;border-radius:6px;overflow:hidden;background:var(--ctl)}
 .recent img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .recent button:hover{outline:2px solid var(--acc);outline-offset:1px}
 .ptile{position:relative}
+.ptile .badge{position:absolute;top:4px;right:4px;min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
 .editmark,.thumb .basemark{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-style:normal;line-height:20px;text-align:center}
 .ver.start{cursor:default}.ver.start:hover{background:none}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}

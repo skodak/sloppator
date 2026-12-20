@@ -84,6 +84,8 @@ then "Remove the extra hand on the left. Keep everything else." Sometimes it tak
 right hand. "+ Edit image" does the same with your own pictures. Needs a model that can
 edit: Qwen-Image 2.1 or FLUX.2 klein.
 
+**Upload images of real people only with their permission!!!** Raccoons do not mind.
+
 ## Stashes
 
 Everything sloppator makes lives in one folder, your stash: prompts, images,

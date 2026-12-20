@@ -1596,10 +1596,10 @@ document.addEventListener('htmx:afterSwap', function (e) {
 // (data-upload, the address): the AI bar of a new, empty prompt describes it, and
 // its answer is the bar with the job; a new edit starts from it and opens.
 // Text in the editor or a revision hides the drop area at once (app.css): then
-// no file is taken either.
+// no file is taken either, nor while the warning of a new edit stands alone.
 function dropZone() {
   var b = document.querySelector('[data-upload]'), area = b && b.querySelector('.aifile');
-  return b && !(area && !area.offsetWidth) ? b : null;
+  return b && !(area && (!area.offsetWidth || getComputedStyle(area).visibility === 'hidden')) ? b : null;
 }
 var uploading = false;
 function sendFile(file) {

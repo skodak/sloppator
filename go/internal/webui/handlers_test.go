@@ -125,7 +125,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	if err := st.AddImage(img2, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, "2 new", "/img/"+img2.UUID+".thumb")
+	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, `title="New images">2<`, "2 img", "/img/"+img2.UUID+".thumb")
 	// The page shows the newest image: only that one is seen.
 	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="dot"`) != 1 || !strings.Contains(body, "seed 78") {
 		t.Errorf("page: want one dot and seed 78:\n%s", body)

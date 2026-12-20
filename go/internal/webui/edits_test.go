@@ -62,7 +62,7 @@ func TestEditAnImage(t *testing.T) {
 	p := onlyEdit(t, st, f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + fid + "&prompt=" + pid
-	body := must(t, c.get("/"+q), 200, `data-upload="/prompts/`+pid+`/start"`, "Edit:", "(new edit)")
+	body := must(t, c.get("/"+q), 200, `data-upload="/prompts/`+pid+`/start"`, "Edit:", "(new edit)", "only with their permission")
 	if strings.Contains(body, `class="ed"`) || strings.Contains(body, "Last viewed") {
 		t.Error("an editor before the image, or images that are not there")
 	}

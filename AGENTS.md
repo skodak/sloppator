@@ -215,6 +215,8 @@ sits under the prompts, to be visible in both cases.
 - "+ Edit image" opens a page that asks for the image: a file, or one of the 24 looked at
   last (`viewed_at`, not part of `Stamp`). ✎ under an image skips it: a new edit with that image, last in the folder.
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
+  The page says in red that real people must have given their permission: keep it visible.
+  It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
   "Edit this one next" under a result goes on from there; a pencil marks that image in
   the history, and edits among the prompts.
 - "+ Add folder" and "+ Add prompt" stand under their lists. What belongs to the
