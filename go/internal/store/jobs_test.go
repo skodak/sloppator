@@ -157,3 +157,22 @@ func TestPromptsTellTheirQueue(t *testing.T) {
 	st.CancelJob(ids[1])
 	check(2, false)
 }
+
+func TestPromptsTellTheirAI(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.MakeFolderPath("F")
+	a, _, _ := st.CreatePrompt(f.ID, "a", "edit")
+	ids, err := st.Enqueue("chat", []NewJob{{PromptID: a.ID, Params: map[string]any{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, _ := st.Prompts(f.ID)
+	if !ps[0].Asking || ps[0].Waiting != 0 || ps[0].Making {
+		t.Errorf("%+v", ps[0])
+	}
+	st.StartJob(ids[0])
+	st.FinishJob(ids[0], nil)
+	if ps, _ = st.Prompts(f.ID); ps[0].Asking {
+		t.Error("still asking")
+	}
+}

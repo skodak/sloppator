@@ -55,7 +55,7 @@ func TestAIImprove(t *testing.T) {
 	if !strings.Contains(body, "<ins") {
 		t.Errorf("no diff: %s", body)
 	}
-	must(t, c.get("/col/prompts?folder="+itoa(f.ID)), 200, "✨")
+	must(t, c.get("/col/prompts?folder="+itoa(f.ID)), 200, `title="An AI answer waits for Accept or Discard">?<`)
 	// The text changed meanwhile: Accept asks first.
 	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A dog."}}), 200, "changed since you asked", "Accept anyway")
 	rec := c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A dog."}, "force": {"1"}})

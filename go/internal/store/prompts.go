@@ -55,6 +55,8 @@ type PromptSummary struct {
 	// Waiting counts its images in the queue; Making: one is being made now.
 	Waiting int
 	Making  bool
+	// Asking: an AI job of it is waiting or running.
+	Asking bool
 }
 
 const promptCols = `id, folder_id, position, title, draft_text, config_name, needs_work, proposal_text, kind, base_image_id`
@@ -197,10 +199,10 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
 			ifnull((SELECT uuid FROM images i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
-			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0
+			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0, ifnull(q.asking, 0) > 0
 		FROM prompts p
-		LEFT JOIN (SELECT prompt_id, sum(state = 'queued') AS waiting, sum(state = 'running') AS running FROM jobs
-			WHERE state IN ('queued','running') AND lane <> 'chat' GROUP BY prompt_id) q ON q.prompt_id = p.id
+		LEFT JOIN (SELECT prompt_id, sum(state = 'queued' AND lane <> 'chat') AS waiting, sum(state = 'running' AND lane <> 'chat') AS running,
+			sum(lane = 'chat') AS asking FROM jobs WHERE state IN ('queued','running') GROUP BY prompt_id) q ON q.prompt_id = p.id
 		LEFT JOIN prompt_versions v ON v.prompt_id = p.id
 		  AND v.number = (SELECT max(number) FROM prompt_versions WHERE prompt_id = p.id)
 		WHERE p.folder_id = ?
@@ -214,7 +216,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
 		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.NeedsWork, &p.Proposal, &p.Kind, &p.Base,
-			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.Thumb, &ps.Waiting, &ps.Making); err != nil {
+			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}
 		v.PromptID = p.ID

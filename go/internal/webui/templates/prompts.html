@@ -9,10 +9,12 @@
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
   </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}" hx-boost="true"
       draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
-    <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{if $p.Edits}}<span class="editmark" title="Edits an image">✎</span>{{end}}{{if $p.Unseen}}<span class="badge new" title="New images">{{$p.Unseen}}</span>{{end}}
+    <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{if $p.Edits}}<span class="editmark" title="Edits an image">✎</span>{{end}}{{if or $p.Unseen $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
+      {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}
+      {{- if $p.Unseen}}<span class="badge new" title="New images">{{$p.Unseen}}</span>{{end}}</span>{{end}}
       {{- if or $p.Making $p.Waiting}}<span class="cband">{{if $p.Making}}<span class="spinner" role="img" aria-label="Making an image"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</div>
     <div class="ptext">{{label $p}}</div>
-    <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}{{if $p.Proposal.Valid}} <span class="aimark" title="An AI answer is waiting">✨</span>{{end}}</span>
+    <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}</span>
       <span>{{if $p.NeedsWork}}<b class="nw" title="needs work">●</b> {{end}}{{$p.Images}} img</span></div>
   </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}
   </div>{{end}}

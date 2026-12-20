@@ -7,7 +7,7 @@
 --ink:light-dark(#22261c,#e7eadf);--ink2:light-dark(#59614f,#a8b09a);--ink3:light-dark(#697160,#8f9782);
 --sep:light-dark(#dbe0d1,#363b2e);--acc:light-dark(#47760b,#a6d13a);--onacc:light-dark(#ffffff,#1a2105);
 --sel:light-dark(rgb(60 90 10/.13),rgb(190 220 120/.13));--hov:light-dark(rgb(60 90 10/.06),rgb(190 220 120/.06));
---ai:light-dark(#e6edf5,#1c2733);--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
+--ai:light-dark(#e6edf5,#1c2733);--aimark:light-dark(#2f5f9e,#8fb8ec);--onaimark:light-dark(#ffffff,#0d1a2a);--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
 --warn:light-dark(#a04f00,#ffa95c);--err:light-dark(#c02a2a,#ff7a6b);--onerr:light-dark(#ffffff,#2c0805)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;overscroll-behavior-x:none}
@@ -71,6 +71,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .menu hr{border:0;border-top:1px solid var(--sep);margin:5px 8px}
 .badge{font-size:11px;font-variant-numeric:tabular-nums;border-radius:999px;padding:0 6px;line-height:16px}
 .badge.new{background:var(--acc);color:var(--onacc)}
+.badge.ask{background:var(--aimark);color:var(--onaimark)}
 .badge.nw,.nw{color:var(--warn)}
 .colhead button{padding:0 7px;background:none;color:var(--ink2);font-size:15px}
 .app-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-name:hover{color:var(--acc)}
@@ -212,7 +213,8 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .recent img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .recent button:hover{outline:2px solid var(--acc);outline-offset:1px}
 .ptile{position:relative}
-.ptile .badge{position:absolute;top:4px;right:4px;min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
+.tilemarks{position:absolute;top:4px;right:4px;display:flex;gap:4px}
+.ptile .badge{min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
 .editmark,.thumb .basemark{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-style:normal;line-height:20px;text-align:center}
 .ver.start{cursor:default}.ver.start:hover{background:none}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
