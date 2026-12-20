@@ -200,6 +200,8 @@ The sidebar button, always in the top left corner, shows and hides the folders (
 browser); dragging a prompt onto it shows them until the drop. The queue status
 sits under the prompts, to be visible in both cases.
 
+- The picture of a prompt in the list has a band while its images are in the queue: how many
+  wait, and a spinner on the one being made.
 - A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
   a list (LLM API endpoint, My AI requests, General settings, the configured image models, About)

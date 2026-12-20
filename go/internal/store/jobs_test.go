@@ -123,3 +123,37 @@ func TestBatchPrompts(t *testing.T) {
 		t.Errorf("not recursive %v", top)
 	}
 }
+
+func TestPromptsTellTheirQueue(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.MakeFolderPath("F")
+	a, _, _ := st.CreatePrompt(f.ID, "a", "edit")
+	b, _, _ := st.CreatePrompt(f.ID, "b", "edit")
+	job := func(id int64) NewJob { return NewJob{PromptID: id, Params: map[string]any{}} }
+	ids, err := st.Enqueue("priority", []NewJob{job(a.ID), job(a.ID), job(a.ID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Enqueue("background", []NewJob{job(a.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Enqueue("chat", []NewJob{job(b.ID)}); err != nil { // no image
+		t.Fatal(err)
+	}
+	check := func(waiting int, making bool) {
+		t.Helper()
+		ps, err := st.Prompts(f.ID)
+		if err != nil || len(ps) != 2 {
+			t.Fatal(ps, err)
+		}
+		if ps[0].Waiting != waiting || ps[0].Making != making || ps[1].Waiting != 0 || ps[1].Making {
+			t.Errorf("%d %v, %d %v", ps[0].Waiting, ps[0].Making, ps[1].Waiting, ps[1].Making)
+		}
+	}
+	check(4, false)
+	st.StartJob(ids[0])
+	check(3, true)
+	st.FinishJob(ids[0], nil)
+	st.CancelJob(ids[1])
+	check(2, false)
+}
