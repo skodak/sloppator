@@ -85,6 +85,14 @@ separate, not encrypted: whoever can read the folder can see the images.
 Something looks broken? `sloppator --doctor` looks for missing files and broken
 links in the stash. It only looks, and may do so while the web UI runs.
 
+Backup, also while it runs:
+
+    sloppator --backup=private.tgz --stash=~/private
+    tar xzf private.tgz                         # gives a folder "private", a stash again
+
+Keep the file as private as the stash: the images, the password hash and any API key
+are in it.
+
 Optionally, open the stash in an incognito window.
 
 ## License

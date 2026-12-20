@@ -11,6 +11,7 @@ the plan; keep it true when you change something it describes.
 - **Never lose the user's data.** A stash (below) is never wiped. A change of
   `schema.sql` needs a step in `go/internal/store/upgrade.go`; a released step
   is never edited.
+- **A database in use is never copied as a file**: `VACUUM INTO`, as `--backup` does.
 - **Never test on the default stash.** Use `--stash=` with a scratch folder, or
   a scratch `HOME`, its own `web.listen` port and a fake mlx-serve. Try schema
   upgrades on a copy of a real database.
@@ -38,7 +39,7 @@ A new or updated Go module, or htmx: update `NOTICE` with its license.
 
 ## Code
 
-    go/cmd/sloppator/    CLI, --web, --stash, --doctor (checks in store/doctor.go, read-only); oldhome.go moves ~/.migwebui (the old name)
+    go/cmd/sloppator/    CLI, --web, --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go); oldhome.go moves ~/.migwebui (the old name)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
@@ -263,5 +264,4 @@ collections are done. Next:
    index is already filled); an image uuid or file name jumps to its image.
 3. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
-4. Later: backup (`VACUUM INTO` for the database, never a copy of the file in
-   use), image upload to vary or edit, a view of all starred images.
+4. Later: image upload to vary or edit, a view of all starred images.

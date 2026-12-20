@@ -5,6 +5,7 @@
 //	sloppator ls [PATH]
 //	sloppator mkdir PATH
 //	sloppator --doctor
+//	sloppator --backup=FILE.tgz
 //	sloppator --web[=NEWPASSWORD] [--host=ADDR[:PORT]] [--endpoint=URL]
 //
 // Each takes --stash=DIR, the folder of the config, database and images.
@@ -50,6 +51,8 @@ const usageText = `Usage:
                                               http://127.0.0.1:11234)
   sloppator --doctor                           look for damage in the stash: missing
                                               files, broken links; changes nothing
+  sloppator --backup=FILE.tgz                  pack the whole stash into a new file;
+                                              the web UI may run meanwhile
   sloppator --version
 
 PATH is folder names joined by "/", e.g. Rooftop/ch1/p3.
@@ -189,6 +192,14 @@ func run(args []string) error {
 	fs.Int64Var(&o.seed, "seed", -1, "seed (default: random)")
 	fs.StringVar(&o.size, "size", "", "image size `WxH` (default: the config's default_size)")
 	checkUp := fs.Bool("doctor", false, "look for damage in the stash and exit")
+	var backupFile string
+	fs.Func("backup", "pack the stash into the new `FILE.tgz` and exit", func(v string) error {
+		if v == "" {
+			return errors.New("needs a file name")
+		}
+		backupFile = v
+		return nil
+	})
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() { usage(fs) }
 
@@ -217,6 +228,12 @@ func run(args []string) error {
 			return errors.New("--doctor takes only --stash")
 		}
 		return doctor(os.Stdout)
+	}
+	if backupFile != "" {
+		if len(positional) != 0 {
+			return fmt.Errorf("--backup takes only --stash=DIR, got %s", strings.Join(positional, " "))
+		}
+		return backup(os.Stdout, backupFile)
 	}
 
 	if len(positional) > 0 {
