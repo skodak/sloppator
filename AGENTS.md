@@ -102,12 +102,12 @@ job waits until it can run alone, before anything new starts (`gate.go`). Refuse
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
-queued again. A third kind waits for good: the state `marked`, an image marked in the
-history (the box in a thumbnail's top right corner, or M) to be made again later with
-another image model. They wait until "Start" on the queue page, which queues them all
+queued again. A third kind waits for good: the state `marked` ("flagged" in the UI), an image flagged
+in the history (the flag in a thumbnail's top right corner, or F) to be made again later
+with another image model. They wait until "Start" on the queue page, which queues them all
 at the end of the background lane with the model chosen there (remembered per browser):
 `replay` with `config_name`, the image's text, seed, size and LoRAs, the model's model,
-steps, guidance and negative prompt. Meant to run overnight. Edits cannot be marked. Deleting an image drops the waiting jobs that start from it (Undo brings
+steps, guidance and negative prompt. Meant to run overnight. Edits cannot be flagged. Deleting an image drops the waiting jobs that start from it (Undo brings
 them back); a running one finishes.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
@@ -209,10 +209,10 @@ what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue", above Settings
-in the folder column, shows the running image and what waits while it works, and ⧗ with
-the number of marked images (the ads stay under the prompts). It opens the queue page, at Marked when idle with marks,
+in the folder column, shows the running image and what waits while it works, and a flag with
+the number of flagged images (the ads stay under the prompts). It opens the queue page, at Flagged when idle with flags,
 (`?queue=now`, `queuepage.go`), built like Settings: "Now" (running, waiting, recent)
-and "Marked" in the list.
+and "Flagged" in the list.
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made.

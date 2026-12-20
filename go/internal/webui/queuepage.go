@@ -10,7 +10,7 @@ import (
 // to be made again later, which wait until started.
 const (
 	queueNow    = "now"
-	queueMarked = "marked"
+	queueMarked = "flagged" // "marked" in code
 )
 
 // markedItem is a marked image with the address of it in its prompt.

@@ -35,7 +35,7 @@ func TestMarked(t *testing.T) {
 	must(t, c.act("/images/"+itoa(b.ID)+"/mark", nil), 200, "0")
 	must(t, c.act("/images/"+itoa(b.ID)+"/mark", nil), 200, "1")
 	must(t, c.get("/"+q), 200, `<i class="mark on" data-mark="`+itoa(a.ID)+`"`)
-	must(t, c.get("/col/status"), 200, `title="2 marked to be made again later"><i class="hglass" aria-hidden="true"></i>2</span>`)
+	must(t, c.get("/col/status"), 200, `title="2 flagged to be made again later"><i class="flagi" aria-hidden="true"></i>2</span>`)
 	if n := drain(s); n != 0 {
 		t.Fatalf("marked ones ran: %d", n)
 	}
@@ -60,14 +60,14 @@ func TestMarked(t *testing.T) {
 
 	// The queue page.
 	must(t, c.get("/?queue=now"), 200, `id="qlist"`, "Nothing waiting.")
-	must(t, c.get("/?queue=marked"), 200, "Start 2 images", `data-remember="mig.marked"`, `<option>final</option>`, `href="/?folder=`+itoa(f.ID)+`&amp;image=`)
+	must(t, c.get("/?queue=flagged"), 200, "Start 2 images", `data-remember="mig.marked"`, `<option>final</option>`, `href="/?folder=`+itoa(f.ID)+`&amp;image=`)
 	if rec := c.act("/queue/marked/start", url.Values{"config": {"nope"}}); rec.Code != 400 {
 		t.Errorf("unknown model: %d", rec.Code)
 	}
 	if rec := c.act("/queue/marked/start", url.Values{"config": {"final"}}); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 images in the background.") {
 		t.Errorf("start: %d %v", rec.Code, rec.Header())
 	}
-	must(t, c.get("/col/marked?queue=marked"), 200, "Nothing marked.")
+	must(t, c.get("/col/marked?queue=flagged"), 200, "Nothing flagged.")
 	fake.reqs = nil
 	if n := drain(s); n != 2 {
 		t.Fatalf("ran %d", n)

@@ -2020,8 +2020,8 @@ document.addEventListener('change', function (e) {
   dismissAds(false); // who ticks it wants to see them
 });
 
-// The box in the top right corner of an image (or M on the selected one) marks it to be
-// made again later with another image model (the queue page, Marked). It acts before
+// The flag in the top right corner of an image (or F on the selected one) marks it to be
+// made again later with another image model (the queue page, Flagged). It acts before
 // the image's own click, which would open it.
 function toggleMark(m) {
   var id = m.dataset.mark;
@@ -2046,7 +2046,7 @@ document.addEventListener('click', function (e) {
   toggleMark(m);
 }, true);
 document.addEventListener('keydown', function (e) {
-  if (e.key !== 'm' && e.key !== 'M' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (e.key !== 'f' && e.key !== 'F' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   var t = e.target;
   if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
   var d = document.getElementById('dlg');
