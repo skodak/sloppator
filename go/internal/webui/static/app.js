@@ -1140,6 +1140,50 @@ document.addEventListener('keydown', function (e) {
   htmx.ajax('GET', '/dlg/images/delete' + (location.search ? location.search + '&' : '?') + 'id=' + on.dataset.image,
     { target: '#dlgbody', swap: 'innerHTML' });
 });
+// Up and down belong to the column that was clicked (or reached with Tab) last: in the
+// folders and in the list beside them they go through its items, anywhere else through
+// the images, above. An item opens when the keys rest on it: one only passed is not
+// opened, as that would count its image as seen.
+var keyCol = '', keyTo = null, keyTimer = 0;
+function keyArea(e) {
+  var t = e.target.closest ? e.target : document.body;
+  if (t.closest('#menu, dialog')) return; // they belong to the column they came from
+  keyCol = t.closest('.left') ? '.left' : t.closest('.mid') ? '.mid' : '';
+  keyStop();
+}
+function keyStop() {
+  clearTimeout(keyTimer);
+  keyTo = null;
+  document.querySelectorAll('.keyat').forEach(function (n) { n.classList.remove('keyat'); });
+}
+document.addEventListener('pointerdown', keyArea, true);
+document.addEventListener('keyup', function (e) { if (e.key === 'Tab') keyArea(e); }, true);
+document.addEventListener('keydown', function (e) {
+  if (!keyCol || e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (wide() || big() || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.target.closest('input, textarea, select, [contenteditable], [data-split]')) return;
+  var all = Array.prototype.slice.call(document.querySelectorAll(keyCol + ' :is(.row, .pitem, .setitem)'));
+  if (!all.length || !all[0].offsetWidth) return; // nothing there, or a hidden column
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  function link(n) { return n.matches('a') ? n : n.querySelector('a'); }
+  var on = all.findIndex(function (n) { return n.classList.contains('on'); });
+  // By address: the column may have been refreshed meanwhile.
+  var at = keyTo ? all.findIndex(function (n) { return link(n).href === keyTo; }) : on;
+  var next = Math.max(0, Math.min(all.length - 1, at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)));
+  keyStop();
+  all[next].scrollIntoView({ block: 'nearest' });
+  if (next === on) return;
+  all[next].classList.add('keyat');
+  keyTo = link(all[next]).href;
+  keyTimer = setTimeout(function () {
+    var n = Array.prototype.find.call(document.querySelectorAll(keyCol + ' :is(.row a, a.pitem, a.setitem)'), function (a) { return a.href === keyTo; });
+    if (n) n.click();
+    else keyStop();
+  }, 250);
+}, true);
+// The marked one is open now, or the page is another.
+document.addEventListener('htmx:pushedIntoHistory', keyStop);
 // A swipe is a burst of horizontal wheel events followed by momentum events
 // that keep coming, slowing down, for a second or more. One swipe = one
 // step; after a step the rest of the gesture is ignored until a new one
@@ -1559,38 +1603,59 @@ document.addEventListener('click', function (e) {
   if (!f) return;
   f.focus();
   f.select();
-  if (!document.execCommand('delete')) f.value = ''; // undoable, as above
+  if (!document.execCommand('delete')) { f.value = ''; keepAsk(askBar().dataset.prompt, ''); } // undoable, as above
   growAsk(f);
 });
-// What was asked comes back into the field when its answer is discarded or
-// fails, to be tried in other words; an accepted one is done.
-var asked = {}; // by prompt id
-// What stands in the field outlives a refresh of the bar, which any AI job can
-// cause.
-var typed = null;
-document.addEventListener('htmx:beforeRequest', function (e) {
-  var f = e.target.matches && e.target.matches('.aiask') && e.target.querySelector('.aireq');
-  if (f) asked[document.getElementById('aibar').dataset.prompt] = f.value;
+// What stands in the Ask field is kept for each prompt until this browser tab closes: it
+// is there again after a look at other pages, and what was asked comes back when its
+// answer is discarded or fails, to be tried in other words. An accepted one is done.
+var asks = {}; // by prompt id: text, and whether it was sent
+try { asks = JSON.parse(sessionStorage.getItem('mig.asks')) || {}; } catch (_) {}
+function keepAsk(id, text, sent) {
+  if (text) asks[id] = { text: text, sent: !!sent };
+  else delete asks[id];
+  try { sessionStorage.setItem('mig.asks', JSON.stringify(asks)); } catch (_) {}
+}
+function askBar() { return document.getElementById('aibar'); }
+function askField() { var bar = askBar(); return bar && bar.querySelector('.aireq'); }
+function refillAsk() {
+  var f = askField(), id = f && askBar().dataset.prompt;
+  if (!f || f.value || !asks[id]) return;
+  fillAsk(f, asks[id].text);
+  keepAsk(id, f.value);
+}
+document.addEventListener('input', function (e) {
+  if (e.target === askField()) keepAsk(askBar().dataset.prompt, e.target.value);
 });
+document.addEventListener('htmx:beforeRequest', function (e) {
+  if (e.target.matches && e.target.matches('.aiask')) keepAsk(askBar().dataset.prompt, askField().value, true);
+});
+// A new prompt can get the number of a deleted one, but not its text.
+document.addEventListener('htmx:beforeOnLoad', function (e) {
+  var to = /[?&]prompt=(\d+)/.exec(e.detail.xhr.getResponseHeader('HX-Redirect') || '');
+  if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) keepAsk(to[1], '');
+});
+document.addEventListener('submit', function (e) {
+  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); } catch (_) {}
+});
+// The cursor outlives a refresh of the bar, which any AI job can cause.
+var typed = null;
 document.addEventListener('htmx:beforeSwap', function () {
-  var bar = document.getElementById('aibar'), f = bar && bar.querySelector('.aireq');
-  typed = f && { prompt: bar.dataset.prompt, field: f, text: f.value, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
+  var f = askField();
+  typed = f && { prompt: askBar().dataset.prompt, field: f, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
 });
 document.addEventListener('htmx:afterSwap', function (e) {
-  var info = e.detail.requestConfig;
-  var bar = document.getElementById('aibar'), f = bar && bar.querySelector('.aireq'), was = typed;
+  var info = e.detail.requestConfig, bar = askBar(), f = askField(), was = typed;
   typed = null;
   if (!bar) return;
   var id = bar.dataset.prompt;
-  if (info && /\/ai\/accept/.test(info.path) && !proposal()) delete asked[id];
+  if (info && /\/ai\/accept/.test(info.path) && !proposal() && asks[id] && asks[id].sent) keepAsk(id, '');
   if (!f || was && was.field === f) return;
-  if (was && was.prompt === id) {
-    if (!f.value) fillAsk(f, was.text);
-    if (was.focus) { f.focus(); f.setSelectionRange(was.from, was.to); }
-  }
-  if (!f.value && asked[id]) fillAsk(f, asked[id]);
-  delete asked[id];
+  refillAsk();
+  if (was && was.prompt === id && was.focus) { f.focus(); f.setSelectionRange(was.from, was.to); }
 });
+document.addEventListener('htmx:historyRestore', refillAsk);
+refillAsk();
 
 // An image file dropped, pasted anywhere or picked goes where the page wants one
 // (data-upload, the address): the AI bar of a new, empty prompt describes it, and

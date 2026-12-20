@@ -131,7 +131,8 @@ the Ask field, to be changed before sending. Those for edits are finished instru
 go into the editor, below what is there, with the first [part] selected to type over it. A
 file from before there were types counts as all prompts, and is rewritten only by Save. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
 leaves the ready-made ones out, there and on that page, never "Describe image". Ask hides the image, to make room for the answer; it stays hidden until
-a click in the history (there is no other way back: "Hide image" takes its whole line). "Describe image" leaves it. A discarded or failed request comes back into it. Titles and version
+a click in the history (there is no other way back: "Hide image" takes its whole line). "Describe image" leaves it. A discarded or failed request comes back into it,
+and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and version
 notes take a request's first line, so start one with a short line.
 
 **Generating.** Seeds are random or typed; a typed seed stays until cleared, to
@@ -202,6 +203,9 @@ sits under the prompts, to be visible in both cases.
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made.
+- Arrow up and down work in the column clicked last: folders, prompts or the list of Settings;
+  anywhere else they go through the images, as left and right always do. An item opens
+  when the keys rest on it, so that the new images of those passed stay new.
 - A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
   a list (LLM API endpoint, My AI requests, General settings, the configured image models, About)
