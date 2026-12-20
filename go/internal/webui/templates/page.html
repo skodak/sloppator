@@ -12,7 +12,6 @@
   <div class="left">{{template "folders" .}}{{template "sidefoot" .}}</div>
   <div class="mid">
     {{if .Set}}{{template "setlist" .}}
-    {{else if .Sel.Queue}}{{template "qlist" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
@@ -25,6 +24,7 @@
   <main id="main">
   {{if .Set}}{{template "setpage" .}}
   {{else if .Sel.Queue}}{{template "qpage" .}}
+  {{else if .Sel.Flagged}}{{template "flagged" .}}
   {{else if .Collection}}
     {{template "collectionbar" .}}
     {{template "collhead" .}}
@@ -74,7 +74,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt or collection, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set .Sel.Queue)}}{{template "strip" .}}{{end}}
+  {{if not (or .Collection .Set .Sel.Queue .Sel.Flagged)}}{{template "strip" .}}{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}

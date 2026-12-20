@@ -44,6 +44,34 @@ var upgrades = []string{
 	DROP TABLE jobs;
 	ALTER TABLE new_jobs RENAME TO jobs;
 	CREATE INDEX jobs_queue ON jobs(lane, position) WHERE state = 'queued'`,
+	// 7 to 8: flags are a list of their own, in order, not jobs that wait.
+	`CREATE TABLE flags (
+		image_id INTEGER PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL
+	);
+	CREATE INDEX flags_order ON flags(position);
+	INSERT OR IGNORE INTO flags (image_id, position)
+		SELECT json_extract(params, '$.source_image_id'), id FROM jobs
+		WHERE state = 'marked' AND json_extract(params, '$.source_image_id') IN (SELECT id FROM images) ORDER BY id;
+	DELETE FROM jobs WHERE state = 'marked';
+	CREATE TABLE new_jobs (
+		id          INTEGER PRIMARY KEY,
+		group_id    INTEGER NOT NULL,
+		lane        TEXT    NOT NULL CHECK (lane IN ('chat','priority','background')),
+		state       TEXT    NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','running','done','failed','cancelled')),
+		position    REAL    NOT NULL,
+		prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
+		params      TEXT    NOT NULL CHECK (json_valid(params)),
+		error       TEXT,
+		attempts    INTEGER NOT NULL DEFAULT 0,
+		created_at  TEXT    NOT NULL,
+		started_at  TEXT,
+		finished_at TEXT
+	);
+	INSERT INTO new_jobs SELECT id, group_id, lane, state, position, prompt_id, params, error, attempts, created_at, started_at, finished_at FROM jobs;
+	DROP TABLE jobs;
+	ALTER TABLE new_jobs RENAME TO jobs;
+	CREATE INDEX jobs_queue ON jobs(lane, position) WHERE state = 'queued'`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

@@ -102,10 +102,11 @@ func (s *Store) SetFavorite(id int64, on bool) error {
 // links that pointed at it, and its files parked under <data>/undo/.
 type DeletedImage struct {
 	Image
-	Sources []int64 // images whose source_image_id was this one
-	Waiting []Job   // jobs that were to start from it
-	Places  []Place // in collections
-	Base    bool    // the edits of its prompt were to start from it
+	Sources []int64       // images whose source_image_id was this one
+	Waiting []Job         // jobs that were to start from it
+	Places  []Place       // in collections
+	Base    bool          // the edits of its prompt were to start from it
+	Flag    sql.NullInt64 // its place among the flagged images
 }
 
 func (s *Store) undoDir() string { return filepath.Join(s.Dir, "undo") }
@@ -133,6 +134,9 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	if err := tx.QueryRow(`SELECT ifnull(base_image_id = ?, 0) FROM prompts WHERE id = ?`, id, img.PromptID).Scan(&d.Base); err != nil {
 		return nil, err
 	}
+	if err := tx.QueryRow(`SELECT (SELECT position FROM flags WHERE image_id = ?)`, id).Scan(&d.Flag); err != nil {
+		return nil, err
+	}
 	if d.Sources, err = idList(tx, `SELECT id FROM images WHERE source_image_id = ?`, id); err != nil {
 		return nil, err
 	}
@@ -146,10 +150,10 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	// sent again: SQLite may give the image's id to the next one saved. A
 	// running one has the picture already and may finish (AddImage).
 	const its = `json_extract(params, '$.source_image_id') = ?`
-	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state IN ('queued', 'marked') AND `+its, id); err != nil {
+	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`DELETE FROM jobs WHERE state IN ('queued', 'marked', 'failed', 'cancelled') AND `+its, id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM jobs WHERE state IN ('queued', 'failed', 'cancelled') AND `+its, id); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`DELETE FROM images WHERE id = ?`, id); err != nil {
@@ -205,6 +209,11 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	}
 	if img.ID, err = res.LastInsertId(); err != nil {
 		return err
+	}
+	if d.Flag.Valid {
+		if _, err := tx.Exec(`INSERT INTO flags (image_id, position) VALUES (?, ?)`, img.ID, d.Flag.Int64); err != nil {
+			return err
+		}
 	}
 	for _, j := range d.Waiting {
 		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)

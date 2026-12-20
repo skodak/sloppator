@@ -79,6 +79,16 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 - **Image**: belongs to one prompt and the version it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
+- **Flag**: an image picked into one list of the whole stash (`flags`, with its own order,
+  `store/flags.go`), from the flag in a thumbnail's top right corner or F. The Flagged page
+  (`?flagged`, `webui/flags.go`) shows them as numbered tiles to drag into order, and acts on
+  all at once: add to a collection (in that order), remove all flags (Undo), or "Regenerate…"
+  with another image model (a dialog; the model and "Remove their flags", on by default, are
+  remembered per browser): `replay` with `config_name`, the image's text, seed, size and
+  LoRAs, the model's model, steps, guidance and negative prompt, all in their order at the
+  end of the background lane, to run overnight; unwanted ones are taken out of the queue. Edits are left out of that, as their text does not describe the picture.
+  Deleting an image takes its flag (Undo puts it back in its place). Meant to grow: more
+  actions on the flagged ones go there.
 - **Collection**: images of any prompts in reading order, to tell a story. An item
   of a folder like a prompt; the two share one row of positions (`folderItems`,
   `moveItem` in `store/collections.go`). It only links: deleting it keeps the
@@ -102,12 +112,7 @@ job waits until it can run alone, before anything new starts (`gate.go`). Refuse
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
-queued again. A third kind waits for good: the state `marked` ("flagged" in the UI), an image flagged
-in the history (the flag in a thumbnail's top right corner, or F) to be made again later
-with another image model. They wait until "Start" on the queue page, which queues them all
-at the end of the background lane with the model chosen there (remembered per browser):
-`replay` with `config_name`, the image's text, seed, size and LoRAs, the model's model,
-steps, guidance and negative prompt. Meant to run overnight. Edits cannot be flagged. Deleting an image drops the waiting jobs that start from it (Undo brings
+queued again. Deleting an image drops the waiting jobs that start from it (Undo brings
 them back); a running one finishes.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
@@ -186,7 +191,7 @@ is about descriptions and left out.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch
-themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai`, `reload`. A change
+themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai`, `flags`, `reload`. A change
 calls `settle()`, which also notices changes made by another process.
 
 **Stopping.** "Log out…" ("Stop Sloppator…" without a password) also offers to stop the
@@ -208,11 +213,10 @@ Columns: folders, prompts, the prompt itself, history. Selecting replaces only
 what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
-browser); dragging a prompt onto it shows them until the drop. "Queue", above Settings
-in the folder column, shows the running image and what waits while it works, and a flag with
-the number of flagged images (the ads stay under the prompts). It opens the queue page, at Flagged when idle with flags,
-(`?queue=now`, `queuepage.go`), built like Settings: "Now" (running, waiting, recent)
-and "Flagged" in the list.
+browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
+and what waits, while it works) and "Flagged" (a flag and their number, only while there
+are some) stand above Settings in the folder column; the ads stay under the prompts.
+Both open a page beside the folders, in place of all to their right (`?flagged`, `?queue`).
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made.

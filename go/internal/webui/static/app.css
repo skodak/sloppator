@@ -107,7 +107,13 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .app:has(#collection)>main{grid-column:3/-1;overflow:hidden}
 .nofold .app:has(#collection)>main{grid-column:2/-1}
 /* Settings: the list in the place of the prompts, a page in the place of the rest */
-.app:has(#setpage,#qpage)>main{grid-column:3/-1}.nofold .app:has(#setpage,#qpage)>main{grid-column:2/-1}
+.app:has(#setpage)>main{grid-column:3/-1}.nofold .app:has(#setpage)>main{grid-column:2/-1}
+/* the queue and the flagged images: beside the folders, in place of all to their right */
+.app:has(#qpage,#flagpage)>.mid{display:none}.app:has(#qpage,#flagpage)>main{grid-column:2/-1}.nofold .app:has(#qpage,#flagpage)>main{grid-column:1/-1}
+.statusbtn.on{border-color:var(--acc)}
+.flagacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.flagacts form{display:flex;gap:6px;align-items:center;margin:0}.flagacts .sp{flex:1}
+#flagged .fimg{display:block}#flagged .fimg img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
+#flagged .ctile .mstrip{bottom:auto;top:0}
 .setpage .dlgform{max-width:680px;gap:14px;padding:20px 28px 40px}.setpage .dlgform h2{font-size:17px;overflow-wrap:anywhere}
 .plain{display:grid;gap:8px;margin:0;padding:0;border:0}.plain:disabled{opacity:.6}.plain[hidden]{display:none}.lottery .plain{gap:12px}
 .busy,.htmx-request .rest{display:none}.htmx-request .busy{display:inline}
@@ -405,7 +411,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 
 /* status indicator */
 .status{flex:none}.status .statusbtn{width:calc(100% - 12px);margin:2px 6px 4px}
-.qmarked{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}.mid .ad{margin-top:auto}.mid>.siderow:last-of-type{margin-bottom:12px}
+.qflags{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}.mid .ad{margin-top:auto}.mid>.siderow:last-of-type{margin-bottom:12px}
 .statusbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--win);border:1px solid var(--sep);padding:5px 8px}
 /* the ad under it: always as high as three lines, so that nothing jumps */
 .ad{position:relative;flex:none;height:68px;margin:5px 8px 8px;border-radius:6px;background:linear-gradient(120deg,var(--ad1),var(--ad2));color:var(--ad3);
@@ -560,12 +566,12 @@ dialog:has(.queue){width:min(680px,94vw)}
 .aidiff .ws{color:var(--ink2)}
 .editor:has(.aiprop) .ed,.editor:has(.aiprop) :is(#edstatus,#showbtn,#savebtn){display:none}
 
-/* Marked to be made again later (a checkbox, top right), and the colour of the image model (bottom right). */
-.thumb .mark{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgb(0 0 0/.45);box-shadow:0 0 2px #000;cursor:pointer;opacity:0}
-.thumb:hover .mark,.thumb .mark.on{opacity:1}.thumb .mark:hover{background:rgb(0 0 0/.65)}
-.thumb .mark::after{content:"";position:absolute;inset:4px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}
-.thumb .mark.on{background:var(--acc)}.thumb .mark.on::after{background:var(--onacc)}
-.thumb:has(.mark) .dot{right:30px;top:10px}
+/* The flag (top right), and the colour of the image model (bottom right). */
+.thumb .flag{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgb(0 0 0/.45);box-shadow:0 0 2px #000;cursor:pointer;opacity:0}
+.thumb:hover .flag,.thumb .flag.on{opacity:1}.thumb .flag:hover{background:rgb(0 0 0/.65)}
+.thumb .flag::after{content:"";position:absolute;inset:4px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}
+.thumb .flag.on{background:var(--acc)}.thumb .flag.on::after{background:var(--onacc)}
+.thumb:has(.flag) .dot{right:30px;top:10px}
 .mstrip{position:absolute;right:0;bottom:0;width:40%;height:6px;border-top-left-radius:4px;opacity:.85}
 .mdot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;vertical-align:0}
 .mc-red{background:light-dark(#d6453d,#ff7b72)}.mc-orange{background:light-dark(#e07b1a,#ffa657)}.mc-yellow{background:light-dark(#d4b106,#f2cc60)}

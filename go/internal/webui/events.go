@@ -34,10 +34,11 @@ const (
 	evSeen    = "seen"    // new-image counts changed
 	evPrompts = "prompts" // folders, prompts or versions changed
 	evAI      = "ai"      // an AI answer is ready, or failed: aiNote JSON
+	evFlags   = "flags"   // images flagged, unflagged or reordered
 )
 
 // topicOrder is the order events leave one flush; reload last.
-var topicOrder = []string{evJob, evQueue, evImages, evSeen, evPrompts, evAI, evReload}
+var topicOrder = []string{evJob, evQueue, evImages, evSeen, evPrompts, evAI, evFlags, evReload}
 
 type event struct{ Topic, Data string }
 

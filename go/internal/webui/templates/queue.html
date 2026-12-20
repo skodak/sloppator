@@ -1,17 +1,18 @@
-{{/* In the folder column: an entry like Settings while the queue is idle, the
-     running image and what waits while it works. */}}
-{{define "status"}}<div id="status" class="status" hx-get="/col/status?{{.Sel.Query}}" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
+{{/* In the folder column: the queue, an entry like Settings while it is idle, the
+     running image and what waits while it works; then the flagged images, if any. */}}
+{{define "status"}}<div id="status" class="status" hx-get="/col/status?{{.Sel.Query}}" hx-trigger="mig:job from:body, mig:queue from:body, mig:flags from:body" hx-swap="outerHTML">
 {{- with .Queue}}{{if not (or .Running .Total)}}
-  <a class="siderow{{if $.Sel.Queue}} on{{end}}" href="/?queue={{if .Marked}}flagged{{else}}now{{end}}" hx-boost="true">Queue{{with .Marked}}<span class="qmarked" title="{{.}} flagged to be made again later"><i class="flagi" aria-hidden="true"></i>{{.}}</span>{{end}}</a>
+  <a class="siderow{{if $.Sel.Queue}} on{{end}}" href="/?queue" hx-boost="true">Queue</a>
 {{- else}}
-  <a class="statusbtn" href="/?queue=now" hx-boost="true" title="Queue">
+  <a class="statusbtn{{if $.Sel.Queue}} on{{end}}" href="/?queue" hx-boost="true" title="Queue">
   {{- if .Running}}{{$run := index .Running 0}}
     {{with $run.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
     <span class="st"><b>{{$run.Label}}</b><small>{{$run.Stage}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}{{if .Total}} · {{.Total}} waiting{{end}}</small></span>
   {{- else if .Total}}<span class="st"><b>{{.Total}} waiting</b><small>starting…</small></span>
   {{- end}}
   </a>
-{{- end}}{{end}}
+{{- end}}{{if .Flagged}}
+  <a class="siderow{{if $.Sel.Flagged}} on{{end}}" href="/?flagged" hx-boost="true">Flagged<span class="qflags" title="{{.Flagged}} flagged image{{if ne .Flagged 1}}s{{end}}"><i class="flagi" aria-hidden="true"></i>{{.Flagged}}</span></a>{{end}}{{end}}
 </div>{{end}}
 
 {{/* The running job stays in view when the column scrolls (.pjrun is sticky),
@@ -90,30 +91,47 @@
 {{end}}{{end}}
 
 {{/* The queue page: its list stands where the prompts do, as Settings'. */}}
-{{define "qlist"}}<section class="col prompts setlist" id="qlist" hx-get="/col/qlist?{{.Sel.Query}}" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
-  <div class="colhead"><span class="fpath">Queue</span></div>
-  <div class="plist">{{with .Queue}}
-    <a class="setitem{{if eq $.Sel.Queue "now"}} on{{end}}" href="/?queue=now" hx-boost="true"><b>Now</b><small>{{if .Running}}running, {{end}}{{.Total}} waiting</small></a>
-    <a class="setitem{{if eq $.Sel.Queue "flagged"}} on{{end}}" href="/?queue=flagged" hx-boost="true"><b>Flagged</b><small>{{.Marked}} image{{if ne .Marked 1}}s{{end}}, until started</small></a>
-  {{end}}</div>
-</section>{{end}}
-
-{{define "qpage"}}<div id="qpage" class="setpage">{{if eq .Sel.Queue "flagged"}}{{template "marked" .}}{{else}}<div class="dlgform settings wide2">
+{{/* The queue page, beside the folders in place of all to their right. */}}
+{{define "qpage"}}<div id="qpage" class="setpage" hx-get="/col/qpage?queue" hx-trigger="mig:queue from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
   <h2>Queue</h2>
   {{template "queuelist" .}}
   {{if .Queue.Total}}<div class="btns">
     <button type="button" class="danger" hx-post="/queue/clear" hx-swap="none" title="Cancel every waiting job; the running one goes on (Stop it above)">Cancel all waiting</button>
     <button type="button" hx-post="/queue/clear" hx-vals='{"lane":"background"}' hx-swap="none">Cancel background only</button>
   </div>{{end}}
-</div>{{end}}</div>{{end}}
+</div></div>{{end}}
 
-{{define "marked"}}<div id="marked" class="dlgform settings wide2" hx-get="/col/marked?queue=flagged" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
+{{/* The flagged images in their order (drag to change it), and what is done with all of them. */}}
+{{define "flagged"}}<div id="flagpage" class="setpage" hx-get="/col/flagged?flagged" hx-trigger="mig:flags from:body, mig:images from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
   <h2>Flagged images</h2>
-  <p>Made again with the image model chosen here, its steps, guidance and negative prompt, from the text, seed, size and LoRAs of the image. Flag them in the history with the flag in the top right corner of an image, or F. They wait until you start them, then run in the background lane, each beside its image in the history.</p>
-  {{with .MarkedImages}}<form class="setline" hx-post="/queue/marked/start" hx-swap="none">
-    <label>Image model <select name="config" data-remember="mig.marked">{{range $.Configs}}<option>{{.}}</option>{{end}}</select></label>
-    <button class="go">Start {{len .}} image{{if ne (len .) 1}}s{{end}}</button>
-  </form>
-  <div class="shots">{{range .}}<a class="thumb" href="{{.URL}}" title="#{{.ID}}: {{.ConfigName}}, {{.Size}}, seed {{.Seed}}"><img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{with index $.Colors .ConfigName}}<i class="mstrip mc-{{.}}" aria-hidden="true"></i>{{end}}<i class="mark on" data-mark="{{.ID}}" role="checkbox" aria-checked="true" title="Take the flag away"></i></a>{{end}}</div>
+  <p>Flag images in the history with the flag in their top right corner, or F. Drag them into order here: a collection gets them in it.</p>
+  {{with .FlaggedImages}}<div class="setline flagacts">
+    <button type="button" hx-get="/dlg/collect?{{range $i, $m := .}}{{if $i}}&amp;{{end}}id={{$m.ID}}{{end}}" hx-target="#dlgbody" hx-swap="innerHTML" title="In this order; they stay flagged">Add to collection…</button>
+    {{if $.Remakeable}}<button type="button" hx-get="/dlg/flags/remake" hx-target="#dlgbody" hx-swap="innerHTML" title="Make them again with another image model">Regenerate…</button>{{end}}
+    <span class="sp"></span>
+    <button type="button" hx-post="/flags/clear" hx-target="#toast" hx-swap="innerHTML" title="Take all flags away; the images stay">Remove all flags</button>
+  </div>
+  <div id="flagged" class="ctiles">{{range $i, $f := .}}<div class="ctile" tabindex="0" draggable="true" data-kind="fimage" data-id="{{.ID}}" aria-label="Flagged {{inc $i}}">
+    <a class="fimg" href="{{.URL}}" hx-boost="true" draggable="false" title="Go to the image in its prompt"><img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}></a>
+    <span class="cnum">{{inc $i}}</span>{{with index $.Colors .ConfigName}}<i class="mstrip mc-{{.}}" aria-hidden="true"></i>{{end}}
+    <div class="cbar">
+      <a href="{{.URL}}" hx-boost="true" draggable="false" title="Go to the image in its prompt">{{.Title}}</a>
+      <button type="button" class="cdel" data-flag="{{.ID}}" title="Take the flag away" aria-label="Take the flag away">×</button>
+    </div>
+  </div>{{end}}</div>
   {{else}}<p class="hint">Nothing flagged.</p>{{end}}
-</div>{{end}}
+</div></div>{{end}}
+
+{{define "unflagged"}}{{with .Dialog}}{{.N}} flag{{if ne .N 1}}s{{end}} removed.
+<button type="button" hx-post="/flags/restore" hx-vals='{"ids":"{{.IDs}}"}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{end}}
+
+{{define "remakedialog"}}<form class="dlgform" hx-post="/flags/remake" hx-swap="none">
+  <h2>Regenerate {{.Remakeable}} flagged image{{if ne .Remakeable 1}}s{{end}}</h2>
+  <p>Each with its text, seed, size and LoRAs, and the model, steps, guidance and negative prompt of the image model chosen here. In their order at the end of the background lane, each beside its image in the history. Take out the ones you do not want in the queue.{{if ne .Remakeable (len .FlaggedImages)}} Edits are left out: their text does not describe the picture.{{end}}</p>
+  <label>Image model <select name="config" data-remember="mig.remake" autofocus>{{range .Configs}}<option>{{.}}</option>{{end}}</select></label>
+  <label class="chk"><input type="checkbox" name="unflag" value="1" checked data-remember="mig.unflag"> Remove their flags</label>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">Queue {{.Remakeable}} image{{if ne .Remakeable 1}}s{{end}}</button>
+  </div>
+</form>{{end}}

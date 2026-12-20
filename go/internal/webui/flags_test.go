@@ -1,0 +1,128 @@
+package webui
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/skodak/sloppator/go/internal/config"
+)
+
+func TestFlagged(t *testing.T) {
+	s, st := newTestServer(t)
+	fake := &fakeMLX{png: pngBytes(t)}
+	s.runner.client = fake
+	g := 4.0
+	s.cfg().Configs = map[string]config.Preset{
+		"draft": {Model: "turbo", Steps: 8, LoRAs: []config.LoRA{{Path: "/a", Scale: 0.7}}, Color: "teal"},
+		"final": {Model: "full", Steps: 40, GuidanceScale: &g, NegativePrompt: "blurry", Color: "purple"},
+	}
+	s.cfg().Default = "draft"
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _, _ := st.CreatePrompt(f.ID, "a cook", "edit")
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cook"}, "config": {"draft"}, "seeds": {"7, 8, 9"}, "size": {"512x384"}}), 200)
+	drain(s)
+	imgs, _ := st.Images(p.ID)
+	a, b, x := imgs[2], imgs[1], imgs[0]
+	flag := func(id int64, want string) { t.Helper(); must(t, c.act("/images/"+itoa(id)+"/flag", nil), 200, want) }
+
+	// The strip has the flags and the colour of the model.
+	must(t, c.get("/"+q), 200, `class="mstrip mc-teal"`, `<i class="flag" data-flag="`+itoa(a.ID)+`"`)
+	must(t, c.get("/col/status"), 200, `href="/?queue" hx-boost="true">Queue</a>`)
+	flag(a.ID, "1")
+	flag(b.ID, "1")
+	flag(x.ID, "1")
+	flag(x.ID, "0")
+	flag(x.ID, "1")
+	must(t, c.get("/"+q), 200, `<i class="flag on" data-flag="`+itoa(a.ID)+`"`)
+	must(t, c.get("/col/status"), 200, `href="/?flagged" hx-boost="true">Flagged<span class="qflags" title="3 flagged images">`)
+	if n := drain(s); n != 0 {
+		t.Fatalf("flags ran: %d", n)
+	}
+
+	// In the order flagged; dragged into another.
+	order := func(want ...int64) {
+		t.Helper()
+		got, _ := st.Flagged()
+		ids := make([]int64, len(got))
+		for i, g := range got {
+			ids[i] = g.ID
+		}
+		if !eqInts(ids, want) {
+			t.Errorf("order %v, want %v", ids, want)
+		}
+	}
+	order(a.ID, b.ID, x.ID)
+	must(t, c.act("/flags/move", url.Values{"image": {itoa(x.ID)}, "index": {"0"}}), 204)
+	order(x.ID, a.ID, b.ID)
+
+	// Deleting an image takes its flag along; Undo brings it back in its place.
+	undo, err := st.DeleteImage(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order(x.ID, b.ID)
+	if err := st.UndoDelete(undo); err != nil {
+		t.Fatal(err)
+	}
+	order(x.ID, a.ID, b.ID)
+
+	// The page.
+	body := must(t, c.get("/?flagged"), 200, `id="flagpage"`, `hx-get="/dlg/flags/remake"`,
+		`hx-get="/dlg/collect?id=`+itoa(x.ID)+`&amp;id=`+itoa(a.ID)+`&amp;id=`+itoa(b.ID)+`"`, `href="/?folder=`+itoa(f.ID)+`&amp;image=`)
+	if strings.Contains(body, `id="strip"`) {
+		t.Error("history on the Flagged page")
+	}
+	must(t, c.get("/?queue"), 200, `id="qpage"`, "Nothing waiting.")
+
+	// Remove all flags, and Undo.
+	must(t, c.act("/flags/clear", nil), 200, "3 flags removed.", `{"ids":"`+itoa(x.ID)+","+itoa(a.ID)+","+itoa(b.ID)+`"}`)
+	order()
+	must(t, c.get("/col/flagged?flagged"), 200, "Nothing flagged.")
+	must(t, c.act("/flags/restore", url.Values{"ids": {itoa(x.ID) + "," + itoa(a.ID) + "," + itoa(b.ID)}}), 200, "Flagged again.")
+	order(x.ID, a.ID, b.ID)
+
+	// Make them again with another model, in their order; the flags stay if asked.
+	must(t, c.get("/dlg/flags/remake"), 200, "Regenerate 3 flagged images", `data-remember="mig.remake"`, `<option>final</option>`, `name="unflag" value="1" checked`, "Queue 3 images")
+	if rec := c.act("/flags/remake", url.Values{"config": {"nope"}}); rec.Code != 400 {
+		t.Errorf("unknown model: %d", rec.Code)
+	}
+	must(t, c.act("/queue/clear", nil), 204)
+	must(t, c.act("/flags/remake", url.Values{"config": {"final"}}), 204)
+	order(x.ID, a.ID, b.ID)
+	must(t, c.act("/queue/clear", nil), 204)
+	if rec := c.act("/flags/remake", url.Values{"config": {"final"}, "unflag": {"1"}}); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 3 images in the background.") {
+		t.Errorf("remake: %d %v", rec.Code, rec.Header())
+	}
+	order()
+	fake.reqs = nil
+	if n := drain(s); n != 3 {
+		t.Fatalf("ran %d", n)
+	}
+	for i, r := range fake.reqs {
+		if r.Model != "full" || r.Steps != 40 || r.GuidanceScale == nil || *r.GuidanceScale != 4 || r.NegativePrompt != "blurry" ||
+			r.Seed != []int64{9, 7, 8}[i] || r.Size != "512x384" || r.Prompt != "a cook" || len(r.LoRAPaths) != 1 || r.LoRAScales[0] != 0.7 {
+			t.Errorf("%d: %+v", i, r)
+		}
+	}
+	imgs, _ = st.Images(p.ID)
+	if m := imgs[0]; m.ConfigName != "final" || m.Model != "full" || m.Origin != "replay" || m.VersionID != a.VersionID || m.Steps != 40 {
+		t.Errorf("recorded %+v", m)
+	}
+	must(t, c.get("/"+q), 200, `class="mstrip mc-purple"`)
+}
+
+func eqInts(a, b []int64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

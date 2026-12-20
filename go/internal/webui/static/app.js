@@ -10,7 +10,7 @@
 // answer older than the event: such a region refetches once more after
 // its swap (see "missed" below). Nothing here
 // runs on a timer: new live UI must listen to a hub event.
-var TOPICS = ['job', 'queue', 'images', 'seen', 'prompts', 'ai'];
+var TOPICS = ['job', 'queue', 'images', 'seen', 'prompts', 'ai', 'flags'];
 var es = null, esOpened = false, esRetry = null;
 var loading = {}, missed = {};
 function fire(topic, data) {
@@ -413,7 +413,7 @@ function pick(a, range) {
   syncPicking();
 }
 // The images of the history, or of the collection shown instead.
-function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile')); }
+function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile, #flagged .ctile')); }
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-seldone]')) clearPicks();
   else if (e.target.closest('[data-seldelete], [data-selcollect]') && picking.ids.length) {
@@ -632,7 +632,9 @@ function clearDrop() {
   });
 }
 // zone is where on target the pointer is: before | after | into.
-function isPage(kind) { return kind === 'cimage' || kind === 'simage'; }
+function isPage(kind) { return kind === 'cimage' || kind === 'simage' || kind === 'fimage'; }
+// The tiles the dragged one is dropped among: the flagged images, or the collection.
+function pageBox() { return document.getElementById(drag && drag.kind === 'fimage' ? 'flagged' : 'collection'); }
 function isItem(kind) { return kind === 'prompt' || kind === 'collection'; }
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
@@ -657,15 +659,15 @@ function dropTarget(e) {
 // oneColumn: the images of the collection are under each other, so they are dropped
 // above or below one, not beside it.
 function oneColumn() {
-  var all = document.querySelectorAll('#collection .ctile');
+  var box = pageBox(), all = box ? box.querySelectorAll('.ctile') : [];
   return all.length > 0 && Array.prototype.every.call(all, function (x) { return x.offsetLeft === all[0].offsetLeft; }) &&
-    all[0].offsetWidth * 2 > document.querySelector('#collection .ctiles').clientWidth;
+    all[0].offsetWidth * 2 > (box.classList.contains('ctiles') ? box : box.querySelector('.ctiles')).clientWidth;
 }
 // pageTarget: the image of the collection under the pointer, or beside a gap the
 // nearest one; below them all the last. An empty collection itself.
 function pageTarget(e) {
-  var c = e.target.closest('#collection');
-  if (!c || !c.dataset.collection) return null;
+  var c = e.target.closest(drag.kind === 'fimage' ? '#flagged' : '#collection');
+  if (!c || drag.kind !== 'fimage' && !c.dataset.collection) return null;
   var all = Array.prototype.slice.call(c.querySelectorAll('.ctile')), t = e.target.closest('.ctile'), best = Infinity;
   if (!all.length) return c;
   if (!t && all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) t = all[all.length - 1];
@@ -725,6 +727,8 @@ document.addEventListener('drop', function (e) {
     }
     if (String(parent) === d.id) return;
     post('/folders/' + d.id + '/move', { parent: parent, index: index });
+  } else if (d.kind === 'fimage') {
+    post('/flags/move', { image: d.id, index: siblingIndex('#flagged .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
       { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });
@@ -1600,7 +1604,8 @@ document.addEventListener('keydown', function (e) {
   if (!document.querySelector('.ctile, .stile') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (document.querySelector('dialog[open], :popover-open') || e.target.closest('input, textarea, select, button, a')) return;
   var all = thumbs(), t = e.target.closest('.ctile'), next = null;
-  if (e.key === ' ' || e.key === 'Enter' && t) openPages(t || all[0]);
+  if ((e.key === ' ' || e.key === 'Enter') && document.getElementById('flagged')) { if (t) t.querySelector('.cbar a').click(); }
+  else if (e.key === ' ' || e.key === 'Enter' && t) openPages(t || all[0]);
   else if (e.key === '+' || e.key === '=' || e.key === '-') setTile(tileSize() + (e.key === '-' ? -40 : 40));
   else if ((e.key === 'Delete' || e.key === 'Backspace') && t) {
     if (e.repeat) return;
@@ -2020,18 +2025,18 @@ document.addEventListener('change', function (e) {
   dismissAds(false); // who ticks it wants to see them
 });
 
-// The flag in the top right corner of an image (or F on the selected one) marks it to be
-// made again later with another image model (the queue page, Flagged). It acts before
-// the image's own click, which would open it.
-function toggleMark(m) {
-  var id = m.dataset.mark;
-  fetch('/images/' + id + '/mark', {
+// The flag in the top right corner of an image (or F on the selected one) puts it on
+// the Flagged page, or takes it off. It acts before the image's own click, which would
+// open it.
+function toggleFlag(m) {
+  var id = m.dataset.flag;
+  fetch('/images/' + id + '/flag', {
     method: 'POST', credentials: 'same-origin',
     headers: { 'X-CSRF-Token': document.body.dataset.csrf }
   }).then(function (r) {
     return r.text().then(function (t) {
       if (!r.ok) { toast(t.trim() || 'Marking failed'); return; }
-      document.querySelectorAll('[data-mark="' + id + '"]').forEach(function (x) {
+      document.querySelectorAll('[data-flag="' + id + '"]').forEach(function (x) {
         x.classList.toggle('on', t === '1');
         x.setAttribute('aria-checked', String(t === '1'));
       });
@@ -2039,11 +2044,11 @@ function toggleMark(m) {
   }, function () { toast('sloppator is not reachable.'); });
 }
 document.addEventListener('click', function (e) {
-  var m = e.target.closest && e.target.closest('[data-mark]');
+  var m = e.target.closest && e.target.closest('[data-flag]');
   if (!m) return;
   e.preventDefault();
   e.stopPropagation();
-  toggleMark(m);
+  toggleFlag(m);
 }, true);
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'f' && e.key !== 'F' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
@@ -2051,21 +2056,22 @@ document.addEventListener('keydown', function (e) {
   if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
   var d = document.getElementById('dlg');
   if (d && d.open) return;
-  var m = document.querySelector('#strip .thumb.on [data-mark]');
-  if (m) { e.preventDefault(); toggleMark(m); }
+  var m = document.querySelector('#strip .thumb.on [data-flag]');
+  if (m) { e.preventDefault(); toggleFlag(m); }
 });
-// A select with data-remember keeps its choice in this browser.
+// A select or checkbox with data-remember keeps its choice in this browser.
 function rememberSelects() {
-  document.querySelectorAll('select[data-remember]:not([data-remembered])').forEach(function (s) {
+  document.querySelectorAll('[data-remember]:not([data-remembered])').forEach(function (s) {
     s.dataset.remembered = '1';
     try {
       var v = localStorage.getItem(s.dataset.remember);
-      if (v && Array.prototype.some.call(s.options, function (o) { return o.value === v; })) s.value = v;
+      if (s.type === 'checkbox') { if (v) s.checked = v === '1'; }
+      else if (v && Array.prototype.some.call(s.options, function (o) { return o.value === v; })) s.value = v;
     } catch (_) {}
   });
 }
 document.addEventListener('change', function (e) {
   var s = e.target;
-  if (s.matches && s.matches('select[data-remember]')) try { localStorage.setItem(s.dataset.remember, s.value); } catch (_) {}
+  if (s.matches && s.matches('[data-remember]')) try { localStorage.setItem(s.dataset.remember, s.type === 'checkbox' ? (s.checked ? '1' : '0') : s.value); } catch (_) {}
 });
 ['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, rememberSelects); });

@@ -112,7 +112,7 @@ type queueView struct {
 	Waiting  int // how many of the prompt's are queued, also those not in Prompt
 	More     int // how many of them are not in Prompt
 	Failures int // recent failures shown
-	Marked   int // images waiting to be started by hand
+	Flagged  int // flagged images, shown beside the queue
 }
 
 // jobItems labels jobs with their prompts (one lookup per prompt).
@@ -189,7 +189,7 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	for _, n := range q.Counts {
 		q.Total += n
 	}
-	if q.Marked, err = s.st.MarkedCount(); err != nil {
+	if q.Flagged, err = s.st.FlaggedCount(); err != nil {
 		return nil, err
 	}
 	if promptID != 0 {

@@ -102,6 +102,13 @@ CREATE INDEX images_prompt  ON images(prompt_id, id);
 CREATE INDEX images_version ON images(prompt_version_id);
 CREATE INDEX images_unseen  ON images(prompt_id) WHERE seen = 0;
 
+-- Flagged images, in an order of the user's: the Flagged page, to act on all at once.
+CREATE TABLE flags (
+    image_id INTEGER PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL               -- gaps are fine
+);
+CREATE INDEX flags_order ON flags(position);
+
 -- Collections: images of any prompts in reading order, to tell a story. Items
 -- of a folder beside its prompts. An image is in one at most once.
 CREATE TABLE collections (
@@ -129,12 +136,12 @@ CREATE TABLE jobs (
     lane        TEXT    NOT NULL            -- what it is and where it queues, run in this order:
                 CHECK (lane IN ('chat','priority','background')),  -- chat = AI job; priority/background = image job
     state       TEXT    NOT NULL DEFAULT 'queued'
-                CHECK (state IN ('marked','queued','running','done','failed','cancelled')),  -- marked: waits until started by hand
+                CHECK (state IN ('queued','running','done','failed','cancelled')),
     position    REAL    NOT NULL,           -- order within the lane; REAL so a move is one UPDATE
     prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
     params      TEXT    NOT NULL CHECK (json_valid(params)),
     -- priority/background: {"version_id","config_name","size","seed"} (generate), or
-    --        {"source_image_id","origin":"replay","seed"?,"config_name"?} or
+    --        {"source_image_id","origin":"replay","seed"?,"config_name"?} or  (config_name: made again with another model)
     --        {"source_image_id","origin":"upscale","size","strength"}
     -- chat:                {"task":"write|improve|describe","request","base_version_id","image_id"|"upload"}
     error       TEXT,
