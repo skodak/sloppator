@@ -135,8 +135,8 @@ a click in the history (there is no other way back: "Hide image" takes its whole
 and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and version
 notes take a request's first line, so start one with a short line.
 
-**Generating.** Seeds are random or typed; a typed seed stays until cleared, to
-compare versions. "Advanced" changes steps, guidance, the negative
+**Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
+browser tab closes (`sessionStorage`, as the Ask field), to compare versions. "Advanced" changes steps, guidance, the negative
 prompt or LoRA strengths for the next images only (`gen.Override`, stored with the job);
 they apply while it is ticked, until another model is chosen, and can be saved as a new image model.
 ⓘ under an image lists all it was made from, and what its image model has now where that

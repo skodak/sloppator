@@ -1007,7 +1007,26 @@ function syncCount() {
   var s = document.getElementById('gseeds'), c = document.getElementById('gcount');
   if (s && c) c.hidden = s.value.trim() !== '';
 }
-document.addEventListener('input', function (e) { if (e.target.id === 'gseeds') syncCount(); });
+document.addEventListener('input', function (e) { if (e.target.id === 'gseeds') { syncCount(); keepSeeds(); } });
+// Typed seeds stay with their prompt until the browser tab closes, as the Ask field does.
+var seeds = {}; // by prompt id
+try { seeds = JSON.parse(sessionStorage.getItem('mig.seeds')) || {}; } catch (_) {}
+function seedPrompt() { var ed = editor(); return ed && ed.id.replace('editor-', ''); }
+function keepSeeds(id, text) {
+  if (id === undefined) { var f = document.getElementById('gseeds'); id = seedPrompt(); text = f && f.value.trim(); }
+  if (!id) return;
+  if (text) seeds[id] = text;
+  else delete seeds[id];
+  try { sessionStorage.setItem('mig.seeds', JSON.stringify(seeds)); } catch (_) {}
+}
+function refillSeeds() {
+  var f = document.getElementById('gseeds'), id = seedPrompt();
+  if (!f || f.value || !id || !seeds[id]) return;
+  f.value = seeds[id];
+  syncCount();
+}
+['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSeeds); });
+refillSeeds();
 // Settings. The folder one came from opens with the prompt that was open in it; a form with changes asks before they
 // are lost (capture phase: before htmx follows a link).
 function keepPlace() {
@@ -1097,7 +1116,7 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-seed], [data-seedclear]');
   if (!b) return;
   var s = document.getElementById('gseeds');
-  if (s) { s.value = b.dataset.seed || ''; syncCount(); s.focus(); }
+  if (s) { s.value = b.dataset.seed || ''; syncCount(); keepSeeds(); s.focus(); }
 });
 document.addEventListener('keydown', function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -1633,10 +1652,10 @@ document.addEventListener('htmx:beforeRequest', function (e) {
 // A new prompt can get the number of a deleted one, but not its text.
 document.addEventListener('htmx:beforeOnLoad', function (e) {
   var to = /[?&]prompt=(\d+)/.exec(e.detail.xhr.getResponseHeader('HX-Redirect') || '');
-  if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) keepAsk(to[1], '');
+  if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) { keepAsk(to[1], ''); keepSeeds(to[1], ''); }
 });
 document.addEventListener('submit', function (e) {
-  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); } catch (_) {}
+  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); } catch (_) {}
 });
 // The cursor outlives a refresh of the bar, which any AI job can cause.
 var typed = null;
