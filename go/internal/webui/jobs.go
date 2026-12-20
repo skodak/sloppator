@@ -589,7 +589,7 @@ type redrawDialog struct {
 	Guidance string       // of the image, "" = the model's own
 	W, H     string       // of the image, to start a custom size from
 	Sizes    []redrawSize // the list, without the image's own
-	Pick     string       // what was clicked: "model" gets the focus, "lora" opens Regenerate
+	Pick     string       // what was clicked: "model" gets the focus, "lora" and "settings" open Generate image
 }
 
 // redrawSize is a size to redraw in; one of another shape cuts off edges.

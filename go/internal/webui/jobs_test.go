@@ -567,6 +567,10 @@ func TestRegenerate(t *testing.T) {
 		t.Error("LoRAs offered without LoRAs")
 	}
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate">`, "Shuffle the order", `name="lstrength" value="1">`, `name="steps" value="8"`)
+	if body := must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=settings"), 200, `value="regenerate" checked>`, `name="steps" value="8" autofocus`, `name="lstrength" value="1">`); strings.Contains(body, `required autofocus aria-label="How many images"`) {
+		t.Error("two fields focused")
+	}
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&image="+itoa(src.ID)), 200, `hx-get="/dlg/image/`+itoa(src.ID)+`/redraw?pick=settings"`, ">8 steps</button>")
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=lora"), 200, `value="regenerate" checked>`, `data-how="redraw" hidden disabled>`, `data-how="regenerate">`, `name="lstrength" value="1" checked>`)
 	to := "/images/" + itoa(src.ID) + "/upscale"
 	form := func(more ...string) url.Values {

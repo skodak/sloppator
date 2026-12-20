@@ -2075,3 +2075,22 @@ document.addEventListener('change', function (e) {
   if (s.matches && s.matches('[data-remember]')) try { localStorage.setItem(s.dataset.remember, s.type === 'checkbox' ? (s.checked ? '1' : '0') : s.value); } catch (_) {}
 });
 ['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, rememberSelects); });
+
+// The column of the × is as wide as the icons beside the picture, which take more columns
+// as the height shrinks: the picture stays in the middle.
+// Measured by the icons themselves: the box of a grid that flows into columns can be wider.
+var toolsSeen = null, toolsObs = window.ResizeObserver ? new ResizeObserver(function () {
+  var t = document.querySelector('#stage .stagetools');
+  if (!t) return;
+  var left = t.getBoundingClientRect().left, w = 44;
+  Array.prototype.forEach.call(t.children, function (c) { if (c.offsetWidth) w = Math.max(w, c.getBoundingClientRect().right - left); });
+  document.documentElement.style.setProperty('--toolw', Math.round(w) + 'px');
+}) : null;
+function watchTools() {
+  var t = document.querySelector('#stage .stagearea');
+  if (!toolsObs || t === toolsSeen) return;
+  if (toolsSeen) toolsObs.unobserve(toolsSeen);
+  toolsSeen = t;
+  if (t) toolsObs.observe(t);
+}
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, watchTools); });

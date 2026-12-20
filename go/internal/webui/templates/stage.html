@@ -1,9 +1,8 @@
 {{define "stage"}}<div id="stage" class="stagewrap" hx-get="/col/stage" hx-trigger="mig:images from:body" hx-swap="outerHTML">
 {{with .Image}}{{$start := eq .Origin "start"}}{{$drawn := not (or $start (eq .Origin "edit"))}}
-  <div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="image {{.UUID}}"></a></div>
-  <div class="meta">
-    {{/* First, away from the image's other actions. */}}
-    {{if not $start}}<button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this image… (Delete key)">🗑</button>{{end}}
+  <div class="stagearea">
+  {{/* Big icons beside the picture, top to bottom; delete alone at the bottom. */}}
+  <div class="stagetools">
     <button type="button" class="fav" aria-pressed="{{.Favorite}}" hx-post="/images/{{.ID}}/favorite?{{($.Sel.WithImage .ID).Query}}"
       hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-target="#stage" hx-swap="outerHTML" title="{{if .Favorite}}This is the prompt's tile image: click to go back to the newest one{{else}}Use this image as the prompt's tile{{end}}" aria-label="Prompt tile image">{{if .Favorite}}★{{else}}☆{{end}}</button>
     <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">⤓</a>
@@ -11,6 +10,13 @@
     <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "stackicon"}}</button>
     {{if not $start}}<button type="button" class="dl" hx-post="/images/{{.ID}}/edit" hx-swap="none" title="Edit this image: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this image in a new prompt">✎</button>{{end}}
     <button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/info" hx-target="#dlgbody" hx-swap="innerHTML" title="All about this image: settings and prompt…" aria-label="About this image">ⓘ</button>
+    <span class="sp"></span>
+    {{if not $start}}<button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this image… (Delete key)">🗑</button>{{end}}
+  </div>
+  <div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="image {{.UUID}}"></a></div>
+  <div class="stageright"><button type="button" class="imgclose" data-imgtoggle title="Hide the image, to make room for the editor; a click on any image in the history shows it again" aria-label="Hide the image">×</button></div>
+  </div>
+  <div class="meta">
     {{/* Then the order of the line with Generate. Edits are not redrawn. */}}
     {{if $start}}<span>Start image</span><span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{else}}
     <button type="button" class="info" hx-get="/dlg/version/{{.VersionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageVer}}</button>
@@ -18,12 +24,12 @@
     <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#dlgbody" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>{{else}}<span title="{{.Model}}"{{with index $.Colors .ConfigName}} class="mpill mc-{{.}}"{{end}}>{{.ConfigName}}</span>
     <span>{{.Size}}</span>{{end}}
     <button type="button" class="seed" data-seed="{{.Seed}}" title="Use this seed for the next Generate">seed {{.Seed}}</button>
-    {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}{{with .NegativePrompt}}<span title="Negative prompt: {{.}}">negative</span>{{end}}
+    {{if $drawn}}{{$gen := printf "/dlg/image/%d/redraw?pick=settings" .ID}}{{if .Steps}}<button type="button" class="info" hx-get="{{$gen}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Generate again with other steps, guidance or negative prompt…">{{.Steps}} steps</button>{{end}}{{if .GuidanceScale}}<button type="button" class="info" hx-get="{{$gen}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Generate again with other steps, guidance or negative prompt…">cfg {{deref .GuidanceScale}}</button>{{end}}{{with .NegativePrompt}}<button type="button" class="info" hx-get="{{$gen}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Negative prompt: {{.}}">negative</button>{{end}}
+    {{else}}{{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}{{with .NegativePrompt}}<span title="Negative prompt: {{.}}">negative</span>{{end}}{{end}}
     {{if and .LoRAs $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=lora" hx-target="#dlgbody" hx-swap="innerHTML" title="Generate again with other LoRA strengths… ({{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}})">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</button>{{end}}
     <span>{{secs .Duration}}</span><span>{{when .CreatedAt}}</span>
     {{if eq .Origin "upscale"}}<span>redrawn</span>{{else if eq .Origin "replay"}}<span>regenerated</span>{{end}}{{end}}
     {{with $.Base}}{{if eq .ID $.Image.ID}}<span class="isbase" title="Edit changes this image">✎ Edits start here</span>{{else}}<button type="button" class="act" hx-post="/images/{{$.Image.ID}}/base?{{($.Sel.WithImage $.Image.ID).Query}}" hx-target="#stage" hx-swap="outerHTML" title="The next edits start from this image">Edit this one next</button>{{end}}{{end}}
-    <button type="button" class="imgtoggle" data-imgtoggle title="Make room for the editor; a click on any image in the history shows it again">Hide image</button>
   </div>
 {{else}}
   <div class="stage empty">No images yet.</div>

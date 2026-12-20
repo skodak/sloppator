@@ -144,7 +144,7 @@ the Ask field, to be changed before sending. Those for edits are finished instru
 go into the editor, below what is there, with the first [part] selected to type over it. A
 file from before there were types counts as all prompts, and is rewritten only by Save. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
 leaves the ready-made ones out, there and on that page, never "Describe image". Ask hides the image, to make room for the answer; it stays hidden until
-a click in the history (there is no other way back: "Hide image" takes its whole line). "Describe image" leaves it. A discarded or failed request comes back into it,
+a click in the history (there is no other way back: the × that hides it stands beside it). "Describe image" leaves it. A discarded or failed request comes back into it,
 and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and version
 notes take a request's first line, so start one with a short line.
 
@@ -153,7 +153,7 @@ browser tab closes (`sessionStorage`, as the Ask field), to compare versions. "A
 prompt or LoRA strengths for the next images only (`gen.Override`, stored with the job);
 they apply while it is ticked, until another model is chosen, and stay with the prompt
 as the seeds do, and can be saved as a new image model.
-ⓘ under an image lists all it was made from, and what its image model has now where that
+ⓘ beside an image lists all it was made from, and what its image model has now where that
 differs. The selector beside Generate draws an older revision as it is and leaves
 the editor alone; the button then names it, and typing goes back to "latest". Image models have
 no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
@@ -168,7 +168,7 @@ expressions, hair and other small details, or random seeds, which the user finds
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
 images. "rev7" beside them shows the text; "Copy to clipboard" is for
 pasting it into this or a new prompt. The other half of the dialog, "Generate image" (a click on
-"LoRA ×…" opens it), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
+"LoRA ×…", the steps, guidance or "negative" opens it), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
 scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away or (off by
 default) in another order, and other steps, guidance or negative prompt. The new images belong to
 the image's revision, so they pile up beside it in the history, however old it is. It refuses what
@@ -236,7 +236,7 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   opens. Save shows once something is changed, and leaving asks. The folder one came from
   opens with the prompt that was open in it.
 - "+ Edit image" opens a page that asks for the image: a file, or one of the 24 looked at
-  last (`viewed_at`, not part of `Stamp`). ✎ under an image skips it: a new edit with that image, last in the folder.
+  last (`viewed_at`, not part of `Stamp`). ✎ beside an image skips it: a new edit with that image, last in the folder.
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
   The page says in red that real people must have given their permission: keep it visible.
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
@@ -253,7 +253,7 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   lays the stage over everything but the history, until a click on it, Esc or another
   double click on the same image. Space does both, outside text fields. Dragged down
   or up, the picture gets bigger or smaller, as with the divider. The white beside it
-  does nothing. ↗ under it opens it in a new window: as the click did that, it was
+  does nothing. ↗ beside it opens it in a new window: as the click did that, it was
   easy to close both windows by accident.
 - Other adding and rare actions live in ⋮ menus, not in headings. A menu is the
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
@@ -273,6 +273,10 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   kept per browser), nothing between them. The mouse can pull it, for a poor wheel
   over a remote desktop. A tile, Space or Enter opens whichever
   of the two was used last.
+- The actions on the image on the stage are big icons at its left, top to bottom and in more
+  columns where the height runs out (a grid), delete in the bottom left corner; the picture
+  can still be made small; a big × at its top right hides it. Below it a line of what it was
+  made from, each part a link.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they
   have nothing to do.
 - "Show changes" compares the editor with the current version, whitespace
