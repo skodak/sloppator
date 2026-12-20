@@ -16,7 +16,7 @@
     <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#dlgbody" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>
     <button type="button" class="seed" data-seed="{{.Seed}}" title="Use this seed for the next Generate">seed {{.Seed}}</button>
     {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}{{with .NegativePrompt}}<span title="Negative prompt: {{.}}">negative</span>{{end}}
-    {{if .LoRAs}}<span title="{{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}}">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</span>{{end}}
+    {{if .LoRAs}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=lora" hx-target="#dlgbody" hx-swap="innerHTML" title="Regenerate with other LoRA strengths… ({{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}})">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</button>{{end}}
     <span>{{secs .Duration}}</span><span>{{when .CreatedAt}}</span>
     {{if ne .Origin "generate"}}<span>{{if eq .Origin "upscale"}}redrawn{{else}}regenerated{{end}}</span>{{end}}
     <button type="button" class="imgtoggle" data-imgtoggle title="Make room for the editor; a click on any image in the history shows it again">Hide image</button>

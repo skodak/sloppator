@@ -466,7 +466,7 @@ type redrawDialog struct {
 	Image store.Image
 	W, H  string   // of the image, to start a custom size from
 	Sizes []string // bigger ones
-	Pick  string   // "model" when the click was on the model: the focus goes there
+	Pick  string   // what was clicked: "model" gets the focus, "lora" opens Regenerate
 }
 
 func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {

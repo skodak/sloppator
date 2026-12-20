@@ -284,7 +284,7 @@ func TestBulkImageDelete(t *testing.T) {
 	if err := st.AddImage(lo, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.get("/col/stage"+q+"&image="+itoa(lo.ID)), 200, `<span title="/l/a ×1, /l/b ×0.8">LoRA ×1×0.8</span>`)
+	must(t, c.get("/col/stage"+q+"&image="+itoa(lo.ID)), 200, `(/l/a ×1, /l/b ×0.8)">LoRA ×1×0.8</button>`)
 	if _, err := st.DeleteImage(lo.ID); err != nil {
 		t.Fatal(err)
 	}

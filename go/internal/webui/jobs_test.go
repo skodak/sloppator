@@ -569,6 +569,8 @@ func TestRegenerate(t *testing.T) {
 		t.Error("offered without LoRAs")
 	}
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate"`, "Shuffle the order")
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=lora"), 200, `value="regenerate" checked>`, `data-how="redraw" hidden disabled>`, `data-how="regenerate">`)
+	must(t, c.get("/dlg/image/"+itoa(plain.ID)+"/redraw?pick=lora"), 200, `<fieldset class="plain" data-how="redraw">`)
 	to := "/images/" + itoa(src.ID) + "/upscale"
 	form := func(more ...string) url.Values {
 		u := url.Values{"how": {"regenerate"}, "rcount": {"4"}}
