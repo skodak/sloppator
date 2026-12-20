@@ -154,11 +154,13 @@ variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which 
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
 images. "rev7" beside them shows the text; "Copy to clipboard" is for
-pasting it into this or a new prompt. The other half of the dialog, for images with
-LoRAs (a click on "LoRA ×…" opens it), is Regenerate (`replay` with `loras`, `gen/shuffle.go`): the stored request from
-scratch, same seed, with LoRA strengths up to ±0.4 away or (off by default) in another order, to
-get the picture without its one flaw. Tested 2026-12-20: the composition holds even
-at ±0.2; for the user ±0.1 changed a smile and ±0.4, the default, gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
+pasting it into this or a new prompt. The other half of the dialog, "Generate image" (a click on
+"LoRA ×…" opens it), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
+scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away or (off by
+default) in another order, and other steps, guidance or negative prompt. The new images belong to
+the image's revision, so they pile up beside it in the history, however old it is. It refuses what
+would only repeat the picture. LoRAs, tested 2026-12-20: the composition holds even
+at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
 request) has a route but no button: it confused people.
 
 **Showing the result.** The image of Generate or "Request edit" comes to the stage by

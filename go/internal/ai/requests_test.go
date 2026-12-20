@@ -8,7 +8,7 @@ import (
 
 func TestRequests(t *testing.T) {
 	all, err := ParseRequests(BuiltinRequests())
-	if err != nil || len(all.Prompts) != 5 || len(all.Edits) != 6 {
+	if err != nil || len(all.Prompts) != 6 || len(all.Edits) != 6 {
 		t.Fatalf("built-in: %d %d %v", len(all.Prompts), len(all.Edits), err)
 	}
 	for _, r := range all.Prompts {

@@ -94,20 +94,25 @@
 <button type="button" hx-post="/undo/{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
 
 {{define "redrawdialog"}}{{with .Dialog}}{{$d := .}}
-{{$re := and .Image.LoRAs (eq .Pick "lora")}}
+{{$re := eq .Pick "lora"}}
 <form class="dlgform lottery" hx-post="/images/{{.Image.ID}}/upscale" hx-swap="none">
   <h2>Try your luck - image redraw lottery</h2>
-  {{if .Image.LoRAs}}<div><span class="seg" role="radiogroup" aria-label="How">
+  <div><span class="seg" role="radiogroup" aria-label="How">
     <label><input type="radio" name="how" value="redraw"{{if not $re}} checked{{end}}>Redraw this picture</label>
-    <label><input type="radio" name="how" value="regenerate"{{if $re}} checked{{end}}>Regenerate with the same seed</label>
+    <label><input type="radio" name="how" value="regenerate"{{if $re}} checked{{end}}>Generate image</label>
   </span></div>
-  <fieldset class="plain" data-how="regenerate"{{if not $re}} hidden disabled{{end}}>
-    <p>Made from scratch once more, with the same text, seed, size and settings, only with the LoRAs changed at random. For the good one with one hand too many.</p>
-    <div class="vary"><input type="number" name="rcount" value="10" min="1" max="50" required{{if $re}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
-    <div class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1" checked> Change LoRA strengths by up to ±</label>
+  <fieldset class="plain again" data-how="regenerate"{{if not $re}} hidden disabled{{end}}>
+    <p>Made from scratch once more from the same text and size, with what you change here. For the good one with one hand too many, or to see what more steps do.</p>
+    <div class="vary"><input type="number" name="rcount" value="1" min="1" max="50" required{{if $re}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
+    <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1" checked> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
+    {{if .Image.LoRAs}}<div class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1"{{if $re}} checked{{end}}> Change LoRA strengths by up to ±</label>
       <input name="lspread" value="0.4" size="5" inputmode="decimal" autocomplete="off" aria-label="Biggest change of a strength"> <span class="hint">0.1: another smile. 0.4: another person, similar pose.</span></div>
-    {{if gt (len .Image.LoRAs) 1}}<label class="chk"><input type="checkbox" name="lorder" value="1"> Shuffle the order of LoRAs</label>{{end}}
-  </fieldset>{{end}}
+    {{if gt (len .Image.LoRAs) 1}}<label class="chk"><input type="checkbox" name="lorder" value="1"> Shuffle the order of LoRAs</label>{{end}}{{end}}
+    <div class="setline"><label>Steps <input name="steps" value="{{with .Image.Steps}}{{.}}{{end}}" size="6" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
+      <label>Guidance <input name="guidance" value="{{.Guidance}}" size="6" inputmode="decimal" autocomplete="off" placeholder="model's own"></label></div>
+    <label>Negative prompt <textarea name="negative" rows="2" spellcheck="false" placeholder="none">
+{{.Image.NegativePrompt}}</textarea></label>
+  </fieldset>
   <fieldset class="plain" data-how="redraw"{{if $re}} hidden disabled{{end}}>
   {{/* Every model is here as a token with its checkbox; app.js shows the
        ticked ones, the field adds others. One image for each. */}}
@@ -144,7 +149,7 @@
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
-    <button class="go"><span data-how="redraw"{{if $re}} hidden{{end}}>Redraw</span>{{if .Image.LoRAs}}<span data-how="regenerate"{{if not $re}} hidden{{end}}>Regenerate</span>{{end}}</button>
+    <button class="go"><span data-how="redraw"{{if $re}} hidden{{end}}>Redraw</span><span data-how="regenerate"{{if not $re}} hidden{{end}}>Generate</span></button>
   </div>
 </form>
 {{end}}{{end}}

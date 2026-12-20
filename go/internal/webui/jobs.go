@@ -48,10 +48,22 @@ func (j jobItem) What() string {
 	sp := j.Spec
 	switch sp.Origin {
 	case gen.Replay:
-		if len(sp.LoRAs) > 0 {
-			s := fmt.Sprintf("regenerate #%d, LoRA", sp.SourceImageID)
+		if len(sp.LoRAs) > 0 || sp.Settings != nil {
+			s := fmt.Sprintf("generate from #%d", sp.SourceImageID)
+			if sp.Seed != nil {
+				s += fmt.Sprintf(", seed %d", *sp.Seed)
+			}
+			if len(sp.LoRAs) > 0 {
+				s += ", LoRA"
+			}
 			for _, l := range sp.LoRAs {
 				s += " ×" + num(l.Scale)
+			}
+			if o := sp.Settings; o != nil {
+				s += fmt.Sprintf(", %s steps, guidance %s", orOwn(o.Steps > 0, strconv.Itoa(o.Steps)), orOwn(o.GuidanceScale != nil, numPtr(o.GuidanceScale)))
+				if o.NegativePrompt != "" {
+					s += ", negative prompt"
+				}
 			}
 			return s
 		}
@@ -550,12 +562,27 @@ func (s *Server) handleImageReplay(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func orOwn(ok bool, v string) string {
+	if ok {
+		return v
+	}
+	return "model's"
+}
+
+func numPtr(f *float64) string {
+	if f == nil {
+		return ""
+	}
+	return num(*f)
+}
+
 // redrawDialog asks for the size and model of a redraw.
 type redrawDialog struct {
-	Image store.Image
-	W, H  string       // of the image, to start a custom size from
-	Sizes []redrawSize // the list, without the image's own
-	Pick  string       // what was clicked: "model" gets the focus, "lora" opens Regenerate
+	Image    store.Image
+	Guidance string       // of the image, "" = the model's own
+	W, H     string       // of the image, to start a custom size from
+	Sizes    []redrawSize // the list, without the image's own
+	Pick     string       // what was clicked: "model" gets the focus, "lora" opens Regenerate
 }
 
 // redrawSize is a size to redraw in; one of another shape cuts off edges.
@@ -586,7 +613,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 			sizes = append(sizes, redrawSize{size, !gen.SameShape(size, img.Size)})
 		}
 	}
-	v.Dialog = redrawDialog{Image: img, W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick")}
+	v.Dialog = redrawDialog{Image: img, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick")}
 	s.render(w, http.StatusOK, "redrawdialog", v)
 }
 
@@ -648,37 +675,67 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 	return out, nil
 }
 
-// regenerateSpecs reads the other half of the redraw dialog: the request of img once
-// more, with the same seed and slightly different LoRAs.
-func regenerateSpecs(r *http.Request, img store.Image) ([]gen.Spec, error) {
-	if len(img.LoRAs) == 0 {
-		return nil, errors.New("This image was made without LoRAs.")
-	}
+// generateSpecs reads the other half of the redraw dialog: the request of img from
+// scratch once more, with the same seed or new ones, and other LoRAs or settings.
+func generateSpecs(r *http.Request, img store.Image) ([]gen.Spec, error) {
 	n, err := strconv.Atoi(r.Form.Get("rcount"))
 	if err != nil || n < 1 || n > 50 {
 		return nil, errors.New("Make 1 to 50 images.")
 	}
+	f := func(k string) string { return strings.TrimSpace(r.Form.Get(k)) }
+	var set gen.Settings
+	if set.Steps, err = parseSteps(f("steps")); err != nil {
+		return nil, err
+	}
+	if set.GuidanceScale, err = parseGuidance(f("guidance")); err != nil {
+		return nil, err
+	}
+	set.NegativePrompt = strings.ReplaceAll(f("negative"), "\r\n", "\n")
+	settings := &set
+	if set.Steps == img.Steps && set.NegativePrompt == img.NegativePrompt && sameGuidance(set.GuidanceScale, img.GuidanceScale) {
+		settings = nil
+	}
+	same := r.Form.Get("sameseed") != ""
 	order, spread := r.Form.Get("lorder") != "", 0.0
 	if r.Form.Get("lstrength") != "" {
 		if spread, err = number(r.Form.Get("lspread")); err != nil || spread < 0.001 || spread > 1 {
 			return nil, errors.New("Change the strengths by 0.001 to 1.")
 		}
 	}
-	if !order && spread == 0 {
-		return nil, errors.New("Tick what to change.")
+	shuffle := order || spread > 0
+	if shuffle && len(img.LoRAs) == 0 {
+		return nil, errors.New("This image was made without LoRAs.")
 	}
-	var loras []config.LoRA
-	for _, l := range img.LoRAs {
-		loras = append(loras, config.LoRA{Path: l.Path, Scale: l.Scale})
+	switch {
+	case same && !shuffle && settings == nil:
+		return nil, errors.New("With the same seed, change something, or it is the same picture again.")
+	case same && !shuffle && n > 1:
+		return nil, errors.New("With the same seed and LoRAs, every try gives the same picture: make one, or untick Same seed.")
+	}
+	loras := make([][]config.LoRA, n) // nil: the image's own
+	if shuffle {
+		var own []config.LoRA
+		for _, l := range img.LoRAs {
+			own = append(own, config.LoRA{Path: l.Path, Scale: l.Scale})
+		}
+		if loras = gen.ShuffleLoRAs(own, n, order, spread); len(loras) == 0 {
+			return nil, errors.New("There is no other order: change the strengths too.")
+		}
 	}
 	var out []gen.Spec
-	for _, ls := range gen.ShuffleLoRAs(loras, n, order, spread) {
-		out = append(out, gen.Spec{Origin: gen.Replay, SourceImageID: img.ID, LoRAs: ls})
-	}
-	if len(out) == 0 {
-		return nil, errors.New("There is no other order: change the strengths too.")
+	for _, ls := range loras {
+		sp := gen.Spec{Origin: gen.Replay, SourceImageID: img.ID, LoRAs: ls, Settings: settings}
+		if !same {
+			seed := gen.RandomSeed()
+			sp.Seed = &seed
+		}
+		out = append(out, sp)
 	}
 	return out, nil
+}
+
+func sameGuidance(a, b *float64) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // handleImageUpscale queues what the redraw dialog asks for: image-to-image from the
@@ -703,7 +760,7 @@ func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 	}
 	var specs []gen.Spec
 	if r.Form.Get("how") == "regenerate" {
-		specs, err = regenerateSpecs(r, img)
+		specs, err = generateSpecs(r, img)
 	} else {
 		specs, err = s.redrawSpecs(r, img, r.Form.Get("vary"))
 	}
@@ -794,14 +851,18 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 		e.Text = promise(len(specs), total, known)
 		out = append(out, e)
 	}
-	if len(img.LoRAs) > 0 { // from scratch, all the steps, unless it was a redraw itself
+	{ // from scratch, all the steps, unless it was a redraw itself
 		e := estimate{ID: "est-lora"}
-		if specs, err := regenerateSpecs(r, img); err != nil {
+		if specs, err := generateSpecs(r, img); err != nil {
 			if r.Form.Get("how") == "regenerate" {
 				e.Text = err.Error()
 			}
 		} else {
-			ts, err := s.st.Timings(img.Model, img.Steps, img.GuidanceScale, img.Origin == gen.Upscale)
+			steps, guidance := img.Steps, img.GuidanceScale
+			if o := specs[0].Settings; o != nil {
+				steps, guidance = o.Steps, o.GuidanceScale
+			}
+			ts, err := s.st.Timings(img.Model, steps, guidance, img.Origin == gen.Upscale)
 			if err != nil {
 				serverError(w, err)
 				return

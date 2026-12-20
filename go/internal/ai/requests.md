@@ -13,6 +13,11 @@ Fix contradictions.
 Go through the prompt and compare every statement with all the others: numbers (three boats, but only two described), time of day, weather and sky, light, colours, clothes, age, pose, what the hands do (in the pockets, but holding something), positions, framing, kind of picture. Where two can't both be true in one picture, keep the one that fits the rest better and change or delete the other.
 Unusual things are meant: they are no contradiction.
 
+## One paragraph per person
+
+Give each person one paragraph.
+The image model adds people when one person's description is spread over the prompt, and moves details from one to another. Start with how many people there are and who they are, such as "Two people: a young woman and an old man." Then give each person one paragraph with all about them: looks, clothes, pose, expression, what they do. Call each the same way every time. What one person does with or towards another goes into the paragraph of the one who does it. The scene itself (place, framing, camera, light, animals, things) is a paragraph without people. Say each thing once. Keep the wording: only move sentences and parts of them, and add no new person, detail or style.
+
 ## Fix the faces
 
 Make the faces clear.

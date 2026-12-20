@@ -52,6 +52,15 @@ type Spec struct {
 	Strength      *float64  `json:"strength,omitempty"`
 	// LoRAs are all LoRAs of a replay in their order, with their strengths.
 	LoRAs []config.LoRA `json:"loras,omitempty"`
+	// Settings replace those of the stored request in a replay.
+	Settings *Settings `json:"settings,omitempty"`
+}
+
+// Settings are all three at once: 0, nil and "" are the model's own.
+type Settings struct {
+	Steps          int      `json:"steps,omitempty"`
+	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
+	NegativePrompt string   `json:"negative_prompt,omitempty"`
 }
 
 // RandomSeed is a fresh seed in mlx-serve's range.
@@ -216,6 +225,10 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 				req.LoRAScales = append(req.LoRAScales, l.Scale)
 				img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 			}
+		}
+		if o := sp.Settings; o != nil {
+			req.Steps, req.GuidanceScale, req.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
+			img.Steps, img.GuidanceScale, img.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
 		}
 	case Upscale:
 		if !config.ValidSize(sp.Size) {

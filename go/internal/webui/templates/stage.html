@@ -19,7 +19,7 @@
     <span>{{.Size}}</span>{{end}}
     <button type="button" class="seed" data-seed="{{.Seed}}" title="Use this seed for the next Generate">seed {{.Seed}}</button>
     {{if .Steps}}<span>{{.Steps}} steps</span>{{end}}{{if .GuidanceScale}}<span>cfg {{deref .GuidanceScale}}</span>{{end}}{{with .NegativePrompt}}<span title="Negative prompt: {{.}}">negative</span>{{end}}
-    {{if and .LoRAs $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=lora" hx-target="#dlgbody" hx-swap="innerHTML" title="Regenerate with other LoRA strengths… ({{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}})">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</button>{{end}}
+    {{if and .LoRAs $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=lora" hx-target="#dlgbody" hx-swap="innerHTML" title="Generate again with other LoRA strengths… ({{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}})">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</button>{{end}}
     <span>{{secs .Duration}}</span><span>{{when .CreatedAt}}</span>
     {{if eq .Origin "upscale"}}<span>redrawn</span>{{else if eq .Origin "replay"}}<span>regenerated</span>{{end}}{{end}}
     {{with $.Base}}{{if eq .ID $.Image.ID}}<span class="isbase" title="Edit changes this image">✎ Edits start here</span>{{else}}<button type="button" class="act" hx-post="/images/{{$.Image.ID}}/base?{{($.Sel.WithImage $.Image.ID).Query}}" hx-target="#stage" hx-swap="outerHTML" title="The next edits start from this image">Edit this one next</button>{{end}}{{end}}
