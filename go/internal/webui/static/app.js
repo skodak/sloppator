@@ -956,7 +956,8 @@ document.addEventListener('keydown', function (e) {
 // are clearly bigger than the ones before (momentum only decays; averaging
 // 8 events keeps its jitter from looking like a new swipe). Steps are at
 // least 300 ms apart. The selection follows the finger: swipe left goes to
-// the image on the left in the strip (newer), right to the older one.
+// the image on the left in the strip (newer), right to the older one. A collection reads forward, so there the
+// page follows the finger, as in a book: swipe left goes on.
 // The pointer position is checked, not the event target: the image under
 // the pointer is replaced by each step.
 var swipe = { acc: 0, locked: false, last: 0, stepAt: 0, dir: 0, buf: [] };
@@ -989,7 +990,9 @@ window.addEventListener('wheel', function (e) {
     swipe.locked = true;
     swipe.stepAt = now;
     swipe.dir = swipe.acc > 0 ? 1 : -1;
-    (showOn() ? showStep : stepImage)(swipe.acc > 0 ? -1 : 1);
+    var step = swipe.acc > 0 ? -1 : 1;
+    if (document.getElementById('collection')) step = -step;
+    (showOn() ? showStep : stepImage)(step);
   }
 }, { passive: false, capture: true });
 
