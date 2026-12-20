@@ -19,8 +19,8 @@ the plan; keep it true when you change something it describes.
   editor and model: one line break changes the image. The only conversion is
   `\r\n` to `\n` where text enters.
 - **History is immutable.** Versions are only added (or deleted by the user);
-  an image records everything it was made from, so later edits of config,
-  prompts or snippets never change what an old image says.
+  an image records everything it was made from, so later edits of config
+  or prompts never change what an old image says.
 - **Nothing inline in HTML.** The CSP forbids inline script and style. Set CSS
   variables from `app.js` when a value is dynamic.
 - **No build step, no CDN, no new JavaScript library** without asking. Same for
@@ -246,32 +246,14 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 Data model, web shell, browsing and editing, queue and generation, AI and
 collections are done. Next:
 
-1. **Snippets**, reusable text. Tables exist (`snippets`, `template_values`) but
-   predate this design and will need an upgrade step.
-   - An item in a folder beside prompts, with a name and one Markdown text,
-     versioned like a prompt. Prompts are Mustache templates
-     (`cbroglie/mustache`, no escaping): `{{> Rooftop/hero}}`.
-   - Headings address parts: `{{> Rooftop/hero#outfit/winter}}` is the text
-     directly under that heading, up to the next heading of any level. Without
-     `#`: the text before the first heading. A snippet's heading lines are not
-     sent. Two equal sibling headings are an error on save.
-   - Names work like symlinks: renaming does not touch references, so a new
-     snippet under the old name replaces the content everywhere. The rename
-     dialog says where it is used and offers to update.
-   - `{{> Rooftop/hero@128#outfit}}` pins a revision; it covers that snippet's
-     own text only.
-   - A cache table of which text uses which path and heading, by path and not by
-     id, refreshed on save and rebuildable.
-   - Filled in when Generate is pressed. A missing one is marked and turns
-     Generate off; a literal `{{…}}` never reaches the model. Old versions and
-     names are kept, so missing text can be found again.
-   - Proposed: no separate values, only on/off switches (`{{#rain}}…{{/rain}}`).
-     No lambdas, no set-delimiter tags.
-   - The AI must keep tags as they are; a dropped or new tag is flagged.
-   - The dialog behind an image's "rev7" shows the text with its tags; a
-     checkbox there shows it filled in, as it was sent with that image.
-2. **Search** through all versions, snippets, titles and folder names (the FTS5
-   index is already filled); an image uuid or file name jumps to its image.
-3. Collections, next: captions, two pages at once, export,
+1. A prototype of a new middle panel.
+2. **Search** through all revisions, titles and folder names (the FTS5 index is
+   already filled); an image uuid or file name jumps to its image.
+3. A reading view of a prompt: formatted Markdown, only for display.
+4. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
-4. Later: image upload to vary or edit, a view of all starred images.
+5. Later: image upload to vary or edit, a view of all starred images.
+
+Dropped: snippets and templates (shared text filled into prompts). An image model
+draws what it reads, so shared text brings in things that should not be in the picture.
+Prompts without images serve as versioned notes instead.

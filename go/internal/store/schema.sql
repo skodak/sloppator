@@ -47,7 +47,7 @@ CREATE TABLE prompt_versions (
     id          INTEGER PRIMARY KEY,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
     number      INTEGER NOT NULL,           -- v1, v2, … per prompt
-    text        TEXT    NOT NULL,           -- Mustache template text
+    text        TEXT    NOT NULL,           -- exactly as typed
     source      TEXT    NOT NULL CHECK (source IN ('edit','ai','describe','restore','cli','copy')),
     note        TEXT    NOT NULL DEFAULT '',-- AI request, "restored v3", …
     created_at  TEXT    NOT NULL,
@@ -63,28 +63,27 @@ CREATE TABLE images (
     prompt_id         INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
     prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
     job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
-    -- How it was made: 'generate' renders the version's template now;
+    -- How it was made: 'generate' sends the version's text;
     -- 'replay' resends source_image's stored request (optionally another
     -- seed); 'upscale' is image-to-image from source_image's PNG (variation,
-    -- strength ~0.5) at a bigger size. Both ignore today's template,
-    -- snippets, values and config.json.
+    -- strength ~0.5) at a bigger size. Both ignore today's
+    -- config.json.
     origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale')),
     source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
     created_at        TEXT    NOT NULL,
     file              TEXT    NOT NULL,     -- images/YYYYMMDD/<uuid>.png; thumb = <uuid>.thumb.jpg beside it
-    -- What was actually sent (resolved, so editing config.json or a snippet
-    -- never rewrites history):
+    -- What was actually sent (resolved, so editing config.json never
+    -- rewrites history):
     config_name       TEXT    NOT NULL,
     endpoint          TEXT    NOT NULL,
     model             TEXT    NOT NULL,
-    prompt            TEXT    NOT NULL,     -- rendered prompt text
+    prompt            TEXT    NOT NULL,     -- the prompt text
     negative_prompt   TEXT    NOT NULL DEFAULT '',
     size              TEXT    NOT NULL,     -- requested WxH
     seed              INTEGER NOT NULL,
     steps             INTEGER NOT NULL DEFAULT 0,      -- 0 = model default
     guidance_scale    REAL,
     loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),  -- [{"path","scale"}]
-    template_values   TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(template_values)), -- values used, after bubbling
     -- The exact JSON body sent to /v1/images/generations (minus stream and
     -- preview; an upscale's base64 "image" is stored as {"image_id": N}):
     -- the source of truth for replay. The columns above repeat
@@ -118,49 +117,6 @@ CREATE TABLE collection_images (
 ) WITHOUT ROWID;
 CREATE INDEX collection_images_image ON collection_images(image_id);
 
--- Snippets: Mustache partials ({{> hero}}), global, versioned like prompts.
-CREATE TABLE snippets (
-    id          INTEGER PRIMARY KEY,
-    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE  -- partial name: folder-name segments joined by '/',
-                CHECK (length(name) BETWEEN 1 AND 128   -- e.g. 'hero', 'places/roof'
-                       AND name NOT GLOB '*[^a-zA-Z0-9_/-]*'
-                       AND substr(name, 1, 1) GLOB '[a-zA-Z0-9]'
-                       AND name NOT GLOB '*/' AND name NOT GLOB '*//*' AND name NOT GLOB '*/[^a-zA-Z0-9]*'),
-    created_at  TEXT    NOT NULL
-);
-CREATE TABLE snippet_versions (
-    id          INTEGER PRIMARY KEY,
-    snippet_id  INTEGER NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,
-    number      INTEGER NOT NULL,
-    text        TEXT    NOT NULL,
-    source      TEXT    NOT NULL CHECK (source IN ('edit','ai','restore')),
-    note        TEXT    NOT NULL DEFAULT '',
-    created_at  TEXT    NOT NULL,
-    UNIQUE (snippet_id, number)
-);
--- Which snippet versions an image was rendered with.
-CREATE TABLE image_snippets (
-    image_id            INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
-    snippet_version_id  INTEGER NOT NULL REFERENCES snippet_versions(id) ON DELETE RESTRICT,
-    PRIMARY KEY (image_id, snippet_version_id)
-) WITHOUT ROWID;
-
--- Template values ({{outfit}}): on a prompt, a folder, or global (both NULL).
--- Lookup bubbles prompt -> folder -> parent folders -> global; nearest wins.
--- Text only; '' is false for {{#section}}.
-CREATE TABLE template_values (
-    id          INTEGER PRIMARY KEY,
-    folder_id   INTEGER REFERENCES folders(id) ON DELETE CASCADE,
-    prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
-    name        TEXT    NOT NULL            -- [a-zA-Z][a-zA-Z0-9_]*
-                CHECK (length(name) BETWEEN 1 AND 64 AND name NOT GLOB '*[^a-zA-Z0-9_]*'
-                       AND substr(name, 1, 1) GLOB '[a-zA-Z]'),
-    value       TEXT    NOT NULL,
-    CHECK (folder_id IS NULL OR prompt_id IS NULL)
-);
-CREATE UNIQUE INDEX template_values_owner
-    ON template_values(ifnull(folder_id, 0), ifnull(prompt_id, 0), name);
-
 -- Jobs: the one queue in front of mlx-serve. One image job = one seed.
 CREATE TABLE jobs (
     id          INTEGER PRIMARY KEY,
@@ -192,12 +148,12 @@ CREATE TABLE sessions (
 ) WITHOUT ROWID;
 
 -- Full-text search across everything (prompt text of every version,
--- rendered prompts, snippet texts, prompt titles, folder names). Maintained
+-- prompts of images, titles, folder names). Maintained
 -- by the app: versions are immutable, so they are only ever inserted;
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'image' | 'snippet' | 'title' | 'folder' | 'collection'
+    kind   UNINDEXED,   -- 'version' | 'image' | 'title' | 'folder' | 'collection'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

@@ -66,6 +66,18 @@ var upgrades = []string{
 		PRIMARY KEY (collection_id, image_id)
 	) WITHOUT ROWID;
 	CREATE INDEX collection_images_image ON collection_images(image_id)`,
+	// 3 to 4: snippets and template values, which never got a UI, are gone.
+	// The first table stops the upgrade should there be any after all.
+	`CREATE TEMP TABLE unused (n INTEGER, CONSTRAINT "snippets or template values are in use" CHECK (n = 0));
+	INSERT INTO unused SELECT (SELECT count(*) FROM snippets) + (SELECT count(*) FROM template_values)
+		+ (SELECT count(*) FROM images WHERE template_values <> '{}');
+	DROP TABLE unused;
+	DROP TABLE image_snippets;
+	DROP TABLE snippet_versions;
+	DROP TABLE snippets;
+	DROP TABLE template_values;
+	DELETE FROM search WHERE kind = 'snippet';
+	ALTER TABLE images DROP COLUMN template_values`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

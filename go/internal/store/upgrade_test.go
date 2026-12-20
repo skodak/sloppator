@@ -124,6 +124,26 @@ func TestUpgradesMatchSchema(t *testing.T) {
 	}
 }
 
+// Snippets and template values are dropped only while there are none.
+func TestUpgradeStopsAtSnippets(t *testing.T) {
+	for _, q := range []string{
+		`INSERT INTO snippets (name, created_at) VALUES ('hero', 'x')`,
+		`INSERT INTO template_values (prompt_id, name, value) VALUES (7, 'outfit', 'coat')`,
+	} {
+		db, path := v1(t)
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+		err := initSchema(db, path, schema, upgrades)
+		if err == nil || !strings.Contains(err.Error(), "snippets or template values are in use") {
+			t.Fatalf("%s: got %v", q, err)
+		}
+		if v := scan[int](t, db, `PRAGMA user_version`); v != 1 {
+			t.Errorf("version %d", v)
+		}
+	}
+}
+
 func TestUpgradeKeepsDataAndBackup(t *testing.T) {
 	db, path := v1(t)
 	steps := []string{

@@ -11,20 +11,20 @@ import (
 
 const imageCols = `id, uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file,
 	config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-	loras, template_values, request, duration_ms, favorite, seen`
+	loras, request, duration_ms, favorite, seen`
 
 func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	var (
-		img           Image
-		created       string
-		loras, values string
-		request       string
-		durationMS    int64
-		guidance      sql.NullFloat64
+		img        Image
+		created    string
+		loras      string
+		request    string
+		durationMS int64
+		guidance   sql.NullFloat64
 	)
 	err := r.Scan(&img.ID, &img.UUID, &img.PromptID, &img.VersionID, &img.JobID, &img.Origin, &img.SourceImageID,
 		&created, &img.File, &img.ConfigName, &img.Endpoint, &img.Model, &img.Prompt, &img.NegativePrompt,
-		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &values, &request, &durationMS, &img.Favorite, &img.Seen)
+		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &request, &durationMS, &img.Favorite, &img.Seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return img, ErrNotFound
 	}
@@ -36,7 +36,6 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 		img.GuidanceScale = &guidance.Float64
 	}
 	_ = json.Unmarshal([]byte(loras), &img.LoRAs)
-	_ = json.Unmarshal([]byte(values), &img.TemplateValues)
 	img.Request = json.RawMessage(request)
 	img.Duration = time.Duration(durationMS) * time.Millisecond
 	return img, nil
@@ -103,10 +102,9 @@ func (s *Store) SetFavorite(id int64, on bool) error {
 // links that pointed at it, and its files parked under <data>/undo/.
 type DeletedImage struct {
 	Image
-	Snippets []int64 // snippet_version_ids it was rendered with
-	Sources  []int64 // images whose source_image_id was this one
-	Waiting  []Job   // jobs that were to start from it
-	Places   []Place // in collections
+	Sources []int64 // images whose source_image_id was this one
+	Waiting []Job   // jobs that were to start from it
+	Places  []Place // in collections
 }
 
 func (s *Store) undoDir() string { return filepath.Join(s.Dir, "undo") }
@@ -128,9 +126,6 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 		return nil, err
 	}
 	d := &DeletedImage{Image: img}
-	if d.Snippets, err = idList(tx, `SELECT snippet_version_id FROM image_snippets WHERE image_id = ?`, id); err != nil {
-		return nil, err
-	}
 	if d.Sources, err = idList(tx, `SELECT id FROM images WHERE source_image_id = ?`, id); err != nil {
 		return nil, err
 	}
@@ -188,20 +183,16 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	if img.LoRAs == nil {
 		loras = []byte("[]")
 	}
-	values, _ := json.Marshal(img.TemplateValues)
-	if img.TemplateValues == nil {
-		values = []byte("{}")
-	}
 	var taken bool
 	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM images WHERE id = ?)`, img.ID).Scan(&taken); err != nil {
 		return err
 	}
 	res, err := tx.Exec(`INSERT INTO images (`+imageCols+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sql.NullInt64{Int64: img.ID, Valid: !taken}, img.UUID, img.PromptID, img.VersionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.ConfigName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
-		string(loras), string(values), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
+		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
 	if err != nil {
 		return err
 	}
@@ -222,11 +213,6 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	}
 	if err := putBack(tx, img.ID, d.Places); err != nil {
 		return err
-	}
-	for _, sv := range d.Snippets {
-		if _, err := tx.Exec(`INSERT INTO image_snippets (image_id, snippet_version_id) VALUES (?, ?)`, img.ID, sv); err != nil {
-			return err
-		}
 	}
 	for _, src := range d.Sources {
 		if _, err := tx.Exec(`UPDATE images SET source_image_id = ? WHERE id = ? AND source_image_id IS NULL`, img.ID, src); err != nil {

@@ -40,14 +40,13 @@ type Image struct {
 	ConfigName     string
 	Endpoint       string
 	Model          string
-	Prompt         string // rendered text sent
+	Prompt         string // the text sent
 	NegativePrompt string
 	Size           string
 	Seed           int64
 	Steps          int
 	GuidanceScale  *float64
 	LoRAs          []LoRA
-	TemplateValues map[string]string
 	Request        json.RawMessage // exact body sent, minus stream/preview
 	Duration       time.Duration
 	Favorite, Seen bool
@@ -85,14 +84,6 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 	if err != nil {
 		return err
 	}
-	values := img.TemplateValues
-	if values == nil {
-		values = map[string]string{}
-	}
-	valuesJSON, err := json.Marshal(values)
-	if err != nil {
-		return err
-	}
 	if !json.Valid(img.Request) {
 		return fmt.Errorf("image request is not valid JSON")
 	}
@@ -106,12 +97,12 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 	res, err := tx.Exec(`INSERT INTO images
 		(uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file,
 		 config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-		 loras, template_values, request, duration_ms, favorite, seen)
-		VALUES (?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 loras, request, duration_ms, favorite, seen)
+		VALUES (?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.UUID, img.PromptID, img.VersionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.ConfigName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
-		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON), string(valuesJSON),
+		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),
 		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
 	if err != nil {
 		return err
