@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	_ "embed"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,10 +11,10 @@ import (
 	"testing"
 )
 
-// The first released schema, frozen: every upgrade path starts here.
+// The schema of firstVersion, frozen: every upgrade path starts here.
 //
-//go:embed testdata/schema-v1.sql
-var schemaV1 string
+//go:embed testdata/schema-v6.sql
+var firstSchema string
 
 func openRaw(t *testing.T, path string) *sql.DB {
 	t.Helper()
@@ -25,15 +26,15 @@ func openRaw(t *testing.T, path string) *sql.DB {
 	return db
 }
 
-// v1 makes a version 1 database with a folder, a prompt and a text version.
-func v1(t *testing.T) (*sql.DB, string) {
+// oldest makes a database of firstVersion with a folder, a prompt and a text version.
+func oldest(t *testing.T) (*sql.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "database.sqlite")
 	db := openRaw(t, path)
-	for _, q := range []string{schemaV1, `PRAGMA user_version = 1`,
+	for _, q := range []string{firstSchema, fmt.Sprintf(`PRAGMA user_version = %d`, firstVersion),
 		`INSERT INTO folders (id, position, name, created_at, updated_at) VALUES (1, 0, 'Comic', 'x', 'x')`,
 		`INSERT INTO prompts (id, folder_id, position, title, created_at, updated_at) VALUES (7, 1, 0, 'keeper', 'x', 'x')`,
-		`INSERT INTO prompt_versions (prompt_id, number, text, source, created_at) VALUES (7, 1, 'a lighthouse', 'manual', 'x')`,
+		`INSERT INTO prompt_versions (prompt_id, number, text, source, created_at) VALUES (7, 1, 'a lighthouse', 'edit', 'x')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -88,9 +89,9 @@ func structure(t *testing.T, db *sql.DB) map[string][]string {
 	return out
 }
 
-// A version 1 database, upgraded, has the structure schema.sql creates.
+// The oldest database, upgraded, has the structure schema.sql creates.
 func TestUpgradesMatchSchema(t *testing.T) {
-	old, path := v1(t)
+	old, path := oldest(t)
 	if err := initSchema(old, path, schema, upgrades); err != nil {
 		t.Fatal(err)
 	}
@@ -111,41 +112,28 @@ func TestUpgradesMatchSchema(t *testing.T) {
 	if s := scan[string](t, old, `SELECT text FROM prompt_versions WHERE prompt_id = 7`); s != "a lighthouse" {
 		t.Errorf("text %q", s)
 	}
-	// 'manual' became 'edit', and only the new name is accepted.
-	if s := scan[string](t, old, `SELECT source FROM prompt_versions WHERE prompt_id = 7`); s != "edit" {
-		t.Errorf("source %q", s)
-	}
-	add := `INSERT INTO prompt_versions (prompt_id, number, text, source, created_at) VALUES (7, 2, 'b', ?, 'x')`
-	if _, err := old.Exec(add, "manual"); err == nil {
-		t.Error("source manual still accepted")
-	}
-	if _, err := old.Exec(add, "edit"); err != nil {
-		t.Error(err)
-	}
 }
 
-// Snippets and template values are dropped only while there are none.
-func TestUpgradeStopsAtSnippets(t *testing.T) {
-	for _, q := range []string{
-		`INSERT INTO snippets (name, created_at) VALUES ('hero', 'x')`,
-		`INSERT INTO template_values (prompt_id, name, value) VALUES (7, 'outfit', 'coat')`,
-	} {
-		db, path := v1(t)
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-		err := initSchema(db, path, schema, upgrades)
-		if err == nil || !strings.Contains(err.Error(), "snippets or template values are in use") {
-			t.Fatalf("%s: got %v", q, err)
-		}
-		if v := scan[int](t, db, `PRAGMA user_version`); v != 1 {
-			t.Errorf("version %d", v)
-		}
+// A database from before the first version is refused and left alone.
+func TestTooOld(t *testing.T) {
+	db, path := oldest(t)
+	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, firstVersion-1)); err != nil {
+		t.Fatal(err)
+	}
+	err := initSchema(db, path, schema, upgrades)
+	if err == nil || !strings.Contains(err.Error(), "too old") {
+		t.Fatalf("got %v", err)
+	}
+	if v := scan[int](t, db, `PRAGMA user_version`); v != firstVersion-1 || len(backups(t, path)) != 0 {
+		t.Errorf("version %d, backups %v", v, backups(t, path))
+	}
+	if n := scan[int](t, db, `SELECT count(*) FROM prompts`); n != 1 {
+		t.Error("prompt gone")
 	}
 }
 
 func TestUpgradeKeepsDataAndBackup(t *testing.T) {
-	db, path := v1(t)
+	db, path := oldest(t)
 	steps := []string{
 		`ALTER TABLE prompts ADD COLUMN mood TEXT NOT NULL DEFAULT 'calm'`,
 		// A rebuilt parent table: with foreign keys on, the DROP would
@@ -156,7 +144,7 @@ func TestUpgradeKeepsDataAndBackup(t *testing.T) {
 	if err := initSchema(db, path, schema, steps); err != nil {
 		t.Fatal(err)
 	}
-	if v := scan[int](t, db, `PRAGMA user_version`); v != 3 {
+	if v := scan[int](t, db, `PRAGMA user_version`); v != firstVersion+2 {
 		t.Errorf("version %d", v)
 	}
 	if s := scan[string](t, db, `SELECT p.title || ' ' || p.mood || ' ' || f.name FROM prompts p JOIN folders f ON f.id = p.folder_id`); s != "keeper calm Comic" {
@@ -173,7 +161,7 @@ func TestUpgradeKeepsDataAndBackup(t *testing.T) {
 		t.Errorf("backup mode %v", fi.Mode())
 	}
 	bak := openRaw(t, b[0])
-	if v := scan[int](t, bak, `PRAGMA user_version`); v != 1 {
+	if v := scan[int](t, bak, `PRAGMA user_version`); v != firstVersion {
 		t.Errorf("backup version %d", v)
 	}
 	if s := scan[string](t, bak, `SELECT title FROM prompts`); s != "keeper" {
@@ -192,12 +180,12 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 		"dangling": `DELETE FROM folders`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			db, path := v1(t)
+			db, path := oldest(t)
 			err := initSchema(db, path, schema, []string{`ALTER TABLE prompts ADD COLUMN mood TEXT`, bad})
 			if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
 				t.Fatalf("got %v", err)
 			}
-			if v := scan[int](t, db, `PRAGMA user_version`); v != 1 {
+			if v := scan[int](t, db, `PRAGMA user_version`); v != firstVersion {
 				t.Errorf("version %d", v)
 			}
 			if n := scan[int](t, db, `SELECT count(*) FROM pragma_table_info('prompts') WHERE name = 'mood'`); n != 0 {

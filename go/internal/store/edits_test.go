@@ -8,7 +8,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -192,47 +191,5 @@ func TestLastViewed(t *testing.T) {
 	ims, err := st.LastViewed(3)
 	if err != nil || len(ims) != 3 || ims[0].ID != ids[0] || ims[1].ID != ids[2] || ims[2].ID != ids[3] {
 		t.Fatalf("%+v %v", ims, err)
-	}
-}
-
-// The images table is rebuilt: everything in it and around it stays.
-func TestUpgradeKeepsImages(t *testing.T) {
-	db, path := v1(t)
-	if err := initSchema(db, path, schema, upgrades[:3]); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, origin, created_at, file, config_name, endpoint, model, prompt, size, seed, request, favorite, seen)
-			SELECT 5, 'u5', 7, id, 'generate', 'x', 'f5', 'c', 'e', 'm', 'p', '8x8', 1, '{}', 1, 1 FROM prompt_versions`,
-		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, origin, source_image_id, created_at, file, config_name, endpoint, model, prompt, size, seed, request)
-			SELECT 6, 'u6', 7, id, 'upscale', 5, 'x', 'f6', 'c', 'e', 'm', 'p', '8x8', 2, '{}' FROM prompt_versions`,
-		`INSERT INTO collections (id, folder_id, position, title, created_at, updated_at) VALUES (1, 1, 1, 'story', 'x', 'x')`,
-		`INSERT INTO collection_images (collection_id, image_id, position) VALUES (1, 5, 0)`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := initSchema(db, path, schema, upgrades); err != nil {
-		t.Fatal(err)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(id || origin || uuid || seed || favorite || seen || ifnull(source_image_id, '-'), ' ') FROM images`); s != "5generateu5111- 6upscaleu62005" {
-		t.Errorf("images %q", s)
-	}
-	if n := scan[int](t, db, `SELECT count(*) FROM collection_images JOIN images ON images.id = image_id`); n != 1 {
-		t.Errorf("%d in the collection", n)
-	}
-	if s := scan[string](t, db, `SELECT kind FROM prompts`); s != "generate" {
-		t.Error(s)
-	}
-	// The links work both ways.
-	if _, err := db.Exec(`UPDATE prompts SET base_image_id = 5; DELETE FROM images WHERE id = 5`); err != nil {
-		t.Fatal(err)
-	}
-	if n := scan[int](t, db, `SELECT (SELECT count(*) FROM collection_images) + (SELECT count(base_image_id) FROM prompts) + (SELECT count(source_image_id) FROM images)`); n != 0 {
-		t.Errorf("%d links to a deleted image", n)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(sql, ' ') FROM sqlite_master`); strings.Contains(s, "new_images") {
-		t.Error("the working name is left")
 	}
 }

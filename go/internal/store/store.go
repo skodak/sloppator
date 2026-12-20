@@ -59,7 +59,7 @@ func Open(dir string) (*Store, error) {
 // initSchema creates the schema in an empty database, or runs the upgrade
 // steps an existing one still needs.
 func initSchema(db *sql.DB, path, schema string, steps []string) error {
-	target := 1 + len(steps)
+	target := firstVersion + len(steps)
 	var version, tables int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return err
@@ -83,8 +83,10 @@ func initSchema(db *sql.DB, path, schema string, steps []string) error {
 			return err
 		}
 		return tx.Commit()
-	case version >= 1 && version < target:
+	case version >= firstVersion && version < target:
 		return upgrade(db, path, version, steps)
+	case version >= 1 && version < firstVersion:
+		return fmt.Errorf("%s is too old (database version %d, this sloppator upgrades from %d); nothing was changed", path, version, firstVersion)
 	case version > target:
 		return fmt.Errorf("%s was made by a newer sloppator (database version %d, this one knows %d); update sloppator", path, version, target)
 	default:

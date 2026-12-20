@@ -58,6 +58,10 @@ func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return nil, err
 	}
+	if version > 0 && version < firstVersion {
+		r.add("database: version %d is too old for this sloppator, which upgrades from %d; the rest was not checked", version, firstVersion)
+		return r, nil
+	}
 	if version != SchemaVersion {
 		r.add("database: version %d, this sloppator has %d (an older one is upgraded at the next start); the rest was not checked", version, SchemaVersion)
 		return r, nil
