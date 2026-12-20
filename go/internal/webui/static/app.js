@@ -1150,7 +1150,8 @@ document.addEventListener('keydown', function (e) {
   }
 });
 
-// Image navigation: ↑/← newer, ↓/→ older (the strip's order, newest first),
+// Image navigation: ← newer, → older (the strip's order, newest first), ↑/↓ the revision
+// above or below,
 // and a horizontal swipe on the large image (Magic Mouse, trackpad): swipe
 // left for the next (older) image, right for the previous — like a photo
 // viewer. Keys are ignored while typing or with a dialog open.
@@ -1168,14 +1169,31 @@ function stepImage(delta) {
   next.scrollIntoView({ block: 'nearest' });
   return true;
 }
+// Up and down: to the image at the same place in the newer or older revision (the last
+// one where it has fewer); with no image chosen, as left and right.
+function stepRevision(delta) {
+  if (wide()) return false;
+  var on = document.querySelector('#strip .thumb.on');
+  if (!on) return stepImage(delta);
+  var groups = Array.prototype.slice.call(document.querySelectorAll('#strip .shots'));
+  var g = groups.indexOf(on.parentNode), to = groups[g + delta];
+  if (g < 0 || !to) return false;
+  var thumbs = to.querySelectorAll('.thumb');
+  var next = thumbs[Math.min(thumbs.length - 1, Array.prototype.indexOf.call(on.parentNode.children, on))];
+  if (!next) return false;
+  next.click();
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#strip')) next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest' });
+  return true;
+}
 document.addEventListener('keydown', function (e) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   var t = e.target;
   if (t.closest && t.closest('input, textarea, select, [contenteditable], [data-split]')) return;
   var d = document.getElementById('dlg');
   if (d && d.open) return;
-  var delta = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
-  if (delta && stepImage(delta)) e.preventDefault();
+  var delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key], rev = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (delta && stepImage(delta) || rev && stepRevision(rev)) e.preventDefault();
   // Delete (Backspace is the Mac's Delete key) asks about the marked image;
   // the stage can still be a moment behind it.
   var on = document.querySelector('#strip .thumb.on');
@@ -1184,15 +1202,17 @@ document.addEventListener('keydown', function (e) {
   htmx.ajax('GET', '/dlg/images/delete' + (location.search ? location.search + '&' : '?') + 'id=' + on.dataset.image,
     { target: '#dlgbody', swap: 'innerHTML' });
 });
-// Up and down belong to the column that was clicked (or reached with Tab) last: in the
-// folders and in the list beside them they go through its items, anywhere else through
-// the images, above. An item opens when the keys rest on it: one only passed is not
+// Up and down belong to the column whose item was clicked (or reached with Tab) last: in
+// the folders and in the list beside them they go through its items, and left and right
+// do nothing. Any other click,
+// also elsewhere in those columns, gives them back to the images, above. An item opens when the keys rest on it: one only passed is not
 // opened, as that would count its image as seen.
 var keyCol = '', keyTo = null, keyTimer = 0;
 function keyArea(e) {
   var t = e.target.closest ? e.target : document.body;
   if (t.closest('#menu, dialog')) return; // they belong to the column they came from
-  keyCol = t.closest('.left') ? '.left' : t.closest('.mid') ? '.mid' : '';
+  var item = t.closest('.row, .pitem, .setitem');
+  keyCol = !item ? '' : item.closest('.left') ? '.left' : item.closest('.mid') ? '.mid' : '';
   keyStop();
 }
 function keyStop() {
@@ -1203,9 +1223,11 @@ function keyStop() {
 document.addEventListener('pointerdown', keyArea, true);
 document.addEventListener('keyup', function (e) { if (e.key === 'Tab') keyArea(e); }, true);
 document.addEventListener('keydown', function (e) {
-  if (!keyCol || e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (!keyCol || !/^Arrow/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   if (wide() || big() || document.querySelector('dialog[open], :popover-open')) return;
   if (e.target.closest('input, textarea, select, [contenteditable], [data-split]')) return;
+  // Left and right do not go through the images either: the keys are the column's.
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopImmediatePropagation(); return; }
   var all = Array.prototype.slice.call(document.querySelectorAll(keyCol + ' :is(.row, .pitem, .setitem)'));
   if (!all.length || !all[0].offsetWidth) return; // nothing there, or a hidden column
   e.preventDefault();

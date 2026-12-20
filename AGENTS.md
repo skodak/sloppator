@@ -216,8 +216,10 @@ and "Marked" in the list.
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made.
-- Arrow up and down work in the column clicked last: folders, prompts or the list of Settings;
-  anywhere else they go through the images, as left and right always do. An item opens
+- After a click (or Tab) on an item of the folders, the prompts or the list of Settings, arrow
+  up and down go through that column and left and right do nothing; after any other click,
+  also elsewhere in those columns, left and right go through the images and up and down
+  to the image at the same place in the newer or older revision. An item opens
   when the keys rest on it, so that the new images of those passed stay new.
 - A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
