@@ -116,6 +116,22 @@ var upgrades = []string{
 	CREATE INDEX images_prompt ON images(prompt_id, id);
 	CREATE INDEX images_version ON images(prompt_version_id);
 	CREATE INDEX images_unseen ON images(prompt_id) WHERE seen = 0`,
+	// 5 to 6: folder names may have spaces and any letters.
+	`CREATE TABLE new_folders (
+		id          INTEGER PRIMARY KEY,
+		parent_id   INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+		position    INTEGER NOT NULL,
+		name        TEXT    NOT NULL CHECK (length(name) BETWEEN 1 AND 64),
+		config_name TEXT,
+		created_at  TEXT    NOT NULL,
+		updated_at  TEXT    NOT NULL
+	);
+	INSERT INTO new_folders (id, parent_id, position, name, config_name, created_at, updated_at)
+		SELECT id, parent_id, position, name, config_name, created_at, updated_at FROM folders;
+	DROP TABLE folders;
+	ALTER TABLE new_folders RENAME TO folders;
+	CREATE INDEX folders_parent ON folders(parent_id, position);
+	CREATE UNIQUE INDEX folders_name ON folders(ifnull(parent_id, 0), name COLLATE NOCASE)`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

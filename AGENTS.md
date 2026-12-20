@@ -61,9 +61,8 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   after the port and a mark from the password hash, so that logins do not replace
   each other and the name tells nothing about the stash.
 - **Folder**: nested to any depth, ordered by hand. Its only inherited setting
-  is the config (nearest set one wins). Names are path segments
-  (`[a-zA-Z0-9][a-zA-Z0-9_-]*`, 64 at most, unique among siblings ignoring
-  case). Users name the levels; the app gives them no meaning.
+  is the config (nearest set one wins). Names are any text
+  without `/`, 64 characters at most, unique among siblings (ignoring the case of a-z). Users name the levels; the app gives them no meaning.
 - **Prompt**: an item in a folder, shown as its image. Has versions, images, a
   draft, a needs-work flag and optionally its own config. Addressed by id; the
   title is only for show.

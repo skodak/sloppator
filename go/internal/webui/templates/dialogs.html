@@ -6,8 +6,7 @@
     <select name="parent"><option value="0">(top level)</option>
       {{range .Parents}}<option value="{{.ID}}" class="d{{depth .Depth}}"{{if .Selected}} selected{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}</option>{{end}}
     </select></label>{{else}}<input type="hidden" name="parent" value="{{.ParentID}}">{{end}}
-  <label>Name <input name="name" value="{{.Folder.Name}}" required maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*" autofocus autocomplete="off"
-    title="letters, digits, _ and -, starting with a letter or digit"></label>
+  <label>Name <input name="name" value="{{.Folder.Name}}" required maxlength="64" autofocus autocomplete="off"></label>
   {{if .Folder.ID}}<label>Model for everything inside
     <select name="config"><option value="">(inherit)</option>
       {{range $.Configs}}<option value="{{.}}"{{if eq . $.Dialog.Folder.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}

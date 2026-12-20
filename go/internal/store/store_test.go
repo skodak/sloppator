@@ -74,9 +74,14 @@ func TestFolders(t *testing.T) {
 	if _, err := st.FolderByPath("Rooftop/nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
-	for _, bad := range []string{"", "/", "a//b", "bad name", "-x", "a/b c", strings.Repeat("x", 65)} {
+	for _, bad := range []string{"", "/", "a//b", " x", "x ", "a/ b", "a\nb", "a\xff", strings.Repeat("ž", 65)} {
 		if _, err := st.MakeFolderPath(bad); err == nil {
 			t.Errorf("MakeFolderPath(%q) accepted", bad)
+		}
+	}
+	for _, good := range []string{"Můj komiks, 2. díl", "-x", "第一章", "?&#%<b>", strings.Repeat("ž", 64)} {
+		if _, err := st.MakeFolderPath(good); err != nil {
+			t.Errorf("MakeFolderPath(%q): %v", good, err)
 		}
 	}
 	// Siblings keep creation order.

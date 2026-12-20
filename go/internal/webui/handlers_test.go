@@ -56,7 +56,7 @@ func TestBrowseAndEdit(t *testing.T) {
 
 	// Folders: dialog, create (bad name re-renders), nested create.
 	must(t, c.get("/dlg/folder?parent=0"), 200, "New folder", `name="name"`)
-	must(t, c.act("/folders", url.Values{"name": {"bad name"}, "parent": {"0"}}), 200, "Folder names are letters")
+	must(t, c.act("/folders", url.Values{"name": {"bad/name"}, "parent": {"0"}}), 200, "no slash")
 	rec := c.act("/folders", url.Values{"name": {"Comic"}, "parent": {"0"}})
 	if rec.Code != 204 || !strings.HasPrefix(rec.Header().Get("HX-Redirect"), "/?folder=") {
 		t.Fatalf("create folder: %d %v", rec.Code, rec.Header())

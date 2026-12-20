@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Folder is one node of the folder tree.
@@ -19,10 +20,12 @@ type Folder struct {
 	ConfigName sql.NullString
 }
 
-var nameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
-
-// ValidName reports whether s is a valid folder name (one path segment).
-func ValidName(s string) bool { return nameRe.MatchString(s) }
+// ValidName reports whether s is a valid folder name: one line of any text, without
+// the slash that stands between the names of a path.
+func ValidName(s string) bool {
+	return s != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= 64 && s == strings.TrimSpace(s) &&
+		!strings.Contains(s, "/") && !strings.ContainsFunc(s, unicode.IsControl)
+}
 
 // SplitPath splits "a/b/c" into validated segments. A leading or trailing
 // slash is allowed; empty segments in the middle are not.
@@ -34,7 +37,7 @@ func SplitPath(path string) ([]string, error) {
 	segs := strings.Split(p, "/")
 	for _, s := range segs {
 		if !ValidName(s) {
-			return nil, fmt.Errorf("bad folder name %q in %q: use letters, digits, '_' and '-', starting with a letter or digit, at most 64", s, path)
+			return nil, fmt.Errorf("bad folder name %q in %q: %w", s, path, ErrBadName)
 		}
 	}
 	return segs, nil
@@ -182,8 +185,8 @@ func nullID(id int64) sql.NullInt64 { return sql.NullInt64{Int64: id, Valid: id 
 // ErrNameTaken is returned when a sibling folder already has the name.
 var ErrNameTaken = errors.New("a folder with that name is already there")
 
-// ErrBadName is returned for a folder name outside [a-zA-Z0-9][a-zA-Z0-9_-]*.
-var ErrBadName = errors.New("folder names are letters, digits, _ and -, starting with a letter or digit, at most 64")
+// ErrBadName is returned for a name that is not a ValidName.
+var ErrBadName = errors.New("a folder name has 1 to 64 characters and no slash")
 
 // Folder returns one folder.
 func (s *Store) Folder(id int64) (Folder, error) {

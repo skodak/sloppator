@@ -11,9 +11,8 @@ CREATE TABLE folders (
     id          INTEGER PRIMARY KEY,
     parent_id   INTEGER REFERENCES folders(id) ON DELETE CASCADE,  -- NULL = top level
     position    INTEGER NOT NULL,           -- order among siblings, renumbered on move
-    name        TEXT    NOT NULL            -- path segment: [a-zA-Z0-9][a-zA-Z0-9_-]*, max 64
-                CHECK (length(name) BETWEEN 1 AND 64 AND name NOT GLOB '*[^a-zA-Z0-9_-]*'
-                       AND substr(name, 1, 1) GLOB '[a-zA-Z0-9]'),
+    name        TEXT    NOT NULL            -- any text but '/', see ValidName
+                CHECK (length(name) BETWEEN 1 AND 64),
     config_name TEXT,                       -- config.json preset; NULL = inherit
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL

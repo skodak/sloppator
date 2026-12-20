@@ -40,7 +40,7 @@ func TestFolderEditing(t *testing.T) {
 	if _, err := st.CreateFolder(0, "a"); !errors.Is(err, ErrNameTaken) {
 		t.Errorf("duplicate name: %v", err)
 	}
-	if _, err := st.CreateFolder(0, "bad name"); !errors.Is(err, ErrBadName) {
+	if _, err := st.CreateFolder(0, "bad/name"); !errors.Is(err, ErrBadName) {
 		t.Errorf("bad name: %v", err)
 	}
 	if _, err := st.CreateFolder(999, "X"); !errors.Is(err, ErrNotFound) {
