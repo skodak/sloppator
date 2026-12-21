@@ -82,7 +82,7 @@
     {{if gt $n 24}}<span class="hint">and {{len (slice .Images 24)}} more</span>{{end}}</div>{{end}}
   {{if .Placed}}<p><b>{{if eq $n 1}}It is in a collection and goes from there too.{{else}}{{.Placed}} of them {{if eq .Placed 1}}is in a collection and goes{{else}}are in collections and go{{end}} from there too.{{end}}</b></p>{{end}}
   {{if .Kept}}<p>The start image stays: it goes only with its whole prompt.</p>{{end}}
-  <p>You can undo it for a few minutes from the notice that follows.</p>
+  <p>The notice that follows has Undo, for the 15 seconds it shows.</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <button class="danger" autofocus>Delete{{if gt $n 1}} {{$n}} images{{end}}</button>

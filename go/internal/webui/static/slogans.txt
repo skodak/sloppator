@@ -61,3 +61,4 @@ Sloppator does not have bugs, only features you do not understand
 The slop spreads, and so does the wisdom
 Do not watch the slopglass for more than 23 seconds.
 New images glow. We do not ask why.
+Want Sloppator Pro? `mv sloppator sloppatorPro`
