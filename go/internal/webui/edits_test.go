@@ -109,15 +109,36 @@ func TestEditAnImage(t *testing.T) {
 		t.Errorf("%+v %s", res, res.Request)
 	}
 	body = must(t, c.get("/"+q), 200, "Edit this one next", "Edit this image in a new prompt", `class="del"`)
-	if strings.Contains(body, "/redraw") {
-		t.Error("an edit can be redrawn")
+	if strings.Contains(body, "/redraw\"") || strings.Contains(body, "pick=model") || !strings.Contains(body, "/redraw?pick=again") {
+		t.Error("an edit can be redrawn, or not made again")
 	}
 	must(t, c.get("/dlg/image/"+itoa(res.ID)+"/info"), 200, "Edited from", "Remove the hand.")
-	must(t, c.get("/dlg/image/"+itoa(res.ID)+"/redraw"), 400, "cannot be redrawn")
+	dlg := must(t, c.get("/dlg/image/"+itoa(res.ID)+"/redraw?pick=again"), 200, "edit lottery", `name="how" value="regenerate"`, "Remove the hand.")
+	if strings.Contains(dlg, "Redraw this picture") || strings.Contains(dlg, `name="config"`) {
+		t.Error("an edit can be redrawn in the dialog")
+	}
 	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"config": {""}}), 400, "cannot be redrawn")
+	must(t, c.get("/dlg/image/"+itoa(start.ID)+"/redraw?pick=again"), 400)
+
+	// The recycle icon: the same change of the same image, new seeds, under rev1.
+	fake.reqs = nil
+	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"how": {"regenerate"}, "rcount": {"2"}, "asap": {"1"}}), 204)
+	drain(s)
+	if len(fake.reqs) != 2 {
+		t.Fatalf("%d requests", len(fake.reqs))
+	}
+	for _, r := range fake.reqs {
+		if r.Mode != "edit" || r.Prompt != "Remove the hand." || r.Seed == 7 || r.Image != base64.StdEncoding.EncodeToString(file) {
+			t.Errorf("again: %.200v", r)
+		}
+	}
+	ims, _ = st.Images(p.ID)
+	if len(ims) != 4 || ims[0].Origin != "edit" || ims[0].SourceImageID.Int64 != start.ID || ims[0].VersionID != res.VersionID {
+		t.Errorf("again: %+v", ims[0])
+	}
 
 	// The next one from the result, in a size of its own.
-	must(t, c.act("/images/"+itoa(res.ID)+"/base"+q, nil), 200, "Edits start here")
+	must(t, c.act("/images/"+itoa(res.ID)+"/base"+q+"&image="+itoa(res.ID), nil), 200, "Edits start here")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Add a hat."}, "size": {"512x512"}}), 200, "rev2 saved")
 	drain(s)
 	if ims, _ = st.Images(p.ID); ims[0].SourceImageID.Int64 != res.ID || ims[0].Size != "512x512" {

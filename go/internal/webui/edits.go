@@ -150,6 +150,21 @@ func (s *Server) handleImageBase(w http.ResponseWriter, r *http.Request) {
 // errNotDrawn refuses to redraw an edit: its text does not describe the image.
 var errNotDrawn = errors.New("edited images cannot be redrawn: edit them once more")
 
+// errNoSource refuses to make an edit again when the image it changed is gone.
+var errNoSource = errors.New("the image this edit changed is deleted: it cannot be made again")
+
+// againable tells whether the dialog of the recycle icon works on img: every image but a
+// start, and an edit only while the image it changed is still there.
+func againable(img store.Image) error {
+	switch {
+	case img.Origin == "start":
+		return errNotDrawn
+	case img.Origin == "edit" && !img.SourceImageID.Valid:
+		return errNoSource
+	}
+	return nil
+}
+
 func redrawable(img store.Image) error {
 	if img.Origin == "start" || img.Origin == "edit" {
 		return errNotDrawn

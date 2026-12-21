@@ -94,17 +94,18 @@
 <button type="button" hx-post="/undo/{{$.Undo}}" data-join="{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button><button type="button" class="tclose" hx-post="/undo/{{$.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
 
 {{define "redrawdialog"}}{{with .Dialog}}{{$d := .}}
-{{$re := or (eq .Pick "lora") (eq .Pick "settings")}}{{$set := eq .Pick "settings"}}
+{{$again := eq .Pick "again"}}{{$re := or .Edit $again (eq .Pick "lora") (eq .Pick "settings")}}{{$set := eq .Pick "settings"}}
 <form class="dlgform lottery" hx-post="/images/{{.Image.ID}}/upscale" hx-swap="none">
-  <h2>Try your luck - image redraw lottery</h2>
-  <div><span class="seg" role="radiogroup" aria-label="How">
+  <h2>Try your luck - {{if .Edit}}edit lottery{{else}}image redraw lottery{{end}}</h2>
+  {{/* An edit's text does not describe the picture: it is only made again, never redrawn. */}}
+  {{if .Edit}}<input type="hidden" name="how" value="regenerate">{{else}}<div><span class="seg" role="radiogroup" aria-label="How">
     <label><input type="radio" name="how" value="redraw"{{if not $re}} checked{{end}}>Redraw this picture</label>
     <label><input type="radio" name="how" value="regenerate"{{if $re}} checked{{end}}>Generate image</label>
-  </span></div>
+  </span></div>{{end}}
   <fieldset class="plain again" data-how="regenerate"{{if not $re}} hidden disabled{{end}}>
-    <p>Made from scratch once more from the same text and size, with what you change here. For the good one with one hand too many, or to see what more steps do.</p>
-    <div class="vary"><input type="number" name="rcount" value="1" min="1" max="50" required{{if and $re (not $set)}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
-    <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1" checked> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
+    <p>{{if .Edit}}The same change of the same image once more, filed under its revision, with what you change here. For a better try, or one without the extra arm.{{else}}Made from scratch once more from the same text and size, with what you change here. For the good one with one hand too many, or to see what more steps do.{{end}}</p>
+    <div class="vary"><input type="number" name="rcount" value="{{if $again}}3{{else}}1{{end}}" min="1" max="50" required{{if and $re (not $set)}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
+    <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1"{{if not $again}} checked{{end}}> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
     {{if .Image.LoRAs}}<div class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1"{{if eq .Pick "lora"}} checked{{end}}> Change LoRA strengths by up to ±</label>
       <input name="lspread" value="0.4" size="5" inputmode="decimal" autocomplete="off" aria-label="Biggest change of a strength"> <span class="hint">0.1: another smile. 0.4: another person, similar pose.</span></div>
     {{if gt (len .Image.LoRAs) 1}}<label class="chk"><input type="checkbox" name="lorder" value="1"> Shuffle the order of LoRAs</label>{{end}}{{end}}
@@ -113,7 +114,7 @@
     <label>Negative prompt <textarea name="negative" rows="2" spellcheck="false" placeholder="none">
 {{.Image.NegativePrompt}}</textarea></label>
   </fieldset>
-  <fieldset class="plain" data-how="redraw"{{if $re}} hidden disabled{{end}}>
+  {{if not .Edit}}<fieldset class="plain" data-how="redraw"{{if $re}} hidden disabled{{end}}>
   {{/* Every model is here as a token with its checkbox; app.js shows the
        ticked ones, the field adds others. One image for each. */}}
   <div class="ro"><label for="addmodel">Models</label>
@@ -144,8 +145,8 @@
   <div class="vary" data-vary="size seed" hidden><input type="number" name="vcount" value="5" min="2" max="20" required disabled aria-label="How many images"> images<span data-vary="size" hidden>, each
     <input type="number" name="vstep" value="32" min="16" max="256" step="16" required disabled aria-label="Step in pixels" title="Qwen-Image needs steps of 32"> px bigger</span></div>
   <p>Starts from this image and its text: the composition stays, details change. You get one image (or a row of variations) for each model, beside this one in History. Bigger sizes need more memory.</p>
-  </fieldset>
-  <div class="ro">Prompt <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div></div>
+  </fieldset>{{end}}
+  <div class="ro">{{if .Edit}}Change{{else}}Prompt{{end}} <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div></div>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>

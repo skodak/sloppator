@@ -192,7 +192,10 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	if err != nil {
 		return nil, fmt.Errorf("source image: %w", err)
 	}
-	if src.Origin == Edit || src.Origin == "start" { // its text does not describe it
+	// An edit's text does not describe the picture: it is only made again as it was,
+	// the same change of the same image, with its own model.
+	again := src.Origin == Edit && sp.Origin == Replay && sp.ConfigName == ""
+	if src.Origin == "start" || src.Origin == Edit && !again {
 		return nil, errors.New("only an image made from a description can be redrawn")
 	}
 	req, refID, err := mlx.ParseStored(src.Request)
@@ -206,6 +209,9 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	img.JobID.Valid = false
 	img.Origin = sp.Origin
 	img.SourceImageID.Int64, img.SourceImageID.Valid = src.ID, true
+	if again { // still an edit, of the image the first one changed
+		img.Origin = Edit
+	}
 
 	switch sp.Origin {
 	case Replay:

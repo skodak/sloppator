@@ -596,6 +596,9 @@ func TestRegenerate(t *testing.T) {
 	if body := must(t, c.get("/dlg/image/"+itoa(plain.ID)+"/redraw"), 200, `value="regenerate"`, `name="steps" value=""`); strings.Contains(body, "LoRA") {
 		t.Error("LoRAs offered without LoRAs")
 	}
+	// The recycle icon: Generate image, three tries with new seeds; Redraw is there too.
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&image="+itoa(src.ID)), 200, "/dlg/image/"+itoa(src.ID)+"/redraw?pick=again")
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=again"), 200, `value="regenerate" checked>`, `name="rcount" value="3" min="1" max="50" required autofocus`, `name="sameseed" value="1"> Same seed`, "Redraw this picture", "image redraw lottery")
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate">`, "Shuffle the order", `name="lstrength" value="1">`, `name="steps" value="8"`)
 	if body := must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=settings"), 200, `value="regenerate" checked>`, `name="steps" value="8" autofocus`, `name="lstrength" value="1">`); strings.Contains(body, `required autofocus aria-label="How many images"`) {
 		t.Error("two fields focused")

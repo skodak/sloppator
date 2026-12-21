@@ -33,10 +33,10 @@
 </div>{{end}}
 
 {{define "pjacts"}}<div id="pjacts" class="pjacts" hx-get="/col/pjacts" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
-{{- with .Queue}}{{if gt .Waiting 1}}{{$id := $.Sel.Prompt}}
+{{- with .Queue}}{{if .Waiting}}{{$id := $.Sel.Prompt}}
   {{- if and .Older (ne .Older .Waiting)}}
   <button type="button" hx-post="/prompts/{{$id}}/cancel-queued" hx-vals='{"older":"1"}' hx-target="#toast" hx-swap="innerHTML" title="Cancel the waiting images of revisions before the latest; the running one goes on">Cancel {{.Older}} of older revs</button>{{end}}
-  <button type="button" hx-post="/prompts/{{$id}}/cancel-queued" hx-target="#toast" hx-swap="innerHTML" title="Cancel this prompt's waiting images; the running one goes on (stop it with its ×)">Cancel all {{.Waiting}} waiting</button>
+  <button type="button" hx-post="/prompts/{{$id}}/cancel-queued" hx-target="#toast" hx-swap="innerHTML" title="Cancel this prompt's waiting images; the running one goes on (stop it with its ×)">Cancel {{if gt .Waiting 1}}all {{end}}{{.Waiting}} waiting</button>
 {{- end}}{{end -}}
 </div>{{end}}
 

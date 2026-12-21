@@ -202,8 +202,8 @@ variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which 
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
 images. "rev7" beside them shows the text; "Copy to clipboard" is for
-pasting it into this or a new prompt. The other half of the dialog, "Generate image" (a click on
-"LoRA ×…", the steps, guidance or "negative" opens it), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
+pasting it into this or a new prompt. The other half of the dialog, "Generate image" (the recycle icon
+beside the picture opens it, with three tries and new seeds; so does a click on "LoRA ×…", the steps, guidance or "negative"), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
 scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away or (off by
 default) in another order, and other steps, guidance or negative prompt. The new images belong to
 the image's revision, so they pile up beside it in the history, however old it is. It refuses what
@@ -218,7 +218,9 @@ does something else is not interrupted.
 
 **Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
 that of the image (`gen.SizeLike`) unless one is chosen. Edits are not redrawn or
-regenerated, as their text does not describe the picture, nor made by "generate many".
+regenerated with another model, as their text does not describe the picture, nor made by "generate many".
+The recycle icon makes one again (`replay`): the same change of the same image, still an edit, under its
+revision, while that image is there.
 Uploaded files are turned upright, into sRGB from a wider colour space (Display P3 of
 phones, Adobe RGB: `pic/color.go`), and shrunk to 2048 pixels, the most a model
 makes. HEIC photos (Apple) are read by the browser (only Safari can) and sent as PNG; Go has no

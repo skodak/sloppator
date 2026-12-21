@@ -601,7 +601,8 @@ type redrawDialog struct {
 	Guidance string       // of the image, "" = the model's own
 	W, H     string       // of the image, to start a custom size from
 	Sizes    []redrawSize // the list, without the image's own
-	Pick     string       // what was clicked: "model" gets the focus, "lora" and "settings" open Generate image
+	Pick     string       // what was clicked: "model" gets the focus, "lora", "settings" and "again" open Generate image
+	Edit     bool         // only Generate image: an edit is not redrawn
 }
 
 // redrawSize is a size to redraw in; one of another shape cuts off edges.
@@ -618,7 +619,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 	}
 	img, err := s.st.Image(id)
 	if err == nil {
-		err = redrawable(img)
+		err = againable(img)
 	}
 	if err != nil {
 		fail(w, err)
@@ -632,7 +633,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 			sizes = append(sizes, redrawSize{size, !gen.SameShape(size, img.Size)})
 		}
 	}
-	v.Dialog = redrawDialog{Image: img, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick")}
+	v.Dialog = redrawDialog{Image: img, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick"), Edit: img.Origin == gen.Edit}
 	s.render(w, http.StatusOK, "redrawdialog", v)
 }
 
@@ -765,16 +766,20 @@ func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
 	img, err := s.st.Image(id)
 	if err == nil {
-		err = redrawable(img)
+		if r.Form.Get("how") == "regenerate" {
+			err = againable(img)
+		} else {
+			err = redrawable(img)
+		}
 	}
 	if err != nil {
 		fail(w, err)
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	var specs []gen.Spec
