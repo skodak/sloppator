@@ -401,13 +401,12 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 ## Plan
 
 Data model, web shell, browsing and editing, queue and generation, AI and
-collections, search and chats are done. Next:
+collections, search, chats and a new look of the middle panel are done. Next:
 
-1. A prototype of a new middle panel.
-2. A reading view of a prompt: formatted Markdown, only for display (`markdown` of chats).
-3. Collections, next: captions, two pages at once, export,
+1. A reading view of a prompt: formatted Markdown, only for display (`markdown` of chats).
+2. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
-4. Edits, later: more reference images ("the hat from image 2"), making a finished edit
+3. Edits, later: more reference images ("the hat from image 2"), making a finished edit
    bigger. Also a view of all starred images.
 
 Dropped: snippets and templates (shared text filled into prompts). An image model
