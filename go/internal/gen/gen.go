@@ -278,6 +278,11 @@ func pngBase64(st *store.Store, imageID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The model is to look at the picture, not read what a file older than
+	// that rule (or one put there by hand) says about it.
+	if b, err = store.CleanPNG(b); err != nil {
+		return "", fmt.Errorf("source image #%d: %w", imageID, err)
+	}
 	return base64.StdEncoding.EncodeToString(b), nil
 }
 

@@ -78,6 +78,10 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 // addImage does it in the caller's transaction; undo removes the files, for a
 // transaction that fails after all.
 func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), err error) {
+	pngData, err = CleanPNG(pngData)
+	if err != nil {
+		return nil, err
+	}
 	thumb, err := makeThumb(pngData)
 	if err != nil {
 		return nil, fmt.Errorf("thumbnail: %w", err)

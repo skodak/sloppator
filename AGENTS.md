@@ -26,6 +26,12 @@ the plan; keep it true when you change something it describes.
 - **No build step, no CDN, no new JavaScript library** without asking. Same for
   new Go modules; pure Go only (no cgo).
 - Linux and macOS, both required. No Windows.
+- **No fetching from the internet.** Sloppator talks only to mlx-serve (and the browser to
+  Sloppator). Things from elsewhere come in as files or pasted text.
+- **Images carry no metadata.** Nothing about how one was made goes into its file: no
+  prompt, seed or model. The uuid of its name is the only link back, into the stash.
+  `store/cleanpng.go` drops every chunk a picture does not need, whatever mlx-serve sends,
+  and again before an image goes to mlx-serve: models are to look, not to read.
 - Leave committing to the user unless asked.
 
 ## Commands
