@@ -1,5 +1,10 @@
 # Prompts
 
+## Fix typos
+
+Fix typos and grammar.
+The image model reads a misspelt word as another word or as noise, and may draw something else. Correct the spelling, then read every word in its sentence: a real word in the wrong place is a typo too ("there coat" is "their coat", "a loose game" is "a lost game"). Correct missing or doubled words and broken grammar. Text in quotes is lettering to be drawn: leave it as it is. Change nothing else: not the wording, the order or the line breaks.
+
 ## Remove what can't be seen
 
 Remove what the camera can't see.

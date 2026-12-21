@@ -744,9 +744,10 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, v view) 
 
 // funcs are the template helpers.
 var funcs = template.FuncMap{
-	"colors":  func() []string { return config.Colors },
-	"snippet": snippet,
-	"trim":    strings.TrimSpace,
+	"colors":      func() []string { return config.Colors },
+	"snippet":     snippet,
+	"trim":        strings.TrimSpace,
+	"undoMinutes": func() int { return int(undoTTL / time.Minute) },
 	"kb": func(n int64) string {
 		if n < 1<<20 {
 			return fmt.Sprintf("%d kB", (n+1023)/1024)

@@ -79,6 +79,7 @@ type settingsView struct {
 	Backups     []store.OldCopy // its old copies, likewise
 	Finished    int             // finished jobs kept, likewise
 	FreeSpace   int64           // free pages of the database, likewise
+	Undoable    int             // deleted images and archive items that Undo can bring back
 	Sizes       sizesForm
 	Note, Error string
 }
@@ -226,6 +227,7 @@ func (s *Server) settingsView(v *view) {
 		d.Backups, _ = store.OldCopies(s.st.Dir)
 		d.Finished, _ = s.st.CountFinished()
 		d.FreeSpace, _ = s.st.FreeSpace()
+		d.Undoable = s.undo.count() + s.arcUndo.count()
 	}
 	def := c.DefaultName()
 	for name, p := range c.Configs {
@@ -786,7 +788,7 @@ func (s *Server) handlePurgeHistoryDialog(w http.ResponseWriter, r *http.Request
 		return
 	}
 	v := s.baseView(r)
-	v.Dialog = struct{ Finished, Backups int }{finished, len(copies)}
+	v.Dialog = struct{ Finished, Backups, Undoable int }{finished, len(copies), s.undo.count() + s.arcUndo.count()}
 	s.render(w, http.StatusOK, "purgehistory", v)
 }
 
@@ -798,6 +800,12 @@ func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.notify(event{Topic: evQueue})
+	s.undo.forget(s.st)
+	s.arcUndo.forget(s.st)
+	if err := s.st.PurgeUndo(); err != nil {
+		serverError(w, err)
+		return
+	}
 	if _, err := store.PurgeOldCopies(s.st.Dir); err != nil {
 		serverError(w, err)
 		return

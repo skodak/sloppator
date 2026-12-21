@@ -664,3 +664,5 @@ dialog:has(.queue){width:min(680px,94vw)}
 .snote{color:var(--ink2);font-style:italic}
 .oldcopies{border-collapse:collapse;font-size:12px}.oldcopies td{padding:3px 14px 3px 0;vertical-align:top}.oldcopies .num{text-align:right;white-space:nowrap}
 .pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px}.pagehead h2{margin:0}
+.kept{display:grid;gap:0;margin:0;padding-left:20px}.kept .oldcopies{margin-top:6px}
+.oldcopies td:not(:nth-child(2)){white-space:nowrap}

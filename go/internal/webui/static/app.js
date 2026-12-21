@@ -2327,3 +2327,19 @@ document.addEventListener('htmx:afterSwap', function () {
   });
 });
 document.addEventListener('htmx:pushedIntoHistory', function () { searchOpen = {}; });
+
+// No spelling or grammar checks anywhere: they send the typed text away (enhanced spell
+// check, Microsoft Editor, Grammarly), and Ask AI is there to fix the text. spellcheck and
+// writingsuggestions are off on <html>; extensions want their own marks on each field.
+function noGrammar(root) {
+  if (!root.querySelectorAll) return;
+  var fields = Array.prototype.slice.call(root.querySelectorAll('textarea, input:not([type]), input[type=text], input[type=search]'));
+  if (root.matches && root.matches('textarea, input')) fields.push(root);
+  fields.forEach(function (f) {
+    f.setAttribute('data-gramm', 'false');
+    f.setAttribute('data-gramm_editor', 'false');
+    f.setAttribute('data-enable-grammarly', 'false');
+  });
+}
+document.addEventListener('htmx:load', function (e) { noGrammar(e.detail.elt); });
+document.addEventListener('DOMContentLoaded', function () { noGrammar(document.body); });

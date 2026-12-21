@@ -1,5 +1,5 @@
 {{define "page"}}<!doctype html>
-<html lang="en">
+<html lang="en" spellcheck="false" writingsuggestions="false">
 <head>{{template "head" .}}</head>
 {{/* htmx sends the CSRF token as a header on every request it makes. */}}
 <body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}' hx-inherit="hx-headers" data-csrf="{{.CSRF}}">
@@ -49,7 +49,7 @@
       <textarea id="editor-{{.Prompt.ID}}" class="ed" name="text" hx-preserve="true"
         hx-post="/prompts/{{.Prompt.ID}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
         hx-target="#edstatus" hx-swap="outerHTML" hx-sync="this:queue last"
-        spellcheck="true" autocorrect="off" autocapitalize="off" autocomplete="off"
+        spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
         placeholder="{{if .Prompt.Edits}}What to change, such as: remove the extra hand on the left. Keep everything else.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}">
 {{.EditorText}}</textarea>
       <div class="genbar" id="genctl">

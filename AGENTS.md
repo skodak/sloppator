@@ -145,7 +145,8 @@ restart (`Config.Update`, which keeps what it does not know, the file before as
 `config.json.bak`, and the address a running server has). About lists these old copies and the database
 before each upgrade (`database.v*.bak`, `store/oldcopies.go`): they still
 hold what was deleted since, and the user should know they are there ("Kept history", with the
-number of finished jobs; "Purge history…" deletes both, the jobs as "Clear history" of the Queue page, and compacts the
+number of finished jobs and of deleted images and archive items Undo can still bring back; "Purge history…"
+deletes them all, the Undos with their parked files, the jobs as "Clear history" of the Queue page, and compacts the
 database (`Store.Compact`: FTS5 optimize, VACUUM, WAL truncated), as SQLite keeps deleted text in free pages;
 About also shows the free space of the database, and names where copies may remain outside Sloppator). Code reads `s.cfg()` each time
 and never keeps it. A new config holds only the usual address of mlx-serve. While there
@@ -334,6 +335,9 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
 - Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on
   blue (`--ai`) so that it does not pass for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.
+- No spelling or grammar checks anywhere: `spellcheck` and `writingsuggestions` are off on `<html>`,
+  and `app.js` marks every field against extensions (Grammarly), as they send the text away. Ask AI
+  fixes the text.
 - English only, desktop browser first.
 
 Traps:

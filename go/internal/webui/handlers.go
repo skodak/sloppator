@@ -167,6 +167,30 @@ func (u *undoList) take(token string) []*store.DeletedImage {
 	return ds
 }
 
+// count is how many deleted images wait for Undo.
+func (u *undoList) count() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	n := 0
+	for _, ds := range u.items {
+		n += len(ds)
+	}
+	return n
+}
+
+// forget drops every Undo at once, with the parked files (Purge history).
+func (u *undoList) forget(st *store.Store) {
+	u.mu.Lock()
+	items := u.items
+	u.items = nil
+	u.mu.Unlock()
+	for _, ds := range items {
+		for _, d := range ds {
+			st.ForgetDeleted(d)
+		}
+	}
+}
+
 // imageIDs reads the repeated id parameter (query or form).
 func imageIDs(r *http.Request) []int64 {
 	_ = r.ParseForm()

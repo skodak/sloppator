@@ -105,17 +105,22 @@
   <p>Stash: <code>{{.Set.Stash}}</code></p>
   <p>Updates and source code: <a class="link" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer">github.com/skodak/sloppator</a></p>
   <h3>Kept history</h3>
-  <p>Finished jobs in the queue: {{.Set.Finished}}{{if .Set.Finished}}, with what was asked of AI{{end}}.</p>
-  {{with .Set.Backups}}<p>Previous versions of the database and the settings, kept in case an upgrade or a change went wrong. They still hold what was deleted since.</p>
-  <table class="oldcopies">{{range .}}<tr><td><code>{{.Name}}</code></td><td>{{.What}}</td><td class="num">{{kb .Size}}</td><td>{{when .Time}}</td></tr>{{end}}</table>
-  {{else}}<p>Previous versions of the database and the settings: none.</p>{{end}}
-  <p>Free space in the database file, where deleted things may still be: {{if .Set.FreeSpace}}{{kb .Set.FreeSpace}}{{else}}none{{end}}.
-    The search index can keep deleted words too.</p>
+  <p>What the stash keeps that Sloppator does not show elsewhere:</p>
+  <ul class="kept">
+    <li>Finished jobs in the queue: {{.Set.Finished}}{{if .Set.Finished}}, with what was asked of AI{{end}}.</li>
+    <li>Deleted images and archive items that Undo can still bring back: {{if .Set.Undoable}}{{.Set.Undoable}}, each for {{undoMinutes}} minutes after it was deleted{{else}}none{{end}}.</li>
+    <li>Free space in the database file, where deleted things may still be: {{if .Set.FreeSpace}}{{kb .Set.FreeSpace}}{{else}}none{{end}}.</li>
+    <li>Previous versions of the database and the settings{{with .Set.Backups}}. They still hold what was deleted since:
+      <table class="oldcopies">{{range .}}<tr><td><code>{{.Name}}</code></td><td>{{.What}}</td><td class="num">{{kb .Size}}</td><td>{{when .Time}}</td></tr>{{end}}</table>
+      {{else}}: none.{{end}}</li>
+  </ul>
   <div class="btns"><button type="button" class="danger" hx-get="/dlg/history/purge" hx-target="#dlgbody" hx-swap="innerHTML" title="Also takes what was deleted out of the database file, where it may still be">Purge history…</button></div>
   <h3>Outside Sloppator</h3>
   <p>Copies of what Sloppator showed or sent may also be kept elsewhere, out of its reach; Purge history does not touch them:</p>
-  <ul><li>the cache of the browser: images and pages looked at</li>
+  <ul class="kept"><li>the cache of the browser: images and pages looked at</li>
     <li>mlx-serve, if it keeps logs or caches of requests</li>
+    <li>screen caches of remote desktop clients (RDP, VNC)</li>
+    <li>clipboard managers and clipboard sync (as Universal Clipboard), after Copy to clipboard</li>
     <li>Time Machine and other backups or snapshots of the disk</li>
     <li>files made with <code>sloppator --backup</code>, and downloaded images</li></ul>
   <h3>License</h3>
@@ -219,10 +224,11 @@
 {{define "purgehistory"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/settings/purge-history" hx-swap="none">
   <h2>Purge history?</h2>
-  {{if or .Finished .Backups}}<p>This deletes, with no undo:</p>
+  {{if or .Finished .Backups .Undoable}}<p>This deletes, with no undo:</p>
   <ul>{{if .Finished}}<li>{{.Finished}} finished job{{if ne .Finished 1}}s{{end}} of the queue</li>{{end}}
+    {{if .Undoable}}<li>{{.Undoable}} deleted image{{if ne .Undoable 1}}s{{end}} or archive item{{if ne .Undoable 1}}s{{end}} that Undo could still bring back</li>{{end}}
     {{if .Backups}}<li>{{.Backups}} previous version{{if ne .Backups 1}}s{{end}} of the database and the settings</li>{{end}}</ul>
-  {{else}}<p>There are no finished jobs and no previous versions to delete.</p>{{end}}
+  {{else}}<p>There are no finished jobs, deleted items waiting for Undo or previous versions to delete.</p>{{end}}
   <p>It also compacts the database file, so that nothing deleted before stays in it. Prompts, images and
     everything else in the stash stay as they are.</p>
   <div class="btns"><span class="sp"></span>

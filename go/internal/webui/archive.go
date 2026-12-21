@@ -355,3 +355,21 @@ func (s *Server) startFromArchive(promptID, fileID int64) error {
 	_, err = s.st.SetStart(promptID, data, 0, cmp.Or(f.Name, "copy from an archive"))
 	return err
 }
+
+// count is how many deleted archive files wait for Undo.
+func (u *archiveUndo) count() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return len(u.items)
+}
+
+// forget drops every Undo at once, with the parked files (Purge history).
+func (u *archiveUndo) forget(st *store.Store) {
+	u.mu.Lock()
+	items := u.items
+	u.items = nil
+	u.mu.Unlock()
+	for _, f := range items {
+		st.ForgetArchiveFile(f)
+	}
+}
