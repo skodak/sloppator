@@ -9,7 +9,7 @@
        same corner. Outside the regions, so that a refresh cannot take it
        away under a click. */}}
   <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
-  <div class="left">{{template "folders" .}}{{template "sidefoot" .}}</div>
+  <div class="left">{{template "lefthead" .}}{{template "folders" .}}{{template "sidefoot" .}}</div>
   <div class="mid">
     {{if .Set}}{{template "setlist" .}}
     {{else}}{{template "prompts" .}}
@@ -23,6 +23,7 @@
   {{if .Set}}{{template "setpage" .}}
   {{else if .Sel.Queue}}{{template "qpage" .}}
   {{else if .Sel.Flagged}}{{template "flagged" .}}
+  {{else if .Sel.Searching}}{{template "search" .}}
   {{else if .Collection}}
     {{template "collectionbar" .}}
     {{template "collhead" .}}
@@ -76,7 +77,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged)}}{{template "strip" .}}{{end}}
+  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching)}}{{template "strip" .}}{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}

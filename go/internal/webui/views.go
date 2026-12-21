@@ -133,6 +133,9 @@ func (s *Server) Handler() http.Handler {
 	p("POST /images/{id}/upscale", s.handleImageUpscale)
 	p("GET /dlg/queue", s.handleQueueDialog)
 	p("GET /col/flagged", s.pagePart("flagged"))
+	p("GET /col/search", s.pagePart("search"))
+	p("GET /dlg/history/purge", s.handlePurgeHistoryDialog)
+	p("POST /settings/purge-history", s.handlePurgeHistory)
 	p("GET /col/qpage", s.pagePart("qpage"))
 	p("POST /images/{id}/flag", s.handleImageFlag)
 	p("POST /flags/move", s.handleFlagMove)
@@ -144,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /jobs/{id}/retry", s.handleJobRetry)
 	p("POST /jobs/{id}/move", s.handleJobMove)
 	p("POST /queue/clear", s.handleQueueClear)
+	p("POST /queue/history/clear", s.handleQueueHistoryClear)
 	p("POST /prompts/{id}/cancel-queued", s.handlePromptCancelQueued)
 	p("POST /jobs/requeue", s.handleJobsRequeue)
 	p("GET /dlg/folder/{id}/batch", s.handleBatchDialog)
@@ -176,6 +180,8 @@ type sel struct {
 	Settings              string // a page of Settings (settings.go), shown instead of all that
 	Model                 string // the image model of setModel
 	Queue, Flagged        bool   // the queue page or the Flagged one (flags.go), shown instead of all that
+	Searching             bool   // the search page (search.go), the same
+	Search                string // what is searched for
 }
 
 const (
@@ -199,6 +205,9 @@ func parseSel(q url.Values) sel {
 	}
 	if q.Has("flagged") {
 		return sel{Flagged: true}
+	}
+	if q.Has("search") {
+		return sel{Searching: true, Search: q.Get("search")}
 	}
 	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), From: id("from"), Diff: id("diff"), To: id("to")}
 }
@@ -233,6 +242,9 @@ func (s sel) Query() template.URL {
 	}
 	if s.Flagged {
 		q.Set("flagged", "")
+	}
+	if s.Searching {
+		q.Set("search", s.Search)
 	}
 	return template.URL(q.Encode())
 }
@@ -306,6 +318,7 @@ type view struct {
 	Undo   string
 
 	Queue      *queueView
+	Found      *searchView   // the search page
 	AI         *aiView       // the AI bar
 	Sizes      []string      // size presets
 	Preset     config.Preset // the prompt's config
@@ -624,7 +637,10 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	if v.Sel.Settings != "" {
 		s.settingsView(&v)
 	}
-	if v.Sel.Queue || v.Sel.Flagged {
+	if v.Sel.Searching && s.searchJump(w, r) {
+		return
+	}
+	if v.Sel.Queue || v.Sel.Flagged || v.Sel.Searching {
 		if err := s.pageView(&v); err != nil {
 			serverError(w, err)
 			return
@@ -728,8 +744,16 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, v view) 
 
 // funcs are the template helpers.
 var funcs = template.FuncMap{
-	"colors": func() []string { return config.Colors },
-	"base":   filepath.Base,
+	"colors":  func() []string { return config.Colors },
+	"snippet": snippet,
+	"trim":    strings.TrimSpace,
+	"kb": func(n int64) string {
+		if n < 1<<20 {
+			return fmt.Sprintf("%d kB", (n+1023)/1024)
+		}
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	},
+	"base": filepath.Base,
 	"label": func(p store.PromptSummary) string {
 		if p.Title != "" {
 			return p.Title

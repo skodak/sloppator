@@ -1015,6 +1015,22 @@ func (s *Server) handleQueueClear(w http.ResponseWriter, r *http.Request) {
 	s.cancelled(w, n)
 }
 
+// handleQueueHistoryClear forgets the finished jobs.
+func (s *Server) handleQueueHistoryClear(w http.ResponseWriter, r *http.Request) {
+	n, err := s.st.ClearFinished()
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.hub.notify(event{Topic: evQueue})
+	plural := "s"
+	if n == 1 {
+		plural = ""
+	}
+	trigger(w, "mig:toast", map[string]string{"text": fmt.Sprintf("Cleared %d finished job%s.", n, plural)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // latestNumber is the number of a prompt's latest revision, 0 if none.
 func (s *Server) latestNumber(promptID int64) int {
 	v, err := s.st.LatestVersion(promptID)

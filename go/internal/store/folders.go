@@ -342,7 +342,7 @@ func (s *Store) DeleteFolder(id int64) error {
 		for _, q := range []string{
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'image' AND ref_id IN
 				(SELECT id FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'version' AND ref_id IN
+			subtreeCTE + ` DELETE FROM search WHERE kind IN ('version', 'note') AND ref_id IN
 				(SELECT id FROM prompt_versions WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'title' AND ref_id IN
 				(SELECT id FROM prompts WHERE folder_id IN sub)`,

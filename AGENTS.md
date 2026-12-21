@@ -132,7 +132,8 @@ job waits until it can run alone, before anything new starts (`gate.go`). Refuse
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
-queued again. Over the history of a prompt its running image and the buttons "Cancel N of
+queued again. Finished jobs stay as Recent on the Queue page, with what Ask AI was asked, until
+"Clear history" there forgets them. Over the history of a prompt its running image and the buttons "Cancel N of
 older revs" and "Cancel all N waiting" stick to the top (the running one goes on: it has its
 own ×), its waiting images scroll away; each cancel gives a toast with Undo, which puts them
 back in their places. The running card is redrawn at every step, so it is a region of its
@@ -141,7 +142,12 @@ them back); a running one finishes.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
 restart (`Config.Update`, which keeps what it does not know, the file before as
-`config.json.bak`, and the address a running server has). Code reads `s.cfg()` each time
+`config.json.bak`, and the address a running server has). About lists these old copies and the database
+before each upgrade (`database.v*.bak`, `store/oldcopies.go`): they still
+hold what was deleted since, and the user should know they are there ("Kept history", with the
+number of finished jobs; "Purge history…" deletes both, the jobs as "Clear history" of the Queue page, and compacts the
+database (`Store.Compact`: FTS5 optimize, VACUUM, WAL truncated), as SQLite keeps deleted text in free pages;
+About also shows the free space of the database, and names where copies may remain outside Sloppator). Code reads `s.cfg()` each time
 and never keeps it. A new config holds only the usual address of mlx-serve. While there
 are no image models, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
 looks for new models only at its start) and makes a config
@@ -271,6 +277,16 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
   "Edit this one next" under a result goes on from there; a pencil marks that image in
   the history, and edits among the prompts.
+- Search: a field under "Sloppator" at the top of the folder column, outside the refreshed
+  region and `hx-preserve`d, as it is typed into while the page is replaced. It asks for the whole
+  page after a pause; the results are a page beside the folders (`?search=`, `webui/search.go`,
+  `store/search.go`): prompts by the text or note (what Ask AI was asked) of any revision, or the title, one row each with the
+  best revision's snippet and the other matching ones folded under it (newest first; kept open
+  over refreshes in `app.js`), then folders, collections and archives by name. All words must be
+  there, the last also as a prefix, `"…"` a phrase; every term is quoted, so nothing typed is FTS5
+  syntax. A click opens the newest image of that revision, or its text. The first search of a
+  row is a new history entry, the next replace it. An image or archive file name (its uuid) goes
+  there. `/` goes to the field, Esc goes back, arrows go into and through the results.
 - "+ Add folder" and "+ Add image prompt" stand under their lists. What belongs to the
   whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
@@ -363,20 +379,18 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 ## Plan
 
 Data model, web shell, browsing and editing, queue and generation, AI and
-collections are done. Next:
+collections and search are done. Next:
 
 1. A **Welcome** page with a live status in steps: mlx-serve, an image model, a chat
    model (optional), the first image. Shown at `/` until dismissed (a session cookie),
    can be turned off; everything can be looked at without mlx-serve. It replaces the
    redirect of `/` to Settings and to the first prompt. Entries beside the folders open
-   a list in the second column (Settings; later search) or a whole page.
+   a list in the second column (Settings) or a whole page.
    Then a prototype of a new middle panel.
-2. **Search** through all revisions, titles and folder names (the FTS5 index is
-   already filled); an image uuid or file name jumps to its image.
-3. A reading view of a prompt: formatted Markdown, only for display.
-4. Collections, next: captions, two pages at once, export,
+2. A reading view of a prompt: formatted Markdown, only for display.
+3. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
-5. Edits, later: more reference images ("the hat from image 2"), making a finished edit
+4. Edits, later: more reference images ("the hat from image 2"), making a finished edit
    bigger. Also a view of all starred images.
 
 Dropped: snippets and templates (shared text filled into prompts). An image model

@@ -1,0 +1,24 @@
+{{/* The search page, beside the folders (search.go). It refetches itself when prompts or
+     images change, so that a result does not lead to something deleted. */}}
+{{define "search"}}<div id="srchpage" class="setpage" hx-get="/col/search?{{.Sel.Query}}" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
+  {{with .Found}}
+  {{if not (trim $.Sel.Search)}}<h2>Search</h2>
+  <p>Words of any revision of a prompt, titles, and the names of folders, collections and archives. All words must be there;
+    the last one may be unfinished. <code>"red hat"</code> finds the words together. An image's file name goes to the image.</p>
+  {{else if .Missing}}<h2>Nothing has the uuid {{.Missing}}</h2>
+  <p>No image and no archive item: it was deleted, or comes from another stash.</p>
+  {{else if not .Groups}}<h2>Nothing found</h2>
+  <p>No revision, title or name has all of these words.</p>
+  {{else}}{{range .Groups}}<section class="sgroup">
+    <h2>{{.Name}} <span class="scount">{{len .Items}}{{if eq (len .Items) 100}}+{{end}}</span></h2>
+    <div class="sres">{{range .Items}}<div class="shit" data-pid="{{.ID}}"><a class="srow" href="{{.URL}}" hx-boost="true">
+      <span class="sthumb">{{if .Thumb}}<img src="{{.Thumb}}" alt="" loading="lazy">{{else}}<span class="noimg"></span>{{end}}{{if .Edit}}<span class="editmark" title="Edits an image">✎</span>{{end}}</span>
+      <span class="stext"><span class="stitle">{{with .Title}}{{.}}{{else}}(untitled){{end}}</span>
+        <span class="spath">{{with .Path}}{{.}}{{else}}top level{{end}}{{if .Number}} · #{{.ID}} rev{{.Number}}{{end}}</span>
+        {{if .Snippet}}<span class="ssnip">{{if .InNote}}<span class="snote">Note:</span> {{end}}{{snippet .Snippet}}</span>{{end}}</span>
+    </a>{{with .Others}}<details class="smore"><summary>{{len .}} more revision{{if ne (len .) 1}}s{{end}} with these words</summary>
+      {{range .}}<a class="srow srev" href="{{.URL}}" hx-boost="true"><span class="snum">rev{{.Number}}</span><span class="ssnip">{{if .InNote}}<span class="snote">Note:</span> {{end}}{{snippet .Snippet}}</span></a>{{end}}
+    </details>{{end}}</div>{{end}}</div>
+  </section>{{end}}{{end}}
+  {{end}}
+</div></div>{{end}}

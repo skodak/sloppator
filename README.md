@@ -58,6 +58,11 @@ image remembers the revision, seed and model it was made from. Generate twenty a
 keep the good ones. "Ask AI" can make any lame prompt shine with unique details. Flag the
 winners and regenerate them overnight with a bigger model.
 
+### Search
+
+Lost the raccoon somewhere in 400 revisions? The field above the folders finds words in any
+revision, and an image's file name takes you straight to the image.
+
 ### Collections
 
 Got a hero, a villain and 400 pictures of both? "+ Add collection" makes a list of

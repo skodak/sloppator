@@ -187,13 +187,13 @@ CREATE TABLE sessions (
     expires_at  TEXT    NOT NULL
 ) WITHOUT ROWID;
 
--- Full-text search across everything (prompt text of every version,
+-- Full-text search across everything (prompt text and note of every version,
 -- prompts of images, titles, folder names). Maintained
 -- by the app: versions are immutable, so they are only ever inserted;
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'image' | 'title' | 'folder' | 'collection' | 'archive'
+    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

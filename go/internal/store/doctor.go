@@ -94,6 +94,22 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 			SELECT '#' || id || ' ' || name FROM folders WHERE id NOT IN seen`},
 		{"waiting job %s: the image it starts from is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.source_image_id') NOT IN (SELECT id FROM images)`},
+		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
+			WHERE CASE kind WHEN 'version' THEN ref_id NOT IN (SELECT id FROM prompt_versions)
+				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_versions)
+				WHEN 'image' THEN ref_id NOT IN (SELECT id FROM images)
+				WHEN 'title' THEN ref_id NOT IN (SELECT id FROM prompts)
+				WHEN 'folder' THEN ref_id NOT IN (SELECT id FROM folders)
+				WHEN 'collection' THEN ref_id NOT IN (SELECT id FROM collections)
+				WHEN 'archive' THEN ref_id NOT IN (SELECT id FROM archives) END
+			GROUP BY kind`},
+		{"search: %s not in the index, so search does not find them", `SELECT n || ' ' || what FROM (
+			SELECT count(*) AS n, 'revisions' AS what FROM prompt_versions WHERE text <> ''
+				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'version')
+			UNION ALL SELECT count(*), 'notes of revisions' FROM prompt_versions WHERE note <> ''
+				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'note')
+			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder'))
+			WHERE n > 0`},
 		{"waiting job %s: its revision is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.version_id') NOT IN (SELECT id FROM prompt_versions)`},
 	} {

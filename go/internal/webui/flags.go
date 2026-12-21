@@ -52,6 +52,8 @@ func (s *Server) pageView(v *view) error {
 		v.Queue, err = s.queue(true, 0)
 	} else if v.Sel.Flagged {
 		err = s.flaggedView(v)
+	} else if v.Sel.Searching {
+		err = s.searchView(v)
 	}
 	return err
 }

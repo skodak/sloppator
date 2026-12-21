@@ -87,6 +87,9 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .left .colhead,.nofold .mid .colhead{padding-left:38px}
 .siderow{display:block;flex:none;width:calc(100% - 12px);margin:0 6px;padding:4px 8px;background:none;color:var(--ink2);text-align:left}
 .siderow:hover{background:var(--hov);color:var(--ink);filter:none}
+/* A line between a list and the buttons that add to it. */
+.left>.folders+.siderow,.mid>.prompts+.siderow{position:relative;margin-top:9px}
+.left>.folders+.siderow::before,.mid>.prompts+.siderow::before{content:"";position:absolute;left:-6px;right:-6px;top:-5px;border-top:1px solid var(--sep)}
 a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
 .verlabel{display:block;padding:4px 14px;color:var(--ink3);font-size:11px}.verlabel:hover{color:var(--acc);text-decoration:underline}
@@ -109,7 +112,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* Settings: the list in the place of the prompts, a page in the place of the rest */
 .app:has(#setpage)>main{grid-column:3/-1}.nofold .app:has(#setpage)>main{grid-column:2/-1}
 /* the queue and the flagged images: beside the folders, in place of all to their right */
-.app:has(#qpage,#flagpage)>.mid{display:none}.app:has(#qpage,#flagpage)>main{grid-column:2/-1}.nofold .app:has(#qpage,#flagpage)>main{grid-column:1/-1}
+.app:has(#qpage,#flagpage,#srchpage)>.mid{display:none}.app:has(#qpage,#flagpage,#srchpage)>main{grid-column:2/-1}.nofold .app:has(#qpage,#flagpage,#srchpage)>main{grid-column:1/-1}
 .statusbtn.on{border-color:var(--acc)}
 .flagacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.flagacts form{display:flex;gap:6px;align-items:center;margin:0}.flagacts .sp{flex:1}
 #flagged .fimg{display:block}#flagged .fimg img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
@@ -639,3 +642,25 @@ dialog:has(.queue){width:min(680px,94vw)}
 
 /* not flagged: the same flag, hollow */
 .thumb .flag:not(.on)::after{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2.2h8.6l-2.3 3.4 2.3 3.4H4.4z' fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2.2h8.6l-2.3 3.4 2.3 3.4H4.4z' fill='none' stroke='%23000' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E")}
+
+/* search: the field above the folders, the results beside them (search.go) */
+.left>.colhead{flex:none}
+.searchbar{flex:none;padding:2px 10px 8px}
+#searchq{width:100%;padding:5px 10px}
+.sgroup{display:grid;gap:6px}.sgroup h2{margin:6px 0 0}.scount{color:var(--ink3);font-weight:400;font-size:13px;margin-left:4px}
+.sres{display:grid;gap:2px}
+.srow{display:flex;gap:12px;align-items:flex-start;padding:6px 8px;border-radius:8px}
+.srow:hover,.srow:focus-visible{background:var(--hov)}
+.sthumb{position:relative;flex:none;width:72px;height:72px;border-radius:6px;overflow:hidden;background:var(--ctl)}
+.sthumb img{width:100%;height:100%;object-fit:cover;display:block}.sthumb .noimg{display:block;width:100%;height:100%}
+.stext{display:grid;gap:2px;min-width:0}
+.stitle{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spath{color:var(--ink2);font-size:12px}
+.ssnip{color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.ssnip mark{background:light-dark(#d9eeaa,#3e5516);color:inherit;border-radius:3px;padding:0 1px;font-weight:600}
+.smore{margin:0 0 4px 92px}.smore summary{cursor:pointer;color:var(--ink2);font-size:12px;padding:2px 8px;border-radius:6px;width:max-content}
+.smore summary:hover{color:var(--ink);background:var(--hov)}
+.srev{gap:10px;padding:4px 8px}.snum{flex:none;width:44px;color:var(--ink2);font-size:12px;padding-top:1px}
+.snote{color:var(--ink2);font-style:italic}
+.oldcopies{border-collapse:collapse;font-size:12px}.oldcopies td{padding:3px 14px 3px 0;vertical-align:top}.oldcopies .num{text-align:right;white-space:nowrap}
+.pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px}.pagehead h2{margin:0}

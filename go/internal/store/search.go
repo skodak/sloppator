@@ -1,0 +1,348 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+)
+
+// Search finds prompts by the text or note (what Ask AI was asked) of any of their revisions and by title, and folders,
+// collections and archives by name, in the full-text index (table search).
+
+// Marks around the matched words in a Snippet: control characters, which no indexed
+// text has, so that the caller can escape the rest and turn only these into markup.
+const (
+	MarkOn  = "\x01"
+	MarkOff = "\x02"
+)
+
+// SearchHit is one result.
+type SearchHit struct {
+	ID       int64
+	FolderID int64  // the folder it is in (a folder: its parent, 0 at the top)
+	Path     string // path of that folder ("" at the top)
+	Title    string // as shown: a prompt without a title shows its text
+	Thumb    string // uuid of its picture ("" = none); of an archive file for an archive
+	// Prompts only.
+	Edit      bool   // an edit of an image
+	Snippet   string // of the best matching revision (or the title), with MarkOn/MarkOff
+	InNote    bool   // the snippet is of the revision's note (what Ask AI was asked), not its text
+	VersionID int64  // that revision, 0 when only the title matched
+	Number    int    // its number
+	ImageID   int64  // its newest image, 0 = none
+	// Others are the other revisions that match, newest first.
+	Others []SearchRevision
+}
+
+// SearchRevision is one more revision of a prompt that matches.
+type SearchRevision struct {
+	VersionID int64
+	Number    int
+	Snippet   string
+	InNote    bool  // of its note
+	ImageID   int64 // its newest image, 0 = none
+}
+
+// SearchResults are the hits of one search, best first in each group.
+type SearchResults struct {
+	Prompts, Folders, Collections, Archives []SearchHit
+}
+
+// Empty tells that nothing was found.
+func (r SearchResults) Empty() bool {
+	return len(r.Prompts)+len(r.Folders)+len(r.Collections)+len(r.Archives) == 0
+}
+
+// ftsQuery turns what the user typed into an FTS5 query: every word must appear,
+// "…" is a phrase, and the last word is also a prefix while it is being typed (no
+// space after it). Every term is quoted, so nothing typed is FTS5 syntax; terms with
+// no letter or digit are left out, as the tokenizer would drop them anyway. "" = no
+// query.
+func ftsQuery(s string) string {
+	type term struct {
+		text   string
+		phrase bool
+	}
+	var terms []term
+	rest := s
+	for {
+		rest = strings.TrimLeftFunc(rest, unicode.IsSpace)
+		if rest == "" {
+			break
+		}
+		if rest[0] == '"' {
+			end := strings.IndexByte(rest[1:], '"')
+			if end < 0 { // an unclosed quote: a phrase to the end
+				terms = append(terms, term{rest[1:], true})
+				rest = ""
+				break
+			}
+			terms = append(terms, term{rest[1 : 1+end], true})
+			rest = rest[2+end:]
+			continue
+		}
+		end := strings.IndexFunc(rest, func(r rune) bool { return unicode.IsSpace(r) || r == '"' })
+		if end < 0 {
+			end = len(rest)
+		}
+		terms = append(terms, term{rest[:end], false})
+		rest = rest[end:]
+	}
+	var out []string
+	for i, t := range terms {
+		if !strings.ContainsFunc(t.text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			continue
+		}
+		q := `"` + strings.ReplaceAll(t.text, `"`, `""`) + `"`
+		if i == len(terms)-1 && !t.phrase && !strings.ContainsFunc(s[len(s)-1:], unicode.IsSpace) {
+			q += "*"
+		}
+		out = append(out, q)
+	}
+	return strings.Join(out, " ")
+}
+
+// searchRows is how many index rows are read at most; plenty for 100 of each.
+const searchRows = 5000
+
+// Search looks for q; at most limit hits in each group.
+func (s *Store) Search(q string, limit int) (SearchResults, error) {
+	var res SearchResults
+	fq := ftsQuery(q)
+	if fq == "" {
+		return res, nil
+	}
+	// Images are left out: each has the text of the revision it was made from.
+	rows, err := s.DB.Query(`WITH m AS MATERIALIZED (
+			SELECT kind, ref_id, bm25(search) AS r, snippet(search, 2, char(1), char(2), '…', 16) AS sn
+			FROM search WHERE search MATCH ? AND kind <> 'image' ORDER BY rank LIMIT ?)
+		SELECT 'version', v.prompt_id, v.id, v.number, m.r, m.sn, m.kind = 'note' FROM m JOIN prompt_versions v ON m.kind IN ('version', 'note') AND v.id = m.ref_id
+		UNION ALL
+		SELECT m.kind, m.ref_id, 0, 0, m.r, m.sn, 0 FROM m WHERE m.kind IN ('title', 'folder', 'collection', 'archive')
+		ORDER BY 5`, fq, searchRows)
+	if err != nil {
+		return res, err
+	}
+	defer rows.Close()
+	type match struct {
+		kind      string
+		id, verID int64
+		number    int
+		rank      float64
+		snippet   string
+		note      bool
+	}
+	var matches []match
+	for rows.Next() {
+		var m match
+		if err := rows.Scan(&m.kind, &m.id, &m.verID, &m.number, &m.rank, &m.snippet, &m.note); err != nil {
+			return res, err
+		}
+		matches = append(matches, m)
+	}
+	if err := rows.Err(); err != nil {
+		return res, err
+	}
+	rows.Close()
+
+	paths, err := s.folderPaths()
+	if err != nil {
+		return res, err
+	}
+	// Prompts: the best match of each, in the order of their best match.
+	type promptHit struct {
+		hit      SearchHit
+		versions map[int64]bool
+		title    string // the title's snippet, if it matched
+	}
+	byPrompt := map[int64]*promptHit{}
+	var order []int64
+	type place struct {
+		kind string
+		id   int64
+	}
+	seen := map[place]bool{}
+	for _, m := range matches {
+		switch m.kind {
+		case "version", "title":
+			h := byPrompt[m.id]
+			if h == nil {
+				h = &promptHit{hit: SearchHit{ID: m.id}, versions: map[int64]bool{}}
+				byPrompt[m.id] = h
+				order = append(order, m.id)
+			}
+			if m.kind == "title" {
+				h.title = m.snippet
+			} else if !h.versions[m.verID] {
+				h.versions[m.verID] = true
+				if h.hit.VersionID == 0 {
+					h.hit.VersionID, h.hit.Number, h.hit.Snippet, h.hit.InNote = m.verID, m.number, m.snippet, m.note
+				} else {
+					h.hit.Others = append(h.hit.Others, SearchRevision{VersionID: m.verID, Number: m.number, Snippet: m.snippet, InNote: m.note})
+				}
+			}
+		default:
+			if seen[place{m.kind, m.id}] {
+				continue
+			}
+			seen[place{m.kind, m.id}] = true
+			if err := s.addPlace(&res, m.kind, m.id, limit, paths); err != nil {
+				return res, err
+			}
+		}
+	}
+	for _, id := range order {
+		if len(res.Prompts) >= limit {
+			break
+		}
+		h := byPrompt[id]
+		hit := h.hit
+		// Newest first, as in the history.
+		sort.Slice(hit.Others, func(i, j int) bool { return hit.Others[i].Number > hit.Others[j].Number })
+		for i := range hit.Others {
+			o := &hit.Others[i]
+			if err := s.DB.QueryRow(`SELECT ifnull((SELECT id FROM images WHERE prompt_version_id = ? ORDER BY id DESC LIMIT 1), 0)`,
+				o.VersionID).Scan(&o.ImageID); err != nil {
+				return res, err
+			}
+		}
+		var title, latest string
+		var kind string
+		err := s.DB.QueryRow(`SELECT p.folder_id, p.title, p.kind,
+				ifnull((SELECT text FROM prompt_versions WHERE prompt_id = p.id ORDER BY number DESC LIMIT 1), ''),
+				ifnull((SELECT uuid FROM images i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
+				ifnull((SELECT id FROM images i WHERE i.prompt_version_id = ? ORDER BY i.id DESC LIMIT 1), 0)
+			FROM prompts p WHERE p.id = ?`, hit.VersionID, id).Scan(&hit.FolderID, &title, &kind, &latest, &hit.Thumb, &hit.ImageID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // deleted meanwhile
+		}
+		if err != nil {
+			return res, err
+		}
+		hit.Edit = kind == KindEdit
+		hit.Path = paths[hit.FolderID]
+		hit.Title = title
+		if hit.Title == "" {
+			hit.Title = strings.TrimSpace(latest)
+		}
+		if hit.Title == "" {
+			hit.Title = "(empty prompt)"
+		}
+		if hit.VersionID == 0 { // only the title matched
+			hit.Snippet = h.title
+		}
+		res.Prompts = append(res.Prompts, hit)
+	}
+	return res, nil
+}
+
+// addPlace adds a folder, collection or archive hit to its group.
+func (s *Store) addPlace(res *SearchResults, kind string, id int64, limit int, paths map[int64]string) error {
+	var group *[]SearchHit
+	var q string
+	switch kind {
+	case "folder":
+		group, q = &res.Folders, `SELECT ifnull(parent_id, 0), name, '' FROM folders WHERE id = ?`
+	case "collection":
+		group, q = &res.Collections, `SELECT c.folder_id, c.title, ifnull((SELECT i.uuid FROM collection_images ci JOIN images i ON i.id = ci.image_id
+			WHERE ci.collection_id = c.id ORDER BY ci.cover DESC, ci.position LIMIT 1), '') FROM collections c WHERE c.id = ?`
+	case "archive":
+		group, q = &res.Archives, `SELECT a.folder_id, a.title, ifnull((SELECT uuid FROM archive_files f
+			WHERE f.archive_id = a.id ORDER BY f.position LIMIT 1), '') FROM archives a WHERE a.id = ?`
+	default:
+		return nil
+	}
+	if len(*group) >= limit {
+		return nil
+	}
+	h := SearchHit{ID: id}
+	err := s.DB.QueryRow(q, id).Scan(&h.FolderID, &h.Title, &h.Thumb)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	h.Path = paths[h.FolderID]
+	*group = append(*group, h)
+	return nil
+}
+
+// folderPaths maps every folder to its path, and 0 to "".
+func (s *Store) folderPaths() (map[int64]string, error) {
+	all, err := s.AllFolders()
+	if err != nil {
+		return nil, err
+	}
+	byID := map[int64]Folder{}
+	for _, f := range all {
+		byID[f.ID] = f
+	}
+	paths := map[int64]string{0: ""}
+	var path func(id int64, depth int) string
+	path = func(id int64, depth int) string {
+		if p, ok := paths[id]; ok {
+			return p
+		}
+		f, ok := byID[id]
+		if !ok || depth > 100 {
+			return ""
+		}
+		p := f.Name
+		if f.ParentID.Valid {
+			if parent := path(f.ParentID.Int64, depth+1); parent != "" {
+				p = parent + "/" + f.Name
+			}
+		}
+		paths[id] = p
+		return p
+	}
+	ids := make([]int64, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
+		path(id, 0)
+	}
+	return paths, nil
+}
+
+var uuidRe = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// FoundUUID is what a uuid in a search names: an image or an archive item.
+type FoundUUID struct {
+	UUID    string
+	Image   *Image       // an image of a prompt
+	Archive *ArchiveFile // or an item of an archive
+}
+
+// FindUUID looks at the first uuid in s (a uuid, a file name or a path); ok is false
+// when s has none. Found is empty when nothing has that uuid.
+func (s *Store) FindUUID(q string) (found FoundUUID, ok bool, err error) {
+	id := strings.ToLower(uuidRe.FindString(q))
+	if id == "" {
+		return found, false, nil
+	}
+	found.UUID = id
+	img, err := s.ImageByUUID(id)
+	if err == nil {
+		found.Image = &img
+		return found, true, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return found, true, err
+	}
+	f, err := s.ArchiveFileByUUID(id)
+	if err == nil {
+		found.Archive = &f
+		return found, true, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return found, true, err
+	}
+	return found, true, nil
+}

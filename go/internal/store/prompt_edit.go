@@ -241,7 +241,7 @@ func (s *Store) DeletePrompt(id int64) error {
 	return s.deleteWithImages(`SELECT file FROM images WHERE prompt_id = ?`, id, func(tx querier) error {
 		for _, q := range []string{
 			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_id = ?1)`,
-			`DELETE FROM search WHERE kind = 'version' AND ref_id IN (SELECT id FROM prompt_versions WHERE prompt_id = ?1)`,
+			`DELETE FROM search WHERE kind IN ('version', 'note') AND ref_id IN (SELECT id FROM prompt_versions WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind = 'title' AND ref_id = ?1`,
 			`DELETE FROM prompts WHERE id = ?1`,
 		} {
@@ -339,7 +339,7 @@ func (s *Store) DeleteVersion(id int64) (Version, error) {
 		}
 		for _, q := range []string{
 			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_version_id = ?1)`,
-			`DELETE FROM search WHERE kind = 'version' AND ref_id = ?1`,
+			`DELETE FROM search WHERE kind IN ('version', 'note') AND ref_id = ?1`,
 			`DELETE FROM images WHERE prompt_version_id = ?1`,
 			`DELETE FROM prompt_versions WHERE id = ?1`,
 		} {

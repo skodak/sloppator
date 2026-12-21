@@ -300,6 +300,19 @@ func TestGenerateQueue(t *testing.T) {
 	if n := drain(s); n != 0 {
 		t.Errorf("ran %d after cancelling", n)
 	}
+	// The history of finished jobs: offered on the queue page, cleared.
+	must(t, c.get("/?queue"), 200, "Clear history", "Recent")
+	hr := c.act("/queue/history/clear", nil)
+	must(t, hr, 204)
+	if h := hr.Header().Get("HX-Trigger"); !strings.Contains(h, "Cleared ") {
+		t.Errorf("trigger %s", h)
+	}
+	if recent, _ := st.RecentJobs(100); len(recent) != 0 {
+		t.Errorf("left %d", len(recent))
+	}
+	if page := must(t, c.get("/?queue"), 200); strings.Contains(page, "Clear history") {
+		t.Error("offered with no history")
+	}
 	// Cancel this prompt's waiting jobs only.
 	other, _, _ := st.CreatePrompt(f.ID, "other", "edit")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"3"}}), 200)

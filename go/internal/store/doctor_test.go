@@ -46,7 +46,9 @@ func TestExamine(t *testing.T) {
 	c.SetMaxOpenConns(1)
 	for _, q := range []string{`PRAGMA foreign_keys = OFF`,
 		`UPDATE images SET source_image_id = 777 WHERE id = 4`,
-		`UPDATE folders SET parent_id = 2 WHERE id = 1`} {
+		`UPDATE folders SET parent_id = 2 WHERE id = 1`,
+		`DELETE FROM search WHERE kind = 'version'`,
+		`INSERT INTO search (kind, ref_id, text) VALUES ('title', 999, 'gone')`} {
 		if _, err := c.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -56,12 +58,13 @@ func TestExamine(t *testing.T) {
 	for _, want := range []string{imgs[0].File + " is missing", ThumbFile(imgs[1].File) + " is missing",
 		imgs[2].File + " cannot be read", "stray.png belongs to no prompt", "images row 4 points at a missing row of images",
 		"folder #1 A is inside itself", "folder #2 B is inside itself", "job #1: the image", "job #2: its revision",
-		`prompt #1 uses the image model "gone"`, `job #2 uses the image model "lost"`} {
+		`prompt #1 uses the image model "gone"`, `job #2 uses the image model "lost"`,
+		"search: 1 title rows of deleted things", "search: 1 revisions not in the index"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("not reported: %s", want)
 		}
 	}
-	if len(got) != 11 {
+	if len(got) != 13 {
 		t.Errorf("%d problems:\n%s", len(got), all)
 	}
 

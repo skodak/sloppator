@@ -23,6 +23,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/setup"
+	"github.com/skodak/sloppator/go/internal/store"
 )
 
 const maxLoRAs = 8
@@ -73,8 +74,11 @@ type settingsView struct {
 	Presets     []presetRow
 	Model       modelForm // of the page setModel
 	Requests    requestsForm
-	License     string // of the page setAbout
-	Stash       string // its folder, likewise
+	License     string          // of the page setAbout
+	Stash       string          // its folder, likewise
+	Backups     []store.OldCopy // its old copies, likewise
+	Finished    int             // finished jobs kept, likewise
+	FreeSpace   int64           // free pages of the database, likewise
 	Sizes       sizesForm
 	Note, Error string
 }
@@ -219,6 +223,9 @@ func (s *Server) settingsView(v *view) {
 	if v.Sel.Settings == setAbout {
 		b, _ := staticFS.ReadFile("static/LICENSE.txt")
 		d.License, d.Stash = string(b), s.st.Dir
+		d.Backups, _ = store.OldCopies(s.st.Dir)
+		d.Finished, _ = s.st.CountFinished()
+		d.FreeSpace, _ = s.st.FreeSpace()
 	}
 	def := c.DefaultName()
 	for name, p := range c.Configs {
@@ -764,4 +771,40 @@ func (s *Server) handleModelDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	navigate(w, sel{Settings: setServer})
+}
+
+// handlePurgeHistoryDialog asks before the kept history goes (About).
+func (s *Server) handlePurgeHistoryDialog(w http.ResponseWriter, r *http.Request) {
+	copies, err := store.OldCopies(s.st.Dir)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	finished, err := s.st.CountFinished()
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = struct{ Finished, Backups int }{finished, len(copies)}
+	s.render(w, http.StatusOK, "purgehistory", v)
+}
+
+// handlePurgeHistory deletes the finished jobs and the previous versions of the
+// database and the settings, and compacts the database.
+func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.st.ClearFinished(); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.hub.notify(event{Topic: evQueue})
+	if _, err := store.PurgeOldCopies(s.st.Dir); err != nil {
+		serverError(w, err)
+		return
+	}
+	if err := s.st.Compact(); err != nil {
+		serverError(w, err)
+		return
+	}
+	navigate(w, sel{Settings: setAbout})
 }

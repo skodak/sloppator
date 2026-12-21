@@ -167,6 +167,11 @@ func addVersion(tx querier, promptID int64, text, source, note string) (Version,
 	if err := indexSearch(tx, "version", id, text); err != nil {
 		return Version{}, err
 	}
+	if note != "" { // what Ask AI was asked, among others
+		if err := indexSearch(tx, "note", id, note); err != nil {
+			return Version{}, err
+		}
+	}
 	return Version{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t}, nil
 }
 

@@ -200,6 +200,22 @@ func (s *Store) StoppedJob(id int64) error {
 	return err
 }
 
+// CountFinished counts the finished jobs (done, failed, cancelled).
+func (s *Store) CountFinished() (n int, err error) {
+	err = s.DB.QueryRow(`SELECT count(*) FROM jobs WHERE state IN ('done', 'failed', 'cancelled')`).Scan(&n)
+	return n, err
+}
+
+// ClearFinished deletes the finished jobs (done, failed, cancelled), the Recent of
+// the queue; their params hold what Ask AI was asked, among others. It returns how many.
+func (s *Store) ClearFinished() (int64, error) {
+	res, err := s.DB.Exec(`DELETE FROM jobs WHERE state IN ('done', 'failed', 'cancelled')`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // CancelQueued cancels every queued job in a lane ("" = all lanes).
 func (s *Store) CancelQueued(lane string) (int64, error) {
 	res, err := s.DB.Exec(`UPDATE jobs SET state = 'cancelled', finished_at = ?

@@ -97,6 +97,8 @@ var upgrades = []string{
 	);
 	CREATE INDEX archive_files_order ON archive_files(archive_id, position);
 	CREATE INDEX archive_files_viewed ON archive_files(viewed_at)`,
+	// 9 to 10: the notes of revisions (what Ask AI was asked) in the search index.
+	`INSERT INTO search (kind, ref_id, text) SELECT 'note', id, note FROM prompt_versions WHERE note <> ''`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

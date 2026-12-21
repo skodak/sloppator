@@ -1,5 +1,4 @@
 {{define "folders"}}<nav class="col folders" id="folders" hx-get="/col/folders" hx-trigger="mig:prompts from:body, mig:seen from:body" hx-swap="outerHTML">
-  <div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><a class="app-name" href="/?settings=about" hx-boost="true" draggable="false" title="About Sloppator">Sloppator</a></div>
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
@@ -9,6 +8,13 @@
 {{template "foldermenu" .ID}}    </template></button>
   </div>{{else}}<p class="hint">No folders yet.</p>{{end}}
 </nav>{{end}}
+
+{{/* Above the folders, outside their region: a refresh would take away what is being
+     typed into the search field. The field asks for the whole page (search.go). */}}
+{{define "lefthead"}}<div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><a class="app-name" href="/?settings=about" hx-boost="true" draggable="false" title="About Sloppator">Sloppator</a></div>
+<div class="searchbar"><input id="searchq" type="search" name="search" value="{{.Sel.Search}}" placeholder="Search" autocomplete="off" spellcheck="false"
+  aria-label="Search prompts, folders, collections and archives" title="Words of any revision, titles, names; an image file name goes to its image. / to come here"
+  hx-get="/" hx-trigger="input changed delay:300ms, search" hx-target="body" hx-preserve="true"></div>{{end}}
 
 {{/* Under the folders. Outside their region, so that a refresh cannot take a
      button away under a click. */}}
