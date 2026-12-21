@@ -14,7 +14,7 @@
     {{if .Set}}{{template "setlist" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
-    {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add prompt</button>
+    {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add image prompt</button>
     <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">+ Edit image</button>
     <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}{{end}}
   </div>

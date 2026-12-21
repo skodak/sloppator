@@ -260,7 +260,7 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
   "Edit this one next" under a result goes on from there; a pencil marks that image in
   the history, and edits among the prompts.
-- "+ Add folder" and "+ Add prompt" stand under their lists. What belongs to the
+- "+ Add folder" and "+ Add image prompt" stand under their lists. What belongs to the
   whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
 - `--web` gives a new stash the folder "Experiments" (`store/example.go`): a
