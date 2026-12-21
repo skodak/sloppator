@@ -15,78 +15,62 @@ Python code.
 
 ## Install
 
-You need an Apple Silicon Mac running
-[mlx-serve](https://github.com/ddalcu/mlx-serve#install). Its app will do, or its
-command line tool:
+You will need an Apple Silicon Mac, even something like an old M2 MacBook Air with 24 GB is good enough for first experiments.
 
-    mlx-serve pull ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit    # makes the images
-    mlx-serve pull prism-ml/Ternary-Bonsai-2-27B-mlx-2bit        # optional: "Ask AI"
-    mlx-serve serve
+### Install mlx-serve on your Mac
 
-Both together run fine on an old M2 MacBook Air with 24 GB.
+1. Download [mlx-serve](https://github.com/ddalcu/mlx-serve#install) app and install it
+2. Launch mlx-serve and download some smaller chat model, such as `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`
+3. Download some smaller image model, such as `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`
+4. Restart mlx-serve to make sure the external API reports the new models
 
-Sloppator finds the models you have already installed in mlx-serve. Just do not forget
-to restart mlx-serve if a new one does not appear: it looks for models only when it
-starts. Other models, and LoRAs, are added in Settings.
-
-Then get Sloppator, on that Mac or on any Mac or Linux machine that can reach
-it; the same Mac if you restricted mlx-serve to `--host 127.0.0.1`. In a terminal:
+### Install sloppator binary
 
     curl -fLo sloppator https://github.com/skodak/sloppator/releases/latest/download/sloppator-darwin-arm64
     chmod +x sloppator
+
+### Start sloppator server
+
     ./sloppator --web
 
-Open <http://localhost:8090>. If mlx-serve runs on another machine, Settings opens and
-asks for its address.
-
-For Linux take `sloppator-linux-amd64` or `sloppator-linux-arm64`. The Mac
-program is not signed by Apple. That does not matter with `curl`, but macOS
-blocks it when it was downloaded with a browser or came by AirDrop. If you trust
-it, allow it once with `xattr -d com.apple.quarantine FILE`. Or click: run it, press
-"Allow Anyway" in System Settings, Privacy & Security, run it again and confirm.
+and open <http://localhost:8090> in your browser.
 
 ### Build it yourself, or hack Sloppator
 
-Install Go from [go.dev](https://go.dev/dl/), and:
+Install the latest Go from [go.dev](https://go.dev/dl/), and:
 
     git clone https://github.com/skodak/sloppator.git
     cd sloppator
     make install
     ~/.local/bin/sloppator --web
 
-`sloppator --web` is enough if `~/.local/bin` is in your `PATH`.
+Note that Sloppator can also be compiled and used on Linux, even inside an Apple container,
+but you will have to configure mlx-serve and networking to allow access to the API endpoint
+from a container or a remote machine. Sloppator itself then has to listen on all networks,
+so that your browser can reach it: `sloppator --web --listen=0.0.0.0` (it asks for a password).
 
-### Password
+## Features
 
-On your own machine you do not need one, unless somebody else uses it too or you are
-as paranoid as the author: `sloppator --password`. It asks, and just Enter removes
-the password again.
+### Image prompts
 
-There is CSRF protection either way. For pictures of raccoons.
+Your prompt was better three edits ago? Every change is kept as a revision, and every
+image remembers the revision, seed and model it was made from. Generate twenty at once,
+keep the good ones. "Ask AI" can make any lame prompt shine with unique details. Flag the
+winners and regenerate them overnight with a bigger model.
 
-To open Sloppator from other machines, or to run it in a container, let it listen on
-all networks. That needs a password, so it asks for one if there is none yet:
-
-    sloppator --web --listen=0.0.0.0
-
-Options are saved in the stash: next time `sloppator --web` is enough, and
-`--listen=127.0.0.1` goes back. By an IP address it can be opened at once; to use a
-name, add it: `--hosts=mymac.local`. Where nobody can be asked, give the password
-too: `--password=PASSWORD`.
-
-There is no HTTPS, so do that only in a network you trust.
-
-## Collections
+### Collections
 
 Got a hero, a villain and 400 pictures of both? "+ Add collection" makes a list of
 images from any prompts. Drag them into order, star the front page, press Read,
 and Space turns the pages. Or press Scroll, for one long strip.
 
+### Archives
+
 Afraid you will delete the one good picture with its prompt? "+ Add archive" keeps copies
 of its own: drop your photos there, or copy images in. It forgets nothing you did not tell
 it to.
 
-## Editing
+### Editing
 
 One good picture in twenty, and it has three hands? Click ✎ beside it,
 then "Remove the extra hand on the left. Keep everything else." Sometimes it takes the
@@ -94,30 +78,16 @@ right hand. "+ Edit image" does the same with your own pictures.
 
 **Upload images of real people only with their permission!!!** Raccoons do not mind.
 
-## Stashes
+### Stashes
 
-Everything sloppator makes lives in one folder, your stash: prompts, images,
-settings and web password. The default one is `~/.sloppator`. Want another one for
-the things you don't show people?
+Everything Sloppator makes lives in one folder, your stash. The default one is
+`~/.sloppator`. Want another one for the things you do not show people?
 
-    sloppator --stash=~/private --web
+    sloppator --stash=~/tax-returns --web
 
-To move a stash, move the folder. To open two at once, give the second its own
-port: `--listen=127.0.0.1:8091`. A stash is
-separate, not encrypted: whoever can read the folder can see the images.
+## Found a bug?
 
-Something looks broken? `sloppator --doctor` looks for missing files and broken
-links in the stash. It only looks, and may do so while the web UI runs.
-
-Backup, also while it runs:
-
-    sloppator --backup=private.tgz --stash=~/private
-    tar xzf private.tgz                         # gives a folder "private", a stash again
-
-Keep the file as private as the stash: the images, the password hash and any API key
-are in it.
-
-Optionally, open the stash in an incognito window.
+Reload the page in the browser first: sometimes the slop gets stuck in the browser DOM.
 
 ## License
 
