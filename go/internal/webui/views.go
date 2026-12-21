@@ -23,7 +23,7 @@ import (
 // Handler is the whole UI: the mux under the guard and security headers.
 //
 // The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V or
-// /?folder=F&collection=C, or /?settings=PAGE&model=NAME,
+// /?folder=F&collection=C, /?folder=F&archive=A, or /?settings=PAGE&model=NAME,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -38,10 +38,11 @@ func (s *Server) Handler() http.Handler {
 	p("POST /stop", s.handleStop)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "archive", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
+	p("GET /arc/{uuid}", s.handleArchiveFile)
 
 	p("GET /dlg/folder", s.handleFolderDialog)
 	p("POST /folders", s.handleFolderSave)
@@ -104,6 +105,19 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/collect", s.handleCollectDialog)
 	p("POST /collect", s.handleCollect)
 
+	p("POST /archives", s.handleArchiveNew)
+	p("POST /archives/{id}", s.handleArchiveRename)
+	p("GET /dlg/archive/{id}/move", s.handleArchiveMoveDialog)
+	p("POST /archives/{id}/move", s.handleArchiveMove)
+	p("GET /dlg/archive/{id}/delete", s.handleArchiveDeleteDialog)
+	p("POST /archives/{id}/delete", s.handleArchiveDelete)
+	p("POST /archives/{id}/files", s.handleArchiveUpload)
+	p("POST /archive-files/{id}/move", s.handleArchiveFileMove)
+	p("POST /archive-files/{id}/delete", s.handleArchiveFileDelete)
+	p("POST /archive-undo/{token}", s.handleArchiveUndo)
+	p("GET /dlg/archive-copy", s.handleArchiveCopyDialog)
+	p("POST /archive-copy", s.handleArchiveCopy)
+
 	p("GET /col/status", s.queueSection("status"))
 	p("GET /col/pjobs", s.queueSection("pjobs"))
 	p("GET /col/pjrun", s.queueSection("pjrun"))
@@ -155,6 +169,7 @@ func staticCache(next http.Handler) http.Handler {
 type sel struct {
 	Folder, Prompt, Image int64
 	Collection            int64  // shown instead of a prompt
+	Archive               int64  // the same
 	From                  int64  // the prompt beside a collection, to take images from
 	Diff, To              int64  // versions compared; To 0 = the current one, also after a save
 	View                  string // how the comparison shows: "" ignores whitespace
@@ -185,7 +200,7 @@ func parseSel(q url.Values) sel {
 	if q.Has("flagged") {
 		return sel{Flagged: true}
 	}
-	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), From: id("from"), Diff: id("diff"), To: id("to")}
+	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), From: id("from"), Diff: id("diff"), To: id("to")}
 }
 
 // Query renders the selection back as a query string; the With* helpers
@@ -203,6 +218,7 @@ func (s sel) Query() template.URL {
 	set("prompt", s.Prompt)
 	set("image", s.Image)
 	set("collection", s.Collection)
+	set("archive", s.Archive)
 	set("from", s.From)
 	set("diff", s.Diff)
 	set("to", s.To)
@@ -264,6 +280,9 @@ type view struct {
 	Pages      []store.CollectionImage
 	Source     *source // beside it
 
+	Archive      *store.Archive // shown instead of a prompt
+	ArchiveFiles []store.ArchiveFile
+
 	Prompt        *store.Prompt
 	Inherited     string            // the config the prompt inherits when it sets none
 	Flagged       map[int64]bool    // flagged images of the prompt
@@ -275,10 +294,10 @@ type view struct {
 	Current       *store.Version // nil: no saved text yet
 	EditorText    string
 	Dirty         bool
-	Image         *store.Image  // the one on the stage
-	Base          *store.Image  // of an edit: what the next ones start from; nil: none chosen yet
-	Recent        []store.Image // offered to a new edit
-	ImageVer      int           // the number of its version
+	Image         *store.Image    // the one on the stage
+	Base          *store.Image    // of an edit: what the next ones start from; nil: none chosen yet
+	Recent        []store.Picture // offered to a new edit
+	ImageVer      int             // the number of its version
 	Diff          *diffView
 
 	Set *settingsView // a page of Settings
@@ -374,6 +393,21 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 			}
 		}
 	}
+	if v.Sel.Archive != 0 {
+		a, err := s.st.Archive(v.Sel.Archive)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			v.Sel.Archive = 0
+		case err != nil:
+			return v, err
+		default:
+			v.Archive, v.Prompt, v.Collection = &a, nil, nil
+			v.Sel = sel{Folder: a.FolderID, Archive: a.ID}
+			if v.ArchiveFiles, err = s.st.ArchiveFiles(a.ID); err != nil {
+				return v, err
+			}
+		}
+	}
 	all, err := s.st.AllFolders()
 	if err != nil {
 		return v, err
@@ -387,7 +421,7 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 		v.FolderPath, err = s.st.FolderPath(v.Sel.Folder)
 		if errors.Is(err, store.ErrNotFound) {
 			v.Sel = sel{}
-			v.Prompt, v.Collection = nil, nil
+			v.Prompt, v.Collection, v.Archive = nil, nil, nil
 		} else if err != nil {
 			return v, err
 		} else if v.Items, err = s.folderItems(v.Sel.Folder); err != nil {
@@ -498,7 +532,7 @@ func (s *Server) promptView(v *view) error {
 			v.Base = &base
 		} else if !errors.Is(err, store.ErrNotFound) {
 			return err
-		} else if v.Recent, err = s.st.LastViewed(recentImages); err != nil {
+		} else if v.Recent, err = s.st.LastViewedPictures(recentImages); err != nil {
 			return err
 		}
 	}

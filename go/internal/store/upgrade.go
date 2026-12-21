@@ -72,6 +72,31 @@ var upgrades = []string{
 	DROP TABLE jobs;
 	ALTER TABLE new_jobs RENAME TO jobs;
 	CREATE INDEX jobs_queue ON jobs(lane, position) WHERE state = 'queued'`,
+	// 8 to 9: archives, folder items that own copies of images and photos.
+	`CREATE TABLE archives (
+	    id          INTEGER PRIMARY KEY,
+	    folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+	    position    INTEGER NOT NULL,           -- one row of positions with the folder's prompts
+	    title       TEXT    NOT NULL DEFAULT '',
+	    created_at  TEXT    NOT NULL,
+	    updated_at  TEXT    NOT NULL            -- also set when its files change
+	);
+	CREATE INDEX archives_folder ON archives(folder_id, position);
+	CREATE TABLE archive_files (
+	    id              INTEGER PRIMARY KEY,
+	    archive_id      INTEGER NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
+	    position        INTEGER NOT NULL,       -- the user's order; gaps are fine
+	    uuid            TEXT    NOT NULL UNIQUE,  -- UUIDv7: archive/<archive_id>/<uuid>.png and .thumb.jpg
+	    file            TEXT    NOT NULL,       -- relative to the stash
+	    name            TEXT    NOT NULL DEFAULT '',  -- the uploaded file's name, a label only
+	    width           INTEGER NOT NULL,
+	    height          INTEGER NOT NULL,
+	    source_image_id INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- copied from; a label only
+	    created_at      TEXT    NOT NULL,
+	    viewed_at       TEXT                    -- looked at last: the "Last viewed" of new edits
+	);
+	CREATE INDEX archive_files_order ON archive_files(archive_id, position);
+	CREATE INDEX archive_files_viewed ON archive_files(viewed_at)`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

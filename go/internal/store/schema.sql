@@ -129,6 +129,34 @@ CREATE TABLE collection_images (
 ) WITHOUT ROWID;
 CREATE INDEX collection_images_image ON collection_images(image_id);
 
+-- Archives: photos of the user's and copies of images, owned (unlike a collection,
+-- which links): a safety copy against deleting a prompt by accident, and material
+-- to start edits from. Items of a folder beside its prompts.
+CREATE TABLE archives (
+    id          INTEGER PRIMARY KEY,
+    folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,           -- one row of positions with the folder's prompts
+    title       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL            -- also set when its files change
+);
+CREATE INDEX archives_folder ON archives(folder_id, position);
+CREATE TABLE archive_files (
+    id              INTEGER PRIMARY KEY,
+    archive_id      INTEGER NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
+    position        INTEGER NOT NULL,       -- the user's order; gaps are fine
+    uuid            TEXT    NOT NULL UNIQUE,  -- UUIDv7: archive/<archive_id>/<uuid>.png and .thumb.jpg
+    file            TEXT    NOT NULL,       -- relative to the stash
+    name            TEXT    NOT NULL DEFAULT '',  -- the uploaded file's name, a label only
+    width           INTEGER NOT NULL,
+    height          INTEGER NOT NULL,
+    source_image_id INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- copied from; a label only
+    created_at      TEXT    NOT NULL,
+    viewed_at       TEXT                    -- looked at last: the "Last viewed" of new edits
+);
+CREATE INDEX archive_files_order ON archive_files(archive_id, position);
+CREATE INDEX archive_files_viewed ON archive_files(viewed_at);
+
 -- Jobs: the one queue in front of mlx-serve. One image job = one seed.
 CREATE TABLE jobs (
     id          INTEGER PRIMARY KEY,
@@ -165,7 +193,7 @@ CREATE TABLE sessions (
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'image' | 'title' | 'folder' | 'collection'
+    kind   UNINDEXED,   -- 'version' | 'image' | 'title' | 'folder' | 'collection' | 'archive'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

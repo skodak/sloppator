@@ -13,13 +13,14 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// folderItem is one item of the prompts column: a prompt or a collection.
+// folderItem is one item of the prompts column: a prompt, a collection or an archive.
 type folderItem struct {
 	Prompt     *store.PromptSummary
 	Collection *store.CollectionSummary
+	Archive    *store.ArchiveSummary
 }
 
-// folderItems merges a folder's prompts and collections, which share one order.
+// folderItems merges a folder's prompts, collections and archives, which share one order.
 func (s *Server) folderItems(folder int64) ([]folderItem, error) {
 	prompts, err := s.st.Prompts(folder)
 	if err != nil {
@@ -29,7 +30,14 @@ func (s *Server) folderItems(folder int64) ([]folderItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	arcs, err := s.st.Archives(folder)
+	if err != nil {
+		return nil, err
+	}
 	var out []folderItem
+	for i := range arcs {
+		out = append(out, folderItem{Archive: &arcs[i]})
+	}
 	for i := range prompts {
 		out = append(out, folderItem{Prompt: &prompts[i]})
 	}
@@ -37,8 +45,11 @@ func (s *Server) folderItems(folder int64) ([]folderItem, error) {
 		out = append(out, folderItem{Collection: &colls[i]})
 	}
 	at := func(it folderItem) int {
-		if it.Prompt != nil {
+		switch {
+		case it.Prompt != nil:
 			return it.Prompt.Position
+		case it.Archive != nil:
+			return it.Archive.Position
 		}
 		return it.Collection.Position
 	}

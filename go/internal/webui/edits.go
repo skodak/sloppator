@@ -84,6 +84,8 @@ func (s *Server) handlePromptStart(w http.ResponseWriter, r *http.Request) {
 		}
 	case formID(r, "image") != 0:
 		err = s.startFrom(id, formID(r, "image"))
+	case formID(r, "file") != 0:
+		err = s.startFromArchive(id, formID(r, "file"))
 	default:
 		err = errors.New("choose an image")
 	}

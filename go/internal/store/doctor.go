@@ -36,7 +36,11 @@ func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
 	}
 	// The files first: an image saved meanwhile is then in both lists or only
 	// in the database, where its file is looked for again.
-	files, err := imageFiles(dir)
+	files, err := imageFiles(dir, "images")
+	if err != nil {
+		return nil, err
+	}
+	archived, err := imageFiles(dir, "archive")
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +73,10 @@ func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
 	if err := r.rows(db, hasConfig); err != nil {
 		return nil, err
 	}
-	return r, r.images(db, dir, files)
+	if err := r.images(db, dir, files, "images", "prompt"); err != nil {
+		return nil, err
+	}
+	return r, r.images(db, dir, archived, "archive_files", "archive")
 }
 
 // rows checks what the rows of the database say about each other.
@@ -119,10 +126,10 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 	return rows.Err()
 }
 
-// imageFiles lists the files under images/, as images.file names them.
-func imageFiles(dir string) (map[string]time.Time, error) {
+// imageFiles lists the files under top (images/ or archive/), as the rows name them.
+func imageFiles(dir, top string) (map[string]time.Time, error) {
 	files := map[string]time.Time{}
-	err := filepath.WalkDir(filepath.Join(dir, "images"), func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(dir, top), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() == ".DS_Store" {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil // deleted meanwhile, or no images yet
@@ -141,9 +148,10 @@ func imageFiles(dir string) (map[string]time.Time, error) {
 	return files, err
 }
 
-// images compares the images in the database with the files on the disk.
-func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time) error {
-	names, err := stringList(db, `SELECT file FROM images ORDER BY id`)
+// images compares the pictures of a table (images, archive_files) with the files
+// on the disk; owner names what a file without a row belongs to.
+func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time, table, owner string) error {
+	names, err := stringList(db, `SELECT file FROM `+table+` ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -158,7 +166,7 @@ func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time) erro
 			continue
 		}
 		var still bool // not deleted meanwhile
-		if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM images WHERE file = ?)`, name).Scan(&still); err != nil {
+		if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM `+table+` WHERE file = ?)`, name).Scan(&still); err != nil {
 			return err
 		}
 		switch {
@@ -178,7 +186,7 @@ func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time) erro
 		if strings.HasPrefix(filepath.Base(name), ".tmp-") {
 			r.add("%s is left from an interrupted save; it can be deleted", name)
 		} else {
-			r.add("%s belongs to no prompt", name)
+			r.add("%s belongs to no %s", name, owner)
 		}
 	}
 	return nil

@@ -25,7 +25,7 @@
   <h2>Delete {{.Kind}} {{.Name}}?</h2>
   <p>This deletes, with no undo:</p>
   <ul>
-    {{if eq .Kind "folder"}}<li>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} inside it</li><li>{{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}}</li>{{if .Collections}}<li>{{.Collections}} collection{{if ne .Collections 1}}s{{end}} (images of prompts elsewhere stay there)</li>{{end}}{{else}}<li>{{.Versions}} revision{{if ne .Versions 1}}s{{end}} of its text</li>{{end}}
+    {{if eq .Kind "folder"}}<li>{{.Folders}} folder{{if ne .Folders 1}}s{{end}} inside it</li><li>{{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}}</li>{{if .Collections}}<li>{{.Collections}} collection{{if ne .Collections 1}}s{{end}} (images of prompts elsewhere stay there)</li>{{end}}{{if .Archives}}<li>{{.Archives}} archive{{if ne .Archives 1}}s{{end}} with {{.ArchiveFiles}} picture{{if ne .ArchiveFiles 1}}s{{end}} (the files too)</li>{{end}}{{else}}<li>{{.Versions}} revision{{if ne .Versions 1}}s{{end}} of its text</li>{{end}}
     <li>{{.Images}} image{{if ne .Images 1}}s{{end}} (the files too){{template "placed" .Placed}}</li>
   </ul>
   <div class="btns"><span class="sp"></span>

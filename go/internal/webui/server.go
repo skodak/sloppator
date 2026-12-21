@@ -52,6 +52,7 @@ type Server struct {
 	loopback     bool // only this machine can connect; set by Serve
 	limiter      loginLimiter
 	undo         undoList
+	arcUndo      archiveUndo
 	runner       *runner // images
 	chatRunner   *runner // "Ask AI"
 	instrDir     string  // the AI instruction files

@@ -303,6 +303,7 @@ func (s *Store) MoveFolder(id, parent int64, index int) error {
 type Contents struct {
 	Folders, Prompts, Images int
 	Collections              int
+	Archives, ArchiveFiles   int // archives and the pictures in them
 	// Placed is how many of the images are in collections that stay.
 	Placed int
 }
@@ -320,21 +321,24 @@ func (s *Store) FolderContents(id int64) (Contents, error) {
 		(SELECT count(*) FROM prompts WHERE folder_id IN sub),
 		(SELECT count(*) FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)),
 		(SELECT count(*) FROM collections WHERE folder_id IN sub),
+		(SELECT count(*) FROM archives WHERE folder_id IN sub),
+		(SELECT count(*) FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)),
 		(SELECT count(DISTINCT ci.image_id) FROM collection_images ci
 			JOIN images i ON i.id = ci.image_id JOIN prompts p ON p.id = i.prompt_id
 			JOIN collections c ON c.id = ci.collection_id
 			WHERE p.folder_id IN sub AND c.folder_id NOT IN sub)`,
-		id).Scan(&c.Folders, &c.Prompts, &c.Images, &c.Collections, &c.Placed)
+		id).Scan(&c.Folders, &c.Prompts, &c.Images, &c.Collections, &c.Archives, &c.ArchiveFiles, &c.Placed)
 	return c, err
 }
 
-// DeleteFolder deletes a folder with everything in it, image files included.
+// DeleteFolder deletes a folder with everything in it, image and archive files included.
 func (s *Store) DeleteFolder(id int64) error {
 	if _, err := s.Folder(id); err != nil {
 		return err
 	}
 	return s.deleteWithImages(subtreeCTE+` SELECT file FROM images
-		WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)`, id, func(tx querier) error {
+		WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)
+		UNION ALL SELECT file FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)`, id, func(tx querier) error {
 		for _, q := range []string{
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'image' AND ref_id IN
 				(SELECT id FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
@@ -344,6 +348,8 @@ func (s *Store) DeleteFolder(id int64) error {
 				(SELECT id FROM prompts WHERE folder_id IN sub)`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'collection' AND ref_id IN
 				(SELECT id FROM collections WHERE folder_id IN sub)`,
+			subtreeCTE + ` DELETE FROM search WHERE kind = 'archive' AND ref_id IN
+				(SELECT id FROM archives WHERE folder_id IN sub)`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'folder' AND ref_id IN sub`,
 			`DELETE FROM folders WHERE id = ?1`,
 		} {
@@ -377,6 +383,9 @@ func (s *Store) deleteWithImages(listQ string, arg any, del func(querier) error)
 		abs := filepath.Join(s.Dir, filepath.FromSlash(f))
 		os.Remove(abs)
 		os.Remove(ThumbFile(abs))
+		if strings.HasPrefix(f, "archive/") {
+			os.Remove(filepath.Dir(abs)) // the archive's folder, once empty
+		}
 	}
 	return nil
 }

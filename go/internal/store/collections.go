@@ -50,10 +50,10 @@ func scanCollection(r interface{ Scan(...any) error }) (Collection, error) {
 	return c, err
 }
 
-// ---- the items of a folder: prompts and collections share one order
+// ---- the items of a folder: prompts, collections and archives share one order
 
 type item struct {
-	table string // prompts or collections
+	table string // prompts, collections or archives
 	id    int64
 }
 
@@ -61,7 +61,8 @@ type item struct {
 func nextPosition(q querier, folderID int64) (pos int, err error) {
 	err = q.QueryRow(`SELECT max(
 		(SELECT ifnull(max(position), -1) FROM prompts WHERE folder_id = ?1),
-		(SELECT ifnull(max(position), -1) FROM collections WHERE folder_id = ?1)) + 1`, folderID).Scan(&pos)
+		(SELECT ifnull(max(position), -1) FROM collections WHERE folder_id = ?1),
+		(SELECT ifnull(max(position), -1) FROM archives WHERE folder_id = ?1)) + 1`, folderID).Scan(&pos)
 	return
 }
 
@@ -69,6 +70,7 @@ func nextPosition(q querier, folderID int64) (pos int, err error) {
 func folderItems(q querier, folderID int64, without item) ([]item, error) {
 	rows, err := q.Query(`SELECT 'prompts', id, position FROM prompts WHERE folder_id = ?1
 		UNION ALL SELECT 'collections', id, position FROM collections WHERE folder_id = ?1
+		UNION ALL SELECT 'archives', id, position FROM archives WHERE folder_id = ?1
 		ORDER BY 3, 1 DESC, 2`, folderID)
 	if err != nil {
 		return nil, err
