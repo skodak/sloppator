@@ -162,9 +162,13 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Errorf("delete headers: %v", rec.Header())
 	}
 	must(t, c.get("/col/stage"+q), 200, "No images yet.")
-	token := body[strings.Index(body, "/undo/")+6:]
+	token := body[strings.Index(body, `hx-post="/undo/`)+15:]
 	token = token[:strings.Index(token, `"`)]
+	// The notice shows what it can bring back, from where it is parked.
+	must(t, c.get("/undo/"+token+"/0"), 200)
+	must(t, c.get("/undo/"+token+"/1"), 404)
 	must(t, c.act("/undo/"+token, nil), 200)
+	must(t, c.get("/undo/"+token+"/0"), 404)
 	if back, err := st.Image(img.ID); err != nil || !back.Favorite {
 		t.Errorf("undo: %+v %v", back, err)
 	}
@@ -298,11 +302,30 @@ func TestBulkImageDelete(t *testing.T) {
 	if imgs, _ := st.Images(p.ID); len(imgs) != 1 || itoa(imgs[0].ID) != ids[1] {
 		t.Fatalf("left: %+v", imgs)
 	}
-	token := body[strings.Index(body, "/undo/")+6:]
+	token := body[strings.Index(body, `hx-post="/undo/`)+15:]
 	token = token[:strings.Index(token, `"`)]
+	// The notice shows what it can bring back, from where it is parked.
+	must(t, c.get("/undo/"+token+"/0"), 200)
+	must(t, c.get("/undo/"+token+"/2"), 404)
+	// A delete while that notice shows joins it: one Undo, the newest first.
+	body = must(t, c.act("/images/delete"+q, url.Values{"id": {ids[1]}, "join": {token}}), 200, "3 images deleted.")
+	must(t, c.get("/undo/"+token+"/0"), 404) // the old token is gone
+	token = body[strings.Index(body, `hx-post="/undo/`)+15:]
+	token = token[:strings.Index(token, `"`)]
+	must(t, c.get("/undo/"+token+"/2"), 200)
 	must(t, c.act("/undo/"+token, nil), 200)
+	must(t, c.get("/undo/"+token+"/0"), 404)
 	if imgs, _ := st.Images(p.ID); len(imgs) != 3 {
 		t.Errorf("after undo: %d images", len(imgs))
+	}
+	// × on the notice ends the Undo at once, with the parked files.
+	body = must(t, c.act("/images/delete"+q, url.Values{"id": {ids[0]}}), 200, `/forget"`)
+	token = body[strings.Index(body, `hx-post="/undo/`)+15:]
+	token = token[:strings.Index(token, `"`)]
+	must(t, c.act("/undo/"+token+"/forget", nil), 200)
+	must(t, c.act("/undo/"+token, nil), http.StatusGone)
+	if n := s.undo.count(); n != 0 {
+		t.Errorf("still parked: %d", n)
 	}
 }
 

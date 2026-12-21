@@ -167,6 +167,36 @@ func (u *undoList) take(token string) []*store.DeletedImage {
 	return ds
 }
 
+// file is the file of the n-th image of an Undo, while it can still be undone.
+func (u *undoList) file(token string, n int) (string, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	ds := u.items[token]
+	if n < 0 || n >= len(ds) {
+		return "", false
+	}
+	return ds[n].File, true
+}
+
+// maxUndoThumbs is how many thumbnails the notice of a delete shows; "+N" for the rest.
+const maxUndoThumbs = 8
+
+// handleUndoThumb serves a thumbnail of what a notice can bring back, from where it is parked.
+func (s *Server) handleUndoThumb(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	n, err := strconv.Atoi(r.PathValue("n"))
+	file, ok := s.undo.file(token, n)
+	if !ok && err == nil && n == 0 {
+		file, ok = s.arcUndo.file(token)
+	}
+	if err != nil || !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, s.st.ParkedThumb(file))
+}
+
 // count is how many deleted images wait for Undo.
 func (u *undoList) count() int {
 	u.mu.Lock()
@@ -365,13 +395,27 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("HX-Trigger", headerJSON(map[string]any{"mig:dlgclose": "", "mig:seldone": ""}))
 	v := s.baseView(r)
 	if len(ds) > 0 {
+		// Deletes in a row grow one notice: its Undo brings back them all, the newest first.
+		if join := r.FormValue("join"); join != "" {
+			ds = append(ds, s.undo.take(join)...)
+		}
 		v.Undo = s.undo.add(s.st, ds...)
 	}
 	v.Dialog = struct {
 		Deleted int
+		Thumbs  []int // indexes of the thumbnails shown
+		More    int
 		Err     error
-	}{len(ds), ferr}
+	}{len(ds), make([]int, min(len(ds), maxUndoThumbs)), max(0, len(ds)-maxUndoThumbs), ferr}
 	s.render(w, http.StatusOK, "deleted", v)
+}
+
+// handleUndoForget is × on the notice: the delete is final at once, the files too.
+func (s *Server) handleUndoForget(w http.ResponseWriter, r *http.Request) {
+	for _, d := range s.undo.take(r.PathValue("token")) {
+		s.st.ForgetDeleted(d)
+	}
+	w.WriteHeader(http.StatusOK) // empties the toast
 }
 
 func (s *Server) handleUndo(w http.ResponseWriter, r *http.Request) {

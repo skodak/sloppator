@@ -403,6 +403,8 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .toast.show{display:flex;animation:toast .25s ease-out}
 @keyframes toast{from{opacity:0;transform:translate(-50%,-16px)}}
 .toast button{background:none;color:var(--acc);font-weight:600}
+.toast .tclose{color:var(--win);font-weight:400;font-size:18px;padding:0 4px;opacity:.7}.toast .tclose:hover{opacity:1}
+.uthumbs{display:flex;gap:3px;align-items:center}.uthumbs img{height:40px;max-width:72px;object-fit:cover;border-radius:3px}.uthumbs span{font-size:12px;margin-left:3px}
 
 /* slideshow: black in both themes; the bar fades out until the pointer comes
    near the bottom, but stays while one of its controls has the focus */

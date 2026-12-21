@@ -173,7 +173,6 @@ func (u *archiveUndo) take(token string) (store.ArchiveFile, bool) {
 	return f, ok
 }
 
-// handleArchiveFileDelete deletes at once and answers with the notice and its Undo.
 // handleArchiveFileDeleteDialog asks first: the archive is the copy kept against accidents.
 func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
@@ -195,6 +194,7 @@ func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Re
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
+// handleArchiveFileDelete deletes and answers with the notice and its Undo.
 func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	f, err := s.st.DeleteArchiveFile(id)
@@ -207,6 +207,14 @@ func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request)
 	v := s.baseView(r)
 	v.Undo = s.arcUndo.add(s.st, f)
 	s.render(w, http.StatusOK, "arcdeleted", v)
+}
+
+// handleArchiveUndoForget is × on the notice: the delete is final at once, the file too.
+func (s *Server) handleArchiveUndoForget(w http.ResponseWriter, r *http.Request) {
+	if f, ok := s.arcUndo.take(r.PathValue("token")); ok {
+		s.st.ForgetArchiveFile(f)
+	}
+	w.WriteHeader(http.StatusOK) // empties the toast
 }
 
 func (s *Server) handleArchiveUndo(w http.ResponseWriter, r *http.Request) {
@@ -407,6 +415,14 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+}
+
+// file is the file of an Undo, while it can still be undone.
+func (u *archiveUndo) file(token string) (string, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	f, ok := u.items[token]
+	return f.File, ok
 }
 
 // count is how many deleted archive files wait for Undo.

@@ -104,7 +104,8 @@
     <button type="button" data-stripclose title="Close (Esc)" aria-label="Close">×</button>
   </div>
 </div></dialog>
-<div id="toast" class="toast" role="status"></div>
+{{/* Kept over page swaps (hx-preserve): a click elsewhere must not take an Undo away. */}}
+<div id="toast" class="toast" role="status" hx-preserve="true"></div>
 {{template "unseen" .}}
 </body>
 </html>{{end}}

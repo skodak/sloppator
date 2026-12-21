@@ -327,6 +327,10 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   made from, each part a link.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they
   have nothing to do.
+- The notice of a delete (`#toast`, `hx-preserve`d, so it stays over page changes) shows
+  thumbnails of what its Undo brings back, from where they are parked (`/undo/<token>/<n>`).
+  Deletes while it shows join it: one Undo for all, 15 seconds from the latest. Its × makes
+  them final at once, files too.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
 - While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,

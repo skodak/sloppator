@@ -111,6 +111,9 @@ type DeletedImage struct {
 
 func (s *Store) undoDir() string { return filepath.Join(s.Dir, "undo") }
 
+// ParkedThumb is the thumbnail of a deleted image or archive file while Undo can bring it back.
+func (s *Store) ParkedThumb(file string) string { return ThumbFile(s.parked(file)) }
+
 func (s *Store) parked(file string) string {
 	return filepath.Join(s.undoDir(), filepath.Base(filepath.FromSlash(file)))
 }

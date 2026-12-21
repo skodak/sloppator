@@ -90,8 +90,8 @@
 </form>
 {{end}}{{end}}
 
-{{define "deleted"}}{{with .Dialog}}{{if .Deleted}}{{if eq .Deleted 1}}Image deleted.{{else}}{{.Deleted}} images deleted.{{end}}
-<button type="button" hx-post="/undo/{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
+{{define "deleted"}}{{with .Dialog}}{{if .Deleted}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Image deleted.{{else}}{{.Deleted}} images deleted.{{end}}
+<button type="button" hx-post="/undo/{{$.Undo}}" data-join="{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button><button type="button" class="tclose" hx-post="/undo/{{$.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
 
 {{define "redrawdialog"}}{{with .Dialog}}{{$d := .}}
 {{$re := or (eq .Pick "lora") (eq .Pick "settings")}}{{$set := eq .Pick "settings"}}

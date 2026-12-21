@@ -41,8 +41,8 @@
 {{else}}<div class="empty">This archive is gone.</div>{{end}}
 </div>{{end}}
 
-{{define "arcdeleted"}}Picture deleted.
-<button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}
+{{define "arcdeleted"}}<span class="uthumbs"><img src="/undo/{{.Undo}}/0" alt=""></span>Picture deleted.
+<button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button><button type="button" class="tclose" hx-post="/archive-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}
 
 {{define "arcfiledelete"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML">

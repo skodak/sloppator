@@ -69,6 +69,7 @@ func TestArchivePages(t *testing.T) {
 	body := must(t, c.act("/archive-files/"+itoa(files[0].ID)+"/delete", nil), 200, "Picture deleted.", "/archive-undo/")
 	token := body[strings.Index(body, "/archive-undo/")+len("/archive-undo/"):]
 	token = token[:strings.IndexByte(token, '"')]
+	must(t, c.get("/undo/"+token+"/0"), 200)
 	if n, _ := st.ArchiveFiles(arcs[0].ID); len(n) != 2 {
 		t.Fatalf("after delete %d", len(n))
 	}

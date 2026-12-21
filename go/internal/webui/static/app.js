@@ -852,6 +852,14 @@ document.addEventListener('dragenter', function (e) {
   showFolders(true);
 });
 
+// A delete while the notice of the last one shows joins it: one Undo for all, and
+// the notice stays for 15 seconds after the latest.
+document.addEventListener('htmx:configRequest', function (e) {
+  if (!/^\/images\/delete/.test(e.detail.path)) return;
+  var t = document.getElementById('toast'), b = t && t.classList.contains('show') && t.querySelector('[data-join]');
+  if (b) e.detail.parameters.join = b.dataset.join;
+});
+
 // Actions announce themselves with HX-Trigger: {"mig:toast": {"text": …}}.
 // The same text again drops in again, so that a second "Saved." is seen.
 document.addEventListener('mig:toast', function (e) {

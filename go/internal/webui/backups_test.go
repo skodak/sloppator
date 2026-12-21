@@ -45,7 +45,7 @@ func TestPurgeHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := must(t, c.act("/images/delete", url.Values{"id": {itoa(img.ID)}}), 200, "Undo")
-	token := body[strings.Index(body, "/undo/")+6:]
+	token := body[strings.Index(body, `hx-post="/undo/`)+15:]
 	token = token[:strings.Index(token, `"`)]
 	must(t, c.get("/?settings=about"), 200, "Undo can still bring back: 1, each for 10 minutes")
 	must(t, c.get("/dlg/history/purge"), 200, "1 deleted image or archive item")
