@@ -2,7 +2,12 @@
   <div class="colhead"><span class="fpath">{{with .FolderPath}}{{.}}{{else}}No folder selected{{end}}</span>
     {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Generate many, settings, delete…">⋮<template>{{template "folderedit" .Sel.Folder}}</template></button>{{end}}</div>
   {{if .Sel.Folder}}<div class="plist">
-  {{range .Items}}{{with .Collection}}<a class="pitem coll{{if eq .ID $.Sel.Collection}} on{{end}}" href="/?folder={{.FolderID}}&amp;collection={{.ID}}" hx-boost="true"
+  {{range .Items}}{{with .Archive}}<a class="pitem coll arc{{if eq .ID $.Sel.Archive}} on{{end}}" href="/?folder={{.FolderID}}&amp;archive={{.ID}}" hx-boost="true"
+      draggable="true" data-kind="archive" data-id="{{.ID}}" data-folder="{{.FolderID}}">
+    <div class="cover">{{if .Cover}}<img src="/arc/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
+      <span class="cband">{{template "boxicon"}} {{.Files}} item{{if ne .Files 1}}s{{end}}</span></div>
+    <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled archive){{end}}</div>
+  </a>{{end}}{{with .Collection}}<a class="pitem coll{{if eq .ID $.Sel.Collection}} on{{end}}" href="/?folder={{.FolderID}}&amp;collection={{.ID}}" hx-boost="true"
       draggable="true" data-kind="collection" data-id="{{.ID}}" data-folder="{{.FolderID}}">
     <div class="cover">{{if .Cover}}<img src="/img/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
       <span class="cband">{{template "stackicon"}} {{.Images}} image{{if ne .Images 1}}s{{end}}</span></div>

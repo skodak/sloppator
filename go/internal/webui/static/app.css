@@ -104,8 +104,8 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .stackicon{flex:none;fill:none;stroke:currentColor;stroke-width:1.4;vertical-align:-3px}
 
 /* the page of a collection, in the place of a prompt and its history */
-.app:has(#collection)>main{grid-column:3/-1;overflow:hidden}
-.nofold .app:has(#collection)>main{grid-column:2/-1}
+.app:has(#collection)>main,.app:has(#archive)>main{grid-column:3/-1;overflow:hidden}
+.nofold .app:has(#collection)>main,.nofold .app:has(#archive)>main{grid-column:2/-1}
 /* Settings: the list in the place of the prompts, a page in the place of the rest */
 .app:has(#setpage)>main{grid-column:3/-1}.nofold .app:has(#setpage)>main{grid-column:2/-1}
 /* the queue and the flagged images: beside the folders, in place of all to their right */
@@ -146,6 +146,11 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .chead{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:10px 18px;background:var(--win)}
 .chead .tilesize{display:block;width:180px;padding:0;accent-color:var(--acc)}
 .chead button{white-space:nowrap}
+.arcadd .aifile{flex:1;min-width:0;padding:8px 14px;gap:10px;justify-content:flex-start}.arcadd .aifile .big{flex:none;font-size:20px}
+.arcadd+.cpanes{border-top:1px solid var(--sep)}
+.cbar .aname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbar a.dl{flex:none;display:flex;align-items:center;justify-content:center;width:28px;height:26px;color:var(--ink2)}.cbar a.dl:hover{color:var(--acc)}
+.cbar a.dl .ico{width:16px;height:16px}
 .ctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile,240px),100%),1fr));gap:14px;align-items:end;padding:4px 18px 36px}
 .ctile{position:relative;scroll-margin:8px 0 12px;border-radius:6px;cursor:pointer;background:var(--side)}
 .ctile>img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
@@ -168,7 +173,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .stile>img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
 .stile .cbar{cursor:inherit;padding:3px 8px}.stile .star{color:var(--warn)}
 .stile.in{cursor:default}.stile.in>img{opacity:.3}
-#collection.drop-into{box-shadow:inset 0 0 0 3px var(--acc)}
+#collection.drop-into,#archive.drop-into{box-shadow:inset 0 0 0 3px var(--acc)}
 dialog:has(.srcdlg){width:min(560px,94vw)}
 .srctree{height:60vh;overflow:auto;padding:3px}
 .srctree details details{margin-left:18px}.srctree summary{padding:4px 0;font-weight:600;cursor:pointer}

@@ -16,7 +16,8 @@
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">+ Add image prompt</button>
     <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">+ Edit image</button>
-    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>{{end}}{{end}}
+    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">+ Add collection</button>
+    <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Photos of yours and copies of images, kept when their prompts are deleted">+ Add archive</button>{{end}}{{end}}
   </div>
   <main id="main">
   {{if .Set}}{{template "setpage" .}}
@@ -26,6 +27,10 @@
     {{template "collectionbar" .}}
     {{template "collhead" .}}
     <div class="cpanes">{{template "collection" .}}{{if .Source}}{{template "source" .}}{{end}}</div>
+  {{else if .Archive}}
+    {{template "archivebar" .}}
+    {{template "archivehead" .}}
+    <div class="cpanes">{{template "archive" .}}</div>
   {{else if and .Prompt .Prompt.Edits (not .Base)}}
     {{template "promptbar" .}}
     {{template "startpick" .}}
@@ -68,10 +73,10 @@
       </div>
     </div>
   {{else}}
-    <div class="empty">{{if .Sel.Folder}}Select a prompt or collection, or add one.{{else}}Select a folder.{{end}}</div>
+    <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set .Sel.Queue .Sel.Flagged)}}{{template "strip" .}}{{end}}
+  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged)}}{{template "strip" .}}{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}

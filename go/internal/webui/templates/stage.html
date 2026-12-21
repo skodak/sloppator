@@ -9,6 +9,7 @@
     <a class="dl" href="/img/{{.UUID}}" download="{{.UUID}}.png" title="Download this image" aria-label="Download this image">{{template "ico-download"}}</a>
     <a class="dl" href="/img/{{.UUID}}" target="_blank" rel="noopener" title="Open this image in a new window" aria-label="Open this image in a new window">{{template "ico-open"}}</a>
     <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "ico-stack"}}</button>
+    <button type="button" class="dl" hx-get="/dlg/archive-copy?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Copy this image to an archive, to keep it when the prompt goes…" aria-label="Copy this image to an archive">{{template "ico-archive"}}</button>
     {{if not $start}}<button type="button" class="dl" hx-post="/images/{{.ID}}/edit" hx-swap="none" title="Edit this image: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this image in a new prompt">{{template "ico-pen"}}</button>{{end}}
     <button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/info" hx-target="#dlgbody" hx-swap="innerHTML" title="All about this image: settings and prompt…" aria-label="About this image">{{template "ico-info"}}</button>
     <span class="sp"></span>

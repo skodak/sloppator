@@ -77,6 +77,10 @@ Got a hero, a villain and 400 pictures of both? "+ Add collection" makes a list 
 images from any prompts. Drag them into order, star the front page, press Read,
 and Space turns the pages. Or press Scroll, for one long strip.
 
+Afraid you will delete the one good picture with its prompt? "+ Add archive" keeps copies
+of its own: drop your photos there, or copy images in. It forgets nothing you did not tell
+it to.
+
 ## Editing
 
 One good picture in twenty, and it has three hands? Click ✎ beside it,

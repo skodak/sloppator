@@ -6,5 +6,5 @@
     <small>Or click to choose a file, or paste an image. You get a copy, the original stays as it is.</small></span>
     <input type="file" accept="image/*" data-aifile hidden></label>
   {{if .Recent}}<h3>Last viewed</h3>
-  <div class="recent">{{range .Recent}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/start" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Edit a copy of image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}</div>{{end}}
+  <div class="recent">{{range .Recent}}{{if .Archive}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/start" hx-vals='{"file":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Edit a copy of this archive picture ({{.Size}})"><img src="/arc/{{.UUID}}.thumb" alt="archive picture" loading="lazy"></button>{{else}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/start" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Edit a copy of image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}{{end}}</div>{{end}}
 </div>{{end}}

@@ -61,6 +61,9 @@ type Stamp struct {
 	// Collections: their number, and the last change of one or of its images.
 	Collections       int64
 	CollectionsEdited string
+	// Archives: the same.
+	Archives       int64
+	ArchivesEdited string
 }
 
 // Stamp reads the current fingerprint.
@@ -72,8 +75,9 @@ func (s *Store) Stamp() (Stamp, error) {
 		(SELECT ifnull(max(id), 0) FROM prompt_versions),
 		(SELECT count(*) FROM prompts), (SELECT count(*) FROM folders),
 		(SELECT ifnull(max(updated_at), '') FROM prompts), (SELECT ifnull(max(updated_at), '') FROM folders),
-		(SELECT count(*) FROM collections), (SELECT ifnull(max(updated_at), '') FROM collections)`).
+		(SELECT count(*) FROM collections), (SELECT ifnull(max(updated_at), '') FROM collections),
+		(SELECT count(*) FROM archives), (SELECT ifnull(max(updated_at), '') FROM archives)`).
 		Scan(&st.Images, &st.ImagesMax, &st.Favorites, &st.Unseen, &st.Versions, &st.Prompts, &st.Folders,
-			&st.PromptsEdited, &st.FoldersEdited, &st.Collections, &st.CollectionsEdited)
+			&st.PromptsEdited, &st.FoldersEdited, &st.Collections, &st.CollectionsEdited, &st.Archives, &st.ArchivesEdited)
 	return st, err
 }

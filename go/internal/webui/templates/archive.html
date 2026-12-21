@@ -1,0 +1,75 @@
+{{/* An archive: pictures of its own, uploads and copies of images, kept when their
+     prompts are deleted. It takes the place of the prompt and the history. */}}
+{{define "boxicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="3.5" rx="1"/><path d="M2.5 6v6.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V6M6.5 8.5h3"/></svg>{{end}}
+
+{{define "archivebar"}}<form class="top" hx-post="/archives/{{.Archive.ID}}" hx-trigger="change, submit" hx-swap="none">
+  <label class="namelabel" for="atitle">Archive:</label>
+  <input class="title" id="atitle" name="title" value="{{.Archive.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off"{{if not (or .Archive.Title .ArchiveFiles)}} autofocus{{end}}>
+  <span class="sp"></span>
+  <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Archive menu" title="More…">⋮<template>
+    <button type="button" role="menuitem" hx-get="/dlg/archive/{{.Archive.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
+    <hr>
+    <button type="button" role="menuitem" class="bad" hx-get="/dlg/archive/{{.Archive.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete archive…</button>
+  </template></button>
+</form>{{end}}
+
+{{/* Outside the region: a refresh must not take the drop area away during an upload. */}}
+{{define "archivehead"}}<div class="chead arcadd" data-upload="/archives/{{.Archive.ID}}/files" data-multi>
+  <button type="button" class="go" data-read title="One picture at a time, from the first; Space goes on, Esc ends">Read</button>
+  <label class="aifile"><span class="big">🖼️</span>
+    <span><b>Drop photos here</b> <small>or click to choose, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata.</small></span>
+    <input type="file" accept="image/*" multiple data-aifile hidden></label>
+  <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Picture size" title="Picture size (+ and -)">
+</div>{{end}}
+
+{{define "archive"}}<div id="archive" class="cpage" hx-get="/col/archive" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>
+{{if .ArchiveFiles}}
+  <div class="ctiles">
+  {{range $i, $f := .ArchiveFiles}}<div class="ctile" id="arc-{{.ID}}" tabindex="0" draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}" data-file="{{.ID}}" aria-label="Picture {{inc $i}}" title="{{with .Name}}{{.}}, {{end}}{{.Size}}{{if .SourceImageID.Valid}}, copy of image #{{.SourceImageID.Int64}}{{end}}">
+    <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false" width="{{.Width}}" height="{{.Height}}">
+    <span class="cnum">{{inc $i}}</span>
+    <div class="cbar">
+      <span class="aname">{{with .Name}}{{.}}{{else}}{{if .SourceImageID.Valid}}image #{{.SourceImageID.Int64}}{{else}}{{.Size}}{{end}}{{end}}</span>
+      <a class="dl" href="/arc/{{.UUID}}" download="{{.UUID}}.png" draggable="false" title="Download this picture" aria-label="Download">{{template "ico-download"}}</a>
+      <button type="button" class="cdel" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML" title="Delete this picture (Delete key; Undo in the notice)" aria-label="Delete this picture">×</button>
+    </div>
+  </div>{{end}}
+  </div>
+{{else if .Archive}}
+  <div class="empty">No pictures yet. Drop photos above, or copy images here with {{template "boxicon"}} beside a picture.</div>
+{{else}}<div class="empty">This archive is gone.</div>{{end}}
+</div>{{end}}
+
+{{define "arcdeleted"}}Picture deleted.
+<button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}
+
+{{define "archivedelete"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/archives/{{.ID}}/delete" hx-swap="none">
+  <h2>Delete archive {{.Name}}?</h2>
+  <p>{{if .Files}}This deletes its {{.Files}} picture{{if ne .Files 1}}s{{end}}, the files too, with no undo. Images they were copied from stay with their prompts.{{else}}It is empty.{{end}}</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger">Delete archive</button>
+  </div>
+</form>
+{{end}}{{end}}
+
+{{/* Copies the images shown or picked. The list starts at the archive changed last. */}}
+{{define "arccopydialog"}}{{with .Dialog}}{{$n := len .Images}}
+<form class="dlgform" hx-post="/archive-copy" hx-swap="none" hx-disabled-elt="find button.go">
+  <h2>Copy {{if eq $n 1}}this image{{else}}{{$n}} images{{end}} to an archive</h2>
+  <p class="hint">The archive keeps a copy of its own: it stays when the prompt is deleted.</p>
+  <div class="collthumbs">{{range $i, $img := .Images}}{{if lt $i 12}}<img src="/img/{{$img.UUID}}.thumb" alt="">{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
+  <input type="hidden" name="folder" value="{{.Folder}}">
+  {{if .Choices}}<label>Archive
+    <select name="archive" data-collchoice autofocus>
+      {{range .Choices}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}} ({{.Images}})</option>{{end}}
+      <option value="0">New archive…</option>
+    </select></label>{{end}}
+  <label{{if .Choices}} hidden{{end}} data-collnew>Name of the new archive{{with .FolderName}}, in folder {{.}}{{end}} <input name="title" maxlength="200" autocomplete="off"{{if not .Choices}} autofocus{{end}}></label>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="go">Copy</button>
+  </div>
+</form>
+{{end}}{{end}}

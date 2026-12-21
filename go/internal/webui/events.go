@@ -146,7 +146,8 @@ func (w *watcher) tick() {
 	}
 	if cur.Versions != prev.Versions || cur.Prompts != prev.Prompts || cur.Folders != prev.Folders ||
 		cur.PromptsEdited != prev.PromptsEdited || cur.FoldersEdited != prev.FoldersEdited ||
-		cur.Collections != prev.Collections || cur.CollectionsEdited != prev.CollectionsEdited {
+		cur.Collections != prev.Collections || cur.CollectionsEdited != prev.CollectionsEdited ||
+		cur.Archives != prev.Archives || cur.ArchivesEdited != prev.ArchivesEdited {
 		evs = append(evs, event{Topic: evPrompts})
 	}
 	if len(evs) > 0 {

@@ -51,7 +51,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/cmd/sloppator/    the command: --web, the settings --password, --listen and --hosts (password.go asks for them), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go); oldhome.go moves ~/.migwebui (the old name)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
-    go/internal/store/   SQLite, image files, jobs, upgrades; all the SQL is here
+    go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
     go/internal/mlx/     HTTP client of mlx-serve (images, chat)
     go/internal/gen/     one image: config + prompt to request, replay, upscale
@@ -63,7 +63,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 ## Words
 
 - **Stash**: one folder with everything: `config.json`, `password`,
-  `instructions/`, `database.sqlite`, `images/`. Default `~/.sloppator`, another
+  `instructions/`, `database.sqlite`, `images/`, `archive/`. Default `~/.sloppator`, another
   with `--stash=DIR` on any command. Stashes are independent; cookies are named
   after the port and a mark from the password hash, so that logins do not replace
   each other and the name tells nothing about the stash.
@@ -103,6 +103,15 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   images, deleting an image takes it out (Undo puts it back, and the dialogs warn).
   An image is in one at most once. ★ picks the front page, the picture of its tile;
   else it is the first image.
+- **Archive**: items of its own (photos for now), a safety copy against deleting
+  something by accident. An item of a folder like a collection (`store/archive.go`,
+  `webui/archive.go`), but it owns copies: an upload (cleaned and shrunk like an edit's
+  start) or "Copy to archive…" (beside the picture, and in the picks of the whole-page
+  history) makes a new file under a new uuid, in `archive/<archive id>/`, so that one
+  archive can be taken from the stash without Sloppator. A file never moves: another
+  archive gets a copy of its own. Deleting a prompt keeps them; deleting an item has Undo,
+  deleting the archive or its folder asks and takes the files. Its tile counts "items",
+  as sounds and more come later. No duplicate check yet.
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
   `config.json`: model, LoRAs, steps, guidance, negative prompt.
   `default` names the one used where no folder or prompt sets one. Optionally a
@@ -253,8 +262,8 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   depend on it. A name is asked only when a model is in use already; then its page
   opens. Save shows once something is changed, and leaving asks. The folder one came from
   opens with the prompt that was open in it.
-- "+ Edit image" opens a page that asks for the image: a file, or one of the 24 looked at
-  last (`viewed_at`, not part of `Stamp`). ✎ beside an image skips it: a new edit with that image, last in the folder.
+- "+ Edit image" opens a page that asks for the image: a file, or one of the 24 images and
+  archive items looked at last (`viewed_at`, not part of `Stamp`). ✎ beside an image skips it: a new edit with that image, last in the folder.
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
   The page says in red that real people must have given their permission: keep it visible.
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.

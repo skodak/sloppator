@@ -358,7 +358,7 @@ function syncPicking() {
   var n = picking.ids.length;
   bar.querySelector('.seln').textContent = n ? n + ' selected' : 'Pick images';
   var del = bar.querySelector('[data-seldelete]');
-  del.disabled = bar.querySelector('[data-selcollect]').disabled = !n;
+  del.disabled = bar.querySelector('[data-selcollect]').disabled = bar.querySelector('[data-selarchive]').disabled = !n;
   del.textContent = n > 1 ? 'Delete ' + n + '…' : 'Delete…';
 }
 function clearPicks() { picking = { ids: [], last: null }; syncPicking(); }
@@ -410,9 +410,9 @@ document.addEventListener('htmx:historyRestore', showSelected);
 // comes anew with another prompt beside it.
 var paneWas = {};
 function eachPane(f) {
-  ['collection', 'source'].forEach(function (id) {
+  ['collection', 'source', 'archive'].forEach(function (id) {
     var c = document.getElementById(id);
-    if (c) f(id, c, c.dataset.collection || c.dataset.from);
+    if (c) f(id, c, c.dataset.collection || c.dataset.from || c.dataset.archive);
   });
 }
 document.addEventListener('htmx:beforeSwap', function () {
@@ -485,12 +485,12 @@ function pick(a, range) {
   syncPicking();
 }
 // The images of the history, or of the collection shown instead.
-function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile, #flagged .ctile')); }
+function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile, #archive .ctile, #flagged .ctile')); }
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-seldone]')) clearPicks();
-  else if (e.target.closest('[data-seldelete], [data-selcollect]') && picking.ids.length) {
+  else if (e.target.closest('[data-seldelete], [data-selcollect], [data-selarchive]') && picking.ids.length) {
     var q = location.search ? location.search + '&' : '?';
-    htmx.ajax('GET', (e.target.closest('[data-selcollect]') ? '/dlg/collect' : '/dlg/images/delete') + q + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
+    htmx.ajax('GET', (e.target.closest('[data-selcollect]') ? '/dlg/collect' : e.target.closest('[data-selarchive]') ? '/dlg/archive-copy' : '/dlg/images/delete') + q + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
       { target: '#dlgbody', swap: 'innerHTML' });
   }
 });
@@ -685,7 +685,8 @@ document.addEventListener('htmx:afterSettle', function () { setTimeout(showAwait
 // before or after, on the middle to move it inside; on the Folders heading
 // for the top level. Prompts and collections: drop on another to reorder, on a
 // folder to move it there. The images of a collection (cimage): on each other;
-// those of the prompt beside it (simage): among them.
+// those of the prompt beside it (simage): among them. The pictures of an archive
+// (aimage): on each other.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -704,10 +705,11 @@ function clearDrop() {
   });
 }
 // zone is where on target the pointer is: before | after | into.
-function isPage(kind) { return kind === 'cimage' || kind === 'simage' || kind === 'fimage'; }
-// The tiles the dragged one is dropped among: the flagged images, or the collection.
-function pageBox() { return document.getElementById(drag && drag.kind === 'fimage' ? 'flagged' : 'collection'); }
-function isItem(kind) { return kind === 'prompt' || kind === 'collection'; }
+function isPage(kind) { return kind === 'cimage' || kind === 'simage' || kind === 'fimage' || kind === 'aimage'; }
+// The tiles the dragged one is dropped among: the flagged images, the archive, or the collection.
+function pageBoxID() { return !drag ? 'collection' : drag.kind === 'fimage' ? 'flagged' : drag.kind === 'aimage' ? 'archive' : 'collection'; }
+function pageBox() { return document.getElementById(pageBoxID()); }
+function isItem(kind) { return kind === 'prompt' || kind === 'collection' || kind === 'archive'; }
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
   if (target.id === 'collection') return 'into'; // the first one
@@ -738,8 +740,8 @@ function oneColumn() {
 // pageTarget: the image of the collection under the pointer, or beside a gap the
 // nearest one; below them all the last. An empty collection itself.
 function pageTarget(e) {
-  var c = e.target.closest(drag.kind === 'fimage' ? '#flagged' : '#collection');
-  if (!c || drag.kind !== 'fimage' && !c.dataset.collection) return null;
+  var c = e.target.closest('#' + pageBoxID());
+  if (!c || drag.kind !== 'fimage' && !c.dataset.collection && !c.dataset.archive) return null;
   var all = Array.prototype.slice.call(c.querySelectorAll('.ctile')), t = e.target.closest('.ctile'), best = Infinity;
   if (!all.length) return c;
   if (!t && all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) t = all[all.length - 1];
@@ -801,6 +803,8 @@ document.addEventListener('drop', function (e) {
     post('/folders/' + d.id + '/move', { parent: parent, index: index });
   } else if (d.kind === 'fimage') {
     post('/flags/move', { image: d.id, index: siblingIndex('#flagged .ctile', t) + (z === 'after' ? 1 : 0) });
+  } else if (d.kind === 'aimage') {
+    post('/archive-files/' + d.id + '/move', { index: siblingIndex('#archive .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
       { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });
@@ -1368,7 +1372,7 @@ window.addEventListener('wheel', function (e) {
     swipe.stepAt = now;
     swipe.dir = swipe.acc > 0 ? 1 : -1;
     var step = swipe.acc > 0 ? -1 : 1;
-    if (document.getElementById('collection')) step = -step;
+    if (document.getElementById('collection') || document.getElementById('archive')) step = -step;
     (showOn() ? showStep : stepImage)(step);
   }
 }, { passive: false, capture: true });
@@ -1453,7 +1457,7 @@ document.addEventListener('click', function (e) {
   if (e.target.closest('[data-show]')) { openShow(); return; }
   if (e.target.closest('[data-read]')) { readAs(''); openShow(thumbs()[0]); return; }
   if (e.target.closest('[data-scroll]')) { readAs('scroll'); openStrip(strip.from || thumbs()[0]); return; }
-  var page = e.target.closest('#collection .ctile');
+  var page = e.target.closest('#collection .ctile, #archive .ctile');
   if (page && !e.target.closest('.cbar')) { openPages(page); return; }
   if (!showOn() || !e.target.closest('#show')) return;
   var step = e.target.closest('[data-showstep]');
@@ -1593,7 +1597,7 @@ function stripFull() {
 }
 // The marked tile loses the focus to the button: remember it before.
 document.addEventListener('pointerdown', function (e) {
-  if (e.target.closest('[data-scroll]')) strip.from = document.activeElement.closest('#collection .ctile');
+  if (e.target.closest('[data-scroll]')) strip.from = document.activeElement.closest('#collection .ctile, #archive .ctile');
 }, true);
 document.addEventListener('click', function (e) {
   if (!stripOn() || !e.target.closest('#scroll')) return;
@@ -1660,10 +1664,10 @@ document.addEventListener('close', function (e) { if (e.target.id === 'scroll') 
 // The page of a collection: arrows move between its images, Space or Enter reads
 // from the one marked, Delete takes it out.
 function syncPages() {
-  var page = document.getElementById('collection');
+  var page = document.getElementById('collection') || document.getElementById('archive');
   if (!page) return;
   rootClass.remove('wide', 'big'); // left over from a prompt, by Back
-  var s = document.querySelector('#collhead .tilesize');
+  var s = document.querySelector('#collhead .tilesize, .arcadd .tilesize');
   if (s) s.value = tileSize();
   if (tileSize() * (window.devicePixelRatio || 1) > 280) {
     document.querySelectorAll('.ctile>img[src$=".thumb"], .stile>img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
@@ -1828,6 +1832,42 @@ function heicToPNG(file) {
     });
   }).finally(function () { URL.revokeObjectURL(url); });
 }
+// sendFiles: an archive (data-multi) takes them all, one after another; else the first.
+function sendFiles(files) {
+  var zone = dropZone(), list = Array.prototype.slice.call(files || []);
+  if (!zone || !list.length || uploading) return;
+  if (!zone.hasAttribute('data-multi')) { sendFile(list[0]); return; }
+  var to = zone.dataset.upload, done = 0, failed = 0;
+  uploading = true;
+  zone.classList.add('sending');
+  function next() {
+    var file = list.shift();
+    if (!file) {
+      uploading = false;
+      zone.classList.remove('sending');
+      if (done > 1 || failed) toast(done + ' picture' + (done === 1 ? '' : 's') + ' added' + (failed ? ', ' + failed + ' failed' : '') + '.');
+      return;
+    }
+    var heic = isHeic(file);
+    if (!heic && !/^image\//.test(file.type)) { failed++; toast((file.name || 'That') + ' is not an image.'); next(); return; }
+    (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
+      var fd = new FormData();
+      fd.append('file', f, f.name || 'pasted image');
+      return fetch(to, {
+        method: 'POST', body: fd, credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+      }).then(function (r) {
+        if (r.ok) { done++; return; }
+        failed++;
+        return r.text().then(function (t) { toast((file.name ? file.name + ': ' : '') + (t.trim() || 'Upload failed'), 8000); });
+      });
+    }, function () {
+      failed++;
+      toast('This browser cannot read HEIC photos: open Sloppator in Safari, or export the photo as JPEG.', 8000);
+    }).catch(function () { failed++; toast('sloppator is not reachable.'); }).then(next);
+  }
+  next();
+}
 function sendFile(file) {
   var zone = dropZone();
   if (!zone || !file || uploading) return;
@@ -1860,7 +1900,7 @@ function sendFile(file) {
   });
 }
 document.addEventListener('change', function (e) {
-  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) sendFile(e.target.files[0]);
+  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) { sendFiles(e.target.files); e.target.value = ''; }
 });
 document.addEventListener('dragover', function (e) {
   var bar = e.target.closest && e.target.closest('[data-upload]');
@@ -1877,7 +1917,7 @@ document.addEventListener('drop', function (e) {
   if (!bar || !e.dataTransfer || !e.dataTransfer.files.length) return;
   e.preventDefault();
   bar.classList.remove('dropping');
-  sendFile(e.dataTransfer.files[0]);
+  sendFiles(e.dataTransfer.files);
 });
 document.addEventListener('paste', function (e) {
   if (!dropZone() || !e.clipboardData) return;
@@ -1885,7 +1925,7 @@ document.addEventListener('paste', function (e) {
   for (var i = 0; i < items.length; i++) {
     if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
       e.preventDefault();
-      sendFile(items[i].getAsFile());
+      sendFiles([items[i].getAsFile()]);
       return;
     }
   }

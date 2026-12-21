@@ -64,7 +64,7 @@ func TestCollectionPages(t *testing.T) {
 	if strings.Contains(body, `id="strip"`) || strings.Contains(body, `id="editor-`) {
 		t.Error("the prompt shows too")
 	}
-	must(t, c.get("/?folder="+itoa(g.ID)+"&collection=99"), 200, "Select a prompt or collection")
+	must(t, c.get("/?folder="+itoa(g.ID)+"&collection=99"), 200, "Select a prompt, collection or archive")
 	must(t, c.get("/col/collection?collection=99"), 200, "This collection is gone.")
 
 	// A prompt beside it, chosen from a tree of those with images.
