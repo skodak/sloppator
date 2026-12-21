@@ -434,6 +434,10 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* the ad under it: always as high as three lines, so that nothing jumps */
 .ad{position:relative;flex:none;height:68px;margin:5px 8px 8px;border-radius:6px;background:linear-gradient(120deg,var(--ad1),var(--ad2));color:var(--ad3);
   font-size:13px;font-weight:700;line-height:17px;text-align:center;text-wrap:balance}
+/* A line above it, and room for its labels, which stick out at the top: with many
+   folders it comes right under "+ Add folder". */
+.left>.siderow:has(+.ad:not([hidden])){position:relative;margin-bottom:21px}
+.left>.siderow:has(+.ad:not([hidden]))::after{content:"";position:absolute;left:-6px;right:-6px;bottom:-9px;border-top:1px solid var(--sep)}
 /* loud on purpose, the same in light and dark; text at least 4.5:1 on both ends */
 .ad{--ad1:#a80019;--ad2:#d42a00;--ad3:#fff}
 .ad.long{font-size:11px;line-height:14px}
