@@ -445,7 +445,7 @@ function watchHead() {
 // by the clock instead of starting over each time.
 document.addEventListener('htmx:afterSwap', function () {
   var t = -(Date.now() % 4900) + 'ms';
-  document.querySelectorAll('.qleft .ico, .qleft .sand').forEach(function (e) { e.style.animationDelay = t; });
+  document.querySelectorAll('.qleft .ico, .qleft .sand, .qleft .stream').forEach(function (e) { e.style.animationDelay = t; });
 });
 // A waiting image goes at once when cancelled, so that the next one is under
 // the pointer for the next click, not only when the list is fetched again.
@@ -2114,6 +2114,12 @@ function adPlay(el, out) {
   Object.keys(away).forEach(function (k) { here[k] = k === 'opacity' ? 1 : 'none'; });
   return el.animate(out ? [here, away] : [away, here], { duration: 600, easing: out ? 'ease-in' : 'ease-out', fill: out ? 'forwards' : 'none' }).finished.catch(function () {});
 }
+// A slogan too long for three lines gets smaller letters.
+function adFit(el) {
+  var box = el.closest('.ad');
+  box.classList.remove('long');
+  if (el.getBoundingClientRect().height > 3 * parseFloat(getComputedStyle(el).lineHeight)) box.classList.add('long');
+}
 function adNext() {
   if (!ad.bag.length) {
     ad.bag = ad.all.filter(function (x) { return x !== ad.text; });
@@ -2132,6 +2138,7 @@ function adNext() {
     el.closest('.ad').dataset.look = ad.look;
     el.textContent = ad.text;
     el.getAnimations().forEach(function (a) { a.cancel(); });
+    adFit(el);
     adPlay(el, false);
   });
 }
@@ -2160,6 +2167,7 @@ document.addEventListener('htmx:afterSwap', function () {
   box.dataset.look = ad.look;
   box.querySelector('span').textContent = ad.text;
   box.hidden = false;
+  adFit(box.querySelector('span'));
 });
 function dismissAds(yes) { try { localStorage.setItem('mig.noads', yes ? new Date().toDateString() : ''); } catch (_) {} adTick(); }
 document.addEventListener('click', function (e) {

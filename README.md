@@ -1,5 +1,7 @@
 # Sloppator
 
+<img src="logo.png" alt="Sloppator logo: an hourglass" width="96" align="right">
+
 A vibe-coded tool for creating slop for personal consumption. I started it knowing
 nothing about local AI, but hating Python enough to refuse to install it on my Mac.
 When I found mlx-serve, which keeps repeating "no Python", it was love at
@@ -131,7 +133,7 @@ by an AI agent.
 
 ## Note from the author
 
-I hope I will not go down in history as "The Sloppator", so please do not tell
+I hope I will not go down in history as "The Sloppator". So please do not tell
 anybody about Sloppator, and make sure nobody can see you when using it. And most
 of all: no stars on GitHub! You would not want to ruin my professional career, right?
 
