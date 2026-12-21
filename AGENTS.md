@@ -34,6 +34,8 @@ the plan; keep it true when you change something it describes.
   and again before an image goes to mlx-serve: models are to look, not to read. Uploads
   are drawn anew (`pic`), so no picture passes for a photo of some camera or phone.
 - Leave committing to the user unless asked.
+- **A new feature may earn a slogan.** When one is done, ask the user whether it deserves a line
+  in `static/slogans.txt`. New lines go at the end, never sorted: read in order, the file is a changelog.
 
 ## Commands
 
@@ -311,7 +313,8 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   always marked: there is no mode to hide a changed line break.
 - While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,
   a line each, two or three lines high in the narrow column. Silly is right here. General
-  settings turns it off (`hide_ads`); × only until tomorrow, in that browser.
+  settings turns it off (`hide_ads`); × only until tomorrow, in that browser. Shown in
+  random order; the file is in the order they were written.
 - Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on
   blue (`--ai`) so that it does not pass for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.
