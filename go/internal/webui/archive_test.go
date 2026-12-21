@@ -64,6 +64,8 @@ func TestArchivePages(t *testing.T) {
 	must(t, c.get("/arc/"+files[0].UUID), 200)
 	must(t, c.get("/arc/nope"), 404)
 	must(t, c.act("/archive-files/"+itoa(files[2].ID)+"/move", url.Values{"index": {"0"}}), 204)
+	must(t, c.get("/dlg/archive-file/"+itoa(files[0].ID)+"/delete"), 200, "Delete this picture?", "in the archive Kitchen", "/archive-files/"+itoa(files[0].ID)+"/delete")
+	must(t, c.get("/col/archive?folder="+itoa(f.ID)+"&archive="+a), 200, `hx-get="/dlg/archive-file/`)
 	body := must(t, c.act("/archive-files/"+itoa(files[0].ID)+"/delete", nil), 200, "Picture deleted.", "/archive-undo/")
 	token := body[strings.Index(body, "/archive-undo/")+len("/archive-undo/"):]
 	token = token[:strings.IndexByte(token, '"')]
@@ -87,6 +89,16 @@ func TestArchivePages(t *testing.T) {
 	if ver, err := st.Versions(e.ID); err != nil || len(ver) != 1 || ver[0].Note != "pan.png" {
 		t.Errorf("start %+v %v", ver, err)
 	}
+
+	// ✎ on its page makes a new edit of it, last in the archive's folder.
+	must(t, c.get("/col/archive?folder="+itoa(f.ID)+"&archive="+a), 200, "/archive-files/"+itoa(files[1].ID)+"/edit")
+	before, _ := st.Prompts(arcs[0].FolderID)
+	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/edit", nil), 204)
+	after, _ := st.Prompts(arcs[0].FolderID)
+	if len(after) != len(before)+1 || !after[len(after)-1].Edits() || after[len(after)-1].Images != 1 {
+		t.Errorf("edit of an archive item %+v", after)
+	}
+	must(t, c.act("/archive-files/999999/edit", nil), 404)
 
 	// Deleting the prompt keeps the copies; deleting the archive asks first.
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/delete", nil), 204)

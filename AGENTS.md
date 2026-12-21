@@ -111,8 +111,9 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   start) or "Copy to archive…" (beside the picture, and in the picks of the whole-page
   history) makes a new file under a new uuid, in `archive/<archive id>/`, so that one
   archive can be taken from the stash without Sloppator. A file never moves: another
-  archive gets a copy of its own. Deleting a prompt keeps them; deleting an item has Undo,
-  deleting the archive or its folder asks and takes the files. Its tile counts "items",
+  archive gets a copy of its own. Deleting a prompt keeps them; deleting an item asks (it is
+  the safety copy) and has Undo, deleting the archive or its folder asks and takes the files.
+  ✎ on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
   `config.json`: model, LoRAs, steps, guidance, negative prompt.

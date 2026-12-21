@@ -30,8 +30,9 @@
     <span class="cnum">{{inc $i}}</span>
     <div class="cbar">
       <span class="aname">{{with .Name}}{{.}}{{else}}{{if .SourceImageID.Valid}}image #{{.SourceImageID.Int64}}{{else}}{{.Size}}{{end}}{{end}}</span>
+      <button type="button" class="aedit" hx-post="/archive-files/{{.ID}}/edit" hx-swap="none" title="Edit this picture: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this picture in a new prompt">{{template "ico-pen"}}</button>
       <a class="dl" href="/arc/{{.UUID}}" download="{{.UUID}}.png" draggable="false" title="Download this picture" aria-label="Download">{{template "ico-download"}}</a>
-      <button type="button" class="cdel" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML" title="Delete this picture (Delete key; Undo in the notice)" aria-label="Delete this picture">×</button>
+      <button type="button" class="cdel" hx-get="/dlg/archive-file/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this picture… (Delete key)" aria-label="Delete this picture">×</button>
     </div>
   </div>{{end}}
   </div>
@@ -42,6 +43,21 @@
 
 {{define "arcdeleted"}}Picture deleted.
 <button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}
+
+{{define "arcfiledelete"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML">
+  <h2>Delete this picture?</h2>
+  <div class="delone"><img src="/arc/{{.UUID}}.thumb" alt=""><div>
+    {{with .Name}}<div><b>{{.}}</b></div>{{end}}
+    <div>{{.Size}}{{if .SourceImageID.Valid}}, copy of image #{{.SourceImageID.Int64}}{{end}}</div>
+    <div>in the archive {{.In}}</div></div></div>
+  <p>The notice that follows has Undo, for the 15 seconds it shows.</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger" autofocus>Delete picture</button>
+  </div>
+</form>
+{{end}}{{end}}
 
 {{define "archivedelete"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/archives/{{.ID}}/delete" hx-swap="none">

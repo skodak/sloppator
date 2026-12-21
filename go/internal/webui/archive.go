@@ -174,6 +174,27 @@ func (u *archiveUndo) take(token string) (store.ArchiveFile, bool) {
 }
 
 // handleArchiveFileDelete deletes at once and answers with the notice and its Undo.
+// handleArchiveFileDeleteDialog asks first: the archive is the copy kept against accidents.
+func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	f, err := s.st.ArchiveFile(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a, err := s.st.Archive(f.ArchiveID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = struct {
+		store.ArchiveFile
+		In string
+	}{f, archiveName(a)}
+	s.render(w, http.StatusOK, "arcfiledelete", v)
+}
+
 func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	f, err := s.st.DeleteArchiveFile(id)
@@ -182,6 +203,7 @@ func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.settle()
+	trigger2(w, "mig:dlgclose")
 	v := s.baseView(r)
 	v.Undo = s.arcUndo.add(s.st, f)
 	s.render(w, http.StatusOK, "arcdeleted", v)
@@ -354,6 +376,37 @@ func (s *Server) startFromArchive(promptID, fileID int64) error {
 	}
 	_, err = s.st.SetStart(promptID, data, 0, cmp.Or(f.Name, "copy from an archive"))
 	return err
+}
+
+// handleArchiveFileEdit makes a new edit of an archive item, last in the archive's folder.
+func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := s.st.ArchiveFile(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a, err := s.st.Archive(f.ArchiveID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := s.st.CreateEditPrompt(a.FolderID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err = s.startFromArchive(p.ID, id); err != nil {
+		_ = s.st.DeletePrompt(p.ID) // just made, for nothing
+		fail(w, err)
+		return
+	}
+	s.settle()
+	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 }
 
 // count is how many deleted archive files wait for Undo.

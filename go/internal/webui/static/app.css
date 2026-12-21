@@ -153,7 +153,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .arcadd+.cpanes{border-top:1px solid var(--sep)}
 .cbar .aname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cbar a.dl{flex:none;display:flex;align-items:center;justify-content:center;width:28px;height:26px;color:var(--ink2)}.cbar a.dl:hover{color:var(--acc)}
-.cbar a.dl .ico{width:16px;height:16px}
+.cbar a.dl .ico,.cbar .aedit .ico{width:16px;height:16px;vertical-align:middle}.cbar .aedit:hover{color:var(--acc)}
 .ctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile,240px),100%),1fr));gap:14px;align-items:end;padding:4px 18px 36px}
 .ctile{position:relative;scroll-margin:8px 0 12px;border-radius:6px;cursor:pointer;background:var(--side)}
 .ctile>img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
