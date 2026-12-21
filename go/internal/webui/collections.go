@@ -347,6 +347,17 @@ type sourceImage struct {
 	In  bool // in the collection already
 }
 
+// ToAdd counts the images not in the collection yet.
+func (src *source) ToAdd() int {
+	n := 0
+	for _, img := range src.Images {
+		if !img.In {
+			n++
+		}
+	}
+	return n
+}
+
 // loadSource fills v.Source from v.Sel.From; a prompt that is gone closes it.
 func (s *Server) loadSource(v *view) error {
 	p, err := s.st.Prompt(v.Sel.From)
@@ -471,6 +482,40 @@ func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error
 		return out
 	}
 	return walk(0), nil
+}
+
+// handleCollectionAddAll appends the images of a prompt that are not in the
+// collection yet, oldest first, as a collection reads forward.
+func (s *Server) handleCollectionAddAll(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	c, err := s.st.Collection(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	images, err := s.st.Images(formID(r, "from"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ids := make([]int64, 0, len(images))
+	for i := len(images) - 1; i >= 0; i-- {
+		ids = append(ids, images[i].ID)
+	}
+	n, err := s.st.AddToCollection(c.ID, ids)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	text := fmt.Sprintf("Added %d to %s.", n, collectionName(c))
+	if n == 1 {
+		text = "Added 1 image to " + collectionName(c) + "."
+	} else if n == 0 {
+		text = "They are in " + collectionName(c) + " already."
+	}
+	w.Header().Set("HX-Trigger", headerJSON(map[string]any{"mig:toast": map[string]string{"text": text}}))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleCollectionImagePut takes an image dragged over from a prompt.

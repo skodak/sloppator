@@ -92,6 +92,32 @@ func TestCollectionPages(t *testing.T) {
 	if rec := c.act("/collections/1/images/put", url.Values{"image": {"99"}, "index": {"0"}}); rec.Code != 404 {
 		t.Errorf("put a missing image: %d", rec.Code)
 	}
+	// Add all: those not in yet, at the end, oldest first.
+	var more []string
+	var moreIDs []int64
+	for range 2 {
+		m := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+		if err := st.AddImage(m, pngBytes(t)); err != nil {
+			t.Fatal(err)
+		}
+		more, moreIDs = append(more, itoa(m.ID)), append(moreIDs, m.ID)
+	}
+	must(t, c.get("/?collection=1&from="+itoa(p.ID)), 200, ">Add all 2</button>", `"from":"`+itoa(p.ID)+`"`)
+	rec = c.act("/collections/1/images/addall", url.Values{"from": {itoa(p.ID)}})
+	if must(t, rec, 204); !strings.Contains(rec.Header().Get("HX-Trigger"), "Added 2 to") {
+		t.Errorf("toast %q", rec.Header().Get("HX-Trigger"))
+	}
+	if order() != ids[2]+itoa(img.ID)+ids[0]+ids[1]+more[0]+more[1] {
+		t.Errorf("add all: order %s", order())
+	}
+	if body := must(t, c.get("/?collection=1&from="+itoa(p.ID)), 200); strings.Contains(body, "Add all") {
+		t.Error("offers Add all with nothing to add")
+	}
+	for _, id := range moreIDs {
+		if _, err := st.DeleteImage(id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := st.DeleteImage(img.ID); err != nil {
 		t.Fatal(err)
 	}

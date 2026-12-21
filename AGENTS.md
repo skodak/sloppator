@@ -195,7 +195,7 @@ and what is typed there is kept for each prompt until the browser tab closes (`s
 notes take a request's first line, so start one with a short line.
 
 **Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
-browser tab closes (`sessionStorage`, as the Ask field), to compare versions. "Advanced" changes steps, guidance, the negative
+browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate. "Advanced" changes steps, guidance, the negative
 prompt or LoRA strengths for the next images only (`gen.Override`, stored with the job);
 they apply while it is ticked, until another model is chosen, and stay with the prompt
 as the seeds do, and can be saved as a new image model.
@@ -327,7 +327,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   slideshow, Esc comes back. "Add to collection" starts at the one changed last, so
   that Enter is enough. "Add images…" on its page splits it:
   the images of one prompt, chosen from a tree, come to the right (`from` in the URL), to be
-  dragged to their place. One tile size for both, each half scrolls by itself;
+  dragged to their place, or all at once ("Add all N": those not in it yet, at its end, oldest
+  first). One tile size for both, each half scrolls by itself;
   "End editing" closes it. History is newest first, a collection reads forward.
   "Scroll" beside Read shows it as one long strip: all images of one width (+ and -,
   kept per browser), nothing between them. The mouse can pull it, for a poor wheel
@@ -403,11 +404,13 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 Data model, web shell, browsing and editing, queue and generation, AI and
 collections, search, chats and a new look of the middle panel are done. Next:
 
-1. A reading view of a prompt: formatted Markdown, only for display (`markdown` of chats).
-2. Collections, next: captions, two pages at once, export,
+1. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
-3. Edits, later: more reference images ("the hat from image 2"), making a finished edit
+2. Edits, later: more reference images ("the hat from image 2"), making a finished edit
    bigger. Also a view of all starred images.
+
+Waiting: a reading view of a prompt (formatted Markdown, only for display, with `markdown` of
+chats). The bigger editor is good enough for now.
 
 Dropped: snippets and templates (shared text filled into prompts). An image model
 draws what it reads, so shared text brings in things that should not be in the picture.

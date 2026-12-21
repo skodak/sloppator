@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /collections/{id}/images/restore", s.handleCollectionImageRestore)
 	p("GET /dlg/collection/{id}/source", s.handleSourceDialog)
 	p("POST /collections/{id}/images/put", s.handleCollectionImagePut)
+	p("POST /collections/{id}/images/addall", s.handleCollectionAddAll)
 	p("GET /dlg/collect", s.handleCollectDialog)
 	p("POST /collect", s.handleCollect)
 

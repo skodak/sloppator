@@ -18,6 +18,7 @@
   <div class="chead">{{if .Source}}<button type="button" class="go" data-endedit hx-get="/?folder={{.Sel.Folder}}&amp;collection={{.Sel.Collection}}" hx-target="body" hx-swap="innerHTML" hx-push-url="true">End editing</button>
     <span class="srclabel">Images from</span>
     <button type="button" class="srcpick" hx-get="/dlg/collection/{{.Sel.Collection}}/source?from={{.Source.Prompt.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Choose another prompt…"><span class="srcname">{{.Source.Name}}</span> ▾</button>
+    {{with .Source.ToAdd}}<button type="button" hx-post="/collections/{{$.Sel.Collection}}/images/addall" hx-vals='{"from":"{{$.Source.Prompt.ID}}"}' hx-swap="none" hx-disabled-elt="this" title="Add the images not in the collection yet at its end, oldest first">Add all {{.}}</button>{{end}}
     <span class="hint">Drag them from the right into the collection.</span>
     {{else}}<button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
     <button type="button" class="go" data-scroll title="All images in one long strip; pull it with the mouse, Space goes on, + and - change the width, Esc ends">Scroll</button>

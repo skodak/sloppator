@@ -1122,6 +1122,22 @@ function refillSeeds() {
 }
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSeeds); });
 refillSeeds();
+// The number of images beside Generate stays with its prompt too, until the tab closes.
+var counts = {}; // by prompt id
+try { counts = JSON.parse(sessionStorage.getItem('mig.count')) || {}; } catch (_) {}
+document.addEventListener('change', function (e) {
+  var id = seedPrompt();
+  if (e.target.id !== 'gcount' || !id) return;
+  if (e.target.value === '1') delete counts[id];
+  else counts[id] = e.target.value;
+  try { sessionStorage.setItem('mig.count', JSON.stringify(counts)); } catch (_) {}
+});
+function refillCount() {
+  var c = document.getElementById('gcount'), id = seedPrompt();
+  if (c && id) c.value = counts[id] || '1';
+}
+['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillCount); });
+refillCount();
 document.addEventListener('DOMContentLoaded', refillAdv);
 // Settings. The folder one came from opens with the prompt that was open in it; a form with changes asks before they
 // are lost (capture phase: before htmx follows a link).
@@ -1800,7 +1816,7 @@ document.addEventListener('htmx:beforeOnLoad', function (e) {
   if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) { keepAsk(to[1], ''); keepSeeds(to[1], ''); delete advs[to[1]]; keepAdv(to[1]); }
 });
 document.addEventListener('submit', function (e) {
-  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
+  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.count'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
 });
 // The cursor outlives a refresh of the bar, which any AI job can cause.
 var typed = null;
