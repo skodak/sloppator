@@ -452,31 +452,37 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .statusbtn small{color:var(--ink2);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .statusbtn .qleft{margin-left:auto;flex:none;display:flex;align-items:center;gap:2px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink2)}
 /* The logo (favicon.svg), turning: the glass in the colour of the text, the sand in slime green. */
-.statusbtn .qleft .ico{width:16px;height:16px;stroke-width:1.8;animation:flip 12s ease-in-out infinite}
+.statusbtn .qleft .ico{width:16px;height:16px;stroke-width:1.8;overflow:visible}
+/* The turn rotates a group inside the svg, not the svg: a turning svg is its own layer, and it
+   blinked out for a frame when the animation began again. */
+.statusbtn .qleft .turn{transform-box:view-box;transform-origin:16px 16px;animation:flip 12s ease-in-out infinite}
 .statusbtn .qleft .cap{stroke-width:2.2}
 .statusbtn .qleft .sand{fill:var(--acc);stroke:none;transform-box:fill-box;transform-origin:50% 100%;animation:12s linear infinite}
 .statusbtn .qleft .hang{fill:var(--acc);stroke:none;opacity:0;transform-box:fill-box;transform-origin:50% 0;animation:hang 12s linear infinite}
 .statusbtn .qleft .stream{stroke:var(--acc);stroke-width:1.2;transform-box:fill-box;transform-origin:50% 0;animation:stream 12s linear infinite}
 /* The slime below: three blobs, each growing in its own time. */
-.statusbtn .qleft .top{animation-name:drain}.statusbtn .qleft .bm{animation-name:fill}
+.statusbtn .qleft .top{animation-name:drain}.statusbtn .qleft .surf{animation-name:settle}.statusbtn .qleft .bm{animation-name:fill}
 .statusbtn .qleft .bl{animation-name:fill2}.statusbtn .qleft .br{animation-name:fill3}
 /* 12 s. It starts where the last turn left it: upside down, the slop stuck to the top as
    blobs with a wobbly top (.hang). They come loose and sink, slowly at first, stretching
-   down into the funnel until they fill it (to 9.2%), and turn into the full top there: it
-   fades in under them (7.5-10.8%), then they go. Then the stream falls for 2/3 s (to
+   down into the funnel until they fill it (to 9.2%), and turn into the full top there in one frame
+   (10.83%): a fade showed a pale ghost, which flickered. The waves of their top (.surf)
+   settle for 2 s on the slightly wavy top. Then the stream falls for 2/3 s (to
    16.4%), lands, chunk (to 17.25%), and the bottom fills as fast as the top sinks, for
-   8 s, until 83.3%. Then 0.9 s of turning
+   8 s, until 83.3%: the top drains slowly first (it is wide there) and the blobs grow fast
+   first (their area goes with the square of the scale), so slime moves at an even rate. Then 0.9 s of turning
    (to 90.8%), and 1.1 s standing still upside down before the blobs let go again. */
-@keyframes hang{0%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.5,0,1,.6)}9.17%{transform:translateY(2.5px) scale(.85,1.4)}10.83%{opacity:1}10.9%,100%{opacity:0;transform:translateY(2.5px) scale(.85,1.4)}}
+@keyframes hang{0%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.5,0,1,.6)}9.17%{transform:translateY(2.7px) scale(.85,1.4)}10.83%{opacity:1}10.9%,100%{opacity:0;transform:translateY(2.7px) scale(.85,1.4)}}
 @keyframes stream{0%,10.83%{transform:scaleY(0);opacity:1;animation-timing-function:cubic-bezier(.55,0,1,.45)}16.4%,82.5%{transform:scaleY(1);opacity:1}83.33%,100%{transform:scaleY(1);opacity:0}}
 @keyframes flip{0%,83.33%{transform:rotate(0)}90.83%,100%{transform:rotate(180deg)}}
 /* The top appears where the blobs landed, then sinks: only its level moves, its shape
    stays that of the glass. */
-@keyframes drain{0%,7.5%{clip-path:inset(0 0 0 0);opacity:0}10.83%,16.4%{clip-path:inset(0 0 0 0);opacity:1}83.33%,100%{clip-path:inset(100% 0 0 0);opacity:1}}
-@keyframes fill{0%,16.4%{transform:scale(0)}17.25%{transform:scale(.4)}83.33%,100%{transform:scale(1)}}
-@keyframes fill2{0%,24.2%{transform:scale(0)}83.33%,100%{transform:scale(1)}}
-@keyframes fill3{0%,31.7%{transform:scale(0)}83.33%,100%{transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.statusbtn .qleft :is(.ico,.sand,.stream,.hang){animation:none}}
+@keyframes drain{0%,10.83%{clip-path:inset(0 0 0 0);opacity:0}10.9%,16.4%{clip-path:inset(0 0 0 0);opacity:1;animation-timing-function:cubic-bezier(.45,0,.9,.55)}83.33%,100%{clip-path:inset(100% 0 0 0);opacity:1}}
+@keyframes settle{0%,10.83%{opacity:0;transform:none}10.9%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.3,0,.6,1)}27%{opacity:1;transform:scaleY(0)}27.1%,100%{opacity:0;transform:scaleY(0)}}
+@keyframes fill{0%,16.4%{transform:scale(0)}17.25%{transform:scale(.4);animation-timing-function:cubic-bezier(.2,.5,.5,1)}83.33%,100%{transform:scale(1)}}
+@keyframes fill2{0%,19%{transform:scale(0);animation-timing-function:cubic-bezier(.2,.5,.5,1)}83.33%,100%{transform:scale(1)}}
+@keyframes fill3{0%,22%{transform:scale(0);animation-timing-function:cubic-bezier(.2,.5,.5,1)}83.33%,100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.statusbtn .qleft :is(.turn,.sand,.stream,.hang){animation:none}}
 
 /* generate controls */
 .genbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--sep);border-radius:8px}

@@ -441,12 +441,18 @@ function watchHead() {
   if (h) headSize.observe(h);
   if (t) topSize.observe(t);
 }
-// The queue's slopglass (the hourglass of slop) stays through the redraws of its region (hx-preserve); a new one,
-// when the queue starts again, goes on by the clock instead of starting over.
-document.addEventListener('htmx:afterSwap', function () {
-  var t = -(Date.now() % 12000) + 'ms';
-  document.querySelectorAll('.qleft .ico, .qleft .sand, .qleft .stream, .qleft .hang').forEach(function (e) { e.style.animationDelay = t; });
-});
+// The queue's slopglass (the hourglass of slop) goes by the clock: each of its animations
+// is put at the moment of the 12 s cycle that the clock says, after every redraw of its
+// region. The element stays (hx-preserve), but a browser may still start its animations
+// over when it is moved; where it does not, this is a seek of a few milliseconds.
+function syncGlass() {
+  var t = Date.now() % 12000;
+  document.querySelectorAll('#slopglass svg, #slopglass svg *').forEach(function (e) {
+    e.getAnimations().forEach(function (a) { a.currentTime = t; });
+  });
+}
+document.addEventListener('htmx:afterSwap', syncGlass);
+document.addEventListener('DOMContentLoaded', syncGlass);
 // A waiting image goes at once when cancelled, so that the next one is under
 // the pointer for the next click, not only when the list is fetched again.
 document.addEventListener('htmx:beforeRequest', function (e) {
