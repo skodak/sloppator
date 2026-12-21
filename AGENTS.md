@@ -183,7 +183,7 @@ cache useful. They are built in (`ai/instructions/`); a file of the same name in
 `instructions/` replaces one (About lists them). Sloppator writes none there, so that a better
 built-in one reaches every stash; reasoning is off and no temperature is sent, unless Settings say so (`chat` in the config).
 Ready-made requests (`ai/requests.md`) and the user's own (`instructions/requests.md`
-in the stash, "My AI requests…") are in the ⋮ menu beside the Ask field, with "Describe
+in the stash, a page of Settings, which "My AI requests" in the menu opens) are in the ⋮ menu beside the Ask field, with "Describe
 image". In both files `# Prompts` or `# Edits` says what the requests below are for, and
 each is `## Name` with its text; the menu has only the fitting ones. Those for prompts fill
 the Ask field, to be changed before sending. Those for edits are finished instructions: they

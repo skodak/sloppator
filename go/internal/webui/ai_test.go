@@ -267,29 +267,23 @@ func TestReadyRequests(t *testing.T) {
 	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	must(t, c.get("/"+q), 200, `id="aimenu"`, "Fix contradictions</button>", "My AI requests…")
-	must(t, c.get("/dlg/requests"), 200, "# Fix contradictions")
+	must(t, c.get("/"+q), 200, `id="aimenu"`, "Fix contradictions</button>", `data-href="/?settings=requests"`)
 	// A broken text is told about and kept in the field, not saved.
-	must(t, c.act("/requests", url.Values{"text": {"oops & more"}}), 200, "Line 1: every request starts", "oops &amp; more")
-	if body := must(t, c.get("/dlg/requests"), 200); strings.Contains(body, "oops") {
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"oops & more"}}), 200, `id="setreq"`, "Line 1: every request starts", "oops &amp; more")
+	if body := must(t, c.get("/?settings=requests"), 200); strings.Contains(body, "oops") {
 		t.Error("the broken text was saved")
 	}
-	// The same on the page of Settings.
-	must(t, c.act("/requests?settings=requests", url.Values{"text": {"oops"}}), 200, `id="setreq"`, "Line 1: every request starts")
 	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Day\nMake it day."}}), 200, `id="setreq"`, "Saved.", "# Day")
 	must(t, c.get("/?settings=requests"), 200, "# Day\nMake it day.</textarea>")
 	must(t, c.get("/?settings=requests"), 200, `name="show" value="1" hx-post="/settings/builtin" hx-trigger="change" hx-swap="none" checked`, "# Fix contradictions")
 	s.cfg().HideBuiltin = true
-	if body := must(t, c.get("/"+q), 200, "My AI requests…"); strings.Contains(body, "Fix contradictions</button>") {
+	if body := must(t, c.get("/"+q), 200, "My AI requests"); strings.Contains(body, "Fix contradictions</button>") {
 		t.Error("the built-in requests are still in the menu")
 	}
 	s.cfg().HideBuiltin = false
 	must(t, c.get("/"+q), 200, "Fix contradictions</button>")
-	rec := c.act("/requests"+q, url.Values{"text": {"# Night <3\r\nMake it \"night\".\r\nKeep the rest."}})
-	body := must(t, rec, 200, `hx-swap-oob="true"`, "Night &lt;3</button>", "Make it &#34;night&#34;.\nKeep the rest.")
-	if strings.Contains(body, "aireq") || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
-		t.Errorf("saving: %v %s", rec.Header(), body)
-	}
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Night <3\r\nMake it \"night\".\r\nKeep the rest."}}), 200, "Saved.")
+	must(t, c.get("/"+q), 200, `Night &lt;3</button>`, "Make it &#34;night&#34;.\nKeep the rest.")
 	// Each kind of prompt has its own; those for edits are for the editor.
 	e, err := st.CreateEditPrompt(f.ID)
 	if err != nil {
@@ -298,7 +292,7 @@ func TestReadyRequests(t *testing.T) {
 	if _, err := st.SetStart(e.ID, pngBytes(t), 0, "x.png"); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/requests", url.Values{"text": {"# Edits\n## Hat\nAdd a hat.\n# Prompts\n## Night\nAt night."}}), 200)
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Edits\n## Hat\nAdd a hat.\n# Prompts\n## Night\nAt night."}}), 200)
 	eq := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(e.ID)
 	if body := must(t, c.get("/"+eq), 200, `data-filledit="Add a hat.">Hat</button>`, ">Upscale</button>"); strings.Contains(body, "data-fillask") || strings.Contains(body, "Night</button>") {
 		t.Error("requests for prompts beside an edit")
@@ -306,8 +300,6 @@ func TestReadyRequests(t *testing.T) {
 	if body := must(t, c.get("/"+q), 200, `data-fillask="At night.">Night</button>`); strings.Contains(body, "data-filledit") {
 		t.Error("requests for edits beside a prompt")
 	}
-	must(t, c.act("/requests", url.Values{"text": {"# Night <3\nMake it \"night\".\nKeep the rest."}}), 200) // no prompt open
-	must(t, c.get("/"+q), 200, "Night &lt;3</button>")
 	// The whole request goes to the model, its first line into titles.
 	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"Make it night.\r\nKeep the rest."}}), 200, "AI change: Make it night<")
 	fake.answer = "A cat at night."

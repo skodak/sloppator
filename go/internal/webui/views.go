@@ -74,7 +74,6 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/model/lora", s.handleLoRARow)
 	p("GET /dlg/model/delete", s.handleModelDeleteDialog)
 	p("POST /settings/model/delete", s.handleModelDelete)
-	p("GET /dlg/requests", s.handleRequestsDialog)
 	p("POST /requests", s.handleRequestsSave)
 	p("POST /prompts/{id}/ai/ask", s.handleAIAsk)
 	p("POST /prompts/{id}/ai/describe", s.handleAIDescribe)

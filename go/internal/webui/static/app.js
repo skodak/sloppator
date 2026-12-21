@@ -863,6 +863,12 @@ document.addEventListener('htmx:configRequest', function (e) {
   if (b && (b.dataset.joinkind || '') === kind) e.detail.parameters.join = b.dataset.join;
 });
 
+// A menu item that opens another page loads it whole, as a link does.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('#menu [data-href]');
+  if (b) location.assign(b.dataset.href);
+});
+
 // Actions announce themselves with HX-Trigger: {"mig:toast": {"text": …}}.
 // The same text again drops in again, so that a second "Saved." is seen.
 document.addEventListener('mig:toast', function (e) {

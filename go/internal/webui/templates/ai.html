@@ -50,10 +50,8 @@
       <button type="button" role="menuitem" data-withsel hx-post="/prompts/{{$id}}/ai/describe" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
         title="Describe the image shown: the answer shows here against the text, Accept makes it the next revision">Describe image</button>{{end}}
       <hr>
-      <button type="button" role="menuitem" hx-get="/dlg/requests" hx-target="#dlgbody" hx-swap="innerHTML">My AI requests…</button>
+      <button type="button" role="menuitem" data-href="/?settings=requests" title="Your own requests, on their page in Settings">My AI requests</button>
     </template></button>{{end}}{{end}}
-
-{{define "aimenusaved"}}{{if .AI}}{{template "aimenu" .}}{{end}}{{end}}
 
 {{/* Accepted: the Ask field is back, and the line below the editor follows. */}}
 {{define "aiaccepted"}}{{template "aibar" .}}{{template "edstatus" .}}{{end}}

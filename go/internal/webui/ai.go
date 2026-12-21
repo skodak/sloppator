@@ -336,12 +336,6 @@ func (s *Server) requestsForm() requestsForm {
 	return d
 }
 
-func (s *Server) handleRequestsDialog(w http.ResponseWriter, r *http.Request) {
-	v := s.baseView(r)
-	v.Dialog = s.requestsForm()
-	s.render(w, http.StatusOK, "requestsdialog", v)
-}
-
 func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
 	d := requestsForm{Text: formText(r), Builtin: ai.BuiltinRequests()}
 	err := ai.SaveOwnRequests(s.instrDir, d.Text)
@@ -351,27 +345,9 @@ func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
 		say(w, "Saved.")
 		d.Text = ai.TypedRequests(d.Text) // as it is in the file
 	}
-	if v := s.baseView(r); v.Sel.Settings != "" {
-		v.Set = &settingsView{Requests: d}
-		s.render(w, http.StatusOK, "setreqsaved", v)
-		return
-	} else if err != nil {
-		v.Dialog = d
-		s.render(w, http.StatusOK, "requestsdialog", v)
-		return
-	}
-	// Only the menu is replaced: the Ask field may hold something typed.
-	v, err := s.aiBarView(r)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if v.AI != nil {
-		v.AI.Menu.OOB = true
-	}
-	// After the settle: content for the dialog would open it again.
-	w.Header().Set("HX-Trigger-After-Settle", headerJSON(map[string]any{"mig:dlgclose": nil}))
-	s.render(w, http.StatusOK, "aimenusaved", v)
+	v := s.baseView(r)
+	v.Set = &settingsView{Requests: d}
+	s.render(w, http.StatusOK, "setreqsaved", v)
 }
 
 func (s *Server) aiView(v *view) error {
