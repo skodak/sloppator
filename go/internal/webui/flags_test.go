@@ -79,8 +79,8 @@ func TestFlagged(t *testing.T) {
 	}
 	must(t, c.get("/?queue"), 200, `id="qpage"`, "Nothing waiting.")
 
-	// Remove all flags, and Undo.
-	must(t, c.act("/flags/clear", nil), 200, "3 flags removed.", `{"ids":"`+itoa(x.ID)+","+itoa(a.ID)+","+itoa(b.ID)+`"}`)
+	// Clear all flags, and Undo.
+	must(t, c.act("/flags/clear", nil), 200, "Cleared 3 flags, the images stay.", `{"ids":"`+itoa(x.ID)+","+itoa(a.ID)+","+itoa(b.ID)+`"}`)
 	order()
 	must(t, c.get("/col/flagged?flagged"), 200, "Nothing flagged.")
 	must(t, c.act("/flags/restore", url.Values{"ids": {itoa(x.ID) + "," + itoa(a.ID) + "," + itoa(b.ID)}}), 200, "Flagged again.")

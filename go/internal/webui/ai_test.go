@@ -37,7 +37,9 @@ func TestAIImprove(t *testing.T) {
 	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	must(t, c.get("/"+q), 200, `id="aibar"`, `name="request"`)
+	if body := must(t, c.get("/"+q), 200, `id="aibar"`, `name="request"`); strings.Contains(body, "data-first") {
+		t.Error("a prompt with text asks to go wild")
+	}
 	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {""}}), 200, "Type what the AI should change.")
 	// Asked: the bar shows the job until it runs.
 	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200, "Waiting in the queue", "AI change: at night")
@@ -158,7 +160,9 @@ func TestAIDescribe(t *testing.T) {
 	// An upload, on an empty prompt: a proposal there, Accept makes v1.
 	empty, _ := st.CreateEmptyPrompt(f.ID)
 	eid := itoa(empty.ID)
-	must(t, c.get("/col/aibar?folder="+itoa(f.ID)+"&prompt="+eid), 200, "data-aifile", "data-upload")
+	if body := must(t, c.get("/col/aibar?folder="+itoa(f.ID)+"&prompt="+eid), 200, "data-aifile", "data-upload"); strings.Contains(body, "data-first") {
+		t.Error("the shortcut of edits in a new prompt")
+	}
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
 	fw, _ := mw.CreateFormFile("file", "holiday.png")

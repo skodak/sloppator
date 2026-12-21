@@ -227,15 +227,23 @@ document.addEventListener('keydown', function (e) {
 // While an AI proposal hides the editor, nothing may act on the hidden text:
 // it has to be accepted or discarded first.
 function proposal() { return document.querySelector('.aiprop'); }
+// A prompt (not an edit) with nothing in the editor has nothing to generate,
+// unless an older revision is chosen: Ask is the way on, and looks it.
 function syncProposal() {
   var b = document.getElementById('genbtn');
   if (!b) return;
   if (!b.dataset.title) b.dataset.title = b.title;
-  b.disabled = !!proposal();
-  b.title = b.disabled ? 'Accept or discard the proposal first' : b.dataset.title;
+  var ed = editor(), empty = b.hasAttribute('data-needtext') && ed && !ed.value.trim() && !genRev;
+  b.disabled = !!proposal() || empty;
+  b.title = proposal() ? 'Accept or discard the proposal first' : empty ? 'Write the prompt first, or ask the AI to write it' : b.dataset.title;
+  var ask = document.querySelector('#aibar form.aiask button:not([type])');
+  if (ask) ask.classList.toggle('go', !!empty);
 }
 document.addEventListener('DOMContentLoaded', syncProposal);
 document.addEventListener('htmx:afterSwap', syncProposal);
+document.addEventListener('input', function (e) { if (e.target.matches && e.target.matches('textarea.ed')) setTimeout(syncProposal); });
+document.addEventListener('change', function (e) { if (e.target.id === 'grev') setTimeout(syncProposal); });
+document.addEventListener('mig:settext', function () { setTimeout(syncProposal); });
 function editor() { return document.querySelector('textarea.ed'); }
 document.addEventListener('mig:settext', function (e) {
   var ed = editor();
@@ -248,6 +256,52 @@ document.addEventListener('mig:settext', function (e) {
     ed.dispatchEvent(new Event('input', { bubbles: true }));
   }
 });
+// A shortcut of edits: Request edit before the first instruction, with the
+// editor empty and a request in the Ask field (data-first), asks the AI. Its
+// answer shows as always (Retry, Discard), but its Accept also requests the
+// edit, with the bar as it is then. Per prompt in sessionStorage until accepted
+// or discarded.
+var goNext = false;
+function goKey(id) { return 'mig.go.' + id; }
+function goOn(id) { try { return !!sessionStorage.getItem(goKey(id)); } catch (_) { return false; } }
+function goSet(id, on) { try { on ? sessionStorage.setItem(goKey(id), '1') : sessionStorage.removeItem(goKey(id)); } catch (_) {} }
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('#genbtn'), ed = editor();
+  var f = document.querySelector('#aibar form.aiask[data-first]'), req = f && f.querySelector('[name=request]');
+  if (!b || !ed || ed.value.trim() || !req || !req.value.trim()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  goNext = true;
+  htmx.trigger(f, 'submit');
+}, true);
+document.addEventListener('htmx:beforeRequest', function (e) {
+  var el = e.detail.elt, bar = document.getElementById('aibar');
+  if (!el.matches || !bar || !bar.contains(el)) return;
+  var id = bar.dataset.prompt;
+  if (el.matches('form.aiask')) { goSet(id, goNext); goNext = false; return; }
+  if (!goOn(id) || !el.matches('.aihead button, .aiwarn button')) return;
+  if (/\/ai\/retry/.test(el.getAttribute('hx-post'))) return; // asks again: still on
+  goSet(id, false);
+  if (!/\/ai\/accept/.test(el.getAttribute('hx-post'))) return; // discarded
+  // Generate once the text is in the editor and the page has settled (the
+  // regions the new revision refreshes may bring a new editor).
+  var tries = 0, wait = setInterval(function () {
+    var b = document.getElementById('genbtn'), ed = editor(), bar = document.getElementById('aibar');
+    if (++tries > 300 || !bar || bar.dataset.prompt !== id) { clearInterval(wait); return; }
+    if (!b || b.disabled || !ed || !ed.value.trim() || document.querySelector('.htmx-request') || bar.querySelector('.aiprop')) return;
+    clearInterval(wait);
+    b.click();
+  }, 100);
+});
+// Its Accept says so.
+document.addEventListener('htmx:afterSettle', function (e) {
+  var bar = document.getElementById('aibar'), g = document.getElementById('genbtn');
+  if (!bar || e.target !== bar || !g || !goOn(bar.dataset.prompt)) return;
+  bar.querySelectorAll('.aihead button.go, .aiwarn button').forEach(function (b) {
+    b.textContent = b.textContent.replace(/^Accept( anyway)?$/, 'Accept$1 and ' + g.dataset.go.toLowerCase());
+  });
+});
+
 // "Copy to clipboard", in the dialog of an image's prompt and over a comparison
 // of revisions. The browser has navigator.clipboard only on https and localhost;
 // elsewhere a field inside the dialog, as nothing outside it can be selected.
@@ -1756,29 +1810,54 @@ function dropZone() {
   return b && !(area && (!area.offsetWidth || getComputedStyle(area).visibility === 'hidden')) ? b : null;
 }
 var uploading = false;
+// HEIC, the photos of Apple's devices: no decoder in Go, but Safari reads them.
+// It draws one into an sRGB canvas (turning its colours and orientation), which
+// goes up as a PNG of at most 2048 pixels, the most anything here uses.
+function isHeic(file) { return /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name || ''); }
+function heicToPNG(file) {
+  var url = URL.createObjectURL(file), img = new Image();
+  img.src = url;
+  return img.decode().then(function () {
+    var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(1, 2048 / Math.max(w, h));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s));
+    c.height = Math.max(1, Math.round(h * s));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return new Promise(function (ok, fail) {
+      c.toBlob(function (b) { b ? ok(new File([b], (file.name || 'photo').replace(/\.hei[cf]$/i, '') + '.png', { type: 'image/png' })) : fail(); }, 'image/png');
+    });
+  }).finally(function () { URL.revokeObjectURL(url); });
+}
 function sendFile(file) {
   var zone = dropZone();
   if (!zone || !file || uploading) return;
-  if (!/^image\//.test(file.type)) { toast('That is not an image.'); return; }
-  var fd = new FormData(), to = zone.dataset.upload;
-  fd.append('file', file, file.name || 'pasted image');
+  var heic = isHeic(file);
+  if (!heic && !/^image\//.test(file.type)) { toast('That is not an image.'); return; }
+  var to = zone.dataset.upload;
   uploading = true;
   zone.classList.add('sending');
   function done() { uploading = false; zone.classList.remove('sending'); }
-  fetch(to + location.search, {
-    method: 'POST', body: fd, credentials: 'same-origin',
-    headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
-  }).then(function (r) {
-    return r.text().then(function (t) {
-      done();
-      if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
-      var now = document.querySelector('[data-upload]');
-      if (!now || now.dataset.upload !== to) return; // another prompt meanwhile
-      if (r.headers.get('HX-Redirect')) { location.href = r.headers.get('HX-Redirect'); return; }
-      now.outerHTML = t;
-      htmx.process(document.getElementById('aibar'));
-    });
-  }).catch(function () { done(); toast('sloppator is not reachable.'); });
+  (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
+    var fd = new FormData();
+    fd.append('file', f, f.name || 'pasted image');
+    return fetch(to + location.search, {
+      method: 'POST', body: fd, credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        done();
+        if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
+        var now = document.querySelector('[data-upload]');
+        if (!now || now.dataset.upload !== to) return; // another prompt meanwhile
+        if (r.headers.get('HX-Redirect')) { location.href = r.headers.get('HX-Redirect'); return; }
+        now.outerHTML = t;
+        htmx.process(document.getElementById('aibar'));
+      });
+    }, function () { done(); toast('sloppator is not reachable.'); });
+  }, function () {
+    done();
+    toast('This browser cannot read HEIC photos: open Sloppator in Safari, or export the photo as JPEG.', 8000);
+  });
 }
 document.addEventListener('change', function (e) {
   if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) sendFile(e.target.files[0]);

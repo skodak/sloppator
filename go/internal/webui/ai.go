@@ -212,6 +212,7 @@ type aiView struct {
 	Changed  bool // the editor text is not what the proposal answers
 	ImageID  int64
 	Blank    bool // a new prompt: an image file can be described into it
+	First    bool // an edit without an instruction yet: Request edit with only the Ask field filled asks, and its Accept requests the edit (app.js)
 	Error    string
 	Same     bool   // the answer is the text asked about: nothing to accept
 	Title    string // the proposal's request in one line
@@ -315,6 +316,13 @@ func (s *Server) aiView(v *view) error {
 		return err
 	}
 	a.Blank = blank
+	if v.Prompt.Edits() { // with its start image (version 0), not yet an instruction
+		lv, err := s.st.LatestVersion(v.Prompt.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		a.First = err == nil && lv.Number == 0
+	}
 	jobs, err := s.st.PromptJobs(v.Prompt.ID)
 	if err != nil {
 		return err

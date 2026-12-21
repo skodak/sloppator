@@ -125,7 +125,7 @@
     <button type="button" hx-get="/dlg/collect?{{range $i, $m := .}}{{if $i}}&amp;{{end}}id={{$m.ID}}{{end}}" hx-target="#dlgbody" hx-swap="innerHTML" title="In this order; they stay flagged">Add to collection…</button>
     {{if $.Remakeable}}<button type="button" hx-get="/dlg/flags/remake" hx-target="#dlgbody" hx-swap="innerHTML" title="Make them again with another image model">Regenerate…</button>{{end}}
     <span class="sp"></span>
-    <button type="button" hx-post="/flags/clear" hx-target="#toast" hx-swap="innerHTML" title="Take all flags away; the images stay">Remove all flags</button>
+    <button type="button" hx-post="/flags/clear" hx-target="#toast" hx-swap="innerHTML" title="Unflag them all; the images stay">Clear all flags</button>
   </div>
   <div id="flagged" class="ctiles">{{range $i, $f := .}}<div class="ctile" tabindex="0" draggable="true" data-kind="fimage" data-id="{{.ID}}" aria-label="Flagged {{inc $i}}">
     <a class="fimg" href="{{.URL}}" hx-boost="true" draggable="false" title="Go to the image in its prompt"><img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}></a>
@@ -138,14 +138,14 @@
   {{else}}<p class="hint">Nothing flagged.</p>{{end}}
 </div></div>{{end}}
 
-{{define "unflagged"}}{{with .Dialog}}{{.N}} flag{{if ne .N 1}}s{{end}} removed.
+{{define "unflagged"}}{{with .Dialog}}Cleared {{.N}} flag{{if ne .N 1}}s{{end}}, the images stay.
 <button type="button" hx-post="/flags/restore" hx-vals='{"ids":"{{.IDs}}"}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{end}}
 
 {{define "remakedialog"}}<form class="dlgform" hx-post="/flags/remake" hx-swap="none">
   <h2>Regenerate {{.Remakeable}} flagged image{{if ne .Remakeable 1}}s{{end}}</h2>
   <p>Each with its text, seed, size and LoRAs, and the model, steps, guidance and negative prompt of the image model chosen here. In their order at the end of the background lane, each beside its image in the history. Take out the ones you do not want in the queue.{{if ne .Remakeable (len .FlaggedImages)}} Edits are left out: their text does not describe the picture.{{end}}</p>
   <label>Image model <select name="config" data-remember="mig.remake" autofocus>{{range .Configs}}<option>{{.}}</option>{{end}}</select></label>
-  <label class="chk"><input type="checkbox" name="unflag" value="1" checked data-remember="mig.unflag"> Remove their flags</label>
+  <label class="chk"><input type="checkbox" name="unflag" value="1" checked data-remember="mig.unflag"> Clear their flags</label>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <button class="go">Queue {{.Remakeable}} image{{if ne .Remakeable 1}}s{{end}}</button>

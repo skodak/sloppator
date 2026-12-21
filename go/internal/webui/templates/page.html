@@ -62,7 +62,7 @@
           hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Edits}}Request edit{{else}}Generate{{end}} does it too.">Save changes</button>
         <span class="gogroup"><label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
         {{template "genrev" .}}
-        <button type="button" class="go" id="genbtn" data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}" hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
+        <button type="button" class="go" id="genbtn" data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
           hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button></span>
         </div>
       </div>

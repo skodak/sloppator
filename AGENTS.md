@@ -31,7 +31,8 @@ the plan; keep it true when you change something it describes.
 - **Images carry no metadata.** Nothing about how one was made goes into its file: no
   prompt, seed or model. The uuid of its name is the only link back, into the stash.
   `store/cleanpng.go` drops every chunk a picture does not need, whatever mlx-serve sends,
-  and again before an image goes to mlx-serve: models are to look, not to read.
+  and again before an image goes to mlx-serve: models are to look, not to read. Uploads
+  are drawn anew (`pic`), so no picture passes for a photo of some camera or phone.
 - Leave committing to the user unless asked.
 
 ## Commands
@@ -89,8 +90,8 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 - **Flag**: an image picked into one list of the whole stash (`flags`, with its own order,
   `store/flags.go`), from the flag in a thumbnail's top right corner or F. The Flagged page
   (`?flagged`, `webui/flags.go`) shows them as numbered tiles to drag into order, and acts on
-  all at once: add to a collection (in that order), remove all flags (Undo), or "Regenerate…"
-  with another image model (a dialog; the model and "Remove their flags", on by default, are
+  all at once: add to a collection (in that order), "Clear all flags" (Undo; the images stay), or "Regenerate…"
+  with another image model (a dialog; the model and "Clear their flags", on by default, are
   remembered per browser): `replay` with `config_name`, the image's text, seed, size and
   LoRAs, the model's model, steps, guidance and negative prompt, all in their order at the
   end of the background lane, to run overnight; unwanted ones are taken out of the queue. Edits are left out of that, as their text does not describe the picture.
@@ -142,7 +143,11 @@ mlx-serve take them only from their own machine (403). Renaming an image model r
 it in folders, prompts and waiting jobs; images keep the old name.
 
 **AI.** Write (empty editor), improve, describe an image. Every answer is a
-proposal shown as a diff. Accept saves unsaved edits as a version and then the
+proposal shown as a diff. One shortcut, in edits only: Request edit before the first
+instruction, with the editor empty and only the Ask field filled, asks; the answer shows as
+always, and its "Accept and request edit" also requests the edit with the bar as it is then (`app.js`). In a
+prompt with an empty editor (and "latest" beside Generate) Generate is off and Ask is the primary
+button. Accept saves unsaved edits as a version and then the
 answer as the next one; Discard leaves the draft alone. While a proposal shows,
 Save, Show changes and Generate are off, as they would act on text it hides. Calls
 are stateless; the fixed instructions come first to keep mlx-serve's prefix
@@ -195,8 +200,10 @@ does something else is not interrupted.
 **Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
 that of the image (`gen.SizeLike`) unless one is chosen. Edits are not redrawn or
 regenerated, as their text does not describe the picture, nor made by "generate many".
-Uploaded files are turned upright and shrunk to 2048 pixels, the most a model
-makes. Ask AI has its own instructions for them (`instructions/edit.md`), and gets the
+Uploaded files are turned upright, into sRGB from a wider colour space (Display P3 of
+phones, Adobe RGB: `pic/color.go`), and shrunk to 2048 pixels, the most a model
+makes. HEIC photos (Apple) are read by the browser (only Safari can) and sent as PNG; Go has no
+decoder for them. Ask AI has its own instructions for them (`instructions/edit.md`), and gets the
 image to look at; a model that cannot see is asked again without it. "Describe image"
 is about descriptions and left out.
 

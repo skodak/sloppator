@@ -44,7 +44,7 @@ func Decode(data []byte) (image.Image, error) {
 	if err != nil {
 		return nil, ErrFormat
 	}
-	return upright(img, orientation(data)), nil
+	return upright(toSRGB(img, iccProfile(data)), orientation(data)), nil
 }
 
 // PNG turns an image file into a PNG with sides of at most maxSide.

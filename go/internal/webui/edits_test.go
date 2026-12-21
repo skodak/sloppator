@@ -188,6 +188,8 @@ func TestAIForEdits(t *testing.T) {
 	}
 	pid := itoa(p.ID)
 	q := "?prompt=" + pid
+	// Before the first instruction, Request edit may ask instead (app.js).
+	must(t, c.get("/col/aibar"+q), 200, `class="aiask" data-first`)
 	fake.answer = "Remove the extra hand. Keep everything else exactly the same."
 	ask := func(text, req string) []mlx.ChatRequest {
 		t.Helper()
@@ -213,6 +215,9 @@ func TestAIForEdits(t *testing.T) {
 		t.Fatalf("%+v", fake.chats)
 	}
 	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {""}}), 200, "rev1 saved")
+	if body := c.get("/col/aibar" + q).Body.String(); strings.Contains(body, "data-first") {
+		t.Error("the shortcut after the first instruction")
+	}
 	// A model that cannot see answers without the image.
 	fake.blind = true
 	if got = ask("Remove the hand.", "both hands"); len(got) != 2 {
