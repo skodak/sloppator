@@ -80,6 +80,21 @@ func TestArchivePages(t *testing.T) {
 		t.Errorf("after undo %+v", files)
 	}
 
+	// A delete while the notice shows joins it: one Undo puts both back in their places.
+	tokenOf := func(body string) string {
+		tok := body[strings.Index(body, "/archive-undo/")+len("/archive-undo/"):]
+		return tok[:strings.IndexByte(tok, '"')]
+	}
+	first := tokenOf(must(t, c.act("/archive-files/"+itoa(files[0].ID)+"/delete", nil), 200, "Picture deleted."))
+	body = must(t, c.act("/archive-files/"+itoa(files[2].ID)+"/delete", url.Values{"join": {first}}), 200, "2 pictures deleted.", `data-joinkind="archive"`)
+	joined := tokenOf(body)
+	must(t, c.get("/undo/"+joined+"/1"), 200)
+	must(t, c.act("/archive-undo/"+first, nil), 410)
+	must(t, c.act("/archive-undo/"+joined, nil), 200)
+	if again, _ := st.ArchiveFiles(arcs[0].ID); len(again) != 3 || again[0].ID != files[0].ID || again[2].ID != files[2].ID {
+		t.Errorf("after joined undo %+v", again)
+	}
+
 	// Last viewed offers it to a new edit, which starts from a copy.
 	e, _ := st.CreateEditPrompt(f.ID)
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(e.ID)), 200, `{"file":"`+itoa(files[1].ID)+`"}`, "/arc/"+files[1].UUID+".thumb")

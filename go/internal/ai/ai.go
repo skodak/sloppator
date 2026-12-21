@@ -88,15 +88,23 @@ var defaults embed.FS
 // so improvements of the built-in ones reach every stash.
 func InstructionsDir(configDir string) string { return filepath.Join(configDir, "instructions") }
 
-// Overrides names the instruction files in dir that replace a built-in one.
-func Overrides(dir string) []string {
-	var own []string
-	for _, task := range []string{Write, Improve, Describe, edit, Chat} {
-		if b, err := os.ReadFile(filepath.Join(dir, task+".md")); err == nil && len(bytes.TrimSpace(b)) > 0 {
-			own = append(own, task+".md")
-		}
+// InstructionFile is one of the instruction files, for About.
+type InstructionFile struct {
+	Name, For string
+	Own       bool // a file in the stash replaces the built-in one
+}
+
+// InstructionFiles lists the instruction files, and which of them dir replaces.
+func InstructionFiles(dir string) []InstructionFile {
+	var out []InstructionFile
+	for _, f := range []InstructionFile{{Name: Write, For: "Ask AI with an empty editor"}, {Name: Improve, For: "Ask AI about a prompt"},
+		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: Chat, For: "Chats"}} {
+		b, err := os.ReadFile(filepath.Join(dir, f.Name+".md"))
+		f.Name += ".md"
+		f.Own = err == nil && len(bytes.TrimSpace(b)) > 0
+		out = append(out, f)
 	}
-	return own
+	return out
 }
 
 // Instructions reads the user's instruction file of a task, else the built-in

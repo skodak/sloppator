@@ -143,34 +143,35 @@ func (s *Server) handleArchiveFileMove(w http.ResponseWriter, r *http.Request) {
 	s.collectionDone(w, s.st.MoveArchiveFile(id, index))
 }
 
-// archiveUndo keeps deleted archive files restorable for undoTTL.
+// archiveUndo keeps deleted archive files restorable for undoTTL. One token holds
+// the deletes joined in one notice, in the order they were made.
 type archiveUndo struct {
 	mu    sync.Mutex
-	items map[string]store.ArchiveFile
+	items map[string][]store.ArchiveFile
 }
 
-func (u *archiveUndo) add(st *store.Store, f store.ArchiveFile) string {
+func (u *archiveUndo) add(st *store.Store, fs []store.ArchiveFile) string {
 	token := randomToken()
 	u.mu.Lock()
 	if u.items == nil {
-		u.items = map[string]store.ArchiveFile{}
+		u.items = map[string][]store.ArchiveFile{}
 	}
-	u.items[token] = f
+	u.items[token] = fs
 	u.mu.Unlock()
 	time.AfterFunc(undoTTL, func() {
-		if f, ok := u.take(token); ok {
+		for _, f := range u.take(token) {
 			st.ForgetArchiveFile(f)
 		}
 	})
 	return token
 }
 
-func (u *archiveUndo) take(token string) (store.ArchiveFile, bool) {
+func (u *archiveUndo) take(token string) []store.ArchiveFile {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	f, ok := u.items[token]
+	fs := u.items[token]
 	delete(u.items, token)
-	return f, ok
+	return fs
 }
 
 // handleArchiveFileDeleteDialog asks first: the archive is the copy kept against accidents.
@@ -194,7 +195,8 @@ func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Re
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
-// handleArchiveFileDelete deletes and answers with the notice and its Undo.
+// handleArchiveFileDelete deletes and answers with the notice and its Undo. A delete
+// while the notice of an earlier one shows joins it (join), as images do.
 func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	f, err := s.st.DeleteArchiveFile(id)
@@ -204,30 +206,45 @@ func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request)
 	}
 	s.settle()
 	trigger2(w, "mig:dlgclose")
+	fs := append(s.arcUndo.take(r.FormValue("join")), f)
 	v := s.baseView(r)
-	v.Undo = s.arcUndo.add(s.st, f)
+	v.Undo = s.arcUndo.add(s.st, fs)
+	thumbs := min(len(fs), maxUndoThumbs)
+	v.Dialog = struct {
+		Deleted int
+		Thumbs  []int
+		More    int
+	}{len(fs), make([]int, thumbs), len(fs) - thumbs}
 	s.render(w, http.StatusOK, "arcdeleted", v)
 }
 
-// handleArchiveUndoForget is × on the notice: the delete is final at once, the file too.
+// handleArchiveUndoForget is × on the notice: the deletes are final at once, the files too.
 func (s *Server) handleArchiveUndoForget(w http.ResponseWriter, r *http.Request) {
-	if f, ok := s.arcUndo.take(r.PathValue("token")); ok {
+	for _, f := range s.arcUndo.take(r.PathValue("token")) {
 		s.st.ForgetArchiveFile(f)
 	}
 	w.WriteHeader(http.StatusOK) // empties the toast
 }
 
+// handleArchiveUndo brings back the deletes of a notice, the last first, so
+// that each goes back to its place.
 func (s *Server) handleArchiveUndo(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.arcUndo.take(r.PathValue("token"))
-	if !ok {
+	fs := s.arcUndo.take(r.PathValue("token"))
+	if len(fs) == 0 {
 		http.Error(w, "Too late to undo.", http.StatusGone)
 		return
 	}
-	if err := s.st.UndoArchiveFile(f); err != nil {
+	var errs []error
+	for i := len(fs) - 1; i >= 0; i-- {
+		if err := s.st.UndoArchiveFile(fs[i]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	s.settle()
+	if err := errors.Join(errs...); err != nil {
 		fail(w, err)
 		return
 	}
-	s.settle()
 	w.WriteHeader(http.StatusOK) // empties the toast
 }
 
@@ -417,19 +434,26 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 }
 
-// file is the file of an Undo, while it can still be undone.
-func (u *archiveUndo) file(token string) (string, bool) {
+// file is the file of the nth delete of an Undo, while it can still be undone.
+func (u *archiveUndo) file(token string, n int) (string, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	f, ok := u.items[token]
-	return f.File, ok
+	fs := u.items[token]
+	if n < 0 || n >= len(fs) {
+		return "", false
+	}
+	return fs[n].File, true
 }
 
 // count is how many deleted archive files wait for Undo.
 func (u *archiveUndo) count() int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return len(u.items)
+	n := 0
+	for _, fs := range u.items {
+		n += len(fs)
+	}
+	return n
 }
 
 // forget drops every Undo at once, with the parked files (Purge history).
@@ -438,7 +462,9 @@ func (u *archiveUndo) forget(st *store.Store) {
 	items := u.items
 	u.items = nil
 	u.mu.Unlock()
-	for _, f := range items {
-		st.ForgetArchiveFile(f)
+	for _, fs := range items {
+		for _, f := range fs {
+			st.ForgetArchiveFile(f)
+		}
 	}
 }

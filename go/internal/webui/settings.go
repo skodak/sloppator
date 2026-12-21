@@ -75,13 +75,13 @@ type settingsView struct {
 	Presets      []presetRow
 	Model        modelForm // of the page setModel
 	Requests     requestsForm
-	License      string          // of the page setAbout
-	Stash        string          // its folder, likewise
-	Backups      []store.OldCopy // its old copies, likewise
-	Instructions []string        // the user's own AI instruction files, likewise
-	Finished     int             // finished jobs kept, likewise
-	FreeSpace    int64           // free pages of the database, likewise
-	Undoable     int             // deleted images and archive items that Undo can bring back
+	License      string               // of the page setAbout
+	Stash        string               // its folder, likewise
+	Backups      []store.OldCopy      // its old copies, likewise
+	Instructions []ai.InstructionFile // built in or the user's own, likewise
+	Finished     int                  // finished jobs kept, likewise
+	FreeSpace    int64                // free pages of the database, likewise
+	Undoable     int                  // deleted images and archive items that Undo can bring back
 	Sizes        sizesForm
 	Note, Error  string
 }
@@ -227,7 +227,7 @@ func (s *Server) settingsView(v *view) {
 		b, _ := staticFS.ReadFile("static/LICENSE.txt")
 		d.License, d.Stash = string(b), s.st.Dir
 		d.Backups, _ = store.OldCopies(s.st.Dir)
-		d.Instructions = ai.Overrides(s.instrDir)
+		d.Instructions = ai.InstructionFiles(s.instrDir)
 		d.Finished, _ = s.st.CountFinished()
 		d.FreeSpace, _ = s.st.FreeSpace()
 		d.Undoable = s.undo.count() + s.arcUndo.count()

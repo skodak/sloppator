@@ -186,8 +186,8 @@ func (s *Server) handleUndoThumb(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	n, err := strconv.Atoi(r.PathValue("n"))
 	file, ok := s.undo.file(token, n)
-	if !ok && err == nil && n == 0 {
-		file, ok = s.arcUndo.file(token)
+	if !ok && err == nil {
+		file, ok = s.arcUndo.file(token, n)
 	}
 	if err != nil || !ok {
 		http.NotFound(w, r)

@@ -63,8 +63,14 @@ func TestInstructions(t *testing.T) {
 	if got := Instructions(dir, Describe); !strings.Contains(got, "recreate it") {
 		t.Errorf("an empty file falls back: %q", got)
 	}
-	if got := Overrides(dir); len(got) != 1 || got[0] != "improve.md" {
-		t.Errorf("Overrides = %q", got)
+	var own []string
+	for _, f := range InstructionFiles(dir) {
+		if f.Own {
+			own = append(own, f.Name)
+		}
+	}
+	if len(own) != 1 || own[0] != "improve.md" {
+		t.Errorf("own files %q", own)
 	}
 }
 

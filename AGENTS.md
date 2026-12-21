@@ -112,7 +112,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   history) makes a new file under a new uuid, in `archive/<archive id>/`, so that one
   archive can be taken from the stash without Sloppator. A file never moves: another
   archive gets a copy of its own. Deleting a prompt keeps them; deleting an item asks (it is
-  the safety copy) and has Undo, deleting the archive or its folder asks and takes the files.
+  the safety copy) and has Undo, joined as image deletes are (later for videos too), deleting the archive or its folder asks and takes the files.
   ✎ on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
 - **Chat**: a conversation with the chat model about anything, not tied to images
@@ -404,14 +404,8 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 Data model, web shell, browsing and editing, queue and generation, AI and
 collections, search, chats and a new look of the middle panel are done. Next:
 
-1. Collections, next: captions, two pages at once, export,
-   dragging images from the history onto a collection.
-2. Edits, later: more reference images ("the hat from image 2"), making a finished edit
-   bigger. Also a view of all starred images.
+1. Edits: more reference images ("the hat from image 2"), making a finished edit
+   bigger.
 
-Waiting: a reading view of a prompt (formatted Markdown, only for display, with `markdown` of
-chats). The bigger editor is good enough for now.
-
-Dropped: snippets and templates (shared text filled into prompts). An image model
-draws what it reads, so shared text brings in things that should not be in the picture.
-Prompts without images serve as versioned notes instead.
+Waiting: collections: captions, two pages at once, dragging images from the history onto a
+collection; not now.

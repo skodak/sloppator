@@ -103,8 +103,10 @@
   <h2>About Sloppator</h2>
   <p>Version {{.Version}}</p>
   <p>Stash: <code>{{.Set.Stash}}</code></p>
-  <p>AI instructions: {{with .Set.Instructions}}your own {{range $i, $f := .}}{{if $i}}, {{end}}<code>instructions/{{$f}}</code>{{end}} in the stash, the others built in{{else}}built in{{end}}. A file <code>write.md</code>, <code>improve.md</code>, <code>describe.md</code>, <code>edit.md</code> or <code>chat.md</code> in <code>instructions/</code> replaces the built-in one; delete it to go back.</p>
   <p>Updates and source code: <a class="link" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer">github.com/skodak/sloppator</a></p>
+  <h3>AI instructions</h3>
+  <p>What AI is told before each request. A file of the same name in <code>{{.Set.Stash}}/instructions/</code> replaces the built-in one; delete it to go back.</p>
+  <table class="oldcopies">{{range .Set.Instructions}}<tr><td><code>{{.Name}}</code></td><td>{{.For}}</td><td>{{if .Own}}<b>your own file</b>{{else}}built in{{end}}</td></tr>{{end}}</table>
   <h3>Kept history</h3>
   <p>What the stash keeps that Sloppator does not show elsewhere:</p>
   <ul class="kept">
@@ -118,7 +120,8 @@
   <div class="btns"><button type="button" class="danger" hx-get="/dlg/history/purge" hx-target="#dlgbody" hx-swap="innerHTML" title="Also takes what was deleted out of the database file, where it may still be">Purge history…</button></div>
   <h3>Outside Sloppator</h3>
   <p>Copies of what Sloppator showed or sent may also be kept elsewhere, out of its reach; Purge history does not touch them:</p>
-  <ul class="kept"><li>the cache of the browser: images and pages looked at</li>
+  <ul class="kept"><li>the cache and history of the browser, unless in a private window</li>
+    <li>AI assistants that read the screen or the browser's pages</li>
     <li>mlx-serve, if it keeps logs or caches of requests</li>
     <li>screen caches of remote desktop clients (RDP, VNC)</li>
     <li>clipboard managers and clipboard sync (as Universal Clipboard), after Copy to clipboard</li>
