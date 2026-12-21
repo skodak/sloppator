@@ -441,7 +441,7 @@ function watchHead() {
   if (h) headSize.observe(h);
   if (t) topSize.observe(t);
 }
-// The queue's hourglass stays through the redraws of its region (hx-preserve); a new one,
+// The queue's slopglass (the hourglass of slop) stays through the redraws of its region (hx-preserve); a new one,
 // when the queue starts again, goes on by the clock instead of starting over.
 document.addEventListener('htmx:afterSwap', function () {
   var t = -(Date.now() % 12000) + 'ms';

@@ -241,7 +241,7 @@ what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
-and an hourglass counting down the images still to make, while it works) and "Flagged" (a flag and their number, only while there
+and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works) and "Flagged" (a flag and their number, only while there
 are some) stand above Settings in the folder column; the ads stand right above them.
 Both open a page beside the folders, in place of all to their right (`?flagged`, `?queue`).
 

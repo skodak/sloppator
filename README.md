@@ -1,6 +1,6 @@
 # Sloppator
 
-<img src="logo.png" alt="Sloppator logo: an hourglass" width="96" align="right">
+<img src="logo.png" alt="Sloppator logo: the slopglass, an hourglass of slime" width="96" align="right">
 
 A vibe-coded tool for creating slop for personal consumption. I started it knowing
 nothing about local AI, but hating Python enough to refuse to install it on my Mac.

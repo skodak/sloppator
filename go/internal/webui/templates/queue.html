@@ -9,7 +9,7 @@
     {{with $run.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
     <span class="st"><b>{{$run.Label}}</b><small>{{$run.Stage}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}</small></span>
   {{- else if .Total}}<span class="st"><b>{{.Total}} waiting</b><small>starting…</small></span>
-  {{- end}}{{with .Left}}<span class="qleft" title="{{.}} image{{if ne . 1}}s{{end}} to make, with the running one"><span id="hourglass" hx-preserve="true">{{template "ico-hourglass"}}</span>{{.}}</span>{{end}}
+  {{- end}}{{with .Left}}<span class="qleft" title="{{.}} image{{if ne . 1}}s{{end}} to make, with the running one"><span id="slopglass" hx-preserve="true">{{template "ico-slopglass"}}</span>{{.}}</span>{{end}}
   </a>
 {{- end}}{{if .Flagged}}
   <a class="siderow{{if $.Sel.Flagged}} on{{end}}" href="/?flagged" hx-boost="true">Flagged<span class="qflags" title="{{.Flagged}} flagged image{{if ne .Flagged 1}}s{{end}}"><i class="flagi" aria-hidden="true"></i>{{.Flagged}}</span></a>{{end}}{{end}}
