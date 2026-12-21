@@ -220,7 +220,7 @@ headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …")
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
 and an hourglass counting down the images still to make, while it works) and "Flagged" (a flag and their number, only while there
-are some) stand above Settings in the folder column; the ads stay under the prompts.
+are some) stand above Settings in the folder column; the ads stand right above them.
 Both open a page beside the folders, in place of all to their right (`?flagged`, `?queue`).
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
@@ -287,7 +287,7 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   have nothing to do.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
-- While the queue works, sloppator advertises itself under the progress: `static/slogans.txt`,
+- While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,
   a line each, two or three lines high in the narrow column. Silly is right here. General
   settings turns it off (`hide_ads`); × only until tomorrow, in that browser.
 - Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on

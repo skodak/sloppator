@@ -13,6 +13,9 @@
 {{/* Under the folders. Outside their region, so that a refresh cannot take a
      button away under a click. */}}
 {{define "sidefoot"}}<button type="button" class="siderow" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">+ Add folder</button>
+{{/* Filled by app.js while the queue works, over it; outside its region, which
+     is redrawn with every step. */}}
+<div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><a href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Sloppator on GitHub"><span></span></a><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
 <div class="sidefoot">
   {{template "status" .}}
   <a class="siderow{{if .Sel.Settings}} on{{end}}" href="/?settings=server" hx-boost="true">Settings</a>
