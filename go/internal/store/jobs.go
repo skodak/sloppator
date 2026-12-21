@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 // Lanes, run in this order.
@@ -209,11 +210,32 @@ func (s *Store) CancelQueued(lane string) (int64, error) {
 	return res.RowsAffected()
 }
 
-// CancelPromptQueued cancels a prompt's waiting jobs (its running one
-// finishes).
-func (s *Store) CancelPromptQueued(promptID int64) (int64, error) {
-	res, err := s.DB.Exec(`UPDATE jobs SET state = 'cancelled', finished_at = ?
-		WHERE state = 'queued' AND prompt_id = ?`, now(), promptID)
+// CancelJobs cancels those of ids that still wait and returns them.
+func (s *Store) CancelJobs(ids []int64) ([]int64, error) {
+	list, _ := json.Marshal(ids)
+	rows, err := s.DB.Query(`UPDATE jobs SET state = 'cancelled', finished_at = ?
+		WHERE state = 'queued' AND id IN (SELECT value FROM json_each(?)) RETURNING id`, now(), string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var done []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		done = append(done, id)
+	}
+	slices.Sort(done)
+	return done, rows.Err()
+}
+
+// RequeueJobs undoes CancelJobs: the jobs wait again in their old places.
+func (s *Store) RequeueJobs(ids []int64) (int64, error) {
+	list, _ := json.Marshal(ids)
+	res, err := s.DB.Exec(`UPDATE jobs SET state = 'queued', finished_at = NULL
+		WHERE state = 'cancelled' AND id IN (SELECT value FROM json_each(?))`, string(list))
 	if err != nil {
 		return 0, err
 	}

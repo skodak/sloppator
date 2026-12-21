@@ -20,7 +20,7 @@
     {{with .Note}}<div class="why">{{.}}</div>{{end}}
   </div>
   {{/* A sibling, not inside .ver: a click on it must not also open the diff. */}}
-  <button type="button" class="vdel" hx-get="/dlg/version/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…">🗑</button>
+  <button type="button" class="vdel" hx-get="/dlg/version/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…" aria-label="Delete rev{{.Number}}">{{template "ico-bin"}}</button>
   {{/* Shown over the whole page only, once opened. */}}
   <div class="vertext">{{.Text}}</div>
   </div>

@@ -376,11 +376,29 @@ document.addEventListener('htmx:afterSwap', function () {
 var headSize = new ResizeObserver(function (es) {
   document.documentElement.style.setProperty('--striph', es[es.length - 1].target.offsetHeight + 'px');
 });
+// And what sticks over the history: the running image and the cancel buttons.
+var topSize = new ResizeObserver(function (es) {
+  document.documentElement.style.setProperty('--pjtoph', es[es.length - 1].target.offsetHeight + 'px');
+});
 function watchHead() {
-  var h = document.querySelector('#strip .striphead');
+  var h = document.querySelector('#strip .striphead'), t = document.querySelector('#strip .pjtop');
   headSize.disconnect();
+  topSize.disconnect();
   if (h) headSize.observe(h);
+  if (t) topSize.observe(t);
 }
+// The queue's hourglass is redrawn with its region at every step: it goes on
+// by the clock instead of starting over each time.
+document.addEventListener('htmx:afterSwap', function () {
+  var t = -(Date.now() % 4900) + 'ms';
+  document.querySelectorAll('.qleft .ico, .qleft .sand').forEach(function (e) { e.style.animationDelay = t; });
+});
+// A waiting image goes at once when cancelled, so that the next one is under
+// the pointer for the next click, not only when the list is fetched again.
+document.addEventListener('htmx:beforeRequest', function (e) {
+  var row = e.detail.elt.closest && e.detail.elt.matches('#pjwait .stopjob') && e.detail.elt.closest('.pjob');
+  if (row) row.hidden = true;
+});
 document.addEventListener('DOMContentLoaded', watchHead);
 document.addEventListener('htmx:afterSwap', function (e) {
   if (e.detail.target && e.detail.target.contains && (e.detail.target.id === 'strip' || !e.detail.target.isConnected || e.detail.target.querySelector('#strip'))) watchHead();
@@ -1833,7 +1851,18 @@ var imgKeeper = new MutationObserver(function (records) {
     if (!n.isConnected || old.indexOf(n) >= 0) return;
     if (!n.classList.contains('full')) {
       var k = imgKey(n), o = byKey.get(k);
-      if (o) { byKey.delete(k); n.replaceWith(o); }
+      if (o) { byKey.delete(k); n.replaceWith(o); return; }
+      // The preview of a running job has a new address at every step: the old
+      // picture stays until the next one is loaded.
+      k = imgKey(n).replace(/\?n=\d+/, '');
+      byKey.forEach(function (o, ok) {
+        if (!o || ok.replace(/\?n=\d+/, '') !== k || k.indexOf('/preview') < 0) return;
+        byKey.set(ok, null);
+        var pre = new Image(), src = n.src;
+        n.replaceWith(o);
+        pre.src = src;
+        pre.decode().then(function () { if (o.isConnected) o.src = src; }, function () {});
+      });
       return;
     }
     if (!was) return;

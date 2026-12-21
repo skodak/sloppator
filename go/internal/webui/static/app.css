@@ -304,7 +304,8 @@ del{background:var(--del);border-radius:3px}
 .ver:hover{background:var(--hov)}.ver.on{background:var(--sel)}
 .ver .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
 .verwrap{position:relative}
-.vdel{position:absolute;top:5px;right:10px;background:none;padding:0 4px;color:var(--ink3);opacity:0}
+.vdel{position:absolute;top:0;right:10px;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:6px;background:var(--side);color:var(--ink2);opacity:0}
+.vdel .ico{width:20px;height:20px}.vdel:hover{background:var(--hov);color:var(--err);filter:none}
 .verwrap:hover .vdel,.vdel:focus-visible{opacity:1}
 .ver .v{font-weight:600;font-variant-numeric:tabular-nums}
 .ver .src{font-size:11px;color:var(--ink3)}
@@ -441,8 +442,16 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .statusbtn.idle{background:none;border-color:transparent;color:var(--ink3)}
 .statusbtn img,.statusbtn .noprev{width:36px;height:36px;border-radius:4px;object-fit:cover;flex:none;background:var(--ctl)}
 .statusbtn .st{display:grid;overflow:hidden}
-.statusbtn b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.statusbtn small{color:var(--ink2);font-size:11px}
+.statusbtn b{font-weight:500;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbtn small{color:var(--ink2);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbtn .qleft{margin-left:auto;flex:none;display:flex;align-items:center;gap:2px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.statusbtn .qleft .ico{width:16px;height:16px;stroke-width:2;animation:flip 4.9s ease-in-out infinite}
+.statusbtn .qleft .sand{fill:currentColor;stroke:none;transform-box:fill-box;transform-origin:50% 100%;animation:4.9s linear infinite}
+.statusbtn .qleft .top{animation-name:drain}.statusbtn .qleft .bot{animation-name:fill}
+@keyframes flip{0%,81.6%{transform:rotate(0)}100%{transform:rotate(180deg)}}
+@keyframes drain{0%{transform:scaleY(1)}81.6%,100%{transform:scaleY(0)}}
+@keyframes fill{0%{transform:scaleY(0)}81.6%,100%{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.statusbtn .qleft :is(.ico,.sand){animation:none}}
 
 /* generate controls */
 .genbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--sep);border-radius:8px}
@@ -469,20 +478,22 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
    below its heading (--striph, its height, from app.js). */
 .pjobs{display:contents}
 .pjobs>.pjob{margin:0 6px 4px}
-.pjrun{position:sticky;top:var(--striph,40px);z-index:1;background:var(--side);padding:0 6px 4px}
-.strip{scroll-padding-top:var(--striph,40px)}.strip:has(.pjrun){scroll-padding-top:calc(var(--striph,40px) + 84px)}
+.pjtop{position:sticky;top:var(--striph,40px);z-index:1;background:var(--side);padding:0 6px}
+.pjtop>#pjrun>.pjob{margin-bottom:4px}
+.pjacts{display:flex;gap:4px}.pjacts:not(:empty){padding-bottom:4px}
+.pjacts>button{flex:1 1 0;padding:9px 8px}
+.pjacts>button:hover{background:var(--err);color:var(--onerr);filter:none}
+.strip{scroll-padding-top:calc(var(--striph,40px) + var(--pjtoph,0px))}
 .pjob{position:relative;min-height:48px;display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;background:var(--win);border:1px solid var(--sep);font-size:12px}
 .pjob img,.pjob .noprev{width:64px;height:64px;border-radius:4px;object-fit:cover;background:var(--ctl);flex:none}
 .pjinfo b{font-weight:500}
-.pjinfo{display:grid;gap:2px;flex:1}.pjinfo small{color:var(--ink3)}
+.pjinfo{display:grid;gap:2px;flex:1;min-width:0}.pjob:has(.stopjob) .pjinfo{padding-right:40px}.pjob.run .pjinfo>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pjob.run .pjinfo>span{font-size:9px;font-variant-numeric:tabular-nums}.pjinfo small{color:var(--ink3)}
 .pjob progress{accent-color:var(--acc);width:100%;height:4px}
 .pprev{flex:none}
 /* Stops or cancels: the same on a running and a waiting card. Big, to be easy to
    hit; see-through until pointed at, as it can cover some text. */
 .stopjob{position:absolute;top:3px;right:3px;width:40px;height:40px;padding:0;border-radius:50%;line-height:38px;font-size:22px;background:var(--ctl);color:var(--ink);opacity:.5}
 .stopjob:is(:hover,:focus-visible){opacity:1}.stopjob:hover{background:var(--err);color:var(--onerr);filter:none}
-.pjcancel{display:block;width:calc(100% - 12px);margin:0 6px 4px;padding:9px 8px}
-.pjcancel:hover{background:var(--err);color:var(--onerr);filter:none}
 
 /* redraw dialog: models, size, what to play for, then the text the image was
    made from (read only) */

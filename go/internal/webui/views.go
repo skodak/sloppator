@@ -106,6 +106,9 @@ func (s *Server) Handler() http.Handler {
 
 	p("GET /col/status", s.queueSection("status"))
 	p("GET /col/pjobs", s.queueSection("pjobs"))
+	p("GET /col/pjrun", s.queueSection("pjrun"))
+	p("GET /col/pjacts", s.queueSection("pjacts"))
+	p("GET /col/pjwait", s.queueSection("pjwait"))
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
 	p("GET /jobs/{id}/result", s.handleJobResult)
 	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
@@ -128,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /jobs/{id}/move", s.handleJobMove)
 	p("POST /queue/clear", s.handleQueueClear)
 	p("POST /prompts/{id}/cancel-queued", s.handlePromptCancelQueued)
+	p("POST /jobs/requeue", s.handleJobsRequeue)
 	p("GET /dlg/folder/{id}/batch", s.handleBatchDialog)
 	p("POST /folders/{id}/batch", s.handleBatch)
 

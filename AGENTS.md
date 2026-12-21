@@ -114,7 +114,11 @@ job waits until it can run alone, before anything new starts (`gate.go`). Refuse
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
 a lane, jobs of the same model run together. Jobs found running at startup are
-queued again. Deleting an image drops the waiting jobs that start from it (Undo brings
+queued again. Over the history of a prompt its running image and the buttons "Cancel N of
+older revs" and "Cancel all N waiting" stick to the top (the running one goes on: it has its
+own ×), its waiting images scroll away; each cancel gives a toast with Undo, which puts them
+back in their places. The running card is redrawn at every step, so it is a region of its
+own: a list redrawn under the pointer loses clicks. Deleting an image drops the waiting jobs that start from it (Undo brings
 them back); a running one finishes.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
@@ -215,7 +219,7 @@ what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
-and what waits, while it works) and "Flagged" (a flag and their number, only while there
+and an hourglass counting down the images still to make, while it works) and "Flagged" (a flag and their number, only while there
 are some) stand above Settings in the folder column; the ads stay under the prompts.
 Both open a page beside the folders, in place of all to their right (`?flagged`, `?queue`).
 

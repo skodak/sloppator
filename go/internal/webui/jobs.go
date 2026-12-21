@@ -110,9 +110,11 @@ type queueView struct {
 	Hidden   int // queued jobs beyond what is listed
 	Prompt   []jobItem
 	Waiting  int // how many of the prompt's are queued, also those not in Prompt
+	Older    int // how many of those draw an older revision than the latest
 	More     int // how many of them are not in Prompt
 	Failures int // recent failures shown
 	Flagged  int // flagged images, shown beside the queue
+	Left     int // images still to make: waiting, and the running one
 }
 
 // jobItems labels jobs with their prompts (one lookup per prompt).
@@ -189,6 +191,12 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	for _, n := range q.Counts {
 		q.Total += n
 	}
+	q.Left = q.Counts[store.LanePriority] + q.Counts[store.LaneBackground]
+	for _, r := range q.Running {
+		if r.Lane != store.LaneChat {
+			q.Left++
+		}
+	}
 	if q.Flagged, err = s.st.FlaggedCount(); err != nil {
 		return nil, err
 	}
@@ -198,6 +206,7 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 			return nil, err
 		}
 		revs := map[int64]int{}
+		latest := s.latestNumber(promptID)
 		for _, it := range s.jobItems(jobs) {
 			for _, run := range q.Running {
 				if it.ID == run.ID {
@@ -206,6 +215,9 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 			}
 			it.Rev = s.jobRev(it.Spec, revs)
 			if it.State == store.JobQueued {
+				if it.Rev != 0 && it.Rev < latest {
+					q.Older++
+				}
 				if q.Waiting++; q.Waiting > maxCards {
 					q.More++
 					continue
@@ -946,14 +958,25 @@ func (s *Server) jobAction(do func(id int64) error) http.HandlerFunc {
 	}
 }
 
-// handleJobCancel cancels a waiting job or stops the running one.
+// handleJobCancel stops the running job, or cancels a waiting one with a
+// toast that can undo it (the swap of those that do not want it is none).
 func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) {
-	s.jobAction(func(id int64) error {
-		if s.runner.stop(id) || s.chatRunner.stop(id) {
-			return nil
-		}
-		return s.st.CancelJob(id)
-	})(w, r)
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if s.runner.stop(id) || s.chatRunner.stop(id) {
+		s.poke()
+		s.hub.notify(event{Topic: evQueue})
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if j, err := s.st.Job(id); err != nil || j.State != store.JobQueued {
+		fail(w, errors.New("that job is not waiting any more"))
+		return
+	}
+	s.cancelWithUndo(w, r, []int64{id})
 }
 
 // stopDeleted stops the running jobs that were deleted with their revision,
@@ -992,19 +1015,84 @@ func (s *Server) handleQueueClear(w http.ResponseWriter, r *http.Request) {
 	s.cancelled(w, n)
 }
 
-// handlePromptCancelQueued cancels the open prompt's waiting jobs.
+// latestNumber is the number of a prompt's latest revision, 0 if none.
+func (s *Server) latestNumber(promptID int64) int {
+	v, err := s.st.LatestVersion(promptID)
+	if err != nil {
+		return 0
+	}
+	return v.Number
+}
+
+// handlePromptCancelQueued cancels the open prompt's waiting jobs, with older=1
+// only those of older revisions than the latest. The running one goes on.
 func (s *Server) handlePromptCancelQueued(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	n, err := s.st.CancelPromptQueued(id)
+	jobs, err := s.st.PromptJobs(id)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	s.cancelled(w, n)
+	older := r.PostFormValue("older") == "1"
+	latest, revs := s.latestNumber(id), map[int64]int{}
+	var ids []int64
+	for _, j := range jobs {
+		if j.State != store.JobQueued || j.Lane == store.LaneChat {
+			continue
+		}
+		if older {
+			var sp gen.Spec
+			_ = json.Unmarshal(j.Params, &sp)
+			if n := s.jobRev(sp, revs); n == 0 || n >= latest {
+				continue
+			}
+		}
+		ids = append(ids, j.ID)
+	}
+	s.cancelWithUndo(w, r, ids)
+}
+
+// cancelWithUndo cancels the jobs that still wait and answers with a toast
+// that can put them back.
+func (s *Server) cancelWithUndo(w http.ResponseWriter, r *http.Request, ids []int64) {
+	done, err := s.st.CancelJobs(ids)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.hub.notify(event{Topic: evQueue})
+	list := make([]string, len(done))
+	for i, id := range done {
+		list[i] = strconv.FormatInt(id, 10)
+	}
+	v := s.baseView(r)
+	v.Dialog = struct {
+		N   int
+		IDs string
+	}{len(done), strings.Join(list, ",")}
+	s.render(w, http.StatusOK, "jobscancelled", v)
+}
+
+// handleJobsRequeue puts back what cancelWithUndo cancelled.
+func (s *Server) handleJobsRequeue(w http.ResponseWriter, r *http.Request) {
+	var ids []int64
+	for _, f := range strings.Split(r.PostFormValue("ids"), ",") {
+		if id, err := strconv.ParseInt(f, 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	n, err := s.st.RequeueJobs(ids)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.poke()
+	s.hub.notify(event{Topic: evQueue})
+	fmt.Fprintf(w, "%d back in the queue.", n)
 }
 
 func (s *Server) cancelled(w http.ResponseWriter, n int64) {

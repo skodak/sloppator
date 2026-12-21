@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -293,7 +294,8 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("moved %+v", queued[0])
 	}
 	must(t, c.get("/dlg/queue"), 200, "Waiting (2)", ">prio<", ">bg<")
-	must(t, c.act("/jobs/"+itoa(queued[0].ID)+"/cancel", nil), 204)
+	must(t, c.act("/jobs/"+itoa(queued[0].ID)+"/cancel", nil), 200, "Cancelled 1 waiting image.", `"ids":"`+itoa(queued[0].ID)+`"`)
+	must(t, c.act("/jobs/"+itoa(queued[0].ID)+"/cancel", nil), 400, "not waiting any more")
 	must(t, c.act("/queue/clear", url.Values{"lane": {"background"}}), 204)
 	if n := drain(s); n != 0 {
 		t.Errorf("ran %d after cancelling", n)
@@ -302,13 +304,28 @@ func TestGenerateQueue(t *testing.T) {
 	other, _, _ := st.CreatePrompt(f.ID, "other", "edit")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"3"}}), 200)
 	must(t, c.act("/prompts/"+itoa(other.ID)+"/generate?prompt="+itoa(other.ID), url.Values{"asap": {"1"}, "text": {"other"}, "count": {"1"}}), 200)
-	must(t, c.get("/col/pjobs"+q), 200, "Cancel 3 waiting")
-	rec = c.act("/prompts/"+pid+"/cancel-queued", nil)
-	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cancelled 3 waiting jobs.") {
-		t.Errorf("cancel prompt: %d %v", rec.Code, rec.Header())
+	before, _ := st.QueuedJobs()
+	body = must(t, c.get("/col/pjacts"+q), 200, "Cancel all 3 waiting")
+	if strings.Contains(body, "older revs") {
+		t.Error("older revs offered with one revision")
 	}
+	body = must(t, c.act("/prompts/"+pid+"/cancel-queued", nil), 200, "Cancelled 3 waiting images.", "Undo")
 	if left, _ := st.QueuedJobs(); len(left) != 1 || left[0].PromptID.Int64 != other.ID {
 		t.Errorf("left %+v", left)
+	}
+	ids := body[strings.Index(body, `"ids":"`)+7:]
+	ids = ids[:strings.Index(ids, `"`)]
+	must(t, c.act("/jobs/requeue", url.Values{"ids": {ids}}), 200, "3 back in the queue.")
+	if after, _ := st.QueuedJobs(); !slices.EqualFunc(before, after, func(a, b store.Job) bool { return a.ID == b.ID && a.Position == b.Position }) {
+		t.Errorf("undo: %+v, want %+v", after, before)
+	}
+	// Only those of older revisions.
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox, new"}, "count": {"2"}}), 200)
+	must(t, c.get("/col/pjacts"+q), 200, "Cancel 3 of older revs", "Cancel all 5 waiting")
+	must(t, c.act("/prompts/"+pid+"/cancel-queued", url.Values{"older": {"1"}}), 200, "Cancelled 3 waiting images.")
+	must(t, c.get("/col/pjwait"+q), 200, "<b>rev3</b> - waiting")
+	if body := c.get("/col/pjwait" + q).Body.String(); strings.Contains(body, "<b>rev2</b>") {
+		t.Error("rev2 still waiting")
 	}
 	st.CancelQueued("")
 
@@ -365,7 +382,7 @@ func TestBatch(t *testing.T) {
 		}
 	}
 	// Many waiting images do not push the history away.
-	body := must(t, c.get("/col/pjobs?prompt="+itoa(p1.ID)), 200, "Cancel 64 waiting", "and 58 more waiting")
+	body := must(t, c.get("/col/pjobs?prompt="+itoa(p1.ID)), 200, "Cancel all 64 waiting", "and 58 more waiting")
 	if n := strings.Count(body, `class="pjob"`); n != 6 {
 		t.Errorf("%d cards", n)
 	}
