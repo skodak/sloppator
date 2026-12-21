@@ -158,9 +158,6 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	if err := s.st.PurgeUndo(); err != nil {
 		return err
 	}
-	if err := ai.EnsureInstructions(s.instrDir); err != nil {
-		return err
-	}
 	if n, err := s.st.RecoverJobs(); err != nil {
 		return err
 	} else if n > 0 {

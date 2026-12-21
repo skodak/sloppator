@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/skodak/sloppator/go/internal/ai"
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/setup"
@@ -53,35 +54,36 @@ type presetRow struct {
 }
 
 type settingsView struct {
-	Endpoint    string
-	HasKey      bool
-	Found       int    // models on the server
-	Offline     string // why there is no list
-	NoImages    bool   // the server has no image model
-	Known       bool   // the server was asked before
-	Checking    bool   // the page is to ask it now
-	Parts       bool   // the parts that follow the answer come on their own
-	GetImage    string // what to download then
-	GetChat     string
-	Chat        string
-	Chats       []modelOption
-	ChatMissing bool   // no chat model chosen
-	Temperature string // of the chat model; "" for the server's own
-	Thinking    bool
-	ChatBlind   bool          // the chat model cannot describe images
-	Images      []serverModel // what the server has, with who uses it
-	Others      []serverModel // neither for images nor for chat
-	Presets     []presetRow
-	Model       modelForm // of the page setModel
-	Requests    requestsForm
-	License     string          // of the page setAbout
-	Stash       string          // its folder, likewise
-	Backups     []store.OldCopy // its old copies, likewise
-	Finished    int             // finished jobs kept, likewise
-	FreeSpace   int64           // free pages of the database, likewise
-	Undoable    int             // deleted images and archive items that Undo can bring back
-	Sizes       sizesForm
-	Note, Error string
+	Endpoint     string
+	HasKey       bool
+	Found        int    // models on the server
+	Offline      string // why there is no list
+	NoImages     bool   // the server has no image model
+	Known        bool   // the server was asked before
+	Checking     bool   // the page is to ask it now
+	Parts        bool   // the parts that follow the answer come on their own
+	GetImage     string // what to download then
+	GetChat      string
+	Chat         string
+	Chats        []modelOption
+	ChatMissing  bool   // no chat model chosen
+	Temperature  string // of the chat model; "" for the server's own
+	Thinking     bool
+	ChatBlind    bool          // the chat model cannot describe images
+	Images       []serverModel // what the server has, with who uses it
+	Others       []serverModel // neither for images nor for chat
+	Presets      []presetRow
+	Model        modelForm // of the page setModel
+	Requests     requestsForm
+	License      string          // of the page setAbout
+	Stash        string          // its folder, likewise
+	Backups      []store.OldCopy // its old copies, likewise
+	Instructions []string        // the user's own AI instruction files, likewise
+	Finished     int             // finished jobs kept, likewise
+	FreeSpace    int64           // free pages of the database, likewise
+	Undoable     int             // deleted images and archive items that Undo can bring back
+	Sizes        sizesForm
+	Note, Error  string
 }
 
 // modelList is the last answer of mlx-serve. Pages show it at once and never wait for
@@ -225,6 +227,7 @@ func (s *Server) settingsView(v *view) {
 		b, _ := staticFS.ReadFile("static/LICENSE.txt")
 		d.License, d.Stash = string(b), s.st.Dir
 		d.Backups, _ = store.OldCopies(s.st.Dir)
+		d.Instructions = ai.Overrides(s.instrDir)
 		d.Finished, _ = s.st.CountFinished()
 		d.FreeSpace, _ = s.st.FreeSpace()
 		d.Undoable = s.undo.count() + s.arcUndo.count()

@@ -112,7 +112,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* Settings: the list in the place of the prompts, a page in the place of the rest */
 .app:has(#setpage)>main{grid-column:3/-1}.nofold .app:has(#setpage)>main{grid-column:2/-1}
 /* the queue and the flagged images: beside the folders, in place of all to their right */
-.app:has(#qpage,#flagpage,#srchpage)>.mid{display:none}.app:has(#qpage,#flagpage,#srchpage)>main{grid-column:2/-1}.nofold .app:has(#qpage,#flagpage,#srchpage)>main{grid-column:1/-1}
+.app:has(#qpage,#flagpage,#srchpage,#chatpage)>.mid{display:none}.app:has(#qpage,#flagpage,#srchpage,#chatpage)>main{grid-column:2/-1}.nofold .app:has(#qpage,#flagpage,#srchpage,#chatpage)>main{grid-column:1/-1}
 .statusbtn.on{border-color:var(--acc)}
 .flagacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.flagacts form{display:flex;gap:6px;align-items:center;margin:0}.flagacts .sp{flex:1}
 #flagged .fimg{display:block}#flagged .fimg img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
@@ -669,3 +669,40 @@ dialog:has(.queue){width:min(680px,94vw)}
 .pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px}.pagehead h2{margin:0}
 .kept{display:grid;gap:0;margin:0;padding-left:20px}.kept .oldcopies{margin-top:6px}
 .oldcopies td:not(:nth-child(2)){white-space:nowrap}
+
+/* Chats: the list, then the open chat; answers on the AI blue, the questions on the right. */
+.chatpage{flex:1;min-height:0;display:flex}
+.chatlist{flex:none;width:240px;overflow:auto;border-right:1px solid var(--sep);padding:8px 0;display:flex;flex-direction:column;gap:1px}
+.chatlist .siderow{margin-bottom:6px}
+.chatitem{display:block;margin:0 6px;padding:5px 8px;border-radius:6px;color:var(--ink)}
+.chatitem:hover{background:var(--ctl)}.chatitem.on{background:var(--sel)}
+.chatitem .ctitle{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatitem small{color:var(--ink3);font-size:11px}
+.chatmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.chatlog{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.chatintro{padding:0}
+.cmsg{max-width:min(760px,88%);border-radius:10px;padding:8px 12px;line-height:1.5;scroll-margin:12px}
+.cmsg.user{align-self:flex-end;background:var(--ctl)}
+.cmsg.user .ctext{white-space:pre-wrap;overflow-wrap:anywhere}
+.cmsg.assistant{align-self:flex-start;background:var(--ai)}
+.cmsg.hit{outline:2px solid var(--acc)}
+.cwait{color:var(--ink2)}.cwait .secs{font-variant-numeric:tabular-nums}
+.cwait .x{background:none;padding:0 4px;color:var(--ink2)}
+.cfail{color:var(--err)}.cfail button{margin-left:6px}
+.cacts{text-align:right;font-size:12px}.cacts button{background:none;padding:0}
+.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md p,.md ul,.md ol,.md pre,.md table,.md blockquote{margin:0 0 8px}
+.md ul,.md ol{padding-left:22px}
+.md h3,.md h4,.md h5{margin:10px 0 6px;font-size:14px}.md h3{font-size:15px}
+.md code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:light-dark(#d5dfeb,#26364a);padding:0 3px;border-radius:3px}
+.md pre{background:light-dark(#d5dfeb,#26364a);padding:8px 10px;border-radius:6px;overflow:auto}
+.md pre code{background:none;padding:0}
+.md blockquote{border-left:3px solid var(--sep);padding-left:10px;color:var(--ink2)}
+.md table{border-collapse:collapse}.md th,.md td{border:1px solid var(--sep);padding:3px 8px;text-align:left}
+.md hr{border:0;border-top:1px solid var(--sep)}
+.md .url{color:var(--ink2);overflow-wrap:anywhere}
+.chatcompose{flex:none;display:flex;gap:8px;align-items:flex-end;padding:10px 18px 14px;border-top:1px solid var(--sep)}
+.chatbox{flex:1;position:relative;display:flex}
+.chatcompose textarea{flex:1;resize:vertical;min-height:60px;max-height:40vh}
+.chatmodel{position:absolute;top:5px;right:10px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--ink3);pointer-events:none}
+.chatmodel.none{color:var(--err)}

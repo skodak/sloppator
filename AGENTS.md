@@ -115,6 +115,15 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   the safety copy) and has Undo, deleting the archive or its folder asks and takes the files.
   ✎ on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
+- **Chat**: a conversation with the chat model about anything, not tied to images
+  (`store/chats.go`, `webui/chats.go`): "Chats" above Settings opens a page beside the
+  folders (`?chats`, `?chat=ID`), the list on the left. A question is stored at once and
+  queued in the chat lane as `{"task":"chat","chat_id"}` (no text in the job); the answer
+  comes whole as the next message, no streaming (the user finds text typing itself out
+  annoying): a spinner with counting seconds and Stop instead. Sent: the chat instructions,
+  then the whole conversation. Answers show as Markdown (`webui/markdown.go`, a small
+  subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
+  no Undo. Found by search.
 - **Config** ("image model" in the UI, `Preset` in code): a named entry of
   `config.json`: model, LoRAs, steps, guidance, negative prompt.
   `default` names the one used where no folder or prompt sets one. Optionally a
@@ -170,7 +179,9 @@ button. Accept saves unsaved edits as a version and then the
 answer as the next one; Discard leaves the draft alone. While a proposal shows,
 Save, Show changes and Generate are off, as they would act on text it hides. Calls
 are stateless; the fixed instructions come first to keep mlx-serve's prefix
-cache useful; reasoning is off and no temperature is sent, unless Settings say so (`chat` in the config).
+cache useful. They are built in (`ai/instructions/`); a file of the same name in the stash's
+`instructions/` replaces one (About lists them). Sloppator writes none there, so that a better
+built-in one reaches every stash; reasoning is off and no temperature is sent, unless Settings say so (`chat` in the config).
 Ready-made requests (`ai/requests.md`) and the user's own (`instructions/requests.md`
 in the stash, "My AI requests…") are in the ⋮ menu beside the Ask field, with "Describe
 image". In both files `# Prompts` or `# Edits` says what the requests below are for, and
@@ -224,13 +235,13 @@ revision, while that image is there.
 Uploaded files are turned upright, into sRGB from a wider colour space (Display P3 of
 phones, Adobe RGB: `pic/color.go`), and shrunk to 2048 pixels, the most a model
 makes. HEIC photos (Apple) are read by the browser (only Safari can) and sent as PNG; Go has no
-decoder for them. Ask AI has its own instructions for them (`instructions/edit.md`), and gets the
+decoder for them. Ask AI has its own instructions for them (`edit.md`), and gets the
 image to look at; a model that cannot see is asked again without it. "Describe image"
 is about descriptions and left out.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch
-themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai`, `flags`, `reload`. A change
+themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai` (data: the prompt or chat), `flags`, `reload`. A change
 calls `settle()`, which also notices changes made by another process.
 
 **Stopping.** "Log out…" ("Stop Sloppator…" without a password) also offers to stop the
@@ -254,8 +265,8 @@ headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …")
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
 and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works) and "Flagged" (a flag and their number, only while there
-are some) stand above Settings in the folder column; the ads stand right above them.
-Both open a page beside the folders, in place of all to their right (`?flagged`, `?queue`).
+are some) stand above Chats and Settings in the folder column; the ads stand right above them.
+They open a page beside the folders, in place of all to their right (`?flagged`, `?queue`, `?chats`).
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made.
@@ -286,7 +297,7 @@ Both open a page beside the folders, in place of all to their right (`?flagged`,
   page after a pause; the results are a page beside the folders (`?search=`, `webui/search.go`,
   `store/search.go`): prompts by the text or note (what Ask AI was asked) of any revision, or the title, one row each with the
   best revision's snippet and the other matching ones folded under it (newest first; kept open
-  over refreshes in `app.js`), then folders, collections and archives by name. All words must be
+  over refreshes in `app.js`), then folders, collections and archives by name, and chats by their messages and title (a click opens the message, `#m<id>`). All words must be
   there, the last also as a prefix, `"…"` a phrase; every term is quoted, so nothing typed is FTS5
   syntax. A click opens the newest image of that revision, or its text. The first search of a
   row is a new history entry, the next replace it. An image or archive file name (its uuid) goes
@@ -390,15 +401,10 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 ## Plan
 
 Data model, web shell, browsing and editing, queue and generation, AI and
-collections and search are done. Next:
+collections, search and chats are done. Next:
 
-1. A **Welcome** page with a live status in steps: mlx-serve, an image model, a chat
-   model (optional), the first image. Shown at `/` until dismissed (a session cookie),
-   can be turned off; everything can be looked at without mlx-serve. It replaces the
-   redirect of `/` to Settings and to the first prompt. Entries beside the folders open
-   a list in the second column (Settings) or a whole page.
-   Then a prototype of a new middle panel.
-2. A reading view of a prompt: formatted Markdown, only for display.
+1. A prototype of a new middle panel.
+2. A reading view of a prompt: formatted Markdown, only for display (`markdown` of chats).
 3. Collections, next: captions, two pages at once, export,
    dragging images from the history onto a collection.
 4. Edits, later: more reference images ("the hat from image 2"), making a finished edit

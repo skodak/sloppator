@@ -51,22 +51,20 @@ func TestClean(t *testing.T) {
 
 func TestInstructions(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "instructions")
-	if err := EnsureInstructions(dir); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(filepath.Join(dir, "improve.md"), []byte("MY RULES"), 0o600)
-	if err := EnsureInstructions(dir); err != nil {
-		t.Fatal(err)
-	}
-	if got := Instructions(dir, Improve); got != "MY RULES" {
-		t.Errorf("edited file not used: %q", got)
-	}
 	if got := Instructions(dir, Write); !strings.Contains(got, "Answer with the prompt text only") {
-		t.Errorf("default write: %q", got)
+		t.Errorf("built-in write: %q", got)
 	}
-	os.Remove(filepath.Join(dir, "describe.md"))
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "improve.md"), []byte("MY RULES"), 0o600)
+	os.WriteFile(filepath.Join(dir, "describe.md"), []byte(" \n"), 0o600)
+	if got := Instructions(dir, Improve); got != "MY RULES" {
+		t.Errorf("own file not used: %q", got)
+	}
 	if got := Instructions(dir, Describe); !strings.Contains(got, "recreate it") {
-		t.Errorf("fallback: %q", got)
+		t.Errorf("an empty file falls back: %q", got)
+	}
+	if got := Overrides(dir); len(got) != 1 || got[0] != "improve.md" {
+		t.Errorf("Overrides = %q", got)
 	}
 }
 
@@ -126,5 +124,26 @@ func TestImageDataURL(t *testing.T) {
 	}
 	if _, err := ImageDataURL([]byte("not an image")); err == nil {
 		t.Error("garbage accepted")
+	}
+}
+
+func TestRunChat(t *testing.T) {
+	f := &fake{answer: "\n```go\nx := 1\n```\n"}
+	turns := []Turn{{"user", "Hi"}, {"assistant", "Hello."}, {"user", "Code?"}}
+	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), turns)
+	if err != nil || text != "```go\nx := 1\n```" { // trimmed only, the fence stays
+		t.Fatalf("%q %v", text, err)
+	}
+	ms := f.req.Messages
+	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "running in mlx-serve") || !strings.HasSuffix(ms[0].Content.(string), "\n\nYou are the model m.") ||
+		ms[2].Content != "Hello." || ms[3].Role != "user" || f.req.MaxTokens != 4096 {
+		t.Errorf("%+v", f.req)
+	}
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), turns[:2]); err == nil {
+		t.Error("answered an answer")
+	}
+	f.answer = "  "
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), turns); err == nil {
+		t.Error("empty answer")
 	}
 }

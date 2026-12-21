@@ -1,0 +1,202 @@
+package webui
+
+// A small Markdown renderer for what the chat model answers: the common subset, every
+// character escaped first, nothing fetched (links are shown as text with their
+// address, as Sloppator talks to nothing but mlx-serve). No library: few needs.
+
+import (
+	"html"
+	"html/template"
+	"regexp"
+	"strings"
+)
+
+var (
+	mdHeading  = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
+	mdBullet   = regexp.MustCompile(`^(\s*)[-*+]\s+(.*)$`)
+	mdNumber   = regexp.MustCompile(`^(\s*)(\d{1,9})[.)]\s+(.*)$`)
+	mdRule     = regexp.MustCompile(`^\s*([-*_])(\s*[-*_]){2,}\s*$`)
+	mdTableSep = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	mdBold     = regexp.MustCompile(`\*\*(\S(?:.*?\S)?)\*\*|__(\S(?:.*?\S)?)__`)
+	mdItalic   = regexp.MustCompile(`(^|[^\w*])\*(\S(?:[^*]*?\S)?)\*($|[^\w*])|(^|[^\w])_(\S(?:[^_]*?\S)?)_($|[^\w])`)
+	mdLink     = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`)
+)
+
+// markdown renders text as HTML.
+func markdown(text string) template.HTML {
+	var b strings.Builder
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	var para []string
+	flush := func() {
+		if len(para) > 0 {
+			b.WriteString("<p>")
+			for i, l := range para {
+				if i > 0 {
+					b.WriteString("<br>")
+				}
+				b.WriteString(mdInline(strings.TrimSpace(l)))
+			}
+			b.WriteString("</p>\n")
+			para = nil
+		}
+	}
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~"):
+			flush()
+			fence := trimmed[:3]
+			var code []string
+			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), fence); i++ {
+				code = append(code, lines[i])
+			}
+			b.WriteString("<pre><code>" + html.EscapeString(strings.Join(code, "\n")) + "</code></pre>\n")
+		case trimmed == "":
+			flush()
+		case mdHeading.MatchString(trimmed):
+			flush()
+			m := mdHeading.FindStringSubmatch(trimmed)
+			tag := [...]string{"h3", "h4", "h5", "h5", "h5", "h5"}[len(m[1])-1]
+			b.WriteString("<" + tag + ">" + mdInline(m[2]) + "</" + tag + ">\n")
+		case mdRule.MatchString(line):
+			flush()
+			b.WriteString("<hr>\n")
+		case mdBullet.MatchString(line) || mdNumber.MatchString(line):
+			flush()
+			i = mdList(&b, lines, i) - 1
+		case strings.HasPrefix(trimmed, ">"):
+			flush()
+			var quote []string
+			for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), ">"); i++ {
+				quote = append(quote, strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(lines[i]), ">"), " "))
+			}
+			i--
+			b.WriteString("<blockquote>" + string(markdown(strings.Join(quote, "\n"))) + "</blockquote>\n")
+		case strings.Contains(trimmed, "|") && i+1 < len(lines) && mdTableSep.MatchString(lines[i+1]):
+			flush()
+			i = mdTable(&b, lines, i) - 1
+		default:
+			para = append(para, line)
+		}
+	}
+	flush()
+	return template.HTML(b.String())
+}
+
+// mdList writes the list that starts at lines[i] (bullets or numbers, items by
+// their marker, deeper ones indented) and returns the line after it.
+func mdList(b *strings.Builder, lines []string, i int) int {
+	type open struct {
+		tag    string
+		indent int
+	}
+	var stack []open
+	closeTo := func(n int) {
+		for len(stack) > n {
+			b.WriteString("</li></" + stack[len(stack)-1].tag + ">\n")
+			stack = stack[:len(stack)-1]
+		}
+	}
+	item := func(line string) bool {
+		return mdBullet.MatchString(line) && !mdRule.MatchString(line) || mdNumber.MatchString(line)
+	}
+	for ; i < len(lines); i++ {
+		line := lines[i]
+		if strings.TrimSpace(line) == "" { // a blank line between items keeps the list going
+			j := i + 1
+			for j < len(lines) && strings.TrimSpace(lines[j]) == "" {
+				j++
+			}
+			if j < len(lines) && (item(lines[j]) || strings.HasPrefix(lines[j], " ")) {
+				i = j - 1
+				continue
+			}
+			break
+		}
+		var indent, text, tag, start string
+		if m := mdBullet.FindStringSubmatch(line); m != nil && !mdRule.MatchString(line) {
+			indent, text, tag = m[1], m[2], "ul"
+		} else if m := mdNumber.FindStringSubmatch(line); m != nil {
+			indent, text, tag, start = m[1], m[3], "ol", strings.TrimLeft(m[2], "0")
+		} else if strings.TrimSpace(line) != "" && len(stack) > 0 && strings.HasPrefix(line, " ") {
+			b.WriteString("<br>" + mdInline(strings.TrimSpace(line))) // an item's next line
+			continue
+		} else {
+			break
+		}
+		n := len(strings.ReplaceAll(indent, "\t", "    "))
+		for len(stack) > 0 && n < stack[len(stack)-1].indent {
+			closeTo(len(stack) - 1)
+		}
+		opening := "<" + tag + "><li>"
+		if tag == "ol" && start != "1" && start != "" {
+			opening = `<ol start="` + start + `"><li>`
+		}
+		switch {
+		case len(stack) == 0 || n > stack[len(stack)-1].indent:
+			stack = append(stack, open{tag, n})
+			b.WriteString(opening)
+		case stack[len(stack)-1].tag != tag:
+			closeTo(len(stack) - 1)
+			stack = append(stack, open{tag, n})
+			b.WriteString(opening)
+		default:
+			b.WriteString("</li><li>")
+		}
+		b.WriteString(mdInline(text))
+	}
+	closeTo(0)
+	return i
+}
+
+// mdTable writes the pipe table whose header is lines[i] and returns the line after it.
+func mdTable(b *strings.Builder, lines []string, i int) int {
+	cells := func(line string) []string {
+		line = strings.TrimSpace(line)
+		line = strings.TrimSuffix(strings.TrimPrefix(line, "|"), "|")
+		cs := strings.Split(line, "|")
+		for j := range cs {
+			cs[j] = mdInline(strings.TrimSpace(cs[j]))
+		}
+		return cs
+	}
+	b.WriteString("<table><thead><tr>")
+	for _, c := range cells(lines[i]) {
+		b.WriteString("<th>" + c + "</th>")
+	}
+	b.WriteString("</tr></thead><tbody>\n")
+	for i += 2; i < len(lines) && strings.Contains(lines[i], "|") && strings.TrimSpace(lines[i]) != ""; i++ {
+		b.WriteString("<tr>")
+		for _, c := range cells(lines[i]) {
+			b.WriteString("<td>" + c + "</td>")
+		}
+		b.WriteString("</tr>\n")
+	}
+	b.WriteString("</tbody></table>\n")
+	return i
+}
+
+// mdInline renders the marks inside a line: `code`, **bold**, *italic*, [links](…).
+func mdInline(s string) string {
+	parts := strings.Split(s, "`")
+	if len(parts)%2 == 0 { // an unclosed backtick is a backtick
+		parts[len(parts)-2] += "`" + parts[len(parts)-1]
+		parts = parts[:len(parts)-1]
+	}
+	var b strings.Builder
+	for i, p := range parts {
+		if i%2 == 1 {
+			b.WriteString("<code>" + html.EscapeString(p) + "</code>")
+			continue
+		}
+		p = html.EscapeString(p)
+		p = mdLink.ReplaceAllString(p, `$1 (<span class="url">$2</span>)`)
+		p = mdBold.ReplaceAllString(p, "<strong>$1$2</strong>")
+		for range 2 { // neighbours share the character between them
+			p = mdItalic.ReplaceAllString(p, "$1$4<em>$2$5</em>$3$6")
+		}
+		b.WriteString(p)
+	}
+	return b.String()
+}

@@ -83,6 +83,12 @@ right hand. "+ Edit image" does the same with your own pictures.
 
 **Upload images of real people only with their permission!!!** Raccoons do not mind.
 
+### Chats
+
+Need a recipe while the raccoons render? "Chats" talks with your chat model about anything,
+on your own machine. The answer comes whole when it is done, so you are not forced to
+watch it type. Old chats stay, and search finds them.
+
 ### Stashes
 
 Everything Sloppator makes lives in one folder, your stash. The default one is

@@ -29,6 +29,7 @@ import (
 // aiNote is the ai event's data: what became of an AI job.
 type aiNote struct {
 	Prompt int64  `json:"prompt"`
+	Chat   int64  `json:"chat,omitempty"` // an answer of a chat
 	Folder int64  `json:"folder,omitempty"`
 	Error  string `json:"error,omitempty"`
 }
@@ -44,6 +45,8 @@ func aiWhat(sp ai.Spec) string {
 			return "AI describe " + firstWords(sp.UploadName, 40)
 		}
 		return "AI describe image"
+	case ai.Chat:
+		return "AI chat"
 	}
 	return "AI"
 }
@@ -52,6 +55,10 @@ func aiWhat(sp ai.Spec) string {
 
 // runChat runs one chat job (runJob's chat branch).
 func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
+	if sp.Task == ai.Chat {
+		r.answerChat(ctx, jctx, job, sp)
+		return
+	}
 	text, err := r.chat(jctx, sp)
 	if ctx.Err() != nil {
 		return // shutting down: queued again at the next start
@@ -86,6 +93,70 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 	b, _ := json.Marshal(note)
 	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob}, event{Topic: evAI, Data: string(b)})
 	r.s.settle()
+}
+
+// answerChat runs a job of a chat: the answer becomes the chat's next message; a failure
+// stays on the job, which the chat shows with Try again.
+func (r *runner) answerChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
+	text, err := r.chatTurns(jctx, sp.ChatID)
+	if ctx.Err() != nil {
+		return // shutting down: queued again at the next start
+	}
+	r.mu.Lock()
+	stopped := r.stopped
+	r.mu.Unlock()
+	note := aiNote{Chat: sp.ChatID}
+	if stopped {
+		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
+			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
+		}
+	} else {
+		if err == nil {
+			_, err = r.s.st.AddChatMessage(sp.ChatID, store.RoleAssistant, text)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
+			note.Error = err.Error()
+		}
+		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
+			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
+		}
+	}
+	r.mu.Lock()
+	r.cur, r.stopCur, r.stopped = nil, nil, false
+	r.mu.Unlock()
+	b, _ := json.Marshal(note)
+	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob}, event{Topic: evAI, Data: string(b)})
+}
+
+// chatTurns sends a chat as it is to the chat model, for its next answer.
+func (r *runner) chatTurns(ctx context.Context, chatID int64) (string, error) {
+	c := r.s.cfg().Chat
+	if c.Model == "" {
+		return "", errors.New("no chat model: choose one in Settings")
+	}
+	ms, err := r.s.st.ChatMessages(chatID)
+	if err != nil {
+		return "", err
+	}
+	turns := make([]ai.Turn, len(ms))
+	for i, m := range ms {
+		turns[i] = ai.Turn{Role: m.Role, Text: m.Text}
+	}
+	word := slopWords[rand.IntN(len(slopWords))]
+	r.mu.Lock()
+	if r.cur != nil {
+		r.cur.Stage = word
+	}
+	r.mu.Unlock()
+	r.s.hub.notify(event{Topic: evJob})
+	var text string
+	err = r.fit(ctx, "Waiting for the image", func() (err error) {
+		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
+		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, turns)
+		return err
+	})
+	return text, err
 }
 
 // slopWords say that the chat model is thinking, one picked for each job.

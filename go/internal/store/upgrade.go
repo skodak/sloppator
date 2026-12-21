@@ -99,6 +99,24 @@ var upgrades = []string{
 	CREATE INDEX archive_files_viewed ON archive_files(viewed_at)`,
 	// 9 to 10: the notes of revisions (what Ask AI was asked) in the search index.
 	`INSERT INTO search (kind, ref_id, text) SELECT 'note', id, note FROM prompt_versions WHERE note <> ''`,
+	// 10 to 11: chats with the chat model; and the notes of edits' starts (their file names)
+	// that version 10 left out of the index.
+	`CREATE TABLE chats (
+	    id          INTEGER PRIMARY KEY,
+	    title       TEXT    NOT NULL DEFAULT '',
+	    created_at  TEXT    NOT NULL,
+	    updated_at  TEXT    NOT NULL           -- the last message: the list is newest first
+	);
+	CREATE TABLE chat_messages (
+	    id          INTEGER PRIMARY KEY,
+	    chat_id     INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+	    role        TEXT    NOT NULL CHECK (role IN ('user','assistant')),
+	    text        TEXT    NOT NULL,
+	    created_at  TEXT    NOT NULL
+	);
+	CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
+	INSERT INTO search (kind, ref_id, text) SELECT 'note', id, note FROM prompt_versions
+		WHERE note <> '' AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'note')`, // starts of edits made since 10
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

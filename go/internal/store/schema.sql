@@ -171,7 +171,8 @@ CREATE TABLE jobs (
     -- priority/background: {"version_id","config_name","size","seed"} (generate), or
     --        {"source_image_id","origin":"replay","seed"?,"config_name"?} or  (config_name: made again with another model)
     --        {"source_image_id","origin":"upscale","size","strength"}
-    -- chat:                {"task":"write|improve|describe","request","base_version_id","image_id"|"upload"}
+    -- chat:                {"task":"write|improve|describe","request","base_version_id","image_id"|"upload"},
+    --                      or {"task":"chat","chat_id"} (no prompt_id)
     error       TEXT,
     attempts    INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL,
@@ -179,6 +180,23 @@ CREATE TABLE jobs (
     finished_at TEXT
 );
 CREATE INDEX jobs_queue ON jobs(lane, position) WHERE state = 'queued';
+
+-- Chats with the chat model, not about images. Their jobs (lane chat) hold only the
+-- chat's id: {"task":"chat","chat_id"}; the answer becomes a message.
+CREATE TABLE chats (
+    id          INTEGER PRIMARY KEY,
+    title       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL           -- the last message: the list is newest first
+);
+CREATE TABLE chat_messages (
+    id          INTEGER PRIMARY KEY,
+    chat_id     INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    role        TEXT    NOT NULL CHECK (role IN ('user','assistant')),
+    text        TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL
+);
+CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
 
 -- Login sessions (the password hash lives in ~/.sloppator/password).
 CREATE TABLE sessions (
@@ -193,7 +211,7 @@ CREATE TABLE sessions (
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive'
+    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive' | 'chat' (a message) | 'chattitle'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

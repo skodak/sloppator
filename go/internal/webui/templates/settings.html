@@ -103,6 +103,7 @@
   <h2>About Sloppator</h2>
   <p>Version {{.Version}}</p>
   <p>Stash: <code>{{.Set.Stash}}</code></p>
+  <p>AI instructions: {{with .Set.Instructions}}your own {{range $i, $f := .}}{{if $i}}, {{end}}<code>instructions/{{$f}}</code>{{end}} in the stash, the others built in{{else}}built in{{end}}. A file <code>write.md</code>, <code>improve.md</code>, <code>describe.md</code>, <code>edit.md</code> or <code>chat.md</code> in <code>instructions/</code> replaces the built-in one; delete it to go back.</p>
   <p>Updates and source code: <a class="link" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer">github.com/skodak/sloppator</a></p>
   <h3>Kept history</h3>
   <p>What the stash keeps that Sloppator does not show elsewhere:</p>

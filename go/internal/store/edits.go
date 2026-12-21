@@ -91,6 +91,11 @@ func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64,
 	if err != nil {
 		return Image{}, nil, err
 	}
+	if note != "" { // the file's name or "copy of image #N": found by search, as other notes
+		if err := indexSearch(tx, "note", version, note); err != nil {
+			return Image{}, nil, err
+		}
+	}
 	img := Image{PromptID: promptID, VersionID: version, Origin: "start", SourceImageID: nullID(from), CreatedAt: time.Now(),
 		Size: fmt.Sprintf("%dx%d", c.Width, c.Height), Request: []byte("{}"), Seen: true}
 	undo, err := s.addImage(tx, &img, pngData)

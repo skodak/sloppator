@@ -3,12 +3,12 @@
 {{define "search"}}<div id="srchpage" class="setpage" hx-get="/col/search?{{.Sel.Query}}" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
   {{with .Found}}
   {{if not (trim $.Sel.Search)}}<h2>Search</h2>
-  <p>Words of any revision of a prompt, titles, and the names of folders, collections and archives. All words must be there;
+  <p>Words of any revision of a prompt, of chats, titles, and the names of folders, collections and archives. All words must be there;
     the last one may be unfinished. <code>"red hat"</code> finds the words together. An image's file name goes to the image.</p>
   {{else if .Missing}}<h2>Nothing has the uuid {{.Missing}}</h2>
   <p>No image and no archive item: it was deleted, or comes from another stash.</p>
   {{else if not .Groups}}<h2>Nothing found</h2>
-  <p>No revision, title or name has all of these words.</p>
+  <p>No revision, chat, title or name has all of these words.</p>
   {{else}}{{range .Groups}}<section class="sgroup">
     <h2>{{.Name}} <span class="scount">{{len .Items}}{{if eq (len .Items) 100}}+{{end}}</span></h2>
     <div class="sres">{{range .Items}}<div class="shit" data-pid="{{.ID}}"><a class="srow" href="{{.URL}}" hx-boost="true">

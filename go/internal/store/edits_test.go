@@ -60,6 +60,10 @@ func TestEditPrompt(t *testing.T) {
 	if _, err := st.SetStart(p.ID, data, src.ID, ""); err == nil {
 		t.Fatal("a second start image")
 	}
+	// Its note (a file's name, or what it copies) is found by search, as other notes.
+	if res, err := st.Search("copy of image", 10); err != nil || len(res.Prompts) != 1 || res.Prompts[0].ID != p.ID || !res.Prompts[0].InNote {
+		t.Errorf("start note not found: %+v %v", res.Prompts, err)
+	}
 	if v, _ := st.LatestVersion(p.ID); v.Number != 0 || v.Text != "" || v.Note != "copy of image #1" {
 		t.Fatalf("%+v", v)
 	}

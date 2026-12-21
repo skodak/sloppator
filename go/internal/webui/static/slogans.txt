@@ -63,3 +63,4 @@ Do not watch the slopglass for more than 23 seconds.
 New images glow. We do not ask why.
 Want Sloppator Pro? `mv sloppator sloppatorPro`
 Sloppator digests your deleted files slowly. Poke it and it spits them out.
+You can chat with Sloppator's little brother too.

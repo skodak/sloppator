@@ -1,0 +1,55 @@
+{{/* Chats with the chat model (chats.go): the list on the left, the open chat on the
+     right. The composer is outside the log's region and hx-preserved per chat: what is
+     typed must survive the refresh an answer brings. */}}
+{{define "chatpage"}}<div id="chatpage" class="chatpage">
+  {{template "chatlist" .}}
+  <section class="chatmain">
+  {{with .Chat.Chat}}<form class="top" hx-post="/chats/{{.ID}}/rename" hx-trigger="change, submit" hx-swap="none">
+    <label class="namelabel" for="ctitle">Chat:</label>
+    <input class="title" id="ctitle" name="title" value="{{.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off">
+    <span class="sp"></span>
+    <button type="button" hx-get="/dlg/chat/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete chat</button>
+  </form>{{else}}<div class="top"><span class="namelabel">New chat</span></div>{{end}}
+  {{template "chatlog" .}}
+  {{template "chatcompose" .}}
+  </section>
+</div>{{end}}
+
+{{define "chatlist"}}<nav id="chatlist" class="chatlist" aria-label="Chats" hx-get="/col/chatlist?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML">
+  <a class="siderow{{if not .Sel.Chat}} on{{end}}" href="/?chats" hx-boost="true">+ New chat</a>
+  {{range .Chat.List}}<a class="chatitem{{if eq .ID $.Sel.Chat}} on{{end}}" href="/?chat={{.ID}}" hx-boost="true">
+    <span class="ctitle">{{with .Title}}{{.}}{{else}}(untitled chat){{end}}</span>
+    <small>{{whenText .UpdatedAt}} · {{.Messages}} message{{if ne .Messages 1}}s{{end}}</small></a>{{end}}
+</nav>{{end}}
+
+{{define "chatlog"}}{{$busy := and .Chat.Wait .Chat.Wait.Busy}}<div id="chatlog" class="chatlog" hx-get="/col/chatlog?{{.Sel.Query}}" hx-trigger="mig:ai from:body{{if $busy}}, mig:job from:body throttle:1s{{end}}" hx-swap="outerHTML"{{if $busy}} data-busy{{end}}>
+  {{if not .Chat.Chat}}<p class="hint chatintro">Talk with the chat model about anything: it runs in mlx-serve on your computer, nothing leaves it. The answer comes whole when it is done.</p>{{end}}
+  {{range .Chat.Messages}}<div class="cmsg {{.Role}}" id="m{{.ID}}">
+    {{- if eq .Role "user"}}<div class="ctext">{{.Text}}</div>
+    {{- else}}<div class="md">{{markdown .Text}}</div>
+    <div class="cacts"><button type="button" class="link" data-copytext title="Copy this answer as it came, in Markdown">Copy</button></div><div class="copytext" hidden>{{.Text}}</div>{{end}}</div>
+  {{end}}
+  {{with .Chat.Wait}}{{if .Busy}}<div class="cmsg assistant cwait" data-started="{{.Started}}"><span class="spinner" aria-hidden="true"></span> {{.Stage}}… <span class="secs"></span>
+    <button type="button" class="x" data-stopjob="{{.JobID}}" title="Stop" aria-label="Stop">×</button></div>
+  {{else}}<div class="cmsg assistant cfail">{{if .Stopped}}Stopped before it answered.{{else}}No answer: {{.Failed}}{{end}}
+    <button type="button" hx-post="/chats/{{$.Chat.Chat.ID}}/retry" hx-target="#chatlog" hx-swap="outerHTML">Try again</button></div>{{end}}{{end}}
+</div>{{end}}
+
+{{define "chatcompose"}}{{$id := 0}}{{with .Chat.Chat}}{{$id = .ID}}{{end}}
+<form id="chatin-{{$id}}" class="chatcompose" hx-preserve="true" data-chatform="{{$id}}"
+  {{- if $id}} hx-post="/chats/{{$id}}/send" hx-target="#chatlog" hx-swap="outerHTML"{{else}} hx-post="/chats" hx-swap="none"{{end}}>
+  <span class="chatbox"><textarea name="text" rows="3" placeholder="Ask anything… (Ctrl/Cmd+Enter sends)" aria-label="Your message" autofocus></textarea>
+    <span class="chatmodel{{if not .Chat.Model}} none{{end}}" title="The chat model that answers: LLM API endpoint in Settings">{{with .Chat.Model}}{{.}}{{else}}no chat model: choose one in Settings{{end}}</span></span>
+  <button class="go" data-chatsend>Send</button>
+</form>{{end}}
+
+{{define "chatdelete"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/chats/{{.ID}}/delete" hx-swap="none">
+  <h2>Delete chat {{with .Title}}{{.}}{{else}}(untitled){{end}}?</h2>
+  <p>Its {{.Messages}} message{{if ne .Messages 1}}s{{end}} go with it, with no undo.</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger" autofocus>Delete chat</button>
+  </div>
+</form>
+{{end}}{{end}}

@@ -54,6 +54,8 @@ func (s *Server) pageView(v *view) error {
 		err = s.flaggedView(v)
 	} else if v.Sel.Searching {
 		err = s.searchView(v)
+	} else if v.Sel.Chats {
+		err = s.chatView(v)
 	}
 	return err
 }

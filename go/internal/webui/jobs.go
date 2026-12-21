@@ -125,6 +125,12 @@ func (s *Server) jobItems(jobs []store.Job) []jobItem {
 		it := jobItem{Job: j}
 		if j.Lane == store.LaneChat {
 			_ = json.Unmarshal(j.Params, &it.AI)
+			if it.AI.Task == ai.Chat {
+				it.Label = "Chat #" + strconv.FormatInt(it.AI.ChatID, 10)
+				if c, err := s.st.Chat(it.AI.ChatID); err == nil && c.Title != "" {
+					it.Label = c.Title
+				}
+			}
 		} else {
 			_ = json.Unmarshal(j.Params, &it.Spec)
 		}

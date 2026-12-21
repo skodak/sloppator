@@ -28,6 +28,8 @@ const (
 	Write    = "write"
 	Improve  = "improve"
 	Describe = "describe"
+	// Chat is a message of a chat: the answer becomes the chat's next message.
+	Chat = "chat"
 )
 
 // edit names the instruction file of Write and Improve for prompts that edit an image.
@@ -45,6 +47,7 @@ type Spec struct {
 	Upload  string `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the version note.
 	UploadName string `json:"upload_name,omitempty"`
+	ChatID     int64  `json:"chat_id,omitempty"` // Chat: the chat to answer
 }
 
 // Valid reports whether the spec names a known task with what it needs.
@@ -62,6 +65,10 @@ func (sp Spec) Valid() error {
 		if sp.ImageID == 0 && sp.Upload == "" {
 			return errors.New("no image to describe")
 		}
+	case Chat:
+		if sp.ChatID == 0 {
+			return errors.New("no chat to answer")
+		}
 	default:
 		return fmt.Errorf("unknown AI task %q", sp.Task)
 	}
@@ -76,29 +83,24 @@ type Client interface {
 //go:embed instructions/*.md
 var defaults embed.FS
 
-// InstructionsDir is where the editable instruction files live.
+// InstructionsDir is where the user's own instruction files live: one
+// there replaces the built-in file of its name. None are written by Sloppator,
+// so improvements of the built-in ones reach every stash.
 func InstructionsDir(configDir string) string { return filepath.Join(configDir, "instructions") }
 
-// EnsureInstructions writes the default instruction files that are missing.
-func EnsureInstructions(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	for _, task := range []string{Write, Improve, Describe, edit} {
-		path := filepath.Join(dir, task+".md")
-		if _, err := os.Stat(path); err == nil {
-			continue
-		}
-		b, _ := defaults.ReadFile("instructions/" + task + ".md")
-		if err := os.WriteFile(path, b, 0o600); err != nil {
-			return err
+// Overrides names the instruction files in dir that replace a built-in one.
+func Overrides(dir string) []string {
+	var own []string
+	for _, task := range []string{Write, Improve, Describe, edit, Chat} {
+		if b, err := os.ReadFile(filepath.Join(dir, task+".md")); err == nil && len(bytes.TrimSpace(b)) > 0 {
+			own = append(own, task+".md")
 		}
 	}
-	return nil
+	return own
 }
 
-// Instructions reads a task's instruction file, falling back to the
-// built-in default; read on every call so edits apply at once.
+// Instructions reads the user's instruction file of a task, else the built-in
+// one; read on every call so edits apply at once.
 func Instructions(dir, task string) string {
 	if b, err := os.ReadFile(filepath.Join(dir, task+".md")); err == nil && len(bytes.TrimSpace(b)) > 0 {
 		return string(b)
@@ -171,6 +173,38 @@ func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp
 	}
 	text = Clean(text)
 	if text == "" {
+		return "", errors.New("the model answered with no text")
+	}
+	return text, nil
+}
+
+// Turn is one message of a chat, as stored.
+type Turn struct {
+	Role string // "user" or "assistant"
+	Text string
+}
+
+// RunChat answers a chat: its instructions first, with the model's name, so that it can
+// say which it is (the fixed prefix mlx-serve's cache reuses), then the whole
+// conversation. The answer is only trimmed.
+func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, turns []Turn) (string, error) {
+	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {
+		return "", errors.New("there is no question to answer")
+	}
+	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\nYou are the model " + req.Model + "."
+	req.Messages = []mlx.ChatMessage{{Role: "system", Content: system}}
+	for _, t := range turns {
+		req.Messages = append(req.Messages, mlx.ChatMessage{Role: t.Role, Content: t.Text})
+	}
+	req.MaxTokens = 4096
+	if req.EnableThinking {
+		req.MaxTokens = 16384 // the thoughts count too
+	}
+	text, err := c.Chat(ctx, req, nil)
+	if err != nil {
+		return "", err
+	}
+	if text = strings.TrimSpace(text); text == "" {
 		return "", errors.New("the model answered with no text")
 	}
 	return text, nil

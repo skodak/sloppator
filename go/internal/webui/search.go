@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/store"
@@ -95,7 +96,16 @@ func (s *Server) searchView(v *view) error {
 	for _, h := range res.Archives {
 		arcs = append(arcs, searchItem{SearchHit: h, URL: sel{Folder: h.FolderID, Archive: h.ID}.URL(), Thumb: thumb("/arc/", h.Thumb)})
 	}
-	for _, g := range []searchGroup{{"Prompts", prompts}, {"Folders", folders}, {"Collections", colls}, {"Archives", arcs}} {
+	var chats []searchItem
+	for _, h := range res.Chats {
+		u := sel{Chats: true, Chat: h.ID}.URL()
+		if h.MessageID != 0 {
+			u += "#m" + strconv.FormatInt(h.MessageID, 10)
+		}
+		h.Path = "Chats"
+		chats = append(chats, searchItem{SearchHit: h, URL: u})
+	}
+	for _, g := range []searchGroup{{"Prompts", prompts}, {"Folders", folders}, {"Collections", colls}, {"Archives", arcs}, {"Chats", chats}} {
 		if len(g.Items) > 0 {
 			v.Found.Groups = append(v.Found.Groups, g)
 		}

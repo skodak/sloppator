@@ -35,6 +35,8 @@ type SearchHit struct {
 	ImageID   int64  // its newest image, 0 = none
 	// Others are the other revisions that match, newest first.
 	Others []SearchRevision
+	// Chats only: the best matching message, 0 when only the title matched.
+	MessageID int64
 }
 
 // SearchRevision is one more revision of a prompt that matches.
@@ -48,12 +50,12 @@ type SearchRevision struct {
 
 // SearchResults are the hits of one search, best first in each group.
 type SearchResults struct {
-	Prompts, Folders, Collections, Archives []SearchHit
+	Prompts, Folders, Collections, Archives, Chats []SearchHit
 }
 
 // Empty tells that nothing was found.
 func (r SearchResults) Empty() bool {
-	return len(r.Prompts)+len(r.Folders)+len(r.Collections)+len(r.Archives) == 0
+	return len(r.Prompts)+len(r.Folders)+len(r.Collections)+len(r.Archives)+len(r.Chats) == 0
 }
 
 // ftsQuery turns what the user typed into an FTS5 query: every word must appear,
@@ -121,7 +123,9 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 			FROM search WHERE search MATCH ? AND kind <> 'image' ORDER BY rank LIMIT ?)
 		SELECT 'version', v.prompt_id, v.id, v.number, m.r, m.sn, m.kind = 'note' FROM m JOIN prompt_versions v ON m.kind IN ('version', 'note') AND v.id = m.ref_id
 		UNION ALL
-		SELECT m.kind, m.ref_id, 0, 0, m.r, m.sn, 0 FROM m WHERE m.kind IN ('title', 'folder', 'collection', 'archive')
+		SELECT 'chat', c.chat_id, c.id, 0, m.r, m.sn, 0 FROM m JOIN chat_messages c ON m.kind = 'chat' AND c.id = m.ref_id
+		UNION ALL
+		SELECT m.kind, m.ref_id, 0, 0, m.r, m.sn, 0 FROM m WHERE m.kind IN ('title', 'folder', 'collection', 'archive', 'chattitle')
 		ORDER BY 5`, fq, searchRows)
 	if err != nil {
 		return res, err
@@ -165,8 +169,22 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		id   int64
 	}
 	seen := map[place]bool{}
+	chats := map[int64]*SearchHit{}
+	var chatOrder []int64
 	for _, m := range matches {
 		switch m.kind {
+		case "chat", "chattitle":
+			h := chats[m.id]
+			if h == nil {
+				h = &SearchHit{ID: m.id}
+				chats[m.id] = h
+				chatOrder = append(chatOrder, m.id)
+			}
+			if m.kind == "chat" && h.MessageID == 0 {
+				h.MessageID, h.Snippet = m.verID, m.snippet
+			} else if m.kind == "chattitle" && h.Snippet == "" {
+				h.Snippet = m.snippet
+			}
 		case "version", "title":
 			h := byPrompt[m.id]
 			if h == nil {
@@ -235,6 +253,21 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 			hit.Snippet = h.title
 		}
 		res.Prompts = append(res.Prompts, hit)
+	}
+	for _, id := range chatOrder {
+		if len(res.Chats) >= limit {
+			break
+		}
+		h := chats[id]
+		if err := s.DB.QueryRow(`SELECT title FROM chats WHERE id = ?`, id).Scan(&h.Title); errors.Is(err, sql.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return res, err
+		}
+		if h.Title == "" {
+			h.Title = "(untitled chat)"
+		}
+		res.Chats = append(res.Chats, *h)
 	}
 	return res, nil
 }

@@ -137,6 +137,14 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/queue", s.handleQueueDialog)
 	p("GET /col/flagged", s.pagePart("flagged"))
 	p("GET /col/search", s.pagePart("search"))
+	p("GET /col/chatlog", s.chatPart("chatlog"))
+	p("GET /col/chatlist", s.chatPart("chatlist"))
+	p("POST /chats", s.handleChatNew)
+	p("POST /chats/{id}/send", s.handleChatSend)
+	p("POST /chats/{id}/retry", s.handleChatRetry)
+	p("POST /chats/{id}/rename", s.handleChatRename)
+	p("GET /dlg/chat/{id}/delete", s.handleChatDeleteDialog)
+	p("POST /chats/{id}/delete", s.handleChatDelete)
 	p("GET /dlg/history/purge", s.handlePurgeHistoryDialog)
 	p("POST /settings/purge-history", s.handlePurgeHistory)
 	p("GET /col/qpage", s.pagePart("qpage"))
@@ -187,6 +195,8 @@ type sel struct {
 	Queue, Flagged        bool   // the queue page or the Flagged one (flags.go), shown instead of all that
 	Searching             bool   // the search page (search.go), the same
 	Search                string // what is searched for
+	Chats                 bool   // the chat page (chats.go), the same
+	Chat                  int64  // the chat open on it, 0 = a new one
 }
 
 const (
@@ -213,6 +223,9 @@ func parseSel(q url.Values) sel {
 	}
 	if q.Has("search") {
 		return sel{Searching: true, Search: q.Get("search")}
+	}
+	if q.Has("chats") || q.Has("chat") {
+		return sel{Chats: true, Chat: id("chat")}
 	}
 	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), From: id("from"), Diff: id("diff"), To: id("to")}
 }
@@ -250,6 +263,13 @@ func (s sel) Query() template.URL {
 	}
 	if s.Searching {
 		q.Set("search", s.Search)
+	}
+	if s.Chats {
+		if s.Chat != 0 {
+			q.Set("chat", strconv.FormatInt(s.Chat, 10))
+		} else {
+			q.Set("chats", "")
+		}
 	}
 	return template.URL(q.Encode())
 }
@@ -324,6 +344,7 @@ type view struct {
 
 	Queue      *queueView
 	Found      *searchView   // the search page
+	Chat       *chatView     // the chat page
 	AI         *aiView       // the AI bar
 	Sizes      []string      // size presets
 	Preset     config.Preset // the prompt's config
@@ -645,7 +666,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	if v.Sel.Searching && s.searchJump(w, r) {
 		return
 	}
-	if v.Sel.Queue || v.Sel.Flagged || v.Sel.Searching {
+	if v.Sel.Queue || v.Sel.Flagged || v.Sel.Searching || v.Sel.Chats {
 		if err := s.pageView(&v); err != nil {
 			serverError(w, err)
 			return
@@ -749,8 +770,17 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, v view) 
 
 // funcs are the template helpers.
 var funcs = template.FuncMap{
-	"colors":      func() []string { return config.Colors },
-	"snippet":     snippet,
+	"colors":   func() []string { return config.Colors },
+	"snippet":  snippet,
+	"markdown": markdown,
+	// whenText is when for a stored time (RFC 3339).
+	"whenText": func(s string) string {
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			return s
+		}
+		return t.Local().Format("2 Jan 15:04")
+	},
 	"trim":        strings.TrimSpace,
 	"undoMinutes": func() int { return int(undoTTL / time.Minute) },
 	"kb": func(n int64) string {

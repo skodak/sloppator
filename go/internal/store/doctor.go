@@ -101,14 +101,18 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 				WHEN 'title' THEN ref_id NOT IN (SELECT id FROM prompts)
 				WHEN 'folder' THEN ref_id NOT IN (SELECT id FROM folders)
 				WHEN 'collection' THEN ref_id NOT IN (SELECT id FROM collections)
-				WHEN 'archive' THEN ref_id NOT IN (SELECT id FROM archives) END
+				WHEN 'archive' THEN ref_id NOT IN (SELECT id FROM archives)
+				WHEN 'chat' THEN ref_id NOT IN (SELECT id FROM chat_messages)
+				WHEN 'chattitle' THEN ref_id NOT IN (SELECT id FROM chats) END
 			GROUP BY kind`},
 		{"search: %s not in the index, so search does not find them", `SELECT n || ' ' || what FROM (
 			SELECT count(*) AS n, 'revisions' AS what FROM prompt_versions WHERE text <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'version')
 			UNION ALL SELECT count(*), 'notes of revisions' FROM prompt_versions WHERE note <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'note')
-			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder'))
+			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder')
+			UNION ALL SELECT count(*), 'chat messages' FROM chat_messages WHERE text <> ''
+				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'chat'))
 			WHERE n > 0`},
 		{"waiting job %s: its revision is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.version_id') NOT IN (SELECT id FROM prompt_versions)`},
