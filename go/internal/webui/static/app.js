@@ -441,11 +441,11 @@ function watchHead() {
   if (h) headSize.observe(h);
   if (t) topSize.observe(t);
 }
-// The queue's hourglass is redrawn with its region at every step: it goes on
-// by the clock instead of starting over each time.
+// The queue's hourglass stays through the redraws of its region (hx-preserve); a new one,
+// when the queue starts again, goes on by the clock instead of starting over.
 document.addEventListener('htmx:afterSwap', function () {
-  var t = -(Date.now() % 4900) + 'ms';
-  document.querySelectorAll('.qleft .ico, .qleft .sand, .qleft .stream').forEach(function (e) { e.style.animationDelay = t; });
+  var t = -(Date.now() % 12000) + 'ms';
+  document.querySelectorAll('.qleft .ico, .qleft .sand, .qleft .stream, .qleft .hang').forEach(function (e) { e.style.animationDelay = t; });
 });
 // A waiting image goes at once when cancelled, so that the next one is under
 // the pointer for the next click, not only when the list is fetched again.

@@ -55,3 +55,4 @@ Seeds are like lottery tickets, except you keep all the losing ones forever
 Double or nothing: try 2048x2048
 Sloppator: rate-limited by your GPU, not your conscience
 The new hourglass is the most elaborate Sloppator improvement so far
+Today's special: a slime cocktail, served while you wait

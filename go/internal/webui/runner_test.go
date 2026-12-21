@@ -99,7 +99,7 @@ func TestChatBesideImage(t *testing.T) {
 	f := &busyMLX{}
 	s, st, c, pid, q := both(t, f)
 	until(t, "chat beside the image", func() bool { return f.seen() == "image, chat" })
-	must(t, c.get("/col/status"), 200, "✨", `title="2 images to make, with the running one">`, `</svg>2</span>`)
+	must(t, c.get("/col/status"), 200, "✨", `title="2 images to make, with the running one">`, `</svg></span>2</span>`)
 	if body := must(t, c.get("/dlg/queue"), 200); strings.Count(body, "data-stopjob") != 2 {
 		t.Errorf("not both running: %s", body)
 	}
