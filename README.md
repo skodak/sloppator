@@ -137,4 +137,6 @@ I hope I will not go down in history as "The Sloppator". So please do not tell
 anybody about Sloppator, and make sure nobody can see you when using it. And most
 of all: no stars on GitHub! You would not want to ruin my professional career, right?
 
+Sloppator does not use social media; if you see it there, it is fake.
+
 What you make in your stash is your business. Just don't share your slop.
