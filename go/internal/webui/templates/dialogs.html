@@ -104,15 +104,21 @@
   </span></div>{{end}}
   <fieldset class="plain again" data-how="regenerate"{{if not $re}} hidden disabled{{end}}>
     <p>{{if .Edit}}The same change of the same image once more, filed under its revision, with what you change here. For a better try, or one without the extra arm.{{else}}Made from scratch once more from the same text and size, with what you change here. For the good one with one hand too many, or to see what more steps do.{{end}}</p>
-    <div class="vary"><input type="number" name="rcount" value="{{if $again}}3{{else}}1{{end}}" min="1" max="50" required{{if and $re (not $set)}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
-    <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1"{{if not $again}} checked{{end}}> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
-    {{if .Image.LoRAs}}<div class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1"{{if eq .Pick "lora"}} checked{{end}}> Change LoRA strengths by up to ±</label>
-      <input name="lspread" value="0.4" size="5" inputmode="decimal" autocomplete="off" aria-label="Biggest change of a strength"> <span class="hint">0.1: another smile. 0.4: another person, similar pose.</span></div>
-    {{if gt (len .Image.LoRAs) 1}}<label class="chk"><input type="checkbox" name="lorder" value="1"> Shuffle the order of LoRAs</label>{{end}}{{end}}
+    {{/* Another model puts in its settings and shows its LoRAs (app.js). */}}
+    {{if not .Edit}}<label>Image model <select name="rconfig" class="rconfig">{{range .Models}}<option value="{{.Name}}" data-steps="{{.Steps}}" data-guidance="{{.Guidance}}" data-negative="{{.Negative}}">{{.Label}}</option>{{end}}</select></label>{{end}}
+    <div class="vary"><input type="number" name="rcount" value="1" min="1" max="50" required{{if and $re (not $set)}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
+    <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1" checked> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
     <div class="setline"><label>Steps <input name="steps" value="{{with .Image.Steps}}{{.}}{{end}}"{{if $set}} autofocus{{end}} size="6" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
       <label>Guidance <input name="guidance" value="{{.Guidance}}" size="6" inputmode="decimal" autocomplete="off" placeholder="model's own"></label></div>
     <label>Negative prompt <textarea name="negative" rows="2" spellcheck="false" placeholder="none">
 {{.Image.NegativePrompt}}</textarea></label>
+    {{/* The LoRAs of each model, those of the one chosen on. */}}
+    {{range $i, $m := .Models}}<fieldset class="plain rloras" data-for="{{.Name}}"{{if $i}} hidden disabled{{end}}>
+      {{- if .LoRAs}}<span>LoRAs</span>{{range $j, $l := .LoRAs}}<label title="{{.Path}}"><input type="hidden" name="rlora" value="{{.Path}}">{{base .Path}}
+        <input name="rscale" value="{{.Scale}}" size="5" inputmode="decimal" autocomplete="off" aria-label="Strength of {{base .Path}}"{{if and (eq $d.Pick "lora") (not $i) (not $j)}} autofocus{{end}}></label>{{end}}
+        <span class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1"{{if and (eq $d.Pick "lora") (not $i)}} checked{{end}}> Change LoRA strengths by up to ±</label>
+          <input name="lspread" value="0.4" size="5" inputmode="decimal" autocomplete="off" aria-label="Biggest change of a strength"> <span class="hint">0.1: another smile. 0.4: another person, similar pose.</span></span>
+      {{- else}}<span class="hint">No LoRAs.</span>{{end}}</fieldset>{{end}}
   </fieldset>
   {{if not .Edit}}<fieldset class="plain" data-how="redraw"{{if $re}} hidden disabled{{end}}>
   {{/* Every model is here as a token with its checkbox; app.js shows the
@@ -134,16 +140,17 @@
       <input type="number" name="ch" value="{{.H}}" min="16" max="8192" required disabled aria-label="Height"></span>
   </div></div>
   <div class="cards" role="radiogroup" aria-label="What to play for">
-    <label class="card"><input type="radio" name="vary" value="" checked><span class="pic" aria-hidden="true">🖼️</span><b>Single ticket</b><span>One more try.</span><span class="est" id="est-"></span></label>
-    <label class="card hot"><input type="radio" name="vary" value="size"><span class="pic" aria-hidden="true">🙂😏😮</span><b>Pixel bumps</b><span>Facial expressions, hair and minor details.</span><span class="est" id="est-size"></span></label>
+    <label class="card"><input type="radio" name="vary" value=""><span class="pic" aria-hidden="true">🖼️</span><b>Tickets</b><span>Each redraws the one before: small changes add up.</span><span class="est" id="est-"></span></label>
+    <label class="card hot"><input type="radio" name="vary" value="size" checked><span class="pic" aria-hidden="true">🙂😏😮</span><b>Pixel bumps</b><span>Facial expressions, hair and minor details.</span><span class="est" id="est-size"></span></label>
     <label class="card"><input type="radio" name="vary" value="seed"><span class="pic" aria-hidden="true">🎲🎲🎲</span><b>New seeds</b><span>Major changes. Anything can happen.</span><span class="est" id="est-seed"></span></label>
   </div>
   {{/* Fills in the cards' estimates; the delay lets app.js switch fields first. */}}
   <span hidden hx-get="/dlg/image/{{.Image.ID}}/estimate" hx-include="closest form" hx-swap="none" hx-sync="this:replace"
     hx-trigger="load, change from:closest form delay:50ms, input from:closest form delay:300ms"></span>
   {{/* app.js shows what the choice needs. */}}
-  <div class="vary" data-vary="size seed" hidden><input type="number" name="vcount" value="5" min="2" max="20" required disabled aria-label="How many images"> images<span data-vary="size" hidden>, each
-    <input type="number" name="vstep" value="32" min="16" max="256" step="16" required disabled aria-label="Step in pixels" title="Qwen-Image needs steps of 32"> px bigger</span></div>
+  <div class="vary" data-vary="" hidden><input type="number" name="tcount" value="5" min="1" max="20" required disabled aria-label="How many tickets"> ticket(s)</div>
+  <div class="vary" data-vary="size seed"><input type="number" name="vcount" value="5" min="2" max="20" required aria-label="How many images"> images<span data-vary="size">, each
+    <input type="number" name="vstep" value="32" min="16" max="256" step="16" required aria-label="Step in pixels" title="Qwen-Image needs steps of 32"> px bigger</span></div>
   <p>Starts from this image and its text: the composition stays, details change. You get one image (or a row of variations) for each model, beside this one in History. Bigger sizes need more memory.</p>
   </fieldset>{{end}}
   <div class="ro">{{if .Edit}}Change{{else}}Prompt{{end}} <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div></div>

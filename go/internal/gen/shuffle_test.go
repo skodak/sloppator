@@ -11,17 +11,8 @@ import (
 
 func TestShuffleLoRAs(t *testing.T) {
 	a, b, c := config.LoRA{Path: "/a", Scale: 1}, config.LoRA{Path: "/b", Scale: 0.8}, config.LoRA{Path: "/c", Scale: 0.5}
-	if got := ShuffleLoRAs([]config.LoRA{a, b}, 10, true, 0); len(got) != 1 || !slices.Equal(got[0], []config.LoRA{b, a}) {
-		t.Errorf("the other order of two: %v", got)
-	}
-	if got := ShuffleLoRAs([]config.LoRA{a, b, c}, 10, true, 0); len(got) != 5 {
-		t.Errorf("other orders of three: %v", got)
-	}
-	if got := ShuffleLoRAs([]config.LoRA{a}, 10, true, 0); len(got) != 0 {
-		t.Errorf("no other order of one: %v", got)
-	}
 	src := []config.LoRA{a, b, c}
-	got := ShuffleLoRAs(src, 20, false, 0.05)
+	got := ShuffleLoRAs(src, 20, 0.05)
 	seen := map[string]bool{}
 	for _, ls := range got {
 		for i, l := range ls {

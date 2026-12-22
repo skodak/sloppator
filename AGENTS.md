@@ -176,8 +176,12 @@ of every model in `setup.go` that is there: the first in that list is the defaul
 (the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
 full paths on the machine of mlx-serve, or aliases the server knows them by (anything not starting
-with `/`, one word, `config.LoRAAlias`), so only their form is checked; their order is kept, as it
-changes the image slightly (same seed, tested 2026-12-19); newer versions of
+with `/`, one word, `config.LoRAAlias`), so only their form is checked. A proxy such as mpd-llm
+names them and lists them at `GET /v1/loras`, with the models they fit, a recommended strength, its
+range and trigger words (`mlx.LoRAs`, asked with the models; mlx-serve has no list): the page of the
+server lists them, and the LoRA fields of an image model suggest them, those that fit first; choosing
+one puts in its strength, and its row shows the rest. Trigger words are only shown, never put into a prompt. Their order is kept but
+cannot be changed: it changes the image only slightly (same seed, tested 2026-12-19); newer versions of
 mlx-serve take them only from their own machine (403). Renaming an image model renames
 it in folders, prompts and waiting jobs; images keep the old name.
 
@@ -219,15 +223,21 @@ the size used last in it, a new one with the first of the list; another model le
 and database; a click on an image's size or model) is image-to-image from the
 stored PNG at strength 0.5, in another size, with other models (one image each)
 or both; the result belongs to the same version. Its sizes are the same list; in another shape
-mlx-serve keeps the middle and cuts off the edges, it never stretches. It can make a row of
-variations: growing sizes ("Pixel bumps", 5 × 32 px) with the same seed, which change
+mlx-serve keeps the middle and cuts off the edges, it never stretches. "Tickets" (5 by default, up to 20) is a chain, at
+strength 0.5 (tried 2026-12-22: 0.1 piles up losses and turns ugly, 0.7 and more settle after one big change): each redraws the image of the one before (`gen.Spec.Then`; the runner queues the next first in
+its lane when one is done), as the same request again would only repeat the picture. A redraw of a
+redraw changes small details, such as accessories (seen 2026-12-22).
+It can also make a row of variations: growing sizes ("Pixel bumps", 5 × 32 px, the default: the most rewarding to watch) with the same seed, which change
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
 images. "rev7" beside them shows the text; "Copy to clipboard" is for
 pasting it into this or a new prompt. The other half of the dialog, "Generate image" (the recycle icon
-beside the picture opens it, with three tries and new seeds; so does a click on "LoRA ×…", the steps, guidance or "negative"), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
-scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away or (off by
-default) in another order, and other steps, guidance or negative prompt. The new images belong to
+beside the picture opens it, with one try and the same seed; so does a click on "LoRA ×…", the steps, guidance or "negative"), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
+scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away (never in
+another order), and other steps, guidance or negative prompt, or with another image model ("(same)" is the image's
+own request): choosing one puts its steps, guidance and negative prompt into the fields and unticks Same seed ("(same)" ticks it), and its LoRAs
+replace the image's unless they are the same ones (`replayLoRAs`). The strengths of the LoRAs used are
+fields of their own; the ± spread is there only when there are LoRAs. The new images belong to
 the image's revision, so they pile up beside it in the history, however old it is. It refuses what
 would only repeat the picture. LoRAs, tested 2026-12-20: the composition holds even
 at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored

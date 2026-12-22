@@ -22,7 +22,7 @@
 {{define "spinner"}}<span class="spinner" role="img" aria-label="connecting"></span>{{end}}
 
 {{/* What depends on the answer of the server. */}}
-{{define "setparts"}}{{template "setlist" .}}{{if eq .Sel.Settings "server"}}{{template "setstatus" .}}{{else if eq .Sel.Settings "model"}}{{template "setmodels" .}}{{end}}{{end}}
+{{define "setparts"}}{{template "setlist" .}}{{if eq .Sel.Settings "server"}}{{template "setstatus" .}}{{else if eq .Sel.Settings "model"}}{{template "setmodels" .}}{{template "setloranames" .}}{{end}}{{end}}
 
 {{define "setanswer"}}{{template "setpage" .}}{{template "setlist" .}}{{end}}
 
@@ -95,6 +95,11 @@
   {{with .Images}}<h3>Image models</h3>
   <ul class="served">{{range .}}<li><span>{{.Label}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}</span>
     <button type="button" hx-post="/settings/model/new" hx-vals='{"model":{{json .ID}}}' hx-target="#dlgbody" hx-swap="innerHTML"{{if .Used}} title="Once more, under another name and with its own settings"{{end}}>+ Use</button></li>{{end}}</ul>{{end}}
+  {{if .Named}}<h3>LoRAs</h3>
+  {{with .LoRAs}}<ul class="served">{{range .}}<li><span>{{.ID}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}
+    <small>{{.For}}{{with .Scale}}; strength {{.}}{{end}}{{with .Hint}}; {{.}}{{end}}</small></span></li>{{end}}</ul>
+  <p class="hint">Names the server gives LoRAs, to use in the LoRAs of an image model.</p>
+  {{else}}<p class="hint">The server lists LoRAs, but none for you.</p>{{end}}{{end}}
   {{with .Others}}<h3>Other types of models</h3>
   <ul class="served">{{range .}}<li><span>{{.Label}}{{with .Types}}<small>{{.}}</small>{{end}}</span></li>{{end}}</ul>{{end}}
   {{end}}
@@ -152,6 +157,10 @@
   {{if not .Unreadable}}<div class="btns whenchanged"><button class="go">Save changes</button></div>{{end}}
 </form>{{end}}
 
+{{/* Names the server gives LoRAs (mpd-llm), suggested in their fields; app.js fills in
+     the strength and shows the hint of the one chosen. */}}
+{{define "setloranames"}}{{with .Set}}<datalist id="loranames"{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Model.Suggest}}<option value="{{.ID}}"{{with .Scale}} data-scale="{{.}}"{{end}}{{with .Hint}} data-hint="{{.}}"{{end}}{{with .Fit}} data-fit="{{.}}"{{end}}>{{if eq .Fit "yes"}}fits this model{{else if eq .Fit "no"}}for other models{{end}}</option>{{end}}</datalist>{{end}}{{end}}
+
 {{define "setmodels"}}{{with .Set}}<select id="setmodels" name="model" required{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Model.Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
 
 {{/* Save shows once something is changed, the other buttons until then (.changed, app.js). */}}
@@ -174,8 +183,9 @@
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
   </fieldset>
   <fieldset class="loras"><legend>LoRAs</legend>
-    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname), or the name the server knows a LoRA by. Strength 1 is normal. Another order changes the image a little.</p>
+    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname).</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
+    {{template "setloranames" $}}
     <div><button type="button" hx-get="/dlg/model/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
   </fieldset>
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
@@ -205,10 +215,10 @@
 
 {{define "lorarow"}}{{template "lorafields" .Dialog}}{{end}}
 {{define "lorafields"}}<div class="lorarow">
-  <input name="lora" value="{{.Path}}" autocomplete="off" spellcheck="false" aria-label="Full path or name of the LoRA" placeholder="/Users/you/loras/style.safetensors">
+  <input name="lora" value="{{.Path}}" list="loranames" autocomplete="off" spellcheck="false" aria-label="Full path or name of the LoRA" placeholder="/Users/you/loras/style.safetensors">
   <input name="scale" value="{{.Scale}}" size="4" inputmode="decimal" autocomplete="off" aria-label="Strength" title="Strength">
-  <button type="button" data-rowup title="Move up" aria-label="Move up">↑</button>
   <button type="button" data-rowdel title="Remove this LoRA" aria-label="Remove this LoRA">×</button>
+  <small class="lorahint" hidden></small>
 </div>{{end}}
 
 {{define "modeldeletedialog"}}{{with .Dialog}}

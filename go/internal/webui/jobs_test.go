@@ -254,6 +254,25 @@ func TestGenerateQueue(t *testing.T) {
 	if im, _ := st.Images(p.ID); len(seeds) != 3 || seeds[im[0].Seed] != 2 {
 		t.Errorf("seeds %v", seeds)
 	}
+	// Tickets: the same redraw again, as often as asked.
+	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {""}, "vary": {""}, "tcount": {"3"}}), 204)
+	first = len(fake.reqs)
+	if n := drain(s); n != 3 {
+		t.Fatalf("%d tickets", n)
+	}
+	for _, rq := range fake.reqs[first:] {
+		if rq.Size != src.Size || rq.Image == "" || rq.Seed != 7 || rq.Strength == nil || *rq.Strength != gen.DefaultStrength {
+			t.Errorf("ticket %s %d %v", rq.Size, rq.Seed, rq.Strength)
+		}
+	}
+	// Each from the one before: else it would only repeat the picture.
+	if im, _ := st.Images(p.ID); im[2].SourceImageID.Int64 != src.ID || im[1].SourceImageID.Int64 != im[2].ID || im[0].SourceImageID.Int64 != im[1].ID {
+		t.Errorf("not a chain: %d←%d, %d←%d, %d←%d", im[2].ID, im[2].SourceImageID.Int64, im[1].ID, im[1].SourceImageID.Int64, im[0].ID, im[0].SourceImageID.Int64)
+	}
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?config=&tcount=4"), 200, `id="est-" hx-swap-oob="true">4 images`)
+	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"config": {""}, "tcount": {"21"}}); rec.Code != 400 {
+		t.Errorf("21 tickets: %d", rec.Code)
+	}
 	// Several models: an image each; none is an error.
 	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}}); rec.Code != 400 {
 		t.Errorf("no model: %d", rec.Code)
@@ -593,18 +612,24 @@ func TestRegenerate(t *testing.T) {
 		return imgs[0]
 	}
 	plain, src := gen("plain"), gen("default")
-	if body := must(t, c.get("/dlg/image/"+itoa(plain.ID)+"/redraw"), 200, `value="regenerate"`, `name="steps" value=""`); strings.Contains(body, "LoRA") {
-		t.Error("LoRAs offered without LoRAs")
+	if body := must(t, c.get("/dlg/image/"+itoa(plain.ID)+"/redraw"), 200, `value="regenerate"`, `name="steps" value=""`,
+		`<option value="" data-steps="" data-guidance="" data-negative="">plain (same)</option>`,
+		`<fieldset class="plain rloras" data-for=""><span class="hint">No LoRAs.</span></fieldset>`,
+		`<fieldset class="plain rloras" data-for="default" hidden disabled><span>LoRAs</span>`); strings.Count(body, `name="lstrength"`) != 1 {
+		t.Error("strengths to change only for the model with LoRAs")
 	}
-	// The recycle icon: Generate image, three tries with new seeds; Redraw is there too.
+	// The recycle icon: Generate image, one try with a new seed; Redraw is there too.
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&image="+itoa(src.ID)), 200, "/dlg/image/"+itoa(src.ID)+"/redraw?pick=again")
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=again"), 200, `value="regenerate" checked>`, `name="rcount" value="3" min="1" max="50" required autofocus`, `name="sameseed" value="1"> Same seed`, "Redraw this picture", "image redraw lottery")
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate">`, "Shuffle the order", `name="lstrength" value="1">`, `name="steps" value="8"`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=again"), 200, `value="regenerate" checked>`, `name="rcount" value="1" min="1" max="50" required autofocus`, `name="sameseed" value="1" checked> Same seed`, "Redraw this picture", "image redraw lottery")
+	if body := must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate">`, `name="lstrength" value="1">`, `name="steps" value="8"`); strings.Contains(body, "order") {
+		t.Error("LoRAs in another order")
+	}
 	if body := must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=settings"), 200, `value="regenerate" checked>`, `name="steps" value="8" autofocus`, `name="lstrength" value="1">`); strings.Contains(body, `required autofocus aria-label="How many images"`) {
 		t.Error("two fields focused")
 	}
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&image="+itoa(src.ID)), 200, `hx-get="/dlg/image/`+itoa(src.ID)+`/redraw?pick=settings"`, ">8 steps</button>")
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=lora"), 200, `value="regenerate" checked>`, `data-how="redraw" hidden disabled>`, `data-how="regenerate">`, `name="lstrength" value="1" checked>`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=lora"), 200, `value="regenerate" checked>`, `data-how="redraw" hidden disabled>`, `data-how="regenerate">`, `name="lstrength" value="1" checked>`,
+		`name="rscale" value="1" size="5" inputmode="decimal" autocomplete="off" aria-label="Strength of a" autofocus>`)
 	to := "/images/" + itoa(src.ID) + "/upscale"
 	form := func(more ...string) url.Values {
 		u := url.Values{"how": {"regenerate"}, "rcount": {"4"}, "sameseed": {"1"}, "steps": {"8"}}
@@ -613,19 +638,19 @@ func TestRegenerate(t *testing.T) {
 		}
 		return u
 	}
-	for _, bad := range []url.Values{form(), form("lstrength", "1", "lspread", "x"), form("lstrength", "1", "lspread", "0"), form("lorder", "1", "rcount", "51"), form("steps", "9"), form("rcount", "1"), form("steps", "x", "rcount", "1")} {
+	for _, bad := range []url.Values{form(), form("lstrength", "1", "lspread", "x"), form("lstrength", "1", "lspread", "0"), form("lstrength", "1", "rcount", "51"), form("steps", "9"), form("rcount", "1"), form("steps", "x", "rcount", "1")} {
 		if rec := c.act(to, bad); rec.Code != 400 {
 			t.Errorf("%v: %d", bad, rec.Code)
 		}
 	}
-	if rec := c.act("/images/"+itoa(plain.ID)+"/upscale", form("lorder", "1")); rec.Code != 400 {
+	if rec := c.act("/images/"+itoa(plain.ID)+"/upscale", form("lstrength", "1")); rec.Code != 400 {
 		t.Errorf("without LoRAs: %d", rec.Code)
 	}
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?how=regenerate&rcount=4&lorder=1"), 200, `id="est-lora" hx-swap-oob="true">1 image`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?how=regenerate&rcount=4&lstrength=1&lspread=0.1"), 200, `id="est-lora" hx-swap-oob="true">4 images`)
 
 	s.cfg().Configs = map[string]config.Preset{"default": {Model: "other"}}
 	fake.reqs = nil
-	must(t, c.act(to, form("lstrength", "1", "lspread", "0,05", "lorder", "1")), 204)
+	must(t, c.act(to, form("lstrength", "1", "lspread", "0,05")), 204)
 	must(t, c.get("/col/pjobs?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", LoRA ×")
 	drain(s)
 	if len(fake.reqs) != 4 {
@@ -644,6 +669,23 @@ func TestRegenerate(t *testing.T) {
 		t.Errorf("%d different, %+v", len(seen), got)
 	}
 	must(t, c.get("/dlg/image/"+itoa(got.ID)+"/info"), 200, "Regenerated from", "image #"+itoa(src.ID))
+
+	// Strengths as typed; with the same ones and seed, nothing new.
+	fake.reqs = nil
+	typed := func(a, b string) url.Values {
+		return url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "rlora": {"/a", "/b"}, "rscale": {a, b}, "steps": {"8"}}
+	}
+	if rec := c.act(to, typed("1", "0.8")); rec.Code != 400 {
+		t.Errorf("the same picture: %d", rec.Code)
+	}
+	if rec := c.act(to, typed("x", "0.8")); rec.Code != 400 {
+		t.Errorf("not a strength: %d", rec.Code)
+	}
+	must(t, c.act(to, typed("1", "0,3")), 204)
+	drain(s)
+	if len(fake.reqs) != 1 || fmt.Sprint(fake.reqs[0].LoRAPaths, fake.reqs[0].LoRAScales) != "[/a /b] [1 0.3]" {
+		t.Errorf("typed: %+v", fake.reqs)
+	}
 
 	// Other settings: from the image, not today's config; new seeds, or the same one.
 	fake.reqs = nil
@@ -669,6 +711,57 @@ func TestRegenerate(t *testing.T) {
 	}
 	imgs, _ = st.Images(p.ID)
 	if m := imgs[5]; m.Steps != 30 || m.NegativePrompt != "blurry\nugly" || m.Seed != 7 {
+		t.Errorf("recorded %+v", m)
+	}
+
+	// Another image model: its model and the settings of the form; the image's LoRAs
+	// where it has the same ones, else its own, also none.
+	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8, LoRAs: []config.LoRA{lora("/a", 1), lora("/b", 0.8)}}, "plain": {Model: "qwen"},
+		"other": {Model: "flux", LoRAs: []config.LoRA{lora("/b", 0.5), lora("/a", 0.5)}}}
+	fake.reqs = nil
+	again := func(img store.Image, name string, more ...string) {
+		t.Helper()
+		u := url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "rconfig": {name}, "steps": {"12"}}
+		for i := 0; i < len(more); i += 2 {
+			u.Set(more[i], more[i+1])
+		}
+		must(t, c.act("/images/"+itoa(img.ID)+"/upscale", u), 204)
+	}
+	again(src, "plain")
+	again(src, "other")
+	again(plain, "default")
+	if rec := c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rconfig": {"plain"}, "lstrength": {"1"}, "lspread": {"0.1"}}); rec.Code != 400 {
+		t.Errorf("strengths of no LoRAs: %d", rec.Code)
+	}
+	if rec := c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rconfig": {"gone"}}); rec.Code != 400 {
+		t.Errorf("a model that is gone: %d", rec.Code)
+	}
+	drain(s)
+	if len(fake.reqs) != 3 {
+		t.Fatalf("%d requests", len(fake.reqs))
+	}
+	// Jobs of one model run together: found by what they are.
+	sent := map[string]int{}
+	for _, r := range fake.reqs {
+		sent[fmt.Sprintln(r.Model, r.LoRAPaths, r.LoRAScales, r.Steps, r.Seed)]++
+	}
+	for _, want := range []string{"qwen [] [] 12 7\n", "flux [/a /b] [1 0.8] 12 7\n"} {
+		if sent[want] == 0 {
+			t.Errorf("no %s in %v", want, sent)
+		}
+	}
+	if sent["qwen [/a /b] [1 0.8] 12 7\n"] == 0 {
+		t.Errorf("default from plain: %v", sent)
+	}
+	imgs, _ = st.Images(p.ID)
+	byConfig := map[string]store.Image{}
+	for _, m := range imgs[:3] {
+		byConfig[m.ConfigName] = m
+	}
+	if m := byConfig["plain"]; len(m.LoRAs) != 0 || m.Steps != 12 || m.Model != "qwen" {
+		t.Errorf("recorded %+v", m)
+	}
+	if m := byConfig["other"]; len(m.LoRAs) != 2 || m.Model != "flux" {
 		t.Errorf("recorded %+v", m)
 	}
 }

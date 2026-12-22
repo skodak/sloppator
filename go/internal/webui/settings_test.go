@@ -22,6 +22,10 @@ func modelServer(t *testing.T, key string, models ...string) *httptest.Server {
 			http.Error(w, `{"error":{"message":"bad key"}}`, http.StatusUnauthorized)
 			return
 		}
+		if r.URL.Path == "/v1/loras" { // mlx-serve has no list of LoRAs
+			http.NotFound(w, r)
+			return
+		}
 		type m map[string]any
 		var data []m
 		for _, id := range models {
@@ -369,4 +373,46 @@ func TestModelsRaw(t *testing.T) {
 	must(t, c.get("/dlg/models-raw"), 200, "502 Bad Gateway", "&lt;b&gt;broken&lt;/b&gt;")
 	odd.Close()
 	must(t, c.get("/dlg/models-raw"), 200, `class="err"`)
+}
+
+// A server that names LoRAs (mpd-llm): its page lists them, an image model's fields
+// suggest them, those that fit it first.
+func TestServerLoRAs(t *testing.T) {
+	s, _, c := settingsServer(t)
+	models := modelServer(t, "", "x/pic")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/loras" {
+			models.Config.Handler.ServeHTTP(w, r)
+			return
+		}
+		w.Write([]byte(`{"object":"list","data":[
+			{"id":"flux/watercolor","object":"lora","models":["x/flux"],"scale":0.8,"scale_range":[0.6,1],"trigger_words":["wtrclr"]},
+			{"id":"krea/<grain>","object":"lora"},
+			{"id":"qwen/bright","object":"lora","models":["x/pic"],"scale":0.7}]}`))
+	}))
+	defer srv.Close()
+	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200)
+	if err := s.saveConfig(func(cf *config.Config) (*config.Config, error) {
+		return cf.Update(func(n *config.Config) error {
+			p := n.Configs["pic"]
+			p.LoRAs = []config.LoRA{{Path: "qwen/bright", Scale: 0.7}}
+			n.Configs["pic"] = p
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/?settings=server"), 200, "<h3>LoRAs</h3>", "flux/watercolor", "for x/flux; strength 0.8; works from 0.6 to 1; trigger words: wtrclr",
+		"krea/&lt;grain&gt;", "fits: not said", `title="Open the settings of pic">pic</a>`)
+	body := must(t, c.get("/?settings=model&model=pic"), 200, `list="loranames"`,
+		`<option value="qwen/bright" data-scale="0.7" data-fit="yes">fits this model</option>`,
+		`<option value="flux/watercolor" data-scale="0.8" data-hint="works from 0.6 to 1; trigger words: wtrclr" data-fit="no">for other models</option>`)
+	if a, b, k := strings.Index(body, `"qwen/bright"`), strings.Index(body, `"flux/watercolor"`), strings.Index(body, `"krea/&lt;grain&gt;"`); !(a < k && k < b) {
+		t.Errorf("order: fits %d, not known %d, others %d", a, k, b)
+	}
+	// Plain mlx-serve: nothing of it.
+	must(t, c.act("/settings/server", url.Values{"endpoint": {models.URL}}), 200)
+	if body := must(t, c.get("/?settings=server"), 200); strings.Contains(body, "<h3>LoRAs</h3>") {
+		t.Error("LoRAs of a server without a list")
+	}
 }

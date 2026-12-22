@@ -74,6 +74,8 @@ type settingsView struct {
 	ChatBlind    bool          // the chat model cannot describe images
 	Images       []serverModel // what the server has, with who uses it
 	Others       []serverModel // neither for images nor for chat
+	LoRAs        []serverLoRA  // what the server names (mpd-llm), with who uses it
+	Named        bool          // the server lists LoRAs
 	Presets      []presetRow
 	Model        modelForm // of the page setModel
 	Requests     requestsForm
@@ -137,6 +139,10 @@ func (s *Server) serverInfo(r *http.Request) (info mlx.Info, why string) {
 			if again, err := client.Info(ctx); err == nil {
 				info = again
 			}
+		}
+		// Only a proxy such as mpd-llm lists LoRAs; without the list nothing changes.
+		if ls, err := client.LoRAs(ctx); err == nil {
+			info.LoRAs, info.Named = ls, true
 		}
 	}
 	var ue *url.Error
@@ -211,6 +217,20 @@ func (s *Server) settingsView(v *view) {
 		if m.Kind == mlx.KindOther {
 			d.Others = append(d.Others, serverModel{ID: m.ID, Label: gib(m), Types: strings.Join(m.Types, ", ")})
 		}
+	}
+	d.Named = info.Named
+	for _, l := range info.LoRAs {
+		sl := serverLoRA{loraOption: optionOf(l, ""), For: "fits: not said"}
+		if l.Models != nil {
+			sl.For = "fits none of these models"
+			if len(l.Models) > 0 {
+				sl.For = "for " + strings.Join(l.Models, ", ")
+			}
+		}
+		for _, name := range loraUsedBy(c, l.ID) {
+			sl.Used = append(sl.Used, usedLink{name, sel{Settings: setModel, Model: name}.Query()})
+		}
+		d.LoRAs = append(d.LoRAs, sl)
 	}
 	if v.Sel.Settings == setModel {
 		if p, err := c.Preset(v.Sel.Model); err == nil && v.Sel.Model != "" {
@@ -435,6 +455,7 @@ type modelForm struct {
 	Steps, Guidance, Negative string
 	Color                     string
 	LoRAs                     []loraRow
+	Suggest                   []loraOption // what the server names
 	Default                   bool
 	Error                     string
 }
@@ -458,6 +479,73 @@ func formOf(p config.Preset) modelForm {
 func (d *modelForm) fill(c *config.Config, info mlx.Info, online bool) {
 	d.Models = modelOptions(info.Of(mlx.KindImage), d.Model, online)
 	d.Default = d.Old != "" && d.Old == c.DefaultName()
+	d.Suggest = loraOptions(info.LoRAs, d.Model)
+}
+
+// loraOption is a LoRA the server names, as suggested for a field, with what it
+// tells about it.
+type loraOption struct {
+	ID       string
+	Scale    string // recommended strength; "" = not said
+	Hint     string // its range and trigger words, in words
+	Fit      string // "yes", "no" or "" for not known
+	Triggers string
+}
+
+func optionOf(l mlx.LoRA, model string) loraOption {
+	o := loraOption{ID: l.ID, Triggers: strings.Join(l.Triggers, ", ")}
+	if l.Scale != nil {
+		o.Scale = num(*l.Scale)
+	}
+	var hint []string
+	if r := l.Range; r != nil {
+		hint = append(hint, "works from "+num(r[0])+" to "+num(r[1]))
+	}
+	if o.Triggers != "" {
+		hint = append(hint, "trigger words: "+o.Triggers)
+	}
+	o.Hint = strings.Join(hint, "; ")
+	if model != "" {
+		if fits, ok := l.Fits(model); ok && fits {
+			o.Fit = "yes"
+		} else if ok {
+			o.Fit = "no"
+		}
+	}
+	return o
+}
+
+// loraOptions are the LoRAs for the fields of an image model: those that fit it
+// first, then those not known to, then the others; by name within each.
+func loraOptions(ls []mlx.LoRA, model string) []loraOption {
+	var out []loraOption
+	for _, fit := range []string{"yes", "", "no"} {
+		for _, l := range ls {
+			if o := optionOf(l, model); o.Fit == fit {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
+}
+
+// serverLoRA is a LoRA of the server's list on its page.
+type serverLoRA struct {
+	loraOption
+	For  string     // the models it fits, in words
+	Used []usedLink // the image models that use it
+}
+
+// loraUsedBy names the image models that use a LoRA.
+func loraUsedBy(c *config.Config, id string) []string {
+	var names []string
+	for name, p := range c.Configs {
+		if slices.ContainsFunc(p.LoRAs, func(l config.LoRA) bool { return l.Path == id }) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // advance puts in what "Advanced" under the editor changes.

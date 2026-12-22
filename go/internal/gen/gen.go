@@ -50,8 +50,13 @@ type Spec struct {
 	Seed          *int64    `json:"seed,omitempty"`
 	SourceImageID int64     `json:"source_image_id,omitempty"`
 	Strength      *float64  `json:"strength,omitempty"`
-	// LoRAs are all LoRAs of a replay in their order, with their strengths.
-	LoRAs []config.LoRA `json:"loras,omitempty"`
+	// LoRAs are all LoRAs of a replay in their order, with their strengths; with
+	// NoLoRAs none at all. Else those of the image.
+	LoRAs   []config.LoRA `json:"loras,omitempty"`
+	NoLoRAs bool          `json:"no_loras,omitempty"`
+	// Then: so many more redraws follow, each from the image the one before made
+	// (Tickets): the same request again would only repeat the picture.
+	Then int `json:"then,omitempty"`
 	// Settings replace those of the stored request in a replay.
 	Settings *Settings `json:"settings,omitempty"`
 }
@@ -224,7 +229,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 		if sp.Seed != nil {
 			req.Seed = *sp.Seed
 		}
-		if len(sp.LoRAs) > 0 {
+		if len(sp.LoRAs) > 0 || sp.NoLoRAs {
 			req.LoRAPaths, req.LoRAScales, img.LoRAs = nil, nil, nil
 			for _, l := range sp.LoRAs {
 				req.LoRAPaths = append(req.LoRAPaths, l.Path)
@@ -232,14 +237,16 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 				img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 			}
 		}
-		if sp.ConfigName != "" { // a marked image, made again with another image model: its
-			// model and settings, the image's text, seed, size and LoRAs
+		if sp.ConfigName != "" { // made again with another image model: its model, and its
+			// settings unless others are given; the image's text, seed and size
 			p, err := cfg.Preset(sp.ConfigName)
 			if err != nil {
 				return nil, err
 			}
 			req.Model, img.Model, img.ConfigName = p.Model, p.Model, sp.ConfigName
-			sp.Settings = &Settings{Steps: p.Steps, GuidanceScale: p.GuidanceScale, NegativePrompt: p.NegativePrompt}
+			if sp.Settings == nil {
+				sp.Settings = &Settings{Steps: p.Steps, GuidanceScale: p.GuidanceScale, NegativePrompt: p.NegativePrompt}
+			}
 		}
 		if o := sp.Settings; o != nil {
 			req.Steps, req.GuidanceScale, req.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt

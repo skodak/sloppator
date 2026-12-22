@@ -148,11 +148,8 @@ function closeDialog() {
 }
 document.addEventListener('mig:dlgclose', closeDialog);
 document.addEventListener('click', function (e) { // a LoRA in Settings
-  var b = e.target.closest('[data-rowdel],[data-rowup]');
-  if (!b) return;
-  var row = b.closest('.lorarow'), above = row.previousElementSibling;
-  if (b.hasAttribute('data-rowdel')) row.remove();
-  else if (above) row.after(above); // the row itself stays put and keeps the focus
+  var b = e.target.closest('[data-rowdel]');
+  if (b) b.closest('.lorarow').remove();
 });
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-dlgclose]')) closeDialog();
@@ -1182,6 +1179,51 @@ document.addEventListener('htmx:beforeSwap', function (e) {
 document.addEventListener('htmx:oobBeforeSwap', function (e) {
   if (e.detail.target && e.detail.target.id === 'setmodels' && unsaved()) e.detail.shouldSwap = false;
 });
+// LoRAs the server names (#loranames, from mpd-llm): choosing one puts in the
+// strength its author recommends, once, and its row tells what else is known of it.
+function loraOption(input) {
+  var list = document.getElementById('loranames');
+  if (!list || !input.value) return null;
+  return Array.prototype.find.call(list.options, function (o) { return o.value === input.value; }) || null;
+}
+function loraHint(row) {
+  var input = row.querySelector('input[name=lora]'), hint = row.querySelector('.lorahint');
+  if (!input || !hint) return;
+  if (input.dataset.picked === undefined) input.dataset.picked = input.value; // what it had: no new strength
+  var o = loraOption(input), parts = [];
+  if (o && o.dataset.fit === 'no') parts.push('Not made for this model.');
+  if (o && o.dataset.scale) parts.push('Recommended strength ' + o.dataset.scale + '.');
+  if (o && o.dataset.hint) parts.push(o.dataset.hint.charAt(0).toUpperCase() + o.dataset.hint.slice(1) + '.');
+  hint.textContent = parts.join(' ');
+  hint.hidden = !parts.length;
+}
+document.addEventListener('input', function (e) {
+  var input = e.target.closest && e.target.closest('.lorarow input[name=lora]');
+  if (!input) return;
+  var row = input.closest('.lorarow');
+  loraHint(row);
+  var o = loraOption(input);
+  if (o && o.dataset.scale && input.dataset.picked !== o.value) row.querySelector('input[name=scale]').value = o.dataset.scale;
+  input.dataset.picked = o ? o.value : input.dataset.picked;
+});
+// Also when the list comes later than the rows.
+document.addEventListener('htmx:load', function () { document.querySelectorAll('.lorarow').forEach(loraHint); });
+document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('.lorarow').forEach(loraHint); });
+
+// Generate image with another image model: its settings and its LoRAs.
+document.addEventListener('change', function (e) {
+  var sel = e.target.closest && e.target.closest('select.rconfig');
+  if (!sel) return;
+  var d = sel.selectedOptions[0].dataset, f = sel.form;
+  f.elements.steps.value = d.steps || '';
+  f.elements.guidance.value = d.guidance || '';
+  f.elements.negative.value = d.negative || '';
+  f.elements.sameseed.checked = !sel.value; // another model: the same seed would not compare anything
+  f.querySelectorAll('fieldset.rloras').forEach(function (fs) {
+    fs.hidden = fs.disabled = fs.dataset.for !== sel.value;
+  });
+}, true);
+
 function unsaved() { return document.querySelector('form[data-guard].changed'); }
 function formChanged(e) {
   var f = e.target.closest && e.target.closest('form[data-guard]');
@@ -1190,8 +1232,7 @@ function formChanged(e) {
 document.addEventListener('input', formChanged);
 document.addEventListener('change', formChanged);
 document.addEventListener('click', function (e) {
-  var b = e.target.closest('[data-rowdel],[data-rowup]');
-  if (b) formChanged(e);
+  if (e.target.closest('[data-rowdel]')) formChanged(e);
   if (e.target.closest('[data-stop]') && unsaved() && !confirm('Stop without saving your changes?')) {
     e.preventDefault();
     e.stopImmediatePropagation();

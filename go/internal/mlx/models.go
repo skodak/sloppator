@@ -43,6 +43,9 @@ func (m Model) Blind() bool { return m.Kind == KindChat && m.Loaded && !m.Sees()
 type Info struct {
 	Models    []Model
 	MemoryMiB int // of the machine; 0 = not said
+	// LoRAs the server names (GET /v1/loras); Named false: it does not list them.
+	LoRAs []LoRA
+	Named bool
 }
 
 // Of lists the models of a kind, and those of no known kind: the smallest

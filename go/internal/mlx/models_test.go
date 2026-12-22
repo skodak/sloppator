@@ -62,3 +62,40 @@ func TestLoadProgress(t *testing.T) {
 		t.Errorf("an old server: %v", err)
 	}
 }
+
+func TestLoRAs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/loras" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"object":"list","data":[
+			{"id":"qwen/fast-8step","object":"lora","models":["q/Qwen-Image-8bit"],"steps":8},
+			{"id":"flux/watercolor","object":"lora","models":["f/FLUX"],"scale":0.8,"scale_range":[0.6,1],"trigger_words":["wtrclr"]},
+			{"id":"fake/fits-nothing","object":"lora","models":[]},
+			{"id":"krea/film-grain","object":"lora"}]}`))
+	}))
+	defer srv.Close()
+	ls, err := (&Client{Endpoint: srv.URL}).LoRAs(context.Background())
+	if err != nil || len(ls) != 4 {
+		t.Fatalf("%+v %v", ls, err)
+	}
+	if ls[0].ID != "fake/fits-nothing" || ls[3].ID != "qwen/fast-8step" {
+		t.Errorf("not sorted: %+v", ls)
+	}
+	if fits, ok := ls[0].Fits("f/FLUX"); fits || !ok {
+		t.Error("[] fits something")
+	}
+	w := ls[1]
+	if fits, ok := w.Fits("f/FLUX"); !fits || !ok || *w.Scale != 0.8 || w.Range[0] != 0.6 || w.Triggers[0] != "wtrclr" {
+		t.Errorf("%+v", w)
+	}
+	if _, ok := ls[2].Fits("x"); ok {
+		t.Error("no models is not known")
+	}
+	old := httptest.NewServer(http.NotFoundHandler())
+	defer old.Close()
+	if _, err := (&Client{Endpoint: old.URL}).LoRAs(context.Background()); !errors.Is(err, ErrNoLoRAs) {
+		t.Errorf("404: %v", err)
+	}
+}
