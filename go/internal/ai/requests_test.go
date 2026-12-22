@@ -61,3 +61,24 @@ func TestRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestAddOwnRequest(t *testing.T) {
+	for _, c := range []struct {
+		md, text, want string
+		edit           bool
+	}{
+		{"", "at night", "# Prompts\n\n## at night\nat night\n", false},
+		{"# Prompts\n\n## A\na\n", "Add a hat.\nRed.", "# Prompts\n\n## A\na\n\n# Edits\n\n## Add a hat\nAdd a hat.\nRed.\n", true},
+		{"# Edits\n\n## A\na\n\n# Prompts\n\n## B\nb", "c", "# Edits\n\n## A\na\n\n## c\nc\n\n# Prompts\n\n## B\nb\n", true},
+		{"# Old\nold text", "c", "# Prompts\n\n## Old\nold text\n\n## c\nc\n", false},
+	} {
+		if got, err := AddOwnRequest(c.md, c.edit, c.text); err != nil || got != c.want {
+			t.Errorf("%q + %q: %q %v", c.md, c.text, got, err)
+		}
+	}
+	for _, c := range [][2]string{{"loose", "x"}, {"", "do this\n## Trap\nand that"}, {"", "do\n# Edits\nx"}, {"# Prompts\n\n## A\na", "a"}} {
+		if got, err := AddOwnRequest(c[0], false, c[1]); err == nil {
+			t.Errorf("%q + %q: %q", c[0], c[1], got)
+		}
+	}
+}

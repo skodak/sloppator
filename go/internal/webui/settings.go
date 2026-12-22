@@ -79,6 +79,8 @@ type settingsView struct {
 	Presets      []presetRow
 	Model        modelForm // of the page setModel
 	Requests     requestsForm
+	Asked        []store.Asked        // what Ask AI was asked, of the same page
+	Asks         int                  // how many questions are kept, of the page setAbout
 	License      string               // of the page setAbout
 	Stash        string               // its folder, likewise
 	Backups      []store.OldCopy      // its old copies, likewise
@@ -244,6 +246,7 @@ func (s *Server) settingsView(v *view) {
 	d.Sizes.Text = sizeLines(c.SizeList())
 	if v.Sel.Settings == setRequests {
 		d.Requests = s.requestsForm()
+		d.Asked, _ = s.st.AskedList(maxAsked)
 	}
 	if v.Sel.Settings == setAbout {
 		b, _ := staticFS.ReadFile("static/LICENSE.txt")
@@ -251,6 +254,7 @@ func (s *Server) settingsView(v *view) {
 		d.Backups, _ = store.OldCopies(s.st.Dir)
 		d.Instructions = ai.InstructionFiles(s.instrDir)
 		d.Finished, _ = s.st.CountFinished()
+		d.Asks, _ = s.st.CountAsks()
 		d.FreeSpace, _ = s.st.FreeSpace()
 		d.Undoable = s.undo.count() + s.arcUndo.count()
 	}
@@ -907,15 +911,24 @@ func (s *Server) handlePurgeHistoryDialog(w http.ResponseWriter, r *http.Request
 		serverError(w, err)
 		return
 	}
+	asks, err := s.st.CountAsks()
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	v := s.baseView(r)
-	v.Dialog = struct{ Finished, Backups, Undoable int }{finished, len(copies), s.undo.count() + s.arcUndo.count()}
+	v.Dialog = struct{ Finished, Asks, Backups, Undoable int }{finished, asks, len(copies), s.undo.count() + s.arcUndo.count()}
 	s.render(w, http.StatusOK, "purgehistory", v)
 }
 
-// handlePurgeHistory deletes the finished jobs and the previous versions of the
+// handlePurgeHistory deletes the finished jobs, what AI was asked and the previous versions of the
 // database and the settings, and compacts the database.
 func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.st.ClearFinished(); err != nil {
+		serverError(w, err)
+		return
+	}
+	if err := s.st.ClearAsks(); err != nil {
 		serverError(w, err)
 		return
 	}

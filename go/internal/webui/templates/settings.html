@@ -3,9 +3,9 @@
 {{define "setlist"}}<section class="col prompts setlist" id="setlist"{{if .OOB}} hx-swap-oob="true"{{end}}>
   <div class="colhead"><span class="fpath">Settings</span></div>
   {{with .Set}}{{$at := $.Sel.Settings}}<div class="plist">
-    <a class="setitem{{if eq $at "server"}} on{{end}}" href="/?settings=server" hx-boost="true"><b>LLM API endpoint {{if and .Checking (or .Offline (not .Known))}}{{template "spinner"}}{{else}}{{template "plugicon" .Offline}}{{end}}</b>{{if and .Offline (not .Checking)}}<small class="err">not connected</small>{{end}}</a>
     <a class="setitem{{if eq $at "requests"}} on{{end}}" href="/?settings=requests" hx-boost="true"><b>My AI requests</b></a>
     <a class="setitem{{if eq $at "general"}} on{{end}}" href="/?settings=general" hx-boost="true"><b>General settings</b></a>
+    <a class="setitem{{if eq $at "server"}} on{{end}}" href="/?settings=server" hx-boost="true"><b>LLM API endpoint {{if and .Checking (or .Offline (not .Known))}}{{template "spinner"}}{{else}}{{template "plugicon" .Offline}}{{end}}</b>{{if and .Offline (not .Checking)}}<small class="err">not connected</small>{{end}}</a>
     <h3>Configured image models</h3>
     {{range .Presets}}<a class="setitem{{if and (eq $at "model") (eq .Name $.Sel.Model)}} on{{end}}" href="/?{{.URL}}" hx-boost="true" title="{{.Model}}"><b>{{with .Color}}<i class="mdot mc-{{.}}" aria-hidden="true"></i>{{end}}{{.Name}}{{if .Default}} <span class="isdef" role="img" aria-label="default" title="The default, used where no folder or prompt sets another">✓</span>{{end}}{{if .Missing}} <span class="ismissing" role="img" aria-label="missing" title="The server does not have its model: {{.Model}}">✗</span>{{else if and $.Set.Offline (not $.Set.Checking)}} <span class="ismissing" role="img" aria-label="not available" title="Not available: the server is not connected">✗</span>{{end}}</b>
       {{if .LoRAs}}<small>{{.LoRAs}} LoRA{{if ne .LoRAs 1}}s{{end}}</small>{{end}}</a>
@@ -117,6 +117,7 @@
   <p>What the stash keeps that Sloppator does not show elsewhere:</p>
   <ul class="kept">
     <li>Finished jobs in the queue: {{.Set.Finished}}{{if .Set.Finished}}, with what was asked of AI{{end}}.</li>
+    <li>Questions to the AI about prompts, with their answers (listed in My AI requests): {{.Set.Asks}}.</li>
     <li>Deleted images and archive items that Undo can still bring back: {{if .Set.Undoable}}{{.Set.Undoable}}, each for {{undoMinutes}} minutes after it was deleted{{else}}none{{end}}.</li>
     <li>Free space in the database file, where deleted things may still be: {{if .Set.FreeSpace}}{{kb .Set.FreeSpace}}{{else}}none{{end}}.</li>
     <li>Previous versions of the database and the settings{{with .Set.Backups}}. They still hold what was deleted since:
@@ -148,7 +149,34 @@
     <section><h3>Built-in requests</h3>
       <pre tabindex="0" aria-label="Built-in requests">{{.Builtin}}</pre></section>
   </div>{{end}}
+  <h3>Asked</h3>
+  {{if .Set.Asked}}<p>What you asked the AI about your prompts, the latest first; open one to see the answers. Purge history (About) forgets it all.</p>
+  <div class="asked">{{range .Set.Asked}}<details id="asked{{.ID}}">
+    <summary><span class="q">{{if .Request}}{{.Request}}{{else}}<i>Describe image</i>{{end}}</span>
+      <span class="st">{{if .Edit}}edit · {{end}}{{if gt .Uses 1}}asked {{.Uses}}×, accepted {{.Accepted}}×{{else if .Accepted}}accepted{{else}}not accepted{{end}} · {{whenText .Last}}</span></summary>
+    <div class="askuses" hx-get="/asked/{{.ID}}" hx-trigger="toggle from:closest details once"></div>
+  </details>{{end}}</div>{{else}}<p class="hint">Nothing yet. What you ask the AI about your prompts will be listed here, with its answers.</p>{{end}}
 </div>{{end}}
+
+{{/* All the times one question was asked. */}}
+{{define "askuses"}}{{with .Dialog}}
+  <div class="btns">{{if .Request}}<button type="button" hx-post="/asked/{{.ID}}/save" hx-include="#setreq [name=text]" hx-target="#setreq" hx-swap="outerHTML" title="Put it among your own requests above, which the menu of the Ask field offers">Save as my request</button>{{end}}
+    <button type="button" hx-get="/dlg/asked/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete…</button></div>
+  {{range .Uses}}<div class="askuse">
+    <p>{{whenText .Asked}} · {{if .PromptID.Valid}}<a class="link" href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}">{{if .Title}}{{.Title}}{{else}}#{{.PromptID.Int64}}{{end}}</a>{{else}}its prompt was deleted, with the texts{{end}} · <b>{{.What}}</b>{{with .Model}} · {{.}}{{end}}</p>
+    {{if .Error}}<p class="err">{{.Error}}</p>{{else if .Answer}}<div class="difftext aidiff" tabindex="0">{{.Diff}}</div>{{end}}
+  </div>{{end}}{{end}}{{end}}
+
+{{define "askdelete"}}{{with .Dialog}}
+<form class="dlgform" hx-post="/asked/{{.ID}}/delete" hx-target="#asked{{.ID}}" hx-swap="delete">
+  <h2>Delete this question?</h2>
+  <p>{{if gt .Uses 1}}All {{.Uses}} times it was asked go{{else}}It goes{{end}} from this list with the answers, with no undo. Prompts and their revisions stay as they are.</p>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger" autofocus>Delete</button>
+  </div>
+</form>
+{{end}}{{end}}
 
 {{define "setreqsaved"}}{{template "setreqform" .Set.Requests}}{{end}}
 {{define "setreqform"}}<form id="setreq" class="setform{{if .Error}} changed{{end}}" data-guard data-withsel hx-post="/requests" hx-target="#setreq" hx-swap="outerHTML">
@@ -239,8 +267,9 @@
 {{define "purgehistory"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/settings/purge-history" hx-swap="none">
   <h2>Purge history?</h2>
-  {{if or .Finished .Backups .Undoable}}<p>This deletes, with no undo:</p>
+  {{if or .Finished .Asks .Backups .Undoable}}<p>This deletes, with no undo:</p>
   <ul>{{if .Finished}}<li>{{.Finished}} finished job{{if ne .Finished 1}}s{{end}} of the queue</li>{{end}}
+    {{if .Asks}}<li>{{.Asks}} question{{if ne .Asks 1}}s{{end}} to the AI, with the answers; your own requests stay</li>{{end}}
     {{if .Undoable}}<li>{{.Undoable}} deleted image{{if ne .Undoable 1}}s{{end}} or archive item{{if ne .Undoable 1}}s{{end}} that Undo could still bring back</li>{{end}}
     {{if .Backups}}<li>{{.Backups}} previous version{{if ne .Backups 1}}s{{end}} of the database and the settings</li>{{end}}</ul>
   {{else}}<p>There are no finished jobs, deleted items waiting for Undo or previous versions to delete.</p>{{end}}

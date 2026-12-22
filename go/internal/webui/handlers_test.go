@@ -97,23 +97,24 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Errorf("unknown config: %d", rec.Code)
 	}
 
-	// Diff v1 -> current, both modes; its text is there to copy.
+	// The page of a revision: an old one begins with its changes up to the current
+	// one, the current one with its text. Nothing of that is remembered.
 	v1, _ := st.Versions(ps[0].ID)
-	v1id := itoa(v1[1].ID)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "rev1</b><span> → <select", "selected>rev2 (current)", "<ins>black </ins>")
-	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&view=exact"), 200, `<span class="ws">·</span>`)
-	rec = c.get("/col/diff" + q + "&diff=" + v1id + "&view=text")
-	if body := must(t, rec, 200, `<div class="difftext">`+"\nA cat\n on a roof</div>", `value="text" checked`); strings.Contains(body, "<ins>") {
-		t.Error("changes in the original")
+	v1id, v2id := itoa(v1[1].ID), itoa(v1[0].ID)
+	old, raw := "/col/diff"+q+"&diff="+v1id, "\nA cat\n on a roof</div>"
+	must(t, c.get(old), 200, "<h2>rev1</h2>", "selected>rev2 (current)", "<ins>black </ins>", `value="changes" checked`, "data-copytext", `<div class="copytext" hidden>`+raw)
+	must(t, c.get(old+"&view=changes&spaces=1"), 200, `<span class="ws">·</span>`)
+	rec = c.get(old + "&view=raw")
+	if body := must(t, rec, 200, `data-view="raw">`+raw, `value="raw" checked`); strings.Contains(body, "<ins>") {
+		t.Error("changes in the raw text")
 	}
-	// The view stays for other comparisons and a reload, until it is changed.
-	if ck := rec.Result().Cookies(); len(ck) != 1 || ck[0].MaxAge != 0 || !ck[0].Expires.IsZero() {
-		t.Errorf("not a cookie of the browser session: %v", ck)
+	if ck := rec.Result().Cookies(); len(ck) != 0 {
+		t.Errorf("cookies: %v", ck)
 	}
-	must(t, c.get("/"+q+"&diff="+v1id), 200, `value="text" checked`)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id+"&view="), 200, `value="" checked`)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, `value="" checked`)
-	must(t, c.get("/col/diff"+q+"&diff="+v1id), 200, "data-copytext", `<div class="copytext" hidden>`+"\nA cat\n on a roof</div>")
+	must(t, c.get("/"+q+"&view=raw&diff="+v1id), 200, `value="raw" checked`)
+	must(t, c.get(old+"&view=read"), 200, "<p>A cat<br> on a roof</p>")
+	must(t, c.get("/col/diff"+q+"&diff="+v2id), 200, "rev2 <small>current</small>", `value="read" checked`, "<p>A black cat<br>")
+	must(t, c.get("/col/diff"+q+"&diff="+v2id+"&view=changes"), 200, "since <select", "<ins>black </ins>")
 
 	// Images: listed new once, then seen; favorite; delete + undo; files.
 	vs, _ := st.Versions(ps[0].ID)
@@ -294,7 +295,7 @@ func TestBulkImageDelete(t *testing.T) {
 	if _, err := st.DeleteImage(lo.ID); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.get("/col/strip"+q), 200, "data-wide", "data-seldelete")
+	must(t, c.get("/col/strip"+q), 200, "data-select", "data-seldelete")
 	must(t, c.get("/dlg/images/delete"+q+"&id="+ids[0]+"&id="+ids[2]+"&id=99999"), 200, "Delete 2 images?", "<b>0</b><br>rev1 default<br>16x16", "<b>2</b><br>rev1 default<br>16x16")
 	must(t, c.get("/dlg/images/delete"+q+"&id="+ids[2]), 200, "seed <b>2</b>", "Prompt #"+itoa(p.ID)+" <b>rev1</b>", "<b>default</b>", "<div>16x16</div>")
 	if rec := c.get("/dlg/images/delete" + q); rec.Code != 400 {
@@ -422,7 +423,7 @@ func TestAutoShownImageStaysNew(t *testing.T) {
 	}
 }
 
-// Any two revisions can be compared; the second one stays chosen.
+// Any two revisions can be compared; an unusable second one is replaced.
 func TestDiffAny(t *testing.T) {
 	s, st := newTestServer(t)
 	c := newClient(t, s.Handler())
@@ -439,12 +440,12 @@ func TestDiffAny(t *testing.T) {
 		from, to int64
 		want     []string // none: no comparison
 	}{
-		{v1.ID, v2.ID, []string{"rev1</b><span> →", "selected>rev2<", "one", "two"}},
-		{v3.ID, v1.ID, []string{"rev3</b><span> →", "selected>rev1<"}},
+		{v1.ID, v2.ID, []string{"<h2>rev1<", "up to <select", "selected>rev2<", "one", "two"}},
+		{v3.ID, v1.ID, []string{"<h2>rev3 ", "since <select", "selected>rev1<"}},
 		{v1.ID, v3.ID, []string{"selected>rev3 (current)"}},
 		{v1.ID, 9999, []string{"selected>rev3 (current)"}},
-		{v2.ID, v2.ID, []string{"Only whitespace", "selected>rev2<"}},
-		{v3.ID, 0, nil},
+		{v2.ID, v2.ID, []string{"selected>rev3 (current)"}},
+		{v3.ID, 0, []string{"since <select", "selected>rev2<"}},
 		{9999, v1.ID, nil},
 	} {
 		body := get(x.from, x.to)

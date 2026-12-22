@@ -1,36 +1,47 @@
 {{define "aibar"}}{{with .AI}}{{$id := $.Prompt.ID}}
-{{/* While the Ask field shows, only an answer refreshes the bar (other
+{{/* One line that is always there: the Ask field, or the question that waits (for as long as it
+     takes), or that its answer is ready. Nothing else is held up by it. The answer itself (.aiprop)
+     slides up from the line (.peek), or shows on the full page beside the text (app.css); while
+     it is being written, what there is of it (.aidraft) slides up.
+     While the Ask field shows, only an answer refreshes the bar (other
      events would wipe what is being typed); a job adds queue and progress,
      and a look once a second: an instant answer (or error) may come before
      this bar is in the page to hear of it. */}}
 <div id="aibar" class="aibar" data-prompt="{{$id}}"{{if .Blank}} data-upload="/prompts/{{$id}}/ai/describe"{{end}} hx-get="/col/aibar" hx-swap="outerHTML"
   hx-trigger="mig:ai from:body{{if .Job}}, mig:queue from:body, mig:job from:body, load delay:1s{{end}}">
 {{- if .Job}}
-  <div class="aiwork"><span class="spark">✨</span>
-    <span class="st">{{if eq .Job.State "queued"}}Waiting in the queue…{{else}}{{.Job.Stage}}…{{end}}</span>
-    <small>{{.Job.What}}</small><span class="sp"></span>
-    <button type="button" class="x" data-stopjob="{{.Job.ID}}" title="Stop">×</button></div>
-  {{with .Job.Partial}}<div class="aipartial">{{.}}</div>{{end}}
+  <div class="aislot" data-started="{{.Job.Created}}"><div class="ailine"><span class="spark">✨</span><span class="q" title="{{.Job.AI.Request}}">{{.Title}}</span>
+    <span class="st"><span class="spinner" aria-hidden="true"></span> {{if eq .Job.State "queued"}}Waiting in the queue…{{else}}{{.Job.Stage}}…{{end}} <span class="secs"></span></span>{{if .Job.Partial}}<button type="button" class="hbtn chev" data-aipeek aria-expanded="false" aria-label="The answer so far" title="See the answer as it is written">{{template "ico-up"}}</button>{{end}}</div>
+    <span class="actcol"><button type="button" class="askbtn" data-stopjob="{{.Job.ID}}" title="Forget this question, to ask something else">Cancel</button></span></div>
+  {{- if .Job.Partial}}
+  <div class="aidraft" role="region" aria-label="AI answer so far"><div class="aimain"><div class="difftext aidiff" tabindex="0">{{.Job.Partial}}</div></div></div>{{end}}
 {{- else if .Proposal}}{{with .Proposal}}
-  <div class="aiprop">
-  <div class="aihead"><span class="spark">✨</span>
-    <span class="t"{{with .Meta.Request}} title="{{.}}"{{end}}>{{if $.AI.Same}}No changes{{with $.AI.Title}} for “{{.}}”{{end}}{{else if eq .Meta.Task "describe"}}Description of {{.Meta.Source}}{{else if .Meta.Request}}Proposal for “{{$.AI.Title}}”{{else}}Proposal{{end}}</span>
-    <span class="sp"></span>
-    <button type="button" hx-post="/prompts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML">{{if $.AI.Same}}Close{{else}}Discard{{end}}</button>
-    <button type="button" hx-post="/prompts/{{$id}}/ai/retry?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Ask the same again for a new answer">Retry</button>
-    {{if not $.AI.Same}}<button type="button" class="go" hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
-      title="Make it the next revision; your own unsaved changes are saved as a revision first">Accept</button>{{end}}</div>
-  {{if $.AI.Same}}<div class="ainone">The AI left your prompt exactly as it is. Retry, or close this and ask in other words.</div>{{end}}
-  {{if $.AI.Changed}}<div class="aiwarn">Your text changed since you asked, and this answer does not know the changes. Accepting saves your text as a revision first.
-    <button type="button" hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-vals='{"force":"1"}' hx-target="#aibar" hx-swap="outerHTML">Accept anyway</button></div>{{end}}
-  <div class="difftext aidiff">{{$.AI.Diff}}</div>
+  <div class="aislot ready"><div class="ailine"><span class="spark">✨</span><span class="q" title="{{.Meta.Request}}">{{if eq .Meta.Task "describe"}}Description of {{.Meta.Source}}{{else}}{{$.AI.Title}}{{end}}</span>
+    <span class="st">{{if $.AI.Same}}No changes{{else}}Answer ready{{end}}</span><button type="button" class="hbtn chev" data-aipeek aria-expanded="false" aria-label="The answer" title="A quick look at the answer">{{template "ico-up"}}</button></div>
+    <span class="actcol"><button type="button" class="aidrop" hx-post="/prompts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Discard this answer, to ask something else" aria-label="Discard this answer">×</button>
+    <button type="button" class="askbtn go" data-review title="The answer beside your text, on the full page">Review</button></span></div>
+  <div class="aiprop" role="region" aria-label="AI answer">
+    <div class="aimain">
+    {{if $.AI.Same}}<div class="ainone">The AI left your prompt exactly as it is. Retry, or close this and ask in other words.</div>{{end}}
+    <div class="aiwarn"{{if not $.AI.Changed}} hidden{{end}}>Your text changed since you asked, and this answer does not know the changes. Accept keeps your text as a revision.</div>
+    <div class="difftext aidiff" tabindex="0">{{$.AI.Diff}}</div>
+    </div>
+    <div class="actcol">
+      {{if not $.AI.Same}}<button type="button" hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
+        title="Make it the next revision, in the editor; your own unsaved changes are saved as a revision first">Accept</button>{{end}}
+      <button type="button" data-retry hx-post="/prompts/{{$id}}/ai/retry?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Ask the same again for a new answer">Retry</button>
+      <button type="button" hx-post="/prompts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML">{{if $.AI.Same}}Close{{else}}Discard{{end}}</button>
+      <span class="sp"></span>
+      {{if not $.AI.Same}}<button type="button" class="go bigbtn" data-acceptgo hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
+        title="Make it the next revision and {{if $.Prompt.Edits}}request the edit{{else}}generate{{end}}, with the settings below">Accept and {{if $.Prompt.Edits}}request edit{{else}}generate{{end}}</button>{{end}}
+    </div>
   </div>
 {{- end}}{{else}}
   <form class="aiask"{{if .First}} data-first{{end}} hx-post="/prompts/{{$id}}/ai/ask?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML">
     <span class="spark">✨</span>
     <span class="askbox"><textarea name="request" class="aireq" rows="1" placeholder="Ask AI: {{if $.Prompt.Edits}}what to change; it sees your text and the image marked with the brush…{{else}}an idea to write up, or what to change…{{end}}" aria-label="Ask AI" autocomplete="off"></textarea><button type="button" data-askclear aria-label="Clear the request" title="Clear">×</button></span>
-    <button title="{{if $.Prompt.Edits}}Empty editor: write the instruction. Otherwise: change it as asked. The AI sees the text in the editor and, if the chat model can see images, the image marked with the brush, which the next edit starts from. It does not see earlier edits or the prompt the image was made from.{{else}}Empty editor: write a prompt from the idea. Otherwise: change the text as asked. The AI sees the text in the editor, not the images.{{end}} (Enter; Shift+Enter makes a new line)">Ask</button>
-    {{template "aimenu" $}}
+    <span class="actcol">{{template "aimenu" $}}
+    <button class="askbtn" title="{{if $.Prompt.Edits}}Empty editor: write the instruction. Otherwise: change it as asked. The AI sees the text in the editor and, if the chat model can see images, the image marked with the brush, which the next edit starts from. It does not see earlier edits or the prompt the image was made from.{{else}}Empty editor: write a prompt from the idea. Otherwise: change the text as asked. The AI sees the text in the editor, not the images.{{end}} (Enter; Shift+Enter makes a new line)">Ask</button></span>
   </form>
   {{if .Blank}}<label class="aifile">
     <span class="big">🖼️</span>
@@ -41,6 +52,9 @@
 {{- end}}
 </div>{{end}}{{end}}
 
+{{/* What the Ask field suggests while something is typed (app.js); a click fills it in. */}}
+{{define "asksuggest"}}{{range $i, $x := .Dialog}}<button type="button" role="option" id="asksug{{$i}}" tabindex="-1" aria-selected="false" data-fillask="{{.Text}}"><span class="q">{{.Line}}</span></button>{{end}}{{end}}
+
 {{/* Ready-made requests: a click only fills the Ask field, or the editor of an edit
      (app.js). */}}
 {{define "aimenu"}}{{$id := .Prompt.ID}}{{with .AI}}<button type="button" id="aimenu" class="kebab"{{if .Menu.OOB}} hx-swap-oob="true"{{end}} data-menu aria-haspopup="menu" aria-label="AI menu" title="{{if $.Prompt.Edits}}Ready-made edits{{else}}Ready-made requests, describe image{{end}}…">⋮<template>
@@ -48,7 +62,7 @@
       {{if .Menu.Own}}<hr>{{range .Menu.Own}}<button type="button" role="menuitem" {{if $.Prompt.Edits}}data-filledit{{else}}data-fillask{{end}}="{{.Text}}">{{.Name}}</button>{{end}}{{end}}
       {{if .ImageID}}<hr>
       <button type="button" role="menuitem" data-withsel hx-post="/prompts/{{$id}}/ai/describe" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
-        title="Describe the image shown: the answer shows here against the text, Accept makes it the next revision">Describe image</button>{{end}}
+        title="Describe the image shown: the answer shows here against the text, once you review it; Accept makes it the next revision">Describe image</button>{{end}}
       <hr>
       <button type="button" role="menuitem" data-href="/?settings=requests" title="Your own requests, on their page in Settings">My AI requests</button>
     </template></button>{{end}}{{end}}

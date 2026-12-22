@@ -7,7 +7,7 @@
 --ink:light-dark(#22261c,#e7eadf);--ink2:light-dark(#59614f,#a8b09a);--ink3:light-dark(#697160,#8f9782);
 --sep:light-dark(#dbe0d1,#363b2e);--acc:light-dark(#47760b,#a6d13a);--onacc:light-dark(#ffffff,#1a2105);
 --sel:light-dark(rgb(60 90 10/.13),rgb(190 220 120/.13));--hov:light-dark(rgb(60 90 10/.06),rgb(190 220 120/.06));
---ai:light-dark(#e6edf5,#1c2733);--aimark:light-dark(#2f5f9e,#8fb8ec);--onaimark:light-dark(#ffffff,#0d1a2a);--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
+--ai:light-dark(#e6edf5,#1c2733);--slop:light-dark(#f3f9de,#262f10);--slopins:light-dark(#bde59b,#3f6420);--aimark:light-dark(#2f5f9e,#8fb8ec);--onaimark:light-dark(#ffffff,#0d1a2a);--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
 --warn:light-dark(#a04f00,#ffa95c);--err:light-dark(#c02a2a,#ff7a6b);--onerr:light-dark(#ffffff,#2c0805)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;overscroll-behavior-x:none}
@@ -25,8 +25,9 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .consent{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--err);color:var(--onerr);font-size:16px;font-weight:700;text-align:center}
 
 /* columns */
-/* The editor stops growing at 920px; past that the image strip takes the room. */
-.app{display:grid;grid-template-columns:200px 200px minmax(0,920px) minmax(236px,1fr);height:100%}
+/* The history is a quarter of the window, or the share its divider was dragged to
+   (--histw, app.js); the prompt has the rest, and never less than 360px. */
+.app{position:relative;display:grid;grid-template-columns:200px 200px minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 760px);height:100%}
 .col{border-right:1px solid var(--sep);overflow:auto;background:var(--side)}
 .colhead{position:sticky;top:0;z-index:1;background:inherit;padding:10px 12px 6px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
 .row{display:flex;align-items:center;gap:6px;height:28px;margin:0 6px;padding:0 8px;border-radius:6px;white-space:nowrap}
@@ -94,7 +95,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
 .verlabel{display:block;padding:4px 14px;color:var(--ink3);font-size:11px}.verlabel:hover{color:var(--acc);text-decoration:underline}
 .nofold .left{display:none}
-.nofold .app{grid-template-columns:200px minmax(0,920px) minmax(236px,1fr)}
+.nofold .app{grid-template-columns:200px minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 560px)}
 
 /* prompts */
 .pitem{display:block}
@@ -118,11 +119,11 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 #flagged .fimg{display:block}#flagged .fimg img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
 
 .setpage .dlgform{max-width:680px;gap:14px;padding:20px 28px 40px}.setpage .dlgform h2{font-size:17px;overflow-wrap:anywhere}
-.plain{display:grid;gap:8px;margin:0;padding:0;border:0}.plain:disabled{opacity:.6}.plain[hidden]{display:none}.lottery .plain{gap:12px}
+.plain{display:grid;gap:8px;margin:0;padding:0;border:0}.plain:disabled{opacity:.6}.plain[hidden]{display:none}
 .busy,.htmx-request .rest{display:none}.htmx-request .busy{display:inline}
 /* my requests and the built-in ones side by side */
 .setpage .wide2{max-width:1500px}.cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-.cols2>*{display:grid;gap:8px}.setpage .cols2 :is(textarea,pre){height:max(280px,calc(100vh - 290px));margin:0}
+.cols2>*{display:grid;gap:8px}.setpage .cols2 :is(textarea,pre){height:max(240px,42vh);margin:0}
 .requests:has([name=show]:not(:checked)) .cols2{grid-template-columns:1fr}.requests:has([name=show]:not(:checked)) .cols2 section{display:none}
 .setpage .cols2 pre,.setpage pre.license{max-height:none;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--side)}
 .menu hr:first-child{display:none}
@@ -207,7 +208,7 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
    sets the editor's height (--edh, kept per browser). */
 .stagewrap{display:flex;flex-direction:column;padding:12px 18px 4px;flex:1 1 0}
 .stage{position:relative;flex:1 1 0;min-height:120px;overscroll-behavior-x:none;touch-action:pan-y}
-.stage a{position:absolute;inset:0;display:block}.stage a.beside{cursor:default}
+.stage a{position:absolute;inset:0;display:block;cursor:zoom-in}.stage a.beside{cursor:default}
 .stage img{width:100%;height:100%;object-fit:contain;display:block}
 /* The picture before stays until the new one is decoded (app.js). */
 .stage img.wait{visibility:hidden}.stage img.was{position:absolute;inset:0}
@@ -237,62 +238,98 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .big :is(.left,.mid,main,.foldbtn){visibility:hidden}
 .big .stage{visibility:visible;position:fixed;inset:0 var(--stripw,236px) 0 0;z-index:3;background:var(--win)}
 .big .stage a{cursor:zoom-out}
-.noimg.big .stage{display:block} /* a hidden image is hidden again afterwards */
-.noimg:not(.big) .stagewrap,.noimg .stage,.noimg .split{display:none}
+/* Zoomed in it is dragged about; --z*: app.js. Its icons stand on a plate, as any picture can be below. */
+.big .stage{overflow:hidden}.big .stage img{transform:translate(var(--zx,0),var(--zy,0)) scale(var(--zoom,1))}
+.panning,.panning *{cursor:grabbing!important;user-select:none}
+.zoombar{display:none}.big .zoombar{position:fixed;left:12px;top:12px;z-index:4;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:11px;background:color-mix(in srgb,var(--win) 85%,transparent);box-shadow:0 1px 6px rgb(0 0 0/.35)}
 .meta{display:flex;gap:10px;justify-content:center;color:var(--ink2);font-size:12px;padding:8px 0 2px;flex-wrap:wrap;align-items:center}
 .meta button{background:none;padding:0 4px;color:var(--ink2)}
 .meta :is(.seed,.info){padding:0;border-radius:3px}.meta :is(.seed,.info):hover{color:var(--acc);text-decoration:underline}
-/* The image's actions: big icons in a column at its left, delete alone at the bottom;
-   at its top right a big × hides it. */
-.stagearea{position:relative;display:flex;gap:8px;flex:1 1 0;min-height:96px}.stagearea .stage{min-width:0}
+/* The image's actions: big icons in a column at its left, delete alone at the bottom. */
+.stagearea{position:relative;display:flex;gap:8px;flex:1 1 0;min-height:96px}.stagearea .stage{min-width:120px}
 /* Top to bottom, then another column where the height runs out; delete in the bottom left corner. */
 .stagetools{position:absolute;left:0;top:0;bottom:0;pointer-events:none;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,44px);grid-auto-columns:44px;gap:2px;align-content:start}
 .stagetools>*{pointer-events:auto}.stagetools .sp{display:none}.stagetools .del{grid-row:-2;grid-column:1}
-.stagetools :is(button,a),.imgclose{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:8px;background:none;color:var(--ink2);font-size:26px;line-height:1;text-decoration:none}
-.stagetools :is(button,a):hover,.imgclose:hover{background:var(--hov);color:var(--acc);filter:none}
+.stagetools :is(button,a){display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:8px;background:none;color:var(--ink2);font-size:26px;line-height:1;text-decoration:none}
+.stagetools :is(button,a):hover{background:var(--hov);color:var(--acc);filter:none}
 .stagetools .fav:hover,.stagetools .fav[aria-pressed=true]{color:var(--warn)}
 .stagetools .del:hover{color:var(--err)}
 .stagetools .sflag.on{color:var(--acc)}
 .ico{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .stagetools .fav[aria-pressed=true] .ico,.stagetools .sflag.on .ico path:not(.pole){fill:currentColor}
-.imgclose{flex:none;font-size:34px}
 /* as wide as the icons at the left (--toolw, app.js), so that the picture stays in the middle */
-.stagearea::before{content:"";flex:none;width:var(--toolw,44px)} /* the room of the icons, which are taken out of the flow: their rows need a definite height */
-.stageright{flex:none;display:flex;justify-content:flex-end;align-items:flex-start;width:var(--toolw,44px)}
+.stagearea::before,.stagearea::after{content:"";flex:none;width:var(--toolw,44px)} /* the room of the icons, which are taken out of the flow: their rows need a definite height */
+.stagearea::after{flex-shrink:1} /* not where the picture needs the room */
 .infolist{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
 .infolist dt{color:var(--ink2)}.infolist dd{margin:0;overflow-wrap:anywhere;user-select:text}.infonow{color:var(--warn)}
+.infoshown{display:inline-block;padding:0 6px;border-radius:4px;background:var(--ctl);color:var(--ink2);font-size:11px}.differs{font-weight:600}.differs span{font-weight:400}
 .infoimg img{height:56px;max-width:120px;object-fit:contain;border-radius:4px;vertical-align:middle}
+
+/* The details of an image, sliding out of the bar under it: over the image, or below the
+   bar where there is more room. --i*: where, from app.js. */
+.imginfo{position:fixed;left:var(--ileft);width:var(--iwidth);top:var(--itop);bottom:var(--ibottom);max-height:var(--imax);z-index:5;overflow:auto;padding:12px 14px;border:1px solid var(--acc);border-radius:8px;background:var(--win);box-shadow:0 4px 24px rgb(0 0 0/.3);font-size:12px;overscroll-behavior:contain}
+.imginfo[hidden]{display:none}.imginfo.away{visibility:hidden}
+.imginfo.up{border-radius:8px 8px 0 0;animation:slideup .18s ease-out}.imginfo.down{border-radius:0 0 8px 8px;animation:slidedown .18s ease-out}
+@keyframes slideup{from{clip-path:inset(100% 0 0)}to{clip-path:inset(-30px -30px 0)}}
+@keyframes slidedown{from{clip-path:inset(0 0 100%)}to{clip-path:inset(0 -30px -30px)}}
+@media(prefers-reduced-motion:reduce){.imginfo.up,.imginfo.down{animation:none}}
+.infobtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.meta[data-infobar]{cursor:pointer;border-radius:6px;min-height:32px}.meta[data-infobar]:hover{background:var(--hov)}
+.meta[data-infobar]::after{content:"";width:8px;height:8px;margin:-3px 4px 0;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(225deg)}
+#stage:has([data-infostage][aria-expanded=true]) .meta::after{margin:5px 4px 0;transform:rotate(45deg)}
+.stagetools [aria-expanded=true]{color:var(--acc);background:var(--sel)}
 
 /* editor */
 .split{flex:none;height:11px;margin:0 18px;cursor:row-resize;display:grid;place-items:center;touch-action:none}
 .split::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--sep)}
 .split:hover::before,.split.dragging::before,.split:focus-visible::before{background:var(--acc)}
 .split:focus-visible{outline:none}
+/* The divider between the prompt and the history: on the line, in the last column. */
+.hsplit{position:absolute;grid-column:-2/-1;left:-5px;top:0;bottom:0;width:10px;z-index:4;cursor:col-resize;touch-action:none}
+.hsplit::before{content:"";position:absolute;left:4px;top:0;bottom:0;width:3px}
+.hsplit::after{content:"";position:absolute;left:3px;top:calc(50% - 22px);width:4px;height:44px;border-radius:2px;background:var(--ink3)}
+.hsplit:hover::before,.hsplit.dragging::before,.hsplit:focus-visible::before,.hsplit:is(:hover,.dragging,:focus-visible)::after{background:var(--acc)}
+.hsplit:focus-visible{outline:none}
 /* While the image is dragged bigger or smaller (app.js). */
 .sizing,.sizing *{cursor:ns-resize!important;user-select:none}
 /* Never so tall that the image gets less than 160px. */
-.editor{padding:2px 18px 12px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:280px}
-.noimg .editor{flex:1 0 280px;padding-top:12px}
+.editor{padding:2px 18px 12px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:260px}
 /* No images yet: all the room is the editor's. */
 #main:has(.stage.empty) :is(.stagewrap,.split){display:none}
-#main:has(.stage.empty) .editor{flex:1 0 280px;padding-top:12px}
+#main:has(.stage.empty) .editor{flex:1 0 260px;padding-top:12px}
+/* Ask AI, the text and Generate: a box each, and its buttons at its right, all in one column
+   of the same width, so that the boxes line up too. */
+.actcol{flex:none;width:118px;display:flex;flex-direction:column;gap:6px}
+
+.edrow{position:relative;display:flex;gap:8px;flex:1 1 0;min-height:134px}
+.edtools button{white-space:nowrap}
+.editor:not(:has(.edstatus.dirty)) :is(#savebtn,#showbtn),.editor:has(.edstatus.first) #showbtn{visibility:hidden}
+/* A chevron: what it opens grows up; open, it points down. */
+.chev .ico{stroke-width:1.5;transition:rotate .15s}.chev[aria-expanded=true] .ico{rotate:180deg}
+/* The same field over everything but the history (app.js); what it covers is hidden. */
+.fullpage .app :is(.left,.mid,main,.foldbtn){visibility:hidden}
+.fullpage .app .editor{position:fixed;inset:0 var(--stripw,236px) 0 0;z-index:3;padding:14px max(18px,(100vw - var(--stripw,236px) - 900px)/2);background:var(--win)}
+.fullpage .app:not(:has(#diff .difftext)) .editor{visibility:visible}
 .ed{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:10px 12px;
   font-size:14px;line-height:1.55;resize:none;width:100%;tab-size:4;flex:1 1 0;min-height:60px}
-.edstatus{color:var(--ink3);font-size:12px}.edstatus b{color:var(--warn);font-weight:500}
-.edstatus:not(.dirty)~button,.edstatus.first~#showbtn{display:none}
+.edstatus{display:none}
+/* In the top right corner of the text, beside its scrollbar; the text starts below it (its padding,
+   always, so that nothing moves when the notice comes). */
+.edstatus.dirty{display:block;position:absolute;right:146px;top:2px;z-index:1;padding:0 6px;border-radius:6px;background:var(--input);font-size:12px;line-height:17px;pointer-events:none}
+.edrow .ed{padding-top:20px}
+.edstatus b{color:var(--warn);font-weight:500}
 button:disabled{opacity:.45;cursor:default;filter:none}
 
-/* diff */
-.diffpane:empty{display:none}
-.diffpane{flex:none;margin:4px 18px 0;border:1px solid var(--sep);border-radius:8px;background:var(--side)}
-/* An open diff takes the image's place above the divider (× brings the
-   image back); with the image hidden it gets the divider back. */
-#main:has(#diff .difftext) .stagewrap{display:none}
-#main:has(#diff .difftext) .diffpane{flex:1 1 0;min-height:120px;display:flex;flex-direction:column;margin-top:12px}
-#main:has(#diff .difftext) .diffpane .difftext{flex:1 1 0;max-height:none}
-.noimg #main:has(#diff .difftext) .split,#main:has(.stage.empty):has(#diff .difftext) .split{display:grid}
-.noimg #main:has(#diff .difftext) .editor,#main:has(.stage.empty):has(#diff .difftext) .editor{flex:0 1 min(var(--edh,400px),calc(100% - 220px))}
-.diffhead{display:flex;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--sep);font-size:12px;color:var(--ink2)}
+/* The page of a revision covers everything but the history. What is under it is hidden, so no key gets there. */
+.revpage:empty{display:none}
+.revpage{position:absolute;grid-column:1/-2;inset:0;z-index:3;display:flex;flex-direction:column;background:var(--win)}
+.app:has(#diff .difftext,#again form) :is(.left,.mid,main,.foldbtn){visibility:hidden}
+.diffhead{display:flex;gap:16px;align-items:center;padding:8px 12px 0 24px;color:var(--ink2)}
+.diffhead h2{margin:0;font-size:20px;color:var(--ink);white-space:nowrap}.diffhead small{font-size:12px;font-weight:400;color:var(--acc)}
+.diffhead [hidden]{display:none}
+.revopts{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.revmade{padding:2px 24px 10px;border-bottom:1px solid var(--sep);font-size:12px;color:var(--ink2);max-height:72px;overflow:auto;flex:none}
+.revnote{color:var(--ink);white-space:pre-wrap}
 /* One of a few: radio buttons that look like one switch. */
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--ctl)}
 .seg label{position:relative;padding:2px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
@@ -300,10 +337,16 @@ button:disabled{opacity:.45;cursor:default;filter:none}
 .seg label:has(:checked){background:var(--input);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.25)}
 .seg label:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
 .seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
-.diffhead .revs{margin-left:calc(2em - 10px);white-space:nowrap}.diffhead .revs b{color:var(--ink)}
+.diffhead .revs{white-space:nowrap}
 .diffhead select{background:var(--ctl);border:0;border-radius:6px;padding:2px 4px;color:var(--ink)}
-.diffhead .close{font-size:16px;padding:0 4px}
 .difftext{padding:10px 12px;white-space:pre-wrap;font-size:14px;line-height:1.55;max-height:30vh;overflow:auto}
+.revpage .difftext{flex:1 1 0;max-height:none;padding:18px max(24px,50% - 400px) 40px;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.revpage .difftext:focus{outline:none}
+.revpage .md{white-space:normal;font-size:16px}
+.revpage .md h3{font-size:21px}.revpage .md h4{font-size:18px}.revpage .md h5{font-size:16px}
+.revpage .md :is(h3,h4,h5){margin:20px 0 8px}.revpage .md :is(p,ul,ol){margin-bottom:12px}.revpage .md>:first-child{margin-top:0}
+.revpage .md li :is(ul,ol){margin-bottom:0}
+.revpage .ws::after{content:"\200b"} /* a marked space is still a place to break the line */
 ins{background:var(--ins);text-decoration:none;border-radius:3px}
 del{background:var(--del);border-radius:3px}
 .ws{color:var(--ink3)}
@@ -322,45 +365,41 @@ del{background:var(--del);border-radius:3px}
 .ver .src{font-size:11px;color:var(--ink3)}
 .ver .why{color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ver.cur .v::after{content:" current";font-weight:400;color:var(--acc);font-size:11px}
-.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:4px 14px 10px}
+/* --thumb: the slider in the heading. Small ones are cut square, big ones show all of the image. */
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--thumb,96px),100%),1fr));gap:6px;padding:4px 14px 10px}
 .thumb{scroll-margin:84px 0 8px;position:relative;border-radius:5px;overflow:hidden;display:block}
 .thumb img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .thumb.on{outline:2px solid var(--acc);outline-offset:1px}
-/* Over the whole page thumbs are picked instead of opened. */
+/* The heading of the history: big icons, as beside the picture; below them the options of
+   the mode that is on. The narrowest column still has room for all. */
+.striphead{position:sticky;top:0;z-index:1;background:var(--side);container-type:inline-size}
+.strip .histhead:has(.hbtn){position:static;justify-content:flex-start;gap:2px;padding:4px 14px 4px 6px}
+.hbtn.hbtn{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:8px;background:none;color:var(--ink2)}
+.hbtn:hover:not(:disabled){background:var(--hov);color:var(--acc);filter:none}
+.hbtn.del:hover:not(:disabled){color:var(--err)}
+.hbtn[aria-pressed=true]{color:var(--acc)}
+.hbtn[data-select][aria-pressed=true]{background:var(--sel)}
+.hbtn[aria-pressed=true] .ico :is(.box,path:not(.pole,.tick)){fill:currentColor}.hbtn[aria-pressed=true] .tick{stroke:var(--side);stroke-width:2.6}
+.histname{padding:0 6px 0 8px}
+.strip .tilesize{flex:0 1 140px;width:0;min-width:50px;padding:0;accent-color:var(--acc)}
 .selbar{display:none}
-.wide .selbar{display:flex;gap:4px;align-items:center;margin:0 6px 6px;padding:5px 6px;border-radius:6px;background:var(--win);border:1px solid var(--sep);font-size:12px;white-space:nowrap}
-.selbar button{padding:2px 8px}
-.selbar .seln{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;min-width:0}
-.wide .thumb.on{outline:none}
-.thumb.picked img{opacity:1}
-.wide .thumb.picked{outline:3px solid var(--err);outline-offset:1px}
-/* numbered in the order a collection gets them */
-.thumb.picked::after{content:attr(data-n);position:absolute;top:4px;left:4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--err);color:var(--onerr);font-size:12px;font-weight:600;line-height:20px;text-align:center}
-.striphead{position:sticky;top:0;z-index:1;background:var(--side)}
-.colhead .widebtn{font:inherit;padding:0 6px;margin-left:-6px}
-.wideicon{display:inline-block;width:1.1em;text-align:center}
-/* Whole page (⤢): the strip covers the other columns, which stay laid out
-   underneath (hidden, so Tab skips them) and keep their scroll positions.
-   Images show uncropped; --tile is the slider's size. */
-.tilesize,.widehint{display:none}
-.wide .foldbtn,.wide .left,.wide .mid,.wide main{visibility:hidden}
-.wide .strip{position:fixed;inset:0;z-index:5;border:0}
-.wide .colhead{justify-content:flex-start;gap:8px}
-.wide .tilesize{display:block;width:180px;padding:0;accent-color:var(--acc)}
-.wide .widehint{display:block;order:-1;flex:1;color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
-.wide .selbar .sp{display:none}.wide .selbar .seln{flex:none;min-width:7em}
-.wide .selbar .seln{order:-2}
-.wide .shots{grid-template-columns:repeat(auto-fill,minmax(min(var(--tile,240px),100%),1fr));gap:10px}
-.verexp,.vertext{display:none}
-.wide .verexp{display:block;background:none;padding:0 4px;color:var(--ink2);line-height:1}
-.wide .verwrap.open .verexp{transform:rotate(90deg)}
-.wide .ver.on:not(:hover){background:none}
-.wide .verwrap.open .vertext{display:block;margin:0 14px 6px 36px;max-width:90ch;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;padding-bottom:4px}
-.wide .thumb{background:var(--ctl)}
-.wide .thumb img{object-fit:contain}
-.wide .thumb.picked img{opacity:.45}
-.wide .thumb:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
-.wide .thumb.picked:focus-visible{outline:3px solid var(--err);box-shadow:0 0 0 6px var(--acc)}
+.selecting .selbar{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-areas:"n pick . done" "acts acts acts acts";gap:4px 6px;align-items:center;padding:6px 6px 6px 14px;border-top:1px solid var(--sep);border-bottom:1px solid var(--sep);background:var(--win);white-space:nowrap}
+.selbar>button,.selpick button{height:36px;padding:0 10px}
+.seln{grid-area:n;min-width:1.4em;color:var(--ink2);font-variant-numeric:tabular-nums}.seln b{color:var(--ink)}
+.selpick{grid-area:pick;display:flex;gap:4px}.selbar>[data-seldone]{grid-area:done}
+.selacts{grid-area:acts;display:flex;gap:2px;margin-left:-8px}.selacts .del{margin-left:auto}
+@container (max-width:300px){.histname,.seln .w{display:none}}
+@container (min-width:470px){.selecting .selbar{grid-template-columns:auto auto 1fr auto;grid-template-areas:"n pick acts done"}.selacts{margin-left:6px}.selacts .del{margin-left:12px}}
+/* While selecting: an empty circle on every image, the number of its pick in it, in the
+   order a collection gets them. The image shown keeps its own frame. */
+.selecting #strip .thumb::after{content:attr(data-n);box-sizing:border-box;position:absolute;top:6px;left:6px;min-width:24px;height:24px;padding:0 5px;border:2px solid #fff;border-radius:12px;background:rgb(0 0 0/.35);box-shadow:0 0 2px #000;color:var(--onerr);font-size:12px;font-weight:600;line-height:20px;text-align:center}
+.selecting #strip .thumb.picked::after{background:var(--err)}
+.selecting #strip .thumb.picked{outline:3px solid var(--err);outline-offset:1px}
+.selecting #strip .thumb.picked.on{box-shadow:0 0 0 6px var(--acc);overflow:visible}
+.selecting .vdel,.selecting #strip .thumb .dot{display:none}.selecting #strip .thumb .basemark{top:34px}
+html:not(.selecting) .strip .thumb.on{cursor:zoom-in}html.big:not(.selecting) .strip .thumb.on{cursor:zoom-out}
+.bigthumbs .thumb{background:var(--ctl)}
+.bigthumbs .thumb img{object-fit:contain}
 .delone{display:flex;gap:16px;align-items:center;overflow-wrap:anywhere}.delone>div{display:grid;gap:6px;min-width:0}
 .delone img{width:160px;height:160px;object-fit:contain;flex:none}
 .delseed{font-size:20px}
@@ -420,6 +459,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .showbar button{background:none;font-size:20px;line-height:24px;padding:2px 10px}
 .showbar button:hover{background:rgb(255 255 255/.14)}
 .showcount{min-width:5em;text-align:center;font-variant-numeric:tabular-nums}
+.showbar [data-showdir]{font-size:inherit;white-space:nowrap}.showbar [data-showdir][hidden]{display:none}
 .showbar label{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .showbar input[type=number]{width:4.6em;padding:3px 6px}
 @media(prefers-reduced-motion:reduce){.showbar{transition:none}}
@@ -440,7 +480,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* the ad under it: always as high as three lines, so that nothing jumps */
 .ad{position:relative;flex:none;height:68px;margin:5px 8px 8px;border-radius:6px;background:linear-gradient(120deg,var(--ad1),var(--ad2));color:var(--ad3);
   font-size:13px;font-weight:700;line-height:17px;text-align:center;text-wrap:balance}
-/* A line above it, and room for its labels, which stick out at the top: with many
+/* A line above it, and room for its label, which sticks out at the top: with many
    folders it comes right under "+ Add folder". */
 .left>.siderow:has(+.ad:not([hidden])){position:relative;margin-bottom:21px}
 .left>.siderow:has(+.ad:not([hidden]))::after{content:"";position:absolute;left:-6px;right:-6px;bottom:-9px;border-top:1px solid var(--sep)}
@@ -455,10 +495,8 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .ad[data-look="6"]{--ad1:#00e5ff;--ad2:#7dffcb;--ad3:#5a0060}
 /* clips the effects, but not the sticker */
 .ad>a{display:grid;color:inherit;text-decoration:none;place-items:center;height:100%;padding:7px 20px 0;overflow:hidden}
-.ad::before{content:"Ads";position:absolute;z-index:1;top:-6px;left:-5px;padding:0 6px;border-radius:3px;background:#ffd23f;color:#2b2400;box-shadow:0 0 0 1.5px #fff,0 2px 5px rgb(0 0 0/.5);
-  font-size:10px;font-style:normal;font-weight:700;line-height:15px;transform:rotate(-14deg);pointer-events:none}
-.ad::after{content:"Sloppator!";position:absolute;z-index:1;top:-9px;left:31px;padding:0 6px;border-radius:3px;background:#2f6b00;color:#fff;box-shadow:0 0 0 1.5px #fff,0 2px 5px rgb(0 0 0/.5);
-  font-size:10px;font-weight:700;line-height:15px;transform:rotate(4deg);pointer-events:none}
+.ad::before{content:"Ads by Sloppator";position:absolute;z-index:1;top:-8px;left:8px;padding:0 6px;border-radius:3px;background:#2f6b00;color:#fff;box-shadow:0 0 0 1.5px #fff,0 2px 5px rgb(0 0 0/.5);
+  font-size:10px;font-style:normal;font-weight:700;line-height:15px;pointer-events:none}
 .ad button{position:absolute;top:2px;right:2px;width:18px;height:18px;padding:0;background:none;color:inherit;line-height:16px;opacity:.75}
 .ad button:hover{opacity:1}
 .statusbtn.idle{background:none;border-color:transparent;color:var(--ink3)}
@@ -501,22 +539,33 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 @media(prefers-reduced-motion:reduce){.statusbtn .qleft :is(.turn,.sand,.stream,.hang){animation:none}}
 
 /* generate controls */
-.genbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--sep);border-radius:8px}
+.genrow{display:flex;gap:8px;align-items:flex-end;flex:0 1 auto;min-height:0;max-height:65%}
+.genbar{display:flex;flex-direction:column;gap:4px;flex:1 1 0;min-width:0;max-height:100%;padding:4px 6px 8px 10px;border:1px solid var(--sep);border-radius:8px}
+#genbtn,.bigbtn{min-height:52px;padding:6px 10px;border-radius:8px;font-size:15px;font-weight:600}
 .genbar select{background:var(--ctl);border:0;border-radius:6px;padding:4px 6px}
 .genbar input{padding:4px 8px}
-.gogroup{display:inline-flex;gap:8px;align-items:center;margin-left:auto}
 #genrev:empty{display:none}
 /* The × shows only while there is a seed to clear. */
 .seedbox{position:relative;display:inline-flex}.genbar .seedbox input{padding-right:26px}
 .seedbox button{position:absolute;right:4px;top:50%;translate:0 -50%;width:18px;height:18px;padding:0;border-radius:50%;line-height:16px;color:var(--ink2)}
 .seedbox input:placeholder-shown+button{display:none}
-/* "Advanced": a row of its own under the model's; .adv on <html> opens it */
-.advbtn{margin-left:auto}
-.advrow{display:none;flex-basis:100%;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--ink2)}
+/* Open, they are as high as they need: the text gives the room, down to five lines, then the picture. */
+.adv:not(.fullpage) .editor{flex:0 0 auto;min-height:min(var(--edh,400px),calc(100% - 240px));max-height:calc(100% - 240px)}
+.adv .genrow{max-height:none}
+/* Settings of the next images, over the model's row; .adv on <html> opens them, closed they are one line. */
+.runadv{display:contents}
+.advrow{display:none;flex:0 1 auto;min-height:0;overflow:auto;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:2px;font-size:12px;color:var(--ink2)}
 .adv .advrow{display:flex}.advrow label{display:flex;gap:6px;align-items:center}
+.advsum{flex:none;display:flex;gap:6px;align-items:center;height:26px;font-size:12px}
+.advlist{flex:0 1 auto;min-width:0;padding:0;background:none;color:var(--ink2);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.advlist:hover{color:var(--acc);filter:none}
+.advlist b{color:var(--ink)}
+.advsum .chev{height:30px}
 .advlora{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .advneg{flex:1 1 16em;white-space:nowrap}.advneg input{flex:1;min-width:0}
-.gorow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+/* One line; what tells about it goes above, so that the line and Generate stay in the corner. */
+.runrow{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+.runrow .gconfig{flex:1 1 80px;min-width:0;max-width:15em}.runrow .seedbox{flex:1 1 72px;max-width:15em;min-width:0}.runrow .seedbox input{width:100%;min-width:0}
+.runrow .gcustom{width:84px}.runrow .gsize:has(+.gcustom:not([hidden])){width:24px} /* only its arrow: the field says the size */
 .runcfg{display:contents}.genbar .gconfig{max-width:15em;text-overflow:ellipsis}
 .meta button{white-space:nowrap}
 
@@ -542,8 +591,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .stopjob{position:absolute;top:3px;right:3px;width:40px;height:40px;padding:0;border-radius:50%;line-height:38px;font-size:22px;background:var(--ctl);color:var(--ink);opacity:.5}
 .stopjob:is(:hover,:focus-visible){opacity:1}.stopjob:hover{background:var(--err);color:var(--onerr);filter:none}
 
-/* redraw dialog: models, size, what to play for, then the text the image was
-   made from (read only) */
+/* make again: models and size; a text to read only */
 dialog:has(.rotext,.changes){width:min(860px,94vw)}
 .sizebox{display:flex;gap:8px}.sizebox select{width:260px}.sizebox .gcustom:not([hidden]){display:flex;gap:6px;align-items:center}.sizebox input{width:90px}
 /* tokens: a field with the chosen things as pills, and a list to add more */
@@ -555,19 +603,28 @@ dialog:has(.rotext,.changes){width:min(860px,94vw)}
 .dlgform .tokens input[type=text]{flex:1 1 130px;min-width:0;border:0;outline:0;background:none;padding:4px}
 .tokens ul{position:absolute;left:-1px;right:-1px;top:calc(100% + 4px);z-index:5;margin:0;padding:4px;list-style:none;max-height:240px;overflow:auto;border:1px solid var(--sep);border-radius:8px;background:var(--win);box-shadow:0 8px 24px rgb(0 0 0/.25)}
 .tokens li{padding:6px 10px;border-radius:6px;color:var(--ink);font-size:13px;cursor:pointer}.tokens li.on{background:var(--ctl)}.tokens li:not([role]){color:var(--ink2);cursor:default}
-/* the kinds of variation, as cards to click */
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-.dlgform .card{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:2px solid var(--sep);border-radius:12px;background:var(--input);cursor:pointer;position:relative;transition:transform .12s,border-color .12s}
-.card input{position:absolute;opacity:0;pointer-events:none}
-.card .pic{font-size:26px;line-height:34px}.card b{color:var(--ink);font-size:15px}
-.card .est{margin-top:auto;padding-top:6px;color:var(--ink);font-size:13px;min-height:26px}
-.card:hover{border-color:var(--acc);transform:translateY(-2px)}
-.card.hot b{color:var(--acc)}
-.card:has(:checked){border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-.card:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
-.lottery .rotext{max-height:24vh}.rotext.json{max-height:60vh;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:pre;overflow-wrap:normal}
+/* the kinds of variation: a row each, what it makes at the right */
+.kinds{display:grid;gap:6px}
+.dlgform .kinds label{display:grid;grid-template-columns:auto auto 1fr;gap:2px 8px;align-items:center;padding:8px 12px;border:1px solid var(--sep);border-radius:8px;background:var(--input);cursor:pointer}
+.kinds input{margin:0}.kinds b{color:var(--ink);font-size:14px}.kinds .est{text-align:right;color:var(--ink);font-size:13px}.kinds .what{grid-column:2/-1}
+.kinds label:hover,.kinds label:has(:checked){border-color:var(--acc)}.kinds label:has(:checked){box-shadow:0 0 0 1px var(--acc)}
+/* Make again: the picture, small as it is in the history too, its details and text at the left; the settings at the
+   right, their button always in the corner. The left side gives way first. */
+.againform{display:flex;flex-direction:column;flex:1;min-height:0;margin:0}
+.againform .diffhead{padding-bottom:8px;border-bottom:1px solid var(--sep);flex:none}
+.againbody{flex:1;min-height:0;display:grid;grid-template-columns:clamp(250px,100% - 620px,420px) minmax(0,1fr)}
+.againpic{container-type:inline-size;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;padding:16px 12px 16px 24px;font-size:12px}
+.againpic>*{flex:none}.againpic>img{align-self:flex-start;max-width:100%;max-height:200px;border-radius:6px}
+.againpic .rotext{max-height:none}
+@container(max-width:280px){.againpic .infolist{grid-template-columns:1fr;gap:0}.againpic .infolist dd{margin-bottom:6px}}
+.againset{display:flex;flex-direction:column;min-height:0}
+.againset .dlgform{max-width:760px;flex:1 1 0;min-height:0;overflow:auto;align-content:start;gap:16px;padding:16px 24px}.againset .plain{gap:14px}.againset .hint{padding:0}.againset textarea{background:var(--input);border:1px solid var(--sep);border-radius:8px;padding:6px 8px;color:var(--ink);font:inherit;font-size:13px}
+.againset .btns{flex:none;gap:14px;padding:12px 24px 16px;border-top:1px solid var(--sep)}.againset .go{padding:12px 28px;font-size:15px}
+.rotext.json{max-height:60vh;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:pre;overflow-wrap:normal}
 .vary input:not([type=checkbox]){width:60px;padding:3px 6px}.rloras{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.rloras label{display:flex;gap:6px;align-items:center}.rloras .lspread{flex-basis:100%;display:flex;gap:4px;align-items:center}
+.againset .rloras{gap:8px}.againset .rloras>:is(span,label){flex:0 0 100%}
+.againset .rloras>label{justify-content:space-between;overflow-wrap:anywhere}.againset .rloras>label input{flex:none;width:90px}
+.againset .lspread{flex-wrap:wrap}.againset .lspread .chk{white-space:nowrap}.againset .lspread .hint{flex-basis:100%}.againset .chk input{flex:none}
 .dlgform .chk{display:flex;gap:6px;color:var(--ink);font-size:13px}
 .ro{display:grid;gap:4px;color:var(--ink2);font-size:12px;min-width:0}
 .copyfield{position:fixed;opacity:0}
@@ -595,15 +652,22 @@ dialog:has(.queue){width:min(680px,94vw)}
 
 /* AI bar, right above the editor */
 .aibar{display:grid;gap:6px}
-.aiask,.aiwork,.aihead{display:flex;gap:6px;align-items:center}
+.aiask{display:flex;gap:6px;align-items:center}
 .spark{flex:none}
-.aiask{align-items:flex-start}.aiask .spark{line-height:28px}
+.aiask{align-items:flex-start;gap:8px;position:relative}.aiask .spark{position:absolute;left:9px;z-index:1;line-height:30px;pointer-events:none}
+.aiask .actcol{flex-direction:row;gap:4px}.aiask .kebab{line-height:28px;padding-block:0}.askbtn{flex:1}
 /* The box has the border, so that the × is beside a long text's scrollbar. */
 .askbox{flex:1;min-width:0;display:flex;position:relative;padding-right:26px;border:1px solid var(--sep);border-radius:6px;background:var(--input)}
 .askbox:has(.aireq:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
-.askbox .aireq{flex:1;min-width:0;resize:none;line-height:1.4;padding:4px 8px;border:0;outline:0;background:none}
+.askbox .aireq{flex:1;min-width:0;resize:none;line-height:1.4;padding:4px 8px 4px 32px;border:0;outline:0;background:none}
 .askbox button{position:absolute;right:4px;top:5px;width:18px;height:18px;padding:0;border-radius:50%;line-height:16px;color:var(--ink2)}
 .askbox .aireq:placeholder-shown+button{display:none}
+/* What it suggests, over the text below. */
+#asksug{position:absolute;left:-1px;right:-1px;top:calc(100% + 4px);z-index:6;display:grid;max-height:45vh;overflow:auto;padding:4px;border:1px solid var(--acc);border-radius:8px;background:var(--win);box-shadow:0 4px 24px rgb(0 0 0/.3)}
+#asksug[hidden]{display:none}
+#asksug button{position:static;width:auto;height:auto;display:flex;gap:12px;align-items:baseline;padding:6px 8px 6px 28px;border-radius:5px;background:none;color:var(--ink);line-height:1.4;text-align:left}
+#asksug button:is(:hover,[aria-selected=true]){background:var(--ai);filter:none}#asksug [aria-selected=true]{box-shadow:inset 3px 0 var(--aimark)}
+#asksug .q{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aifile{display:flex;gap:14px;align-items:center;justify-content:center;cursor:pointer;padding:26px 18px;
   border:2px dashed var(--sep);border-radius:10px;color:var(--ink2);text-align:left;line-height:1.5}
 /* Only for a new prompt: gone with the first text or revision, without waiting
@@ -614,25 +678,62 @@ dialog:has(.queue){width:min(680px,94vw)}
 .aifile:hover{background:var(--hov);border-color:var(--ink2)}
 .dropping .aifile{border-color:var(--acc);background:var(--hov)}
 .aibar.dropping:not(:has(.aifile)){outline:2px dashed var(--acc);outline-offset:3px;border-radius:6px}
-.aiwork .st{font-weight:500}.aiwork small{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.aiwork .x{background:none;padding:0 4px;color:var(--ink2)}
-.aipartial{color:var(--ink2);font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:30vh;overflow:auto;padding:8px 12px;border:1px dashed var(--sep);border-radius:8px;background:var(--ai)}
+/* A question that waits, or its answer that is ready, in the place of the Ask field. */
+.aislot{display:flex;gap:8px;align-items:center}
+.ailine{flex:1;min-width:0;display:flex;gap:10px;align-items:center;height:30px;padding:0 10px;border:1px solid var(--sep);border-radius:6px;background:var(--ai)}
+.ready .ailine{border-color:var(--acc)}
+.ailine .q{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ailine .st{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2);font-size:12px}.ready .st{color:var(--ink);font-weight:600}
+.aislot .actcol{flex-direction:row;gap:4px}
+.aidrop{flex:none;width:24px;padding:0;background:none;color:var(--ink2);font-size:17px}
 .ainone{padding:8px 12px;border:1px solid var(--sep);border-left:5px solid var(--acc);border-radius:8px;background:var(--hov)}
 .aierr{color:var(--err);font-size:12px}
-.aihead button{flex:none;white-space:nowrap}
-.aihead .t{min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.aiwarn{font-size:12px;color:var(--warn);display:flex;gap:8px;align-items:center}
-/* A proposal takes the place of the textarea and its Save/Cancel line until
-   accepted or discarded; Generate is off meanwhile (app.js). */
-.editor:has(.aiprop) .aibar{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
-.aiprop{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px}
-.aidiff{background:var(--ai);border:1px solid var(--acc);border-radius:8px;flex:1 1 0;min-height:60px;max-height:none}
+.aiwarn{font-size:12px;color:var(--warn)}
+/* A quick look at the answer, or at what is written of it: slides up from its line over the
+   picture, or down where there is more room (.down); --peekh: the room, from app.js. */
+.aibar{position:relative}
+.aislot .chev{flex:none;margin-right:-8px;height:28px}.aislot .chev .ico{transition:none}
+:not(.fullpage)>body .ailine:has(.chev){cursor:pointer}
+.fullpage .aislot .chev,.aidraft{display:none}
+/* One card, rounded all round, with the line as its last row (its first with .down). */
+:not(.fullpage)>body .aibar.peek :is(.aiprop,.aidraft){display:flex;gap:8px;position:absolute;left:-8px;right:-8px;bottom:-8px;max-height:calc(var(--peekh,50vh) + 38px);z-index:4;padding:7px 7px 45px;
+  border:1px solid var(--acc);border-radius:12px;background:var(--win);box-shadow:0 4px 24px rgb(0 0 0/.3)}
+:not(.fullpage)>body .aibar.peek.down :is(.aiprop,.aidraft){bottom:auto;top:-8px;padding:45px 7px 7px}
+:not(.fullpage)>body .aibar.peek .aislot{position:relative;z-index:5}
+:not(.fullpage)>body .aibar.peek :is(.ailine,.aidiff){border-color:transparent}
+.aibar.peek.sliding :is(.aiprop,.aidraft){animation:peekup .18s ease-out}.aibar.peek.down.sliding :is(.aiprop,.aidraft){animation:peekdown .18s ease-out}
+@keyframes peekup{from{clip-path:inset(calc(100% - 46px) 0 0)}to{clip-path:inset(-30px)}}
+@keyframes peekdown{from{clip-path:inset(0 0 calc(100% - 46px))}to{clip-path:inset(-30px)}}
+:not(.fullpage)>body .aiprop .actcol>:not(.bigbtn,.sp,[data-retry]){display:none}
+:not(.fullpage)>body .aibar.peek .aidiff{flex:0 1 auto;padding-top:10px}
+:not(.fullpage)>body .aibar.peek .aimain{min-height:0}
+@media(prefers-reduced-motion:reduce){.aibar.sliding :is(.aiprop,.aidraft){animation:none}}
+/* The answer on the full page: beside the text, each with its buttons at its right. The bar
+   is no box then, so that its line and the answer are parts of the editor's grid. */
+.aiprop{display:none}
+.fullpage .aiprop{display:flex;gap:8px;min-height:0;grid-column:2;grid-row:2}
+.fullpage .app .editor:has(.aiprop){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:8px 16px;padding-inline:max(18px,(100vw - var(--stripw,236px) - 1500px)/2)}
+.fullpage .editor:has(.aiprop) .aibar{display:contents}
+.fullpage .editor:has(.aiprop) :is(.aislot,.genrow){grid-column:1/-1}
+.fullpage .editor:has(.aiprop) .genrow{max-height:60vh}
+.fullpage .editor:has(.aiprop) .edrow{grid-column:1;grid-row:2}
+.fullpage .editor:has(.aiprop) .genrow{grid-row:3}
+.fullpage .aislot :is([data-review],.aidrop){display:none}
+@media(max-width:1200px){
+  .fullpage .app .editor:has(.aiprop){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,1fr) auto}
+  .fullpage .aiprop{grid-column:1}
+  .fullpage .editor:has(.aiprop) .edrow{grid-row:3}
+  .fullpage .editor:has(.aiprop) .genrow{grid-row:4}
+}
+.aimain{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.aidiff{--ins:var(--slopins);background:var(--slop);border:1px solid var(--acc);border-radius:8px;flex:1 1 0;min-height:60px;max-height:none;padding-top:20px}
+/* What was taken out is not copied with the rest. */
+.aidiff del{-webkit-user-select:none;user-select:none}
 .aidiff .ws{color:var(--ink2)}
-.editor:has(.aiprop) .ed,.editor:has(.aiprop) :is(#edstatus,#showbtn,#savebtn){display:none}
 
 /* The flag (top right), and the colour of the image model (bottom right). */
 .thumb .flag{position:absolute;top:4px;right:8px;width:22px;height:22px;border-radius:50%;background:rgb(0 0 0/.45);box-shadow:0 0 2px #000;cursor:pointer;opacity:0}
-.thumb:hover .flag,.thumb .flag.on,.wide .thumb:focus .flag{opacity:1}.bykeys .thumb:hover:not(:focus) .flag:not(.on){opacity:0}.thumb .flag:hover{background:rgb(0 0 0/.65)}
+.thumb:hover .flag,.thumb .flag.on{opacity:1}.bykeys .thumb:hover:not(:focus) .flag:not(.on){opacity:0}.thumb .flag:hover{background:rgb(0 0 0/.65)}
 .thumb .flag::after{content:"";position:absolute;inset:4px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}
 .thumb .flag.on{background:var(--acc)}.thumb .flag.on::after{background:var(--onacc)}
 
@@ -640,8 +741,14 @@ dialog:has(.queue){width:min(680px,94vw)}
 .mdot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;vertical-align:0}
 .mc-red{--mc:light-dark(#d6453d,#ff7b72)}.mc-orange{--mc:light-dark(#e07b1a,#ffa657)}.mc-yellow{--mc:light-dark(#d4b106,#f2cc60)}
 .mc-green{--mc:light-dark(#3f9a2a,#7ee787)}.mc-teal{--mc:light-dark(#1b9a8f,#56d4c7)}.mc-blue{--mc:light-dark(#2f6fd1,#79b8ff)}
-.mseed{display:block;padding:1px 3px 2px;font-size:11px;line-height:15px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.thumb:has(.mseed) .star{bottom:20px}
+/* The bar under an image: a click slides its details out. */
+.mseed{position:relative;display:block;height:28px;padding:0 18px 0 5px;font-size:11px;line-height:28px;cursor:pointer;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Big ones push the heading of their revision out of view. */
+.mrev{font-weight:600}html:not(.bigthumbs) .mrev{display:none}
+.mseed:hover,.mseed[aria-expanded=true]{background:var(--sel);color:var(--ink)}
+.mseed::after{content:"";position:absolute;right:6px;top:12px;width:7px;height:7px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg)}
+.mseed[aria-expanded=true]::after{top:8px;transform:rotate(225deg)}
+.thumb:has(.mseed) .star{bottom:30px}
 .mstrip,.mdot,.swatch:not(.none){background:var(--mc)}
 .mpill{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--mc) 28%,transparent)}
 .mc-purple{--mc:light-dark(#8a4fd6,#d2a8ff)}.mc-pink{--mc:light-dark(#d4458a,#ff9bce)}
@@ -677,6 +784,16 @@ dialog:has(.queue){width:min(680px,94vw)}
 .snote{color:var(--ink2);font-style:italic}
 .oldcopies{border-collapse:collapse;font-size:12px}.oldcopies td{padding:3px 14px 3px 0;vertical-align:top}.oldcopies .num{text-align:right;white-space:nowrap}
 .pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px}.pagehead h2{margin:0}
+/* What the AI was asked, on the page of the own requests: questions blue, answers green. */
+.asked{display:grid;gap:6px}
+.asked summary{display:flex;gap:14px;align-items:baseline;padding:7px 12px;border-radius:6px;background:var(--ai);cursor:pointer;list-style:none}
+.asked summary::-webkit-details-marker{display:none}
+.asked summary::before{content:"";flex:none;width:6px;height:6px;border:solid var(--ink2);border-width:0 1.5px 1.5px 0;rotate:-45deg}.asked [open]>summary::before{rotate:45deg}
+.asked .q{color:var(--ink);flex:1;overflow-wrap:anywhere;white-space:pre-wrap}.asked details:not([open]) .q{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asked .st{flex:none;color:var(--ink2);font-size:12px}
+.askuses{display:grid;gap:12px;padding:10px 0 14px 20px}.askuses:empty{display:none}
+.askuse{display:grid;gap:6px}.askuse p{margin:0}
+.askuse .aidiff{flex:none;min-height:0;max-height:40vh;padding-top:10px;border-color:transparent}
 .kept{display:grid;gap:0;margin:0;padding-left:20px}.kept .oldcopies{margin-top:6px}
 .oldcopies td:not(:nth-child(2)){white-space:nowrap}
 
@@ -692,9 +809,9 @@ dialog:has(.queue){width:min(680px,94vw)}
 .chatlog{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
 .chatintro{padding:0}
 .cmsg{max-width:min(760px,88%);border-radius:10px;padding:8px 12px;line-height:1.5;scroll-margin:12px}
-.cmsg.user{align-self:flex-end;background:var(--ctl)}
+.cmsg.user{align-self:flex-end;background:var(--ai)}
 .cmsg.user .ctext{white-space:pre-wrap;overflow-wrap:anywhere}
-.cmsg.assistant{align-self:flex-start;background:var(--ai)}
+.cmsg.assistant{align-self:flex-start;background:var(--slop)}
 .cmsg.hit{outline:2px solid var(--acc)}
 .cwait{color:var(--ink2)}.cwait .secs{font-variant-numeric:tabular-nums}
 .cwait .x{background:none;padding:0 4px;color:var(--ink2)}

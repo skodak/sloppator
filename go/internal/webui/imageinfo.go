@@ -15,15 +15,23 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// infoRow is one line about an image. Now is what its image model has today,
-// when that is something else.
+// infoRow is one line about an image. Now is what its image model has today, and
+// Shown what the image on the stage has, when that is something else.
 type infoRow struct {
-	Label, Value, Now string
-	Image             *infoImage // what Value begins with
+	Label, Value, Now, Shown string
+	Image                    *infoImage // what Value begins with
 }
 
 // infoImage is an image this one was made from, to open it.
-type infoImage struct{ URL, UUID, Name, Rest string }
+type infoImage struct {
+	ID                    int64
+	URL, UUID, Name, Rest string
+}
+
+// Plain is a row that tells nothing: left out where there is little room.
+func (r infoRow) Plain() bool {
+	return r.Now == "" && r.Shown == "" && (r.Value == "none" || r.Value == "model's own")
+}
 
 // sourceRow names another image. Its id is not taken again while an image made
 // from it exists: new ids are above all others.
@@ -40,7 +48,7 @@ func (s *Server) sourceRow(label string, id int64, rest string) (infoRow, error)
 	if err != nil {
 		return row, err
 	}
-	row.Image = &infoImage{URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: id}.URL(), UUID: img.UUID, Name: row.Value, Rest: rest}
+	row.Image = &infoImage{ID: id, URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: id}.URL(), UUID: img.UUID, Name: row.Value, Rest: rest}
 	row.Value += rest
 	return row, nil
 }
@@ -49,6 +57,7 @@ type infoDialog struct {
 	Image store.Image
 	Name  string // of the image model
 	Rows  []infoRow
+	Like  bool // its text describes it: a new prompt can start from it
 }
 
 // Text is all of it, to copy.
@@ -99,6 +108,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if err != nil {
 		return d, err
 	}
+	d.Like = !p.Edits() && img.Prompt != ""
 	ver, err := s.st.Version(img.VersionID)
 	if err != nil {
 		return d, err
@@ -178,6 +188,27 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	return d, nil
 }
 
+// infoCompared are the lines worth comparing between two images.
+var infoCompared = []string{"Image model", "Model", "Size", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
+
+// compareInfo fills in Shown: what the image on the stage has where it differs.
+func compareInfo(d, shown *infoDialog) {
+	for i := range d.Rows {
+		r := &d.Rows[i]
+		if !slices.Contains(infoCompared, r.Label) {
+			continue
+		}
+		for _, o := range shown.Rows {
+			if o.Label == r.Label && o.Value != r.Value {
+				r.Shown = o.Value
+				if r.Label == "Made from" { // the same prompt, another revision
+					r.Shown, _, _ = strings.Cut(o.Value, " of ")
+				}
+			}
+		}
+	}
+}
+
 func orModels(s string) string {
 	if s == "" {
 		return "model's own"
@@ -201,7 +232,28 @@ func (s *Server) handleImageInfo(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	// The image on the stage, to mark what is different; it may be gone meanwhile.
+	if with, _ := strconv.ParseInt(r.FormValue("with"), 10, 64); with > 0 && with != id {
+		if other, err := s.st.Image(with); err == nil && other.PromptID == img.PromptID {
+			o, err := s.imageInfo(other)
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			compareInfo(&d, &o)
+		}
+	}
+	// What it was made from comes first: a picture says more.
+	slices.SortStableFunc(d.Rows, func(a, b infoRow) int {
+		switch {
+		case (a.Image != nil) == (b.Image != nil):
+			return 0
+		case a.Image != nil:
+			return -1
+		}
+		return 1
+	})
 	v := s.baseView(r)
 	v.Dialog = d
-	s.render(w, http.StatusOK, "infodialog", v)
+	s.render(w, http.StatusOK, "imageinfo", v)
 }

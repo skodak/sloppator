@@ -95,9 +95,6 @@ func (j jobItem) What() string {
 		if sp.Seed != nil {
 			s += fmt.Sprintf(", seed %d", *sp.Seed)
 		}
-		if sp.Then > 0 {
-			s += fmt.Sprintf(", then %d more from each result", sp.Then)
-		}
 		return s
 	}
 	s := sp.ConfigName
@@ -358,7 +355,7 @@ func sizeFrom(r *http.Request) (string, error) {
 	size := strings.TrimSpace(r.FormValue("size"))
 	if size == "custom" {
 		size = strings.ReplaceAll(strings.TrimSpace(r.FormValue("custom")), "×", "x")
-		if size == "" { // the redraw dialog's two fields
+		if size == "" { // two fields of the panel "Make again"
 			size = strings.TrimSpace(r.FormValue("cw")) + "x" + strings.TrimSpace(r.FormValue("ch"))
 		}
 	}
@@ -368,7 +365,7 @@ func sizeFrom(r *http.Request) (string, error) {
 	return size, nil
 }
 
-// overrideFrom reads the fields of "Advanced"; nil when all are empty.
+// overrideFrom reads the settings of the next images; nil when all are empty.
 func overrideFrom(form url.Values) (*gen.Override, error) {
 	f := func(k string) string { return strings.TrimSpace(form.Get(k)) }
 	o := &gen.Override{NegativePrompt: f("negative")}
@@ -462,7 +459,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		_, err = over.Apply(preset)
 	}
 	if err != nil {
-		http.Error(w, "Advanced: "+err.Error()+".", http.StatusBadRequest)
+		http.Error(w, "Settings: "+err.Error()+".", http.StatusBadRequest)
 		return
 	}
 	spec := gen.Spec{ConfigName: cfgName, Override: over, Size: size}
@@ -510,8 +507,16 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	s.settle() // a new version, if the text changed
 	s.queued(w, len(jobs), lane)
+	if r.PostForm.Get("dropai") == "1" { // generated instead of the answer beside it
+		if err := s.dropAI(w, id, store.AskOwn, "Answer discarded."); err != nil {
+			serverError(w, err)
+			return
+		}
+		b, _ := json.Marshal(aiNote{Prompt: id})
+		s.hub.notify(event{Topic: evAI, Data: string(b)})
+	}
+	s.settle() // a new version, if the text changed
 	if alone { // the page may wait for the result, to show it
 		triggerAlso(w, "mig:await", map[string]int64{"job": ids[0]})
 	}
@@ -621,13 +626,14 @@ func numPtr(f *float64) string {
 	return num(*f)
 }
 
-// redrawDialog asks for the size and model of a redraw.
+// redrawDialog fills the panel "Make again".
 type redrawDialog struct {
 	Image    store.Image
+	Info     infoDialog    // its details, shown beside the settings
 	Guidance string        // of the image, "" = the model's own
 	W, H     string        // of the image, to start a custom size from
 	Sizes    []redrawSize  // the list, without the image's own
-	Pick     string        // what was clicked: "model" gets the focus, "lora", "settings" and "again" open Generate image
+	Pick     string        // what was clicked: "model" and "again" (the strength) get the focus, "lora" and "settings" open Generate image
 	Edit     bool          // only Generate image: an edit is not redrawn
 	Models   []replayModel // for Generate image: the image's own first
 }
@@ -714,6 +720,11 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	info, err := s.imageInfo(img)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	v := s.baseView(r)
 	iw, ih, _ := strings.Cut(img.Size, "x")
 	var sizes []redrawSize
@@ -722,12 +733,12 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 			sizes = append(sizes, redrawSize{size, !gen.SameShape(size, img.Size)})
 		}
 	}
-	v.Dialog = redrawDialog{Image: img, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick"), Edit: img.Origin == gen.Edit,
+	v.Dialog = redrawDialog{Image: img, Info: info, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick"), Edit: img.Origin == gen.Edit,
 		Models: replayModels(s.cfg(), img)}
-	s.render(w, http.StatusOK, "redrawdialog", v)
+	s.render(w, http.StatusOK, "redrawpanel", v)
 }
 
-// redrawSpecs reads the redraw dialog's form: the images to make from img at
+// redrawSpecs reads the form of the panel "Make again": the images to make from img at
 // the chosen size, one for each config (or a row of variations for each).
 func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]gen.Spec, error) {
 	size, err := sizeFrom(r)
@@ -741,17 +752,17 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 	if len(names) == 0 {
 		return nil, errors.New("Tick at least one model.")
 	}
-	// Tickets: a redraw, then redraws of its result, as often as asked. Variations: a row of sizes with the
+	// A single ticket: one redraw, at the strength asked for. Variations: a row of sizes with the
 	// image's seed, or of random seeds.
-	var specs []gen.Spec
+	specs := []gen.Spec{{Size: size}}
 	if vary == "" {
-		n := 1
-		if t := r.Form.Get("tcount"); t != "" {
-			if n, err = strconv.Atoi(t); err != nil || n < 1 || n > 20 {
-				return nil, errors.New("Take 1 to 20 tickets.")
+		if t := r.Form.Get("strength"); t != "" {
+			f, err := number(t)
+			if err != nil || f < 0.1 || f > 1 {
+				return nil, errors.New("The strength is a number from 0.1 to 1.")
 			}
+			specs[0].Strength = &f
 		}
-		specs = []gen.Spec{{Size: size, Then: n - 1}} // the others follow it, from its image
 	} else {
 		n, err := strconv.Atoi(r.Form.Get("vcount"))
 		if err != nil || n < 2 || n > 20 {
@@ -794,7 +805,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 	return out, nil
 }
 
-// generateSpecs reads the other half of the redraw dialog: the request of img from
+// generateSpecs reads the other half of the panel "Make again": the request of img from
 // scratch once more, with the same seed or new ones, and other LoRAs or settings, or
 // with another image model.
 func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.Spec, error) {
@@ -887,7 +898,7 @@ func sameGuidance(a, b *float64) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-// handleImageUpscale queues what the redraw dialog asks for: image-to-image from the
+// handleImageUpscale queues what the panel "Make again" asks for: image-to-image from the
 // stored PNG, with the image's own settings or other configs, or a regeneration.
 func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -934,14 +945,13 @@ func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.queued(w, len(jobs), lane)
-	trigger2(w, "mig:dlgclose")
-	w.WriteHeader(http.StatusNoContent)
+	w.WriteHeader(http.StatusNoContent) // the panel stays, for more
 }
 
-// estimate is what one card of the redraw dialog promises.
+// estimate is what one kind of variation in the panel "Make again" promises.
 type estimate struct{ ID, Text string }
 
-// handleRedrawEstimate answers the redraw dialog as it is filled in: how many
+// handleRedrawEstimate answers the panel "Make again" as it is filled in: how many
 // images each card makes and how long that took before.
 func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -976,7 +986,6 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		var total time.Duration
-		count := 0
 		known := true
 		for _, sp := range specs {
 			ts, ok := earlier[sp.ConfigName]
@@ -1004,10 +1013,9 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 				d = time.Duration(float64(d) * strength)
 			}
 			known = known && ok
-			total += d * time.Duration(sp.Then+1) // the tickets that follow it
-			count += sp.Then + 1
+			total += d
 		}
-		e.Text = promise(count, total, known)
+		e.Text = promise(len(specs), total, known)
 		out = append(out, e)
 	}
 	{ // from scratch, all the steps, unless it was a redraw itself

@@ -39,11 +39,12 @@
   {{else if .Prompt}}
     {{template "promptbar" .}}
     {{template "stage" .}}
-    {{template "diff" .}}
     <div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-split
       title="Drag to share the height between image and editor (double-click: default)"></div>
     <div class="editor">
       {{template "aibar" .}}
+      <div class="edrow">
+      {{template "edstatus" .}}
       {{/* The newline after <textarea> protects a leading newline of the
            text (the HTML parser drops one). hx-preserve plus the per-prompt
            id keep the field and its undo stack through every swap. */}}
@@ -53,32 +54,52 @@
         spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
         placeholder="{{if .Prompt.Edits}}What to change, such as: remove the extra hand on the left. Keep everything else.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}">
 {{.EditorText}}</textarea>
-      <div class="genbar" id="genctl">
-        {{template "runcfg" .}}
-        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="random seeds" size="14" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one image per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
-        <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
-        {{template "runadv" .}}
-        <div class="gorow">
-        {{template "edstatus" .}}
-        {{/* Shown only with unsaved changes (app.css), Show changes only
-             when there is a revision to compare with. Outside the status line,
-             so that an autosave cannot swap them away under a click. */}}
-        <button type="button" id="showbtn" hx-post="/dlg/prompt/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
-          hx-target="#dlgbody" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
+      {{/* What can be done with the text. The first two show only
+           with unsaved changes (app.css), each in its own place. Outside the status line,
+           so that an autosave cannot swap them away under a click. */}}
+      <div class="edtools actcol">
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
           hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Edits}}Request edit{{else}}Generate{{end}} does it too.">Save changes</button>
-        <span class="gogroup"><label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
+        <button type="button" id="showbtn" hx-post="/dlg/prompt/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
+          hx-target="#dlgbody" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
+        <span class="sp"></span>
+        <button type="button" data-fullpage aria-pressed="false" title="The text over everything but the history (Esc goes back)">Full page</button>
+      </div>
+      </div>
+      <div class="genrow">
+      <div class="genbar" id="genctl">
+        {{template "runadv" .}}
+        <div class="runrow">
+        {{template "runcfg" .}}
+        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="any seed" size="9" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one image per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
+        <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+        <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
         {{template "genrev" .}}
-        <button type="button" class="go" id="genbtn" data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button></span>
         </div>
+      </div>
+      <div class="actcol">
+        <button type="button" class="go" id="genbtn" data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button>
+      </div>
       </div>
     </div>
   {{else}}
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{template "strip" .}}{{end}}
+  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{template "strip" .}}
+  {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Make again"></div>{{end}}
+  {{/* Outside the history, which is replaced at any moment. */}}
+  <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit
+    title="Drag to share the width between prompt and history (double-click: default)"></div>
+  {{/* The details of an image: one sheet for the history and the stage, placed by app.js. */}}
+  <div id="imginfo" class="imginfo" role="region" aria-label="Details of the image" hidden></div>
+  {{/* Over the big picture only. */}}
+  <div class="zoombar" role="group" aria-label="Zoom">
+    <button type="button" class="hbtn" data-zoom="in" title="Zoom in (+)" aria-label="Zoom in">{{template "ico-zoomin"}}</button>
+    <button type="button" class="hbtn" data-zoom="out" title="Zoom out (-)" aria-label="Zoom out">{{template "ico-zoomout"}}</button>
+    <button type="button" class="hbtn" data-zoom="fit" title="Fit the whole picture (0)" aria-label="Fit the whole picture">{{template "ico-fit"}}</button>
+  </div>{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}
@@ -88,6 +109,7 @@
     <button type="button" data-showstep="-1" title="Previous (←)" aria-label="Previous">‹</button>
     <span class="showcount" aria-live="polite"></span>
     <button type="button" data-showstep="1" title="Next (Space, →)" aria-label="Next">›</button>
+    <button type="button" data-showdir title="The way Space and auto-advance go: click to turn round (D)"></button>
     <label title="Go on by itself, and start over at the end (A)"><input type="checkbox" id="showauto"> Auto-advance every</label>
     <label><input type="number" id="showsecs" min="1" max="600" step="1" value="5" aria-label="Seconds per image"> s</label>
     <button type="button" data-showfull title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>

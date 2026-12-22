@@ -19,7 +19,7 @@
   <label class="aifile"><span class="big">🖼️</span>
     <span><b>Drop photos here</b> <small>or click to choose, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata.</small></span>
     <input type="file" accept="image/*" multiple data-aifile hidden></label>
-  <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Picture size" title="Picture size (+ and -)">
+  <input type="range" class="tilesize" data-tiles="#archive .ctiles" data-size="tile" data-least="140" aria-label="Picture size" title="Picture size (+ and -)">
 </div>{{end}}
 
 {{define "archive"}}<div id="archive" class="cpage" hx-get="/col/archive" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>

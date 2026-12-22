@@ -111,7 +111,7 @@
 {{/* The queue page, beside the folders in place of all to their right. */}}
 {{define "qpage"}}<div id="qpage" class="setpage" hx-get="/col/qpage?queue" hx-trigger="mig:queue from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
   <div class="pagehead"><h2>Queue</h2>
-    {{if .Queue.Recent}}<button type="button" hx-post="/queue/history/clear" hx-swap="none" title="Forget the finished jobs listed under Recent, with what was asked of AI; images and prompts stay">Clear history</button>{{end}}</div>
+    {{if .Queue.Recent}}<button type="button" hx-post="/queue/history/clear" hx-swap="none" title="Forget the finished jobs listed under Recent; images and prompts stay, and what AI was asked, on the page My AI requests">Clear history</button>{{end}}</div>
   {{template "queuelist" .}}
   {{if .Queue.Total}}<div class="btns">
     <button type="button" class="danger" hx-post="/queue/clear" hx-swap="none" title="Cancel every waiting job; the running one goes on (Stop it above)">Cancel all waiting</button>

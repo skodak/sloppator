@@ -53,6 +53,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts", s.handlePromptNew)
 	p("POST /prompts/{id}/start", s.handlePromptStart)
 	p("POST /images/{id}/edit", s.handleImageEdit)
+	p("POST /images/{id}/like", s.handleImageLike)
 	p("POST /images/{id}/base", s.handleImageBase)
 	p("POST /prompts/{id}", s.handlePromptUpdate)
 	p("POST /prompts/{id}/config", s.handlePromptConfig)
@@ -76,11 +77,17 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/model/delete", s.handleModelDeleteDialog)
 	p("POST /settings/model/delete", s.handleModelDelete)
 	p("POST /requests", s.handleRequestsSave)
+	p("GET /asked/{id}", s.handleAskUses)
+	p("POST /asked/{id}/save", s.handleAskSave)
+	p("GET /dlg/asked/{id}/delete", s.handleAskDeleteDialog)
+	p("POST /asked/{id}/delete", s.handleAskDelete)
 	p("POST /prompts/{id}/ai/ask", s.handleAIAsk)
+	p("GET /prompts/{id}/ai/suggest", s.handleAskSuggest)
 	p("POST /prompts/{id}/ai/describe", s.handleAIDescribe)
 	p("POST /prompts/{id}/ai/accept", s.handleAIAccept)
 	p("POST /prompts/{id}/ai/discard", s.handleAIDiscard)
 	p("POST /prompts/{id}/ai/retry", s.handleAIRetry)
+	p("POST /prompts/{id}/ai/restore", s.handleAIRestore)
 	p("GET /dlg/prompt/{id}/move", s.handlePromptMoveDialog)
 	p("POST /prompts/{id}/move", s.handlePromptMove)
 	p("POST /prompts/{id}/copy", s.handlePromptCopy)
@@ -153,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/qpage", s.pagePart("qpage"))
 	p("POST /images/{id}/flag", s.handleImageFlag)
 	p("POST /flags/move", s.handleFlagMove)
+	p("POST /flags/set", s.handleFlagsSet)
 	p("GET /dlg/flags/remake", s.handleFlagsRemakeDialog)
 	p("POST /flags/remake", s.handleFlagsRemake)
 	p("POST /flags/clear", s.handleFlagsClear)
@@ -191,8 +199,9 @@ type sel struct {
 	Collection            int64  // shown instead of a prompt
 	Archive               int64  // the same
 	From                  int64  // the prompt beside a collection, to take images from
-	Diff, To              int64  // versions compared; To 0 = the current one, also after a save
-	View                  string // how the comparison shows: "" ignores whitespace
+	Diff, To              int64  // the revision whose page is open, and the one it is compared with (0: see revisionPage)
+	View                  string // what that page shows: a view… below, "" = what it begins with
+	Spaces                bool   // its changes also show spaces and line breaks
 	Settings              string // a page of Settings (settings.go), shown instead of all that
 	Model                 string // the image model of setModel
 	Queue, Flagged        bool   // the queue page or the Flagged one (flags.go), shown instead of all that
@@ -203,8 +212,9 @@ type sel struct {
 }
 
 const (
-	viewExact = "exact"
-	viewText  = "text" // no comparison, just the text of Diff
+	viewRead    = "read" // the text with its headings and lists
+	viewRaw     = "raw"  // the text as it is
+	viewChanges = "changes"
 )
 
 func parseSel(q url.Values) sel {
@@ -230,7 +240,14 @@ func parseSel(q url.Values) sel {
 	if q.Has("chats") || q.Has("chat") {
 		return sel{Chats: true, Chat: id("chat")}
 	}
-	return sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), From: id("from"), Diff: id("diff"), To: id("to")}
+	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), From: id("from"), Diff: id("diff")}
+	if s.Diff != 0 {
+		s.To, s.Spaces = id("to"), q.Get("spaces") != ""
+		if v := q.Get("view"); v == viewRead || v == viewRaw || v == viewChanges {
+			s.View = v
+		}
+	}
+	return s
 }
 
 // Query renders the selection back as a query string; the With* helpers
@@ -252,6 +269,12 @@ func (s sel) Query() template.URL {
 	set("from", s.From)
 	set("diff", s.Diff)
 	set("to", s.To)
+	if s.View != "" {
+		q.Set("view", s.View)
+	}
+	if s.Spaces {
+		q.Set("spaces", "1")
+	}
 	if s.Settings != "" {
 		q.Set("settings", s.Settings)
 	}
@@ -281,24 +304,8 @@ func (s sel) URL() string { return "/?" + string(s.Query()) }
 
 func (s sel) WithImage(id int64) sel { s.Image = id; return s }
 
-// WithDiff compares another version. The version it is compared with is in the
-// select over the comparison, which the links in the history include.
-func (s sel) WithDiff(id int64) sel { s.Diff, s.To = id, 0; return s }
-
-// diffMode is the view chosen over a comparison. It is not in the URL: a cookie
-// keeps it until the browser closes.
-func (s *Server) diffMode(r *http.Request) string {
-	v := r.URL.Query().Get("view")
-	if !r.URL.Query().Has("view") {
-		if c, err := r.Cookie(s.cookie(viewCookie)); err == nil {
-			v = c.Value
-		}
-	}
-	if v != viewExact && v != viewText {
-		return ""
-	}
-	return v
-}
+// WithDiff opens the page of a revision, in the view it begins with.
+func (s sel) WithDiff(id int64) sel { s.Diff, s.To, s.View, s.Spaces = id, 0, "", false; return s }
 
 // view is what every template gets.
 type view struct {
@@ -375,17 +382,61 @@ type versionItem struct {
 	Images         []store.Image
 }
 
+// diffView is the page of a revision.
 type diffView struct {
-	From, To store.Version
-	HTML     template.HTML
-	Empty    bool // nothing shown in this mode
+	versionItem
+	To         *store.Version // compared with; nil when it is the only one
+	View       string         // viewRead, viewRaw or viewChanges
+	HTML       template.HTML  // of viewRead and viewChanges
+	Same       bool           // viewChanges: the texts are equal
+	OnlySpaces bool           // viewChanges: only whitespace differs, so it is marked anyway
+}
+
+// revisionPage fills the page of the revision v.Sel.Diff. An older one begins with its
+// changes up to the current one, the current one with its text; its changes are those
+// since the one before, unless another is chosen. They always read from old to new.
+func (v *view) revisionPage() {
+	revs := v.Texts()
+	at := func(id int64) int { return slices.IndexFunc(revs, func(it versionItem) bool { return it.ID == id }) }
+	i := at(v.Sel.Diff)
+	if i < 0 {
+		v.Sel = v.Sel.WithDiff(0)
+		return
+	}
+	d := &diffView{versionItem: revs[i], View: v.Sel.View}
+	to := at(v.Sel.To)
+	if to < 0 || to == i {
+		v.Sel.To, to = 0, 0
+		if i == 0 {
+			to = 1
+		}
+	}
+	if to < len(revs) {
+		d.To = &revs[to].Version
+	}
+	if d.View == "" && !d.Current {
+		d.View = viewChanges
+	}
+	if d.View == "" || d.View == viewChanges && d.To == nil {
+		d.View = viewRead
+	}
+	switch d.View {
+	case viewRead:
+		d.HTML = promptMarkdown(d.Text)
+	case viewChanges:
+		a, b := d.Text, d.To.Text
+		if d.Number > d.To.Number {
+			a, b = b, a
+		}
+		d.Same = a == b
+		d.OnlySpaces = !d.Same && sameWords(a, b)
+		d.HTML = diffHTML(a, b, v.Sel.Spaces || d.OnlySpaces)
+	}
+	v.Diff = d
 }
 
 func (s *Server) baseView(r *http.Request) view {
 	v := view{Version: s.version, Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
-	if v.Sel.Diff != 0 {
-		v.Sel.View = s.diffMode(r)
-	}
 	v.Colors = map[string]string{}
 	for name, p := range s.cfg().Configs {
 		v.Configs = append(v.Configs, name)
@@ -537,25 +588,7 @@ func (s *Server) promptView(v *view) error {
 			v.Image = &images[0]
 		}
 	}
-	byID := func(id int64) *store.Version { // not the start of an edit: it has no text
-		if i := slices.IndexFunc(versions, func(ver store.Version) bool { return ver.ID == id && ver.Number > 0 }); i >= 0 {
-			return &versions[i]
-		}
-		return nil
-	}
-	if from, to := byID(v.Sel.Diff), byID(v.Sel.To); from != nil {
-		if to == nil || to.ID == v.Current.ID {
-			v.Sel.To, to = 0, v.Current
-		}
-		if from != to || v.Sel.To != 0 { // the current one with itself: nothing to see
-			d := &diffView{From: *from, To: *to, HTML: diffHTML(from.Text, to.Text, v.Sel.View == viewExact)}
-			d.Empty = from.Text == to.Text || (v.Sel.View != viewExact && sameWords(from.Text, to.Text))
-			v.Diff = d
-		}
-	}
-	if v.Diff == nil {
-		v.Sel.Diff, v.Sel.To = 0, 0
-	}
+	v.revisionPage()
 	cfgName, err := s.effectiveConfig(*p)
 	if err != nil {
 		return err
@@ -720,12 +753,8 @@ func (s *Server) section(name string) http.HandlerFunc {
 		if name == "stage" && !auto && s.markShown(v) {
 			defer s.settle()
 		}
-		// Which versions are compared is known only here (WithDiff). Not when
-		// the comparison refreshes itself: that is no step to go back to.
-		if name == "diff" && r.URL.Query().Has("view") {
-			http.SetCookie(w, &http.Cookie{Name: s.cookie(viewCookie), Value: s.diffMode(r), Path: "/",
-				HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		}
+		// What the page of a revision shows is known only here. Not when
+		// it refreshes itself: that is no step to go back to.
 		if name == "diff" && r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Trigger") != "diff" {
 			w.Header().Set("HX-Push-Url", v.Sel.URL())
 		}

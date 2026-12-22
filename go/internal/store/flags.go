@@ -32,6 +32,27 @@ func (s *Store) ToggleFlag(imageID int64) (flagged bool, err error) {
 	return flagged, tx.Commit()
 }
 
+// SetFlags flags these images, new ones at the end in this order, or takes their flags off.
+func (s *Store) SetFlags(ids []int64, on bool) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, id := range ids {
+		if on {
+			_, err = tx.Exec(`INSERT OR IGNORE INTO flags (image_id, position)
+				SELECT id, (SELECT ifnull(max(position), 0) + 1 FROM flags) FROM images WHERE id = ?`, id)
+		} else {
+			_, err = tx.Exec(`DELETE FROM flags WHERE image_id = ?`, id)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // FlaggedIn lists the flagged images of a prompt.
 func (s *Store) FlaggedIn(promptID int64) (map[int64]bool, error) {
 	ids, err := idList(s.DB, `SELECT f.image_id FROM flags f JOIN images i ON i.id = f.image_id WHERE i.prompt_id = ?`, promptID)

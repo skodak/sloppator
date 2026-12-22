@@ -157,6 +157,59 @@ func SaveOwnRequests(dir, md string) error {
 	return os.Rename(tmp, requestsFile(dir))
 }
 
+// AddOwnRequest puts a request at the end of those of its type in md, the text of the
+// user's own ones.
+func AddOwnRequest(md string, edit bool, text string) (string, error) {
+	was, err := ParseRequests(md)
+	if err != nil {
+		return "", err
+	}
+	text = strings.TrimSpace(text)
+	typ, pick := forPrompts, func(r Requests) []Ready { return r.Prompts }
+	if edit {
+		typ, pick = forEdits, func(r Requests) []Ready { return r.Edits }
+	}
+	for _, r := range pick(was) {
+		if r.Text == text {
+			return "", errors.New("it is among your requests already: " + r.Name)
+		}
+	}
+	name := []rune(strings.TrimSpace(strings.TrimLeft(Title(text), "# \t")))
+	if len(name) > 60 {
+		name = append([]rune(strings.TrimSpace(string(name[:60]))), '…')
+	}
+	entry := "## " + string(name) + "\n" + text + "\n"
+	lines := strings.Split(TypedRequests(md), "\n")
+	end, in := -1, false // where the last part of this type ends
+	for i, line := range lines {
+		if t := requestType(line); t != "" {
+			if in {
+				end = i
+			}
+			in = t == typ
+		}
+	}
+	if in {
+		end = len(lines)
+	}
+	var out string
+	if end < 0 {
+		out = strings.TrimSpace(strings.Join(lines, "\n")) + "\n\n# " + typ + "\n\n" + entry
+	} else {
+		out = strings.TrimSpace(strings.Join(lines[:end], "\n")) + "\n\n" + entry
+		if rest := strings.TrimSpace(strings.Join(lines[end:], "\n")); rest != "" {
+			out += "\n" + rest + "\n"
+		}
+	}
+	out = strings.TrimLeft(out, "\n")
+	// Lines of the text that begin with # would become requests of their own.
+	now, err := ParseRequests(out)
+	if n := len(pick(was)); err != nil || len(pick(now)) != n+1 || pick(now)[n].Text != text {
+		return "", errors.New("a line of it begins with #, which starts another request here: add it by hand")
+	}
+	return out, nil
+}
+
 // Title is a request in one line, for notes and headings: its first line.
 func Title(request string) string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(request), "\n")

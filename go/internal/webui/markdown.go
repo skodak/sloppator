@@ -18,6 +18,7 @@ var (
 	mdRule     = regexp.MustCompile(`^\s*([-*_])(\s*[-*_]){2,}\s*$`)
 	mdTableSep = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 	mdBold     = regexp.MustCompile(`\*\*(\S(?:.*?\S)?)\*\*|__(\S(?:.*?\S)?)__`)
+	mdStars    = regexp.MustCompile(`\*\*([^\s*](?:[^*]*[^\s*])?)\*\*`)
 	mdItalic   = regexp.MustCompile(`(^|[^\w*])\*(\S(?:[^*]*?\S)?)\*($|[^\w*])|(^|[^\w])_(\S(?:[^_]*?\S)?)_($|[^\w])`)
 	mdLink     = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`)
 )
@@ -64,7 +65,7 @@ func markdown(text string) template.HTML {
 			b.WriteString("<hr>\n")
 		case mdBullet.MatchString(line) || mdNumber.MatchString(line):
 			flush()
-			i = mdList(&b, lines, i) - 1
+			i = mdList(&b, lines, i, mdInline) - 1
 		case strings.HasPrefix(trimmed, ">"):
 			flush()
 			var quote []string
@@ -86,7 +87,7 @@ func markdown(text string) template.HTML {
 
 // mdList writes the list that starts at lines[i] (bullets or numbers, items by
 // their marker, deeper ones indented) and returns the line after it.
-func mdList(b *strings.Builder, lines []string, i int) int {
+func mdList(b *strings.Builder, lines []string, i int, inline func(string) string) int {
 	type open struct {
 		tag    string
 		indent int
@@ -120,7 +121,7 @@ func mdList(b *strings.Builder, lines []string, i int) int {
 		} else if m := mdNumber.FindStringSubmatch(line); m != nil {
 			indent, text, tag, start = m[1], m[3], "ol", strings.TrimLeft(m[2], "0")
 		} else if strings.TrimSpace(line) != "" && len(stack) > 0 && strings.HasPrefix(line, " ") {
-			b.WriteString("<br>" + mdInline(strings.TrimSpace(line))) // an item's next line
+			b.WriteString("<br>" + inline(strings.TrimSpace(line))) // an item's next line
 			continue
 		} else {
 			break
@@ -144,7 +145,7 @@ func mdList(b *strings.Builder, lines []string, i int) int {
 		default:
 			b.WriteString("</li><li>")
 		}
-		b.WriteString(mdInline(text))
+		b.WriteString(inline(text))
 	}
 	closeTo(0)
 	return i
@@ -199,4 +200,39 @@ func mdInline(s string) string {
 		b.WriteString(p)
 	}
 	return b.String()
+}
+
+// promptMarkdown renders a prompt for reading: headings, lists and **bold**, nothing else.
+// All other characters stay as they were typed, as they can be part of trigger words of
+// LoRAs and the like: <lora:x:1>, my_style_, __x__, [a](b), `x`.
+func promptMarkdown(text string) template.HTML {
+	inline := func(s string) string {
+		return mdStars.ReplaceAllString(html.EscapeString(s), "<strong>$1</strong>")
+	}
+	var b strings.Builder
+	var para []string
+	flush := func() {
+		if len(para) > 0 {
+			b.WriteString("<p>" + strings.Join(para, "<br>") + "</p>\n")
+			para = nil
+		}
+	}
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if m := mdHeading.FindStringSubmatch(line); m != nil {
+			flush()
+			tag := [...]string{"h3", "h4", "h5", "h5", "h5", "h5"}[len(m[1])-1]
+			b.WriteString("<" + tag + ">" + inline(m[2]) + "</" + tag + ">\n")
+		} else if (mdBullet.MatchString(line) || mdNumber.MatchString(line)) && !mdRule.MatchString(line) {
+			flush()
+			i = mdList(&b, lines, i, inline) - 1
+		} else if strings.TrimSpace(line) == "" {
+			flush()
+		} else {
+			para = append(para, inline(line))
+		}
+	}
+	flush()
+	return template.HTML(b.String())
 }

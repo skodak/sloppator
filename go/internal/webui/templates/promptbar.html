@@ -28,19 +28,22 @@
 
 {{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
 
-{{/* Changes for the next images only, while ticked (app.js turns the fields off).
-     Another model replaces all this, so they are gone then; the grey text is the
-     model's own value. */}}
-{{define "runadv"}}<span id="runadv" class="runcfg"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
-  <label class="chk advbtn" title="Other steps, guidance, negative prompt or LoRA strengths for the next images; unticked, the model's own"><input type="checkbox" id="advon" aria-controls="advrow"> Advanced</label>
+{{/* The settings of the next images. The line under the fields says what they will be made
+     with, open or closed, and marks what is not the image model's own (app.js). Another model replaces
+     all this, so changes are gone then; the grey text is the model's own value. */}}
+{{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
   <div id="advrow" class="advrow">
     <label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
     {{range .Preset.LoRAs}}<label title="{{.Path}}"><span class="advlora">{{base .Path}}</span> <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA"></label>{{end}}
-    <label class="advneg">Negative prompt <input name="negative" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
+    <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
     <button type="button" data-advsave disabled hx-get="/dlg/model/new?copy={{.PresetName}}" hx-include="#advrow, #runcfg" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
+    <button type="button" data-advreset disabled>Reset changes</button>
   </div>
-</span>{{end}}
+  <div class="advsum"><button type="button" class="advlist" data-advopen></button>
+    <span class="sp"></span>
+    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next images" title="Steps, guidance, negative prompt and LoRA strengths of the next images">{{template "ico-up"}}</button></div>
+</div>{{end}}
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.
      app.js keeps the choice when this is replaced. */}}

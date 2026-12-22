@@ -254,24 +254,22 @@ func TestGenerateQueue(t *testing.T) {
 	if im, _ := st.Images(p.ID); len(seeds) != 3 || seeds[im[0].Seed] != 2 {
 		t.Errorf("seeds %v", seeds)
 	}
-	// Tickets: the same redraw again, as often as asked.
-	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {""}, "vary": {""}, "tcount": {"3"}}), 204)
-	first = len(fake.reqs)
-	if n := drain(s); n != 3 {
-		t.Fatalf("%d tickets", n)
-	}
-	for _, rq := range fake.reqs[first:] {
-		if rq.Size != src.Size || rq.Image == "" || rq.Seed != 7 || rq.Strength == nil || *rq.Strength != gen.DefaultStrength {
-			t.Errorf("ticket %s %d %v", rq.Size, rq.Seed, rq.Strength)
+	// A single ticket: one redraw, at the strength asked for or the usual one.
+	for typed, want := range map[string]float64{"": gen.DefaultStrength, "0.3": 0.3, "1": 1} {
+		must(t, c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}, "config": {""}, "vary": {""}, "strength": {typed}}), 204)
+		first = len(fake.reqs)
+		if n := drain(s); n != 1 {
+			t.Fatalf("%d images of a single ticket", n)
+		}
+		if rq := fake.reqs[first]; rq.Size != src.Size || rq.Image == "" || rq.Seed != 7 || rq.Strength == nil || *rq.Strength != want {
+			t.Errorf("strength %q: %s %d %v", typed, rq.Size, rq.Seed, rq.Strength)
 		}
 	}
-	// Each from the one before: else it would only repeat the picture.
-	if im, _ := st.Images(p.ID); im[2].SourceImageID.Int64 != src.ID || im[1].SourceImageID.Int64 != im[2].ID || im[0].SourceImageID.Int64 != im[1].ID {
-		t.Errorf("not a chain: %d←%d, %d←%d, %d←%d", im[2].ID, im[2].SourceImageID.Int64, im[1].ID, im[1].SourceImageID.Int64, im[0].ID, im[0].SourceImageID.Int64)
-	}
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?config=&tcount=4"), 200, `id="est-" hx-swap-oob="true">4 images`)
-	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"config": {""}, "tcount": {"21"}}); rec.Code != 400 {
-		t.Errorf("21 tickets: %d", rec.Code)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?config=&strength=0.3"), 200, `id="est-" hx-swap-oob="true">1 image`)
+	for _, bad := range []string{"0", "1.1", "x"} {
+		if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"config": {""}, "strength": {bad}}); rec.Code != 400 {
+			t.Errorf("strength %s: %d", bad, rec.Code)
+		}
 	}
 	// Several models: an image each; none is an error.
 	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {src.Size}}); rec.Code != 400 {
@@ -618,9 +616,9 @@ func TestRegenerate(t *testing.T) {
 		`<fieldset class="plain rloras" data-for="default" hidden disabled><span>LoRAs</span>`); strings.Count(body, `name="lstrength"`) != 1 {
 		t.Error("strengths to change only for the model with LoRAs")
 	}
-	// The recycle icon: Generate image, one try with a new seed; Redraw is there too.
+	// The slot machine icon: Redraw, a single ticket; Generate image is there too.
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&image="+itoa(src.ID)), 200, "/dlg/image/"+itoa(src.ID)+"/redraw?pick=again")
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=again"), 200, `value="regenerate" checked>`, `name="rcount" value="1" min="1" max="50" required autofocus`, `name="sameseed" value="1" checked> Same seed`, "Redraw this picture", "image redraw lottery")
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw?pick=again"), 200, `value="redraw" checked>`, `name="vary" value="" checked>`, `step="0.05" required autofocus>`, `name="rcount" value="1" min="1" max="50" required aria-label`, `name="sameseed" value="1" checked> Same seed`, "Redraw this picture", "Make this image again", `<dl class="infolist">`, "<dt>Seed</dt>")
 	if body := must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `value="regenerate">`, `name="lstrength" value="1">`, `name="steps" value="8"`); strings.Contains(body, "order") {
 		t.Error("LoRAs in another order")
 	}

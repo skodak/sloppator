@@ -51,7 +51,7 @@ func revisionURL(folder, prompt, version, image int64) string {
 	if image != 0 {
 		to.Image = image
 	} else if version != 0 {
-		to.Diff = version
+		to.Diff, to.View = version, viewRead
 	}
 	return to.URL()
 }

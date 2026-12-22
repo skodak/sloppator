@@ -1,29 +1,34 @@
 {{define "strip"}}<aside class="col strip" id="strip" hx-get="/col/strip" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML">
   <div class="striphead">
-  <div class="colhead">{{if .Image}}<button type="button" class="widebtn" data-wide title="Sort through the images over the whole page">History <span class="wideicon" aria-hidden="true">⤢</span></button><span class="sp"></span>
-    <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Image size" title="Image size (+ and -)">
-    <button type="button" data-show title="Slideshow, from the image shown" aria-label="Slideshow">▶&#xFE0E;</button>{{else}}History{{end}}</div>
-  {{if .Image}}<div class="selbar">
-    <span class="seln">Pick images</span><span class="sp"></span>
-    <button type="button" data-seldone disabled>Clear</button>
-    <button type="button" data-selcollect disabled title="In the order of the numbers">Add to collection…</button>
-    <button type="button" data-selarchive disabled title="Copies of their own, in the order of the numbers">Copy to archive…</button>
-    <button type="button" class="danger" data-seldelete disabled>Delete…</button>
-    <span class="widehint">Click or Space picks, Shift+click a range, Delete deletes, double-click or Enter opens, Esc goes back.</span>
+  {{/* What can be done with the history: big icons after the title, at the left, where no width
+       moves them. A mode that is on has its options in a row of its own below. */}}
+  <div class="colhead histhead">{{if .Image}}<span class="histname">History</span>
+    <button type="button" class="hbtn" data-show="-1" title="Slideshow from the image shown to newer ones, as the ← key goes" aria-label="Slideshow to newer images">{{template "ico-playleft"}}</button>
+    <button type="button" class="hbtn" data-show="1" title="Slideshow from the image shown to older ones, as the → key goes" aria-label="Slideshow to older images">{{template "ico-play"}}</button>
+    <button type="button" class="hbtn" data-select aria-pressed="false" aria-label="Select images">{{template "ico-select"}}</button><span class="sp"></span>
+    <input type="range" class="tilesize" data-tiles="#strip .shots" data-size="thumb" data-least="72" aria-label="Image size" title="Image size (+ and -)">{{else}}History{{end}}</div>
+  {{if .Image}}<div class="selbar" role="group" aria-label="Selected images">
+    <span class="seln" aria-live="polite"><b>0</b> <span class="w">picked</span></span>
+    <span class="selpick"><button type="button" data-selall title="Pick all images">All</button><button type="button" data-selinvert title="Pick the others: pick the good ones, invert, delete the rest">Invert</button></span>
+    <button type="button" data-seldone title="Stop selecting (Esc)">Done</button>
+    <span class="selacts">
+      <button type="button" class="hbtn" data-selflag aria-pressed="false" disabled title="Flag them, or take the flags off when all have one" aria-label="Flag the picked images">{{template "ico-flag"}}</button>
+      <button type="button" class="hbtn" data-selact="/dlg/collect" disabled title="Add them to a collection, in the order of the numbers…" aria-label="Add the picked images to a collection">{{template "ico-stack"}}</button>
+      <button type="button" class="hbtn" data-selact="/dlg/archive-copy" disabled title="Copy them to an archive, in the order of the numbers…" aria-label="Copy the picked images to an archive">{{template "ico-archive"}}</button>
+      <button type="button" class="hbtn del" data-seldelete data-selact="/dlg/images/delete" disabled title="Delete them… (Delete key)" aria-label="Delete the picked images">{{template "ico-bin"}}</button>
+    </span>
   </div>{{end}}
   </div>
   {{if .Prompt}}{{template "pjobs" .}}{{end}}
-  {{range .Versions}}{{if .Number}}
+  {{range .Versions}}{{$rev := .Number}}{{if .Number}}
   <div class="verwrap" data-version="{{.ID}}">
   <div class="ver{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
-    hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-include="#diffto" hx-target="#diff" hx-swap="outerHTML"{{if not .Current}} title="Compare with the current revision, or the one chosen over the comparison"{{end}}>
-    <div class="h"><button type="button" class="verexp" aria-expanded="false" aria-label="Show the prompt of rev{{.Number}}">▸</button><span class="v">rev{{.Number}}</span><span class="src">{{made .Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
+    hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-target="#diff" hx-swap="outerHTML" title="Open this revision: {{if .Current}}its text{{else}}its changes up to the current one, or its text{{end}}">
+    <div class="h"><span class="v">rev{{.Number}}</span><span class="src">{{made .Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why">{{.}}</div>{{end}}
   </div>
   {{/* A sibling, not inside .ver: a click on it must not also open the diff. */}}
   <button type="button" class="vdel" hx-get="/dlg/version/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…" aria-label="Delete rev{{.Number}}">{{template "ico-bin"}}</button>
-  {{/* Shown over the whole page only, once opened. */}}
-  <div class="vertext">{{.Text}}</div>
   </div>
   {{else}}<div class="ver start"><div class="h"><span class="v">Start image</span><span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why" title="{{.}}">{{.}}</div>{{end}}</div>{{end}}
@@ -31,27 +36,34 @@
     {{range .Images}}<a class="thumb{{if $.Image}}{{if eq .ID $.Image.ID}} on{{end}}{{end}}" href="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}"
       hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}"{{if .ConfigName}} title="{{.ConfigName}}: {{.Model}}{{range .LoRAs}} + {{base .Path}} ×{{.Scale}}{{end}}, {{.Size}}, seed {{.Seed}}"{{end}}>
       <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{with index $.Colors .ConfigName}}<i class="mstrip mc-{{.}}" aria-hidden="true"></i>{{end}}
-      {{- if ne .Origin "start"}}<i class="flag{{if index $.Flagged .ID}} on{{end}}" data-flag="{{.ID}}" role="checkbox" aria-checked="{{if index $.Flagged .ID}}true{{else}}false{{end}}" title="Flag (F): the Flagged page above Settings, to make it again with another image model, add to a collection…"></i>{{end}}{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}{{if $.Base}}{{if eq .ID $.Base.ID}}<i class="basemark" title="The next edits start from this image">{{template "ico-brush"}}</i>{{end}}{{end}}{{if ne .Origin "start"}}<span class="mseed">{{.Seed}}</span>{{end}}</a>{{end}}
+      {{- if ne .Origin "start"}}<i class="flag{{if index $.Flagged .ID}} on{{end}}" data-flag="{{.ID}}" role="checkbox" aria-checked="{{if index $.Flagged .ID}}true{{else}}false{{end}}" title="Flag (F): the Flagged page above Settings, to make it again with another image model, add to a collection…"></i>{{end}}{{if not .Seen}}<i class="dot" title="new"></i>{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}{{if $.Base}}{{if eq .ID $.Base.ID}}<i class="basemark" title="The next edits start from this image">{{template "ico-brush"}}</i>{{end}}{{end}}<span class="mseed" data-info="{{.ID}}" role="button" aria-expanded="false" title="Details of this image">{{if eq .Origin "start"}}Start image{{else}}<span class="mrev">rev{{$rev}} </span>{{.Seed}}{{end}}</span></a>{{end}}
   </div>{{end}}
   {{else}}{{if .Prompt}}<p class="hint">{{if .Prompt.Edits}}Choose an image to start from.{{else}}No revisions yet: Save the text.{{end}}</p>{{end}}{{end}}
 </aside>{{end}}
 
-{{define "diff"}}<div id="diff" class="diffpane" hx-get="/col/diff" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
+{{/* The page of a revision: over everything but the history, outside <main>, which it hides. */}}
+{{define "diff"}}<div id="diff" class="revpage" role="region" aria-label="Revision" hx-get="/col/diff" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
 {{- with .Diff}}
   <div class="diffhead">
-    <span class="seg" id="diffview" role="radiogroup" aria-label="Show" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-include="#diffto, #diffview" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML">
-      <label title="Just the text of rev{{.From.Number}}"><input type="radio" name="view" id="view-text" value="text"{{if eq $.Sel.View "text"}} checked{{end}}>Original</label>
-      <label title="All changes, also of spaces and line breaks"><input type="radio" name="view" id="view-exact" value="exact"{{if eq $.Sel.View "exact"}} checked{{end}}>Exact diff</label>
-      <label title="Changes of words; changed spaces and line breaks are not shown"><input type="radio" name="view" id="view-words" value=""{{if not $.Sel.View}} checked{{end}}>Ignore whitespace</label>
-    </span>
-    <label class="revs"><b>rev{{.From.Number}}</b><span{{if eq $.Sel.View "text"}} hidden{{end}}> → <select id="diffto" name="to" hx-get="/col/diff?{{($.Sel.WithDiff .From.ID).Query}}" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML" title="Compare with this revision; it stays when you click another one in the history">
-      {{range $.Texts}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}
-    </select></span></label>
+    <h2>rev{{.Number}}{{if .Current}} <small>current</small>{{end}}</h2>
+    {{/* One request for all of these: each change sends them all. */}}
+    <div class="revopts" id="diffview" hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-include="#diffview" hx-trigger="change" hx-target="#diff" hx-swap="outerHTML">
+      <span class="seg" role="radiogroup" aria-label="Show">
+        <label title="The text with its Markdown headings, lists and bold; the rest as typed"><input type="radio" name="view" id="view-read" value="read"{{if eq .View "read"}} checked{{end}}>Read</label>
+        <label title="The text exactly as the model gets it"><input type="radio" name="view" id="view-raw" value="raw"{{if eq .View "raw"}} checked{{end}}>Raw</label>
+        {{if .To}}<label title="What changed between two revisions, from the older to the newer"><input type="radio" name="view" id="view-changes" value="changes"{{if eq .View "changes"}} checked{{end}}>Changes</label>{{end}}
+      </span>
+      {{with .To}}<label class="revs"{{if ne $.Diff.View "changes"}} hidden{{end}}>{{if lt .Number $.Diff.Number}}since{{else}}up to{{end}} <select id="diffto" name="to" title="Compare with this revision">
+        {{range $.Texts}}{{if ne .ID $.Diff.ID}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}{{end}}
+      </select></label>
+      <label class="chk"{{if ne $.Diff.View "changes"}} hidden{{end}} title="{{if $.Diff.OnlySpaces}}Nothing else changed{{else}}Mark changed spaces and line breaks too{{end}}"><input type="checkbox" name="spaces" id="diffspaces" value="1"{{if or $.Sel.Spaces $.Diff.OnlySpaces}} checked{{end}}{{if $.Diff.OnlySpaces}} disabled{{end}}> Spaces and line breaks{{if $.Diff.OnlySpaces}} (only these changed){{end}}</label>{{end}}
+    </div>
     <span class="sp"></span>
-    <button type="button" data-copytext title="Copy rev{{.From.Number}}'s text, to paste into this or a new prompt">Copy to clipboard</button>
-    <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="close" title="Close">×</a>
+    <button type="button" data-copytext title="Copy rev{{.Number}}'s text, to paste into this or a new prompt">Copy to clipboard</button>
+    <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="hbtn close" title="Close (Esc, or a click on an image)" aria-label="Close">{{template "ico-close"}}</a>
   </div>
-  <div class="copytext" hidden>{{.From.Text}}</div>
-  <div class="difftext">{{if eq $.Sel.View "text"}}{{.From.Text}}{{else if .Empty}}<span class="hint">{{if eq $.Sel.View "exact"}}Same text.{{else}}Only whitespace differs (switch to Exact diff).{{end}}</span>{{else}}{{.HTML}}{{end}}</div>
+  <div class="revmade">{{made .Source}} {{since .Created}}{{with len .Images}} · {{.}} image{{if ne . 1}}s{{end}}{{end}}{{with .Note}} · <span class="revnote">{{.}}</span>{{end}}</div>
+  <div class="copytext" hidden>{{.Text}}</div>
+  <div class="difftext{{if eq .View "read"}} md{{end}}" tabindex="0" data-rev="{{.ID}}" data-view="{{.View}}">{{if eq .View "raw"}}{{.Text}}{{else if .Same}}<span class="hint">Same text.</span>{{else}}{{.HTML}}{{end}}</div>
 {{end -}}
 </div>{{end}}

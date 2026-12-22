@@ -54,9 +54,6 @@ type Spec struct {
 	// NoLoRAs none at all. Else those of the image.
 	LoRAs   []config.LoRA `json:"loras,omitempty"`
 	NoLoRAs bool          `json:"no_loras,omitempty"`
-	// Then: so many more redraws follow, each from the image the one before made
-	// (Tickets): the same request again would only repeat the picture.
-	Then int `json:"then,omitempty"`
 	// Settings replace those of the stored request in a replay.
 	Settings *Settings `json:"settings,omitempty"`
 }

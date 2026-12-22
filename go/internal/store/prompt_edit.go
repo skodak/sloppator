@@ -211,19 +211,62 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	} else if err != nil && !errors.Is(err, ErrNotFound) {
 		return Prompt{}, err
 	}
-	copied := item{"prompts", nid}
-	items, err := folderItems(tx, p.FolderID, copied)
-	if err != nil {
-		return Prompt{}, err
-	}
-	at := slices.Index(items, item{"prompts", id}) + 1
-	if err := renumberItems(tx, insertAt(items, at, copied)); err != nil {
+	if err := placeAfter(tx, p.FolderID, nid, id); err != nil {
 		return Prompt{}, err
 	}
 	if np, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, nid)); err != nil {
 		return Prompt{}, err
 	}
 	return np, tx.Commit()
+}
+
+// placeAfter puts a new prompt right after another one of the folder.
+func placeAfter(tx querier, folderID, id, after int64) error {
+	placed := item{"prompts", id}
+	items, err := folderItems(tx, folderID, placed)
+	if err != nil {
+		return err
+	}
+	return renumberItems(tx, insertAt(items, slices.Index(items, item{"prompts", after})+1, placed))
+}
+
+// PromptFromImage makes a new prompt with the text an image was made from, exactly as it
+// is, right after the prompt of the image. config is its image model, "" the inherited one.
+func (s *Store) PromptFromImage(img Image, config string) (Prompt, error) {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return Prompt{}, err
+	}
+	defer tx.Rollback()
+	from, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, img.PromptID))
+	if err != nil {
+		return Prompt{}, err
+	}
+	var number int64
+	if err := tx.QueryRow(`SELECT number FROM prompt_versions WHERE id = ?`, img.VersionID).Scan(&number); err != nil {
+		return Prompt{}, err
+	}
+	t := now()
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, config_name, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)`, from.FolderID, from.Position, nullString(config), t, t)
+	if err != nil {
+		return Prompt{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Prompt{}, err
+	}
+	if _, err := addVersion(tx, id, img.Prompt, "copy", "from an image of #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
+		return Prompt{}, err
+	}
+	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
+		return Prompt{}, err
+	}
+	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
+	if err != nil {
+		return Prompt{}, err
+	}
+	return p, tx.Commit()
 }
 
 // PromptContents counts what deleting a prompt takes with it.

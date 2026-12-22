@@ -57,6 +57,15 @@ func TestFlagged(t *testing.T) {
 		}
 	}
 	order(a.ID, b.ID, x.ID)
+	// Many at once, as picked: those flagged already keep their places.
+	must(t, c.act("/flags/set", url.Values{"id": {itoa(a.ID), itoa(b.ID)}, "on": {"0"}}), 200, "2 images no longer flagged.")
+	order(x.ID)
+	must(t, c.act("/flags/set", url.Values{"id": {itoa(b.ID), itoa(x.ID), itoa(a.ID), "99999"}, "on": {"1"}}), 200)
+	order(x.ID, b.ID, a.ID)
+	must(t, c.act("/flags/set", url.Values{"on": {"1"}}), 400)
+	must(t, c.act("/flags/set", url.Values{"id": {itoa(b.ID), itoa(x.ID)}, "on": {"0"}}), 200)
+	must(t, c.act("/flags/set", url.Values{"id": {itoa(b.ID), itoa(x.ID)}, "on": {"1"}}), 200)
+	order(a.ID, b.ID, x.ID)
 	must(t, c.act("/flags/move", url.Values{"image": {itoa(x.ID)}, "index": {"0"}}), 204)
 	order(x.ID, a.ID, b.ID)
 

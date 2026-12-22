@@ -108,7 +108,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 - **Archive**: items of its own (photos for now), a safety copy against deleting
   something by accident. An item of a folder like a collection (`store/archive.go`,
   `webui/archive.go`), but it owns copies: an upload (cleaned and shrunk like an edit's
-  start) or "Copy to archive…" (beside the picture, and in the picks of the whole-page
+  start) or "Copy to archive…" (beside the picture, and for the images selected in the
   history) makes a new file under a new uuid, in `archive/<archive id>/`, so that one
   archive can be taken from the stash without Sloppator. A file never moves: another
   archive gets a copy of its own. Deleting a prompt keeps them; deleting an item asks (it is
@@ -165,7 +165,7 @@ restart (`Config.Update`, which keeps what it does not know, the file before as
 `config.json.bak`, and the address a running server has). About lists these old copies and the database
 before each upgrade (`database.v*.bak`, `store/oldcopies.go`): they still
 hold what was deleted since, and the user should know they are there ("Kept history", with the
-number of finished jobs and of deleted images and archive items Undo can still bring back; "Purge history…"
+number of finished jobs, of questions to the AI and of deleted images and archive items Undo can still bring back; "Purge history…"
 deletes them all, the Undos with their parked files, the jobs as "Clear history" of the Queue page, and compacts the
 database (`Store.Compact`: FTS5 optimize, VACUUM, WAL truncated), as SQLite keeps deleted text in free pages;
 About also shows the free space of the database, and names where copies may remain outside Sloppator). Code reads `s.cfg()` each time
@@ -185,54 +185,74 @@ cannot be changed: it changes the image only slightly (same seed, tested 2026-12
 mlx-serve take them only from their own machine (403). Renaming an image model renames
 it in folders, prompts and waiting jobs; images keep the old name.
 
-**AI.** Write (empty editor), improve, describe an image. Every answer is a
-proposal shown as a diff. One shortcut, in edits only: Request edit before the first
-instruction, with the editor empty and only the Ask field filled, asks; the answer shows as
-always, and its "Accept and request edit" also requests the edit with the bar as it is then (`app.js`). In a
+**AI.** Write (empty editor), improve, describe an image. Asking moves the user nowhere and holds
+nothing up, as an answer can take a whole day behind a long queue: the Ask field becomes one line
+(`.aislot`) with the question, how long it waits and Cancel, then "Answer ready" with × and Review.
+The answer slides up from the line over the picture by itself with its first words, as who waits for it does not want to
+click (`.peek`, `setPeek` in `app.js`): plain text while it is written, then the diff, with Retry and "Accept and generate". A click on the line, its chevron or Esc
+closes it, and it stays closed for that question, also after a visit to another prompt; a page loaded anew begins with it closed.
+Review is the full page, to edit or to copy parts: the text at the left, still to be edited, and the answer
+at the right (above it in narrow windows), as a diff against the text as it is now, with a note when that changed since asking.
+Its crossed-out words cannot be selected, so that a copy of a part gives only new text. Accept saves unsaved edits as a version and then the
+answer as the next one; "Accept and generate" ("Accept and request edit") then also does that with the bar as it is.
+The other choice is "Generate my text" ("Request my edit") in the corner (`dropai`): the editor's text goes to the queue, the answer goes.
+Leaving the full page or closing the panel rejects nothing. While neither shows, Generate leaves the answer alone. Discard, Accept (with the text before it) and Generate my text have
+Undo (`aiUndo`, in memory). In edits, Request edit before the first
+instruction, with the editor empty and only the Ask field filled, asks. In a
 prompt with an empty editor (and "latest" beside Generate) Generate is off and Ask is the primary
-button. Accept saves unsaved edits as a version and then the
-answer as the next one; Discard leaves the draft alone. While a proposal shows,
-Save, Show changes and Generate are off, as they would act on text it hides. Calls
+button. Calls
 are stateless; the fixed instructions come first to keep mlx-serve's prefix
 cache useful. They are built in (`ai/instructions/`); a file of the same name in the stash's
 `instructions/` replaces one (About lists them). Sloppator writes none there, so that a better
 built-in one reaches every stash; reasoning is off and no temperature is sent, unless Settings say so (`chat` in the config).
 Ready-made requests (`ai/requests.md`) and the user's own (`instructions/requests.md`
-in the stash, a page of Settings, which "My AI requests" in the menu opens) are in the ⋮ menu beside the Ask field, with "Describe
+in the stash, a page of Settings, which "My AI requests" in the menu opens) are in the ⋮ menu between the Ask field and its button, with "Describe
 image". In both files `# Prompts` or `# Edits` says what the requests below are for, and
 each is `## Name` with its text; the menu has only the fitting ones. Those for prompts fill
 the Ask field, to be changed before sending. Those for edits are finished instructions: they
 go into the editor, below what is there, with the first [part] selected to type over it. A
 file from before there were types counts as all prompts, and is rewritten only by Save. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
-leaves the ready-made ones out, there and on that page, never "Describe image". Ask hides the image, to make room for the answer; it stays hidden until
-a click in the history (there is no other way back: the × that hides it stands beside it). "Describe image" leaves it. A discarded or failed request comes back into it,
+leaves the ready-made ones out, there and on that page, never "Describe image". A failed request comes back into the Ask field,
 and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and version
 notes take a request's first line, so start one with a short line.
+Every question about a prompt that got an answer or failed is recorded (`asks`, `store/asks.go`, `webui/asked.go`) with the text it was about, the answer,
+the chat model and what became of it (accepted as which revision, discarded, asked again, own text generated instead). "Asked" on
+the page "My AI requests" lists them, each question once however often it was asked, with "Save as my request" and "Delete…". They outlive
+their prompt, without the texts (a trigger); "Purge history…" clears them, "Clear history" of the queue does not. A cancelled question leaves no record. Chats are not in it.
+Typing in the Ask field (arrow down in an empty one) suggests from what was asked before, in edits what was asked in edits
+(`handleAskSuggest`, `suggest` in `app.js`); never the ready-made requests, own or built in: with them it was chaos. Nothing is chosen by itself: Enter sends what is typed, until an arrow key chooses.
 
 **Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
-browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate. "Advanced" changes steps, guidance, the negative
-prompt or LoRA strengths for the next images only (`gen.Override`, stored with the job);
-they apply while it is ticked, until another model is chosen, and stay with the prompt
+browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate. The settings of the next
+images (steps, guidance, negative prompt, LoRA strengths: `gen.Override`, stored with the job) open upward from the chevron
+beside Generate. They apply also while closed (no checkbox: what shows is what is sent): a line there says what they are,
+with the model's own value in brackets where another is set, and "Reset changes" among the fields puts all back (Undo). They go when another model is chosen, stay with the prompt
 as the seeds do, and can be saved as a new image model.
-ⓘ beside an image lists all it was made from, and what its image model has now where that
-differs. The selector beside Generate draws an older revision as it is and leaves
+The details of an image (`imageinfo.go`, `#imginfo`) list all it was made from, what the image shown has where that
+differs, and what its image model has now; lines that tell nothing are left out. They slide out of the bar with the
+seed under an image in the history, and on the stage down from the line below the picture (that line, ⓘ or I), where they
+follow the image shown, also big. A click on an image it was made from shows that.
+"New prompt like this" there (`likeimage.go`) makes a prompt with the text of the image, after the prompt of the image, and fills in
+its seed, size and what is not its image model's own, so that Generate gives that very image; it says what cannot be kept.
+Not for edits. The selector beside Generate draws an older revision as it is and leaves
 the editor alone; the button then names it, and typing goes back to "latest". Image models have
 no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
 stash without one when it is opened, and never changed by an upgrade. A prompt opens with
 the size used last in it, a new one with the first of the list; another model leaves it. Tiles in the history show their seed. Redraw (`upscale` in code
-and database; a click on an image's size or model) is image-to-image from the
-stored PNG at strength 0.5, in another size, with other models (one image each)
+and database; the slot machine beside the picture, or a click on an image's size or model) is one half of the panel "Make this image again", image-to-image from the
+stored PNG, in another size, with other models (one image each)
 or both; the result belongs to the same version. Its sizes are the same list; in another shape
-mlx-serve keeps the middle and cuts off the edges, it never stretches. "Tickets" (5 by default, up to 20) is a chain, at
-strength 0.5 (tried 2026-12-22: 0.1 piles up losses and turns ugly, 0.7 and more settle after one big change): each redraws the image of the one before (`gen.Spec.Then`; the runner queues the next first in
-its lane when one is done), as the same request again would only repeat the picture. A redraw of a
+mlx-serve keeps the middle and cuts off the edges, it never stretches. "Single ticket", the default, is one
+redraw with a strength of its own, 0.1 to 1 (`gen.DefaultStrength`, 0.5, to begin with; the rows of variations always use that). The same
+request again only repeats the picture. A chain of redraws, each from the one before, was tried and taken out
+(2026-12-22: at 0.1 it piles up losses and turns ugly, at 0.7 and more it settles after one big change). A redraw of a
 redraw changes small details, such as accessories (seen 2026-12-22).
-It can also make a row of variations: growing sizes ("Pixel bumps", 5 × 32 px, the default: the most rewarding to watch) with the same seed, which change
+It can also make a row of variations: growing sizes ("Pixel bumps", 5 × 32 px: the most rewarding to watch) with the same seed, which change
 expressions, hair and other small details, or random seeds, which the user finds often
 give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
 images. "rev7" beside them shows the text; "Copy to clipboard" is for
-pasting it into this or a new prompt. The other half of the dialog, "Generate image" (the recycle icon
-beside the picture opens it, with one try and the same seed; so does a click on "LoRA ×…", the steps, guidance or "negative"), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
+pasting it into this or a new prompt. The other half of the panel, "Generate image" (a click on "LoRA ×…", the steps, guidance or "negative" opens
+it, with one try and the same seed; for an edit it is all there is), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
 scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away (never in
 another order), and other steps, guidance or negative prompt, or with another image model ("(same)" is the image's
 own request): choosing one puts its steps, guidance and negative prompt into the fields and unticks Same seed ("(same)" ticks it), and its LoRAs
@@ -243,6 +263,10 @@ would only repeat the picture. LoRAs, tested 2026-12-20: the composition holds e
 at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
 request) has a route but no button: it confused people.
 
+The panel (`#again`, `redrawpanel` in `dialogs.html`) lies over everything but the history, as the page of a revision does: the picture (small: the history has it too),
+all its details and its text at the left, the settings at the right. It stays open after its button, for the image it was opened from, so that the
+results come in beside it and the next try is one change away; Esc, × or a click on an image closes it. No jokes in it: it is for work.
+
 **Showing the result.** The image of Generate or "Request edit" comes to the stage by
 itself and is not new, but only if it was the one image in the queue, before and after,
 and the user has done nothing since (`mig:await` in `app.js`). Who watches sees it, who
@@ -251,7 +275,7 @@ does something else is not interrupted.
 **Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
 that of the image (`gen.SizeLike`) unless one is chosen. Edits are not redrawn or
 regenerated with another model, as their text does not describe the picture, nor made by "generate many".
-The recycle icon makes one again (`replay`): the same change of the same image, still an edit, under its
+The slot machine makes one again (`replay`): the same change of the same image, still an edit, under its
 revision, while that image is there.
 Uploaded files are turned upright, into sRGB from a wider colour space (Display P3 of
 phones, Adobe RGB: `pic/color.go`), and shrunk to 2048 pixels, the most a model
@@ -289,6 +313,16 @@ and the slopglass, an hourglass of slime that sticks before it flows, counting d
 are some) stand above Chats and Settings in the folder column; the ads stand right above them.
 They open a page beside the folders, in place of all to their right (`?flagged`, `?queue`, `?chats`).
 
+- The divider at the left of the history sets its width: a share of the window, kept per browser
+  (`mig.histw`), so that it fits another monitor; a quarter by default (double click), and both sides
+  keep a least width (the CSS of `.app`, `setHistw`). The slider in the heading sets the size of the
+  thumbnails there (`mig.thumb`); collections and archives share another one (`mig.tile`).
+  From 160 px they show all of the image instead of a square, and its revision before the seed, as its heading is
+  soon out of view. Drawn bigger than the stored 256 px they
+  become the full images, only near what is in view (`sharpen`).
+- Every slider for the size of tiles is the same control (`.tilesize`, described in `app.js`): `data-` attributes
+  name its grid, its remembered size and the smallest tile. It has one stop for each number of columns, as
+  nothing between shows; + and - step it too. Use it for new grids.
 - The picture of a prompt in the list has a band while its images are in the queue: how many
   wait, and a spinner on the one being made. With new images it opens at the oldest new one, as reruns of an
   older revision are not the newest images.
@@ -297,10 +331,15 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   also elsewhere in those columns, left and right go through the images and up and down
   to the image at the same place in the newer or older revision. An item opens
   when the keys rest on it, so that the new images of those passed stay new.
-- A heading opens its thing, icons at its right act on it ("History ⤢", ▶).
+- A heading opens its thing, icons beside it act on it.
+- The heading of the history has the actions on all of it as big icons, like those beside the picture: the
+  slideshow both ways and Select after the title, where no width moves them, and the size at the right. ◀ and ▶ play
+  the way the ← and → keys go everywhere, to newer and to older images (a collection only forward); in the
+  slideshow the images are numbered by age, 1 is the oldest, so that a number stays when new ones come. Only a mode opens a second row, with
+  its options; one mode at a time, its icon looks pressed. More of them (filter, compare) would go there.
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
-  a list (LLM API endpoint, My AI requests, General settings, the configured image models, About)
-  and the page of the chosen one. Dialogs are for short questions. The first has the
+  a list (My AI requests, General settings, LLM API endpoint right above the configured image models, About)
+  and the page of the chosen one. Dialogs are for short questions. The endpoint page, shown first, has the
   address of mlx-serve, all its image models under full names, to use them from there, and
   the chat model; "Diagnostics…" beside Connect shows its answer to `/v1/models` as it came,
   the JSON indented, from the saved address with its key. A page never waits for the server: it shows the last answer, and where
@@ -332,9 +371,12 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   prompt to generate, one with contradictions for the AI to fix, and an empty one
   for it to write. `/` opens the first prompt while the stash has no images, so a
   new user's first click can be Generate. Deleted, they stay deleted.
-- A click on the picture on the stage, or a double click on an image in the history,
-  lays the stage over everything but the history, until a click on it, Esc or another
-  double click on the same image. Space does both, outside text fields. Dragged down
+- A click on an image in the history shows it; one more on the same spot, slow or fast, or a click on the
+  picture on the stage, lays the stage over everything but the history, until another click on either, or Esc.
+  Meanwhile a click on another image shows that one as big: made for going through lots of images without
+  moving the mouse. (While selecting, a double click does it.)
+  Big, it has icons in its top left corner to zoom in, out and to fit (`+`, `-`, `0`); zoomed in, dragging or the wheel
+  moves it. Zoom and place stay with the next image, to compare the same detail, until the big view closes. Space does both, outside text fields. Dragged down
   or up, the picture gets bigger or smaller, as with the divider. The white beside it
   does nothing. ↗ beside it opens it in a new window: as the click did that, it was
   easy to close both windows by accident.
@@ -342,9 +384,11 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does
   nothing else.
-- Bulk picking exists only in the whole-page history, never on the main page. Picks
-  are numbered in the order of the clicks (a Shift+click range: oldest first), which
-  is the order a collection gets them in.
+- Select (`.selecting` on `<html>`) is how many images are deleted, flagged, collected or copied to an archive at
+  once. A click picks, with Shift a range, on a revision's heading all of it; All and Invert (pick the good
+  ones, delete the rest). The arrows still show images, also big, and Space picks the one shown; Delete is for
+  the picks. An action clears the picks and stays in the mode; Esc, Done or another prompt ends it. Picks are
+  numbered in the order of the clicks (All and ranges: oldest first), which is the order a collection gets them in.
 - A collection takes the place of the prompt and the history: a page of numbered
   tiles to drag into order. A click, Space or Enter reads from that image in the
   slideshow, Esc comes back. "Add to collection" starts at the one changed last, so
@@ -360,23 +404,38 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - The actions on the image on the stage are big icons at its left, top to bottom and in more
   columns where the height runs out (a grid), delete in the bottom left corner; drawn in
   `templates/icons.html` with one line width, filled where a state is on (star, flag); the picture
-  can still be made small; a big × at its top right hides it. Below it a line of what it was
+  can still be made small; nothing there hides it. Below it a line of what it was
   made from, each part a link.
+- Ask AI, the text and Generate are a box each, with text buttons at the right in one column of the same width
+  (`.actcol`); the user finds them more readable than icons there. The text has Save changes and Show changes (only with unsaved
+  changes, which its top right corner says) and at the bottom Full page (`.fullpage`): text, Ask AI and Generate over everything but the
+  history, by CSS only, as the field and its undo stack must stay; Esc or a click on an image goes back.
+  Generate is one line of fields (model, size, seed, count, ASAP, revision), its big button always in the corner. The line
+  above says what the next images will be made with, bold what is not the image model's own, with the chevron at its end. That opens the
+  settings (`.adv`) above both, so nothing moves under the pointer, as high as they need and no higher:
+  the text gives the room, down to five lines, then the picture, down to its smallest.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they
   have nothing to do.
 - The notice of a delete (`#toast`, `hx-preserve`d, so it stays over page changes) shows
   thumbnails of what its Undo brings back, from where they are parked (`/undo/<token>/<n>`).
   Deletes while it shows join it: one Undo for all, 15 seconds from the latest. Its × makes
   them final at once, files too.
+- A click on a revision in the history opens its page (`#diff`, `revisionPage` in `views.go`, `diff` and `view` in
+  the URL) over everything but the history; another one, Esc, × or a click on an image closes it. An older one begins with
+  its changes up to the current one, the current one with its text ("Read"); its changes are those since the one before,
+  or another chosen there. Changes always read from old to new. Nothing chosen there is remembered: that was not useful.
+  "Read" shows only headings, lists and bold (`promptMarkdown`), all else as typed, also HTML tags and `<lora:…>`, as
+  it can matter to a LoRA; "Raw" is the exact text. It is the first of the panels in the plan.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
 - While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,
   a line each, two or three lines high in the narrow column. Silly is right here. General
   settings turns it off (`hide_ads`); × only until tomorrow, in that browser. Shown in
   random order; the file is in the order they were written.
-- Colours are the tokens at the top of `app.css`: swamp greens, an AI answer on
-  blue (`--ai`) so that it does not pass for the editor, nearly neutral
+- Colours are the tokens at the top of `app.css`: swamp greens, what the user asks the AI on
+  blue (`--ai`), what the AI says on slop green (`--slop`), in Ask AI and in Chats, so that neither passes for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.
+- The cursor begins at the end of a text that is in a field already, never at its start (`entered` in `app.js`).
 - No spelling or grammar checks anywhere: `spellcheck` and `writingsuggestions` are off on `<html>`,
   and `app.js` marks every field against extensions (Grammarly), as they send the text away. Ask AI
   fixes the text.
@@ -427,7 +486,12 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 Data model, web shell, browsing and editing, queue and generation, AI and
 collections, search, chats and a new look of the middle panel are done. Next:
 
-1. Edits: more reference images ("the hat from image 2"), making a finished edit
+1. Panels over everything from the left edge to the history, for reading and deciding; what needs the picture
+   in view stays in the middle (writing, asking, settings). One at a time, closed by Esc, × or a click on an image.
+   Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate). The answers of Ask AI are on the full page of the text.
+   Next: the settings of the next images (seeds, count and the rest) as a
+   draft in the database instead of the browser.
+2. Edits: more reference images ("the hat from image 2"), making a finished edit
    bigger.
 
 Waiting: collections: captions, two pages at once, dragging images from the history onto a

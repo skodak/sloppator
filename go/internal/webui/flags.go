@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -89,6 +90,29 @@ func (s *Server) handleImageFlag(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("1"))
 	} else {
 		w.Write([]byte("0"))
+	}
+}
+
+// handleFlagsSet flags the images picked in the history, or takes their flags off.
+func (s *Server) handleFlagsSet(w http.ResponseWriter, r *http.Request) {
+	ids, on := imageIDs(r), r.PostFormValue("on") == "1"
+	if len(ids) == 0 {
+		http.Error(w, "Select the images first.", http.StatusBadRequest)
+		return
+	}
+	if err := s.st.SetFlags(ids, on); err != nil {
+		fail(w, err)
+		return
+	}
+	s.hub.notify(event{Topic: evFlags})
+	what := "flagged."
+	if !on {
+		what = "no longer flagged."
+	}
+	if len(ids) == 1 {
+		fmt.Fprintf(w, "1 image %s", what)
+	} else {
+		fmt.Fprintf(w, "%d images %s", len(ids), what)
 	}
 }
 

@@ -105,7 +105,7 @@ func TestChatBesideImage(t *testing.T) {
 	}
 	f.hold["chat"] <- struct{}{}
 	until(t, "the answer", func() bool { return s.chatRunner.current() == nil })
-	must(t, c.get("/col/aibar"+q), 200, "Proposal for")
+	must(t, c.get("/col/aibar"+q), 200, "Answer ready")
 	if s.runner.current() == nil {
 		t.Error("the image stopped")
 	}

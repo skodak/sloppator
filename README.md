@@ -7,9 +7,6 @@ nothing about local AI, but hating Python enough to refuse to install it on my M
 When I found mlx-serve, which keeps repeating "no Python", it was love at
 first sight.
 
-It was meant to be a quick AI usage experiment, just until the end of the month.
-Luckily, I did not say which month.
-
 In practice: a web UI image generator for mlx-serve, written in Go, contains 0%
 Python code.
 

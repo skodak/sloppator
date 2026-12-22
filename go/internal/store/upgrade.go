@@ -129,6 +129,28 @@ var upgrades = []string{
 			'#' || pid) || ' rev' || number AS name FROM c)
 	UPDATE archive_files SET name = (SELECT name FROM l WHERE l.id = archive_files.id) WHERE id IN (SELECT id FROM l);
 	INSERT INTO search (kind, ref_id, text) SELECT 'archivefile', id, name FROM archive_files WHERE name <> ''`,
+	// 12 to 13: what Ask AI was asked, and what became of the answers.
+	`CREATE TABLE asks (
+	    id          INTEGER PRIMARY KEY,
+	    prompt_id   INTEGER REFERENCES prompts(id) ON DELETE SET NULL,
+	    kind        TEXT    NOT NULL CHECK (kind IN ('generate','edit')),  -- of the prompt
+	    task        TEXT    NOT NULL,           -- write | improve | describe
+	    request     TEXT    NOT NULL,           -- '' = describe
+	    base_text   TEXT    NOT NULL,           -- the text it was asked about
+	    answer      TEXT    NOT NULL,
+	    error       TEXT    NOT NULL DEFAULT '',
+	    image_id    INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- the image it looked at
+	    model       TEXT    NOT NULL,           -- the chat model
+	    outcome     TEXT    NOT NULL,           -- waiting | accepted | discarded | retried | own | failed (asks.go)
+	    version_id  INTEGER REFERENCES prompt_versions(id) ON DELETE SET NULL,  -- made by Accept
+	    asked_at    TEXT    NOT NULL,
+	    answered_at TEXT    NOT NULL
+	);
+	CREATE INDEX asks_request ON asks(kind, request);
+	CREATE INDEX asks_prompt ON asks(prompt_id);
+	CREATE TRIGGER asks_prompt_gone BEFORE DELETE ON prompts BEGIN
+	    UPDATE asks SET base_text = '', answer = '' WHERE prompt_id = OLD.id;
+	END`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

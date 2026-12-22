@@ -24,11 +24,27 @@ func TestImageInfo(t *testing.T) {
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	path := "/dlg/image/" + itoa(imgs[0].ID) + "/info"
-	must(t, c.get("/"+q+"&image="+itoa(imgs[0].ID)), 200, path)
-	body := must(t, c.get(path), 200, "<dt>Guidance</dt><dd>3.5</dd>", "<dt>Steps</dt><dd>model&#39;s own</dd>", "ugly &lt;b&gt;", "a.safetensors ×0.8", "<dt>Seed</dt><dd>7</dd>",
+	must(t, c.get("/"+q+"&image="+itoa(imgs[0].ID)), 200, `data-info="`+itoa(imgs[0].ID)+`"`, "data-infostage")
+	body := must(t, c.get(path), 200, "<dt>Guidance</dt><dd>3.5</dd>", "Steps: model&#39;s own\n", "ugly &lt;b&gt;", "a.safetensors ×0.8", "<dt>Seed</dt><dd>7</dd>",
 		"rev1 of #"+itoa(p.ID), imgs[0].File, "Seed: 7\n", "\nPrompt:\na fox\n\n in snow </div>")
 	if strings.Contains(body, "infonow") {
 		t.Error("differs from its own model")
+	}
+
+	if strings.Contains(body, "<dt>Steps</dt>") {
+		t.Error("shows a line that tells nothing")
+	}
+
+	// Compared with the image shown.
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "config": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"8"}, "size": {"512x512"}}), 200)
+	drain(s)
+	two, _ := st.Images(p.ID)
+	if body := must(t, c.get(path+"?with="+itoa(two[0].ID)), 200, `<dt>Seed</dt><dd class="differs">7 <span class="infoshown">shown: 8</span></dd>`); strings.Count(body, "infoshown") != 1 {
+		t.Error("more than the seed differs")
+	}
+	must(t, c.get(path+"?with=999"), 200)
+	if _, err := st.DeleteImage(two[0].ID); err != nil {
+		t.Fatal(err)
 	}
 
 	// The model was changed since: the image keeps its own.

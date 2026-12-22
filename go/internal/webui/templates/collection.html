@@ -24,7 +24,7 @@
     <button type="button" class="go" data-scroll title="All images in one long strip; pull it with the mouse, Space goes on, + and - change the width, Esc ends">Scroll</button>
     <button type="button" hx-get="/dlg/collection/{{.Collection.ID}}/source" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button>
     <span class="hint">{{len .Pages}} image{{if ne (len .Pages) 1}}s{{end}}. Drag them into order; click one to read from there.</span>{{end}}<span class="sp"></span>
-    <input type="range" class="tilesize" min="140" max="600" step="20" aria-label="Image size" title="Image size (+ and -)"></div>
+    <input type="range" class="tilesize" data-tiles="#collection .ctiles" data-size="tile" data-least="140" aria-label="Image size" title="Image size (+ and -)"></div>
 {{end}}</div>{{end}}
 
 {{define "collection"}}<div id="collection" class="cpage" hx-get="/col/collection" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{with .Collection}} data-collection="{{.ID}}"{{end}}>

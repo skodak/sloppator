@@ -113,14 +113,14 @@ func TestEditAnImage(t *testing.T) {
 		t.Error("an edit can be redrawn, or not made again")
 	}
 	must(t, c.get("/dlg/image/"+itoa(res.ID)+"/info"), 200, "Edited from", "Remove the hand.")
-	dlg := must(t, c.get("/dlg/image/"+itoa(res.ID)+"/redraw?pick=again"), 200, "edit lottery", `name="how" value="regenerate"`, "Remove the hand.")
+	dlg := must(t, c.get("/dlg/image/"+itoa(res.ID)+"/redraw?pick=again"), 200, "Make this edit again", `name="how" value="regenerate"`, "Remove the hand.")
 	if strings.Contains(dlg, "Redraw this picture") || strings.Contains(dlg, `name="config"`) {
-		t.Error("an edit can be redrawn in the dialog")
+		t.Error("an edit can be redrawn in the panel")
 	}
 	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"config": {""}}), 400, "cannot be redrawn")
 	must(t, c.get("/dlg/image/"+itoa(start.ID)+"/redraw?pick=again"), 400)
 
-	// The recycle icon: the same change of the same image, new seeds, under rev1.
+	// The slot machine icon: the same change of the same image, new seeds, under rev1.
 	fake.reqs = nil
 	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"how": {"regenerate"}, "rcount": {"2"}, "asap": {"1"}}), 204)
 	drain(s)

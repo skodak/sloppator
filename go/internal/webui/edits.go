@@ -153,7 +153,7 @@ var errNotDrawn = errors.New("edited images cannot be redrawn: edit them once mo
 // errNoSource refuses to make an edit again when the image it changed is gone.
 var errNoSource = errors.New("the image this edit changed is deleted: it cannot be made again")
 
-// againable tells whether the dialog of the recycle icon works on img: every image but a
+// againable tells whether the panel of the slot machine icon works on img: every image but a
 // start, and an edit only while the image it changed is still there.
 func againable(img store.Image) error {
 	switch {

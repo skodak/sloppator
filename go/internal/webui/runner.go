@@ -292,9 +292,6 @@ func (r *runner) runJob(ctx context.Context, job store.Job) {
 		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
 			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
 		}
-		if err == nil && img != nil && sp.Then > 0 {
-			r.nextTicket(job, sp, img.ID)
-		}
 	}
 	r.mu.Lock()
 	r.cur, r.stopCur, r.stopped = nil, nil, false
@@ -304,19 +301,6 @@ func (r *runner) runJob(ctx context.Context, job store.Job) {
 	r.mu.Unlock()
 	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob})
 	r.s.settle() // the new image
-}
-
-// nextTicket queues the following ticket of a redraw, from the image the job made, first in
-// its lane: it goes on where it left off.
-func (r *runner) nextTicket(job store.Job, sp gen.Spec, from int64) {
-	sp.SourceImageID, sp.Then = from, sp.Then-1
-	ids, err := r.s.st.Enqueue(job.Lane, []store.NewJob{{PromptID: job.PromptID.Int64, Params: sp}})
-	if err == nil {
-		err = r.s.st.MoveJob(ids[0], job.Lane, true)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "sloppator: next ticket:", err)
-	}
 }
 
 func (r *runner) generate(ctx context.Context, job store.Job, sp gen.Spec) (*store.Image, error) {

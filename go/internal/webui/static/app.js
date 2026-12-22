@@ -118,6 +118,18 @@ function toast(html, ms) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 8000);
 }
+// toastUndo says what was done, with a button to take it back.
+function toastUndo(text, undo) {
+  toast(text, 15000);
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = 'Undo';
+  b.addEventListener('click', function () {
+    document.getElementById('toast').classList.remove('show');
+    undo();
+  });
+  document.getElementById('toast').append(' ', b);
+}
 document.addEventListener('htmx:responseError', function (e) {
   toast((e.detail.xhr.responseText || 'Request failed').trim());
 });
@@ -221,18 +233,18 @@ document.addEventListener('keydown', function (e) {
 
 // The editor. New text (AI Accept, Revert changes) goes in by selecting all
 // and inserting, never by setting .value, so Cmd+Z undoes it.
-// While an AI proposal hides the editor, nothing may act on the hidden text:
-// it has to be accepted or discarded first.
 function proposal() { return document.querySelector('.aiprop'); }
-// A prompt (not an edit) with nothing in the editor has nothing to generate,
+// The answer is seen, beside the text or in the panel over its line.
+function reviewing() { return !!proposal() && (fullPage() || peeking()); }
+// A prompt with nothing in the editor (an edit only beside an answer, else it asks) has nothing to generate,
 // unless an older revision is chosen: Ask is the way on, and looks it.
 function syncProposal() {
   var b = document.getElementById('genbtn');
   if (!b) return;
   if (!b.dataset.title) b.dataset.title = b.title;
-  var ed = editor(), empty = b.hasAttribute('data-needtext') && ed && !ed.value.trim() && !genRev;
-  b.disabled = !!proposal() || empty;
-  b.title = proposal() ? 'Accept or discard the proposal first' : empty ? 'Write the prompt first, or ask the AI to write it' : b.dataset.title;
+  var ed = editor(), empty = (b.hasAttribute('data-needtext') || proposal()) && ed && !ed.value.trim() && !genRev;
+  b.disabled = empty;
+  b.title = empty ? 'Write the text first, or ask the AI to write it' : b.dataset.title;
   var ask = document.querySelector('#aibar form.aiask button:not([type])');
   if (ask) ask.classList.toggle('go', !!empty);
 }
@@ -253,49 +265,133 @@ document.addEventListener('mig:settext', function (e) {
     ed.dispatchEvent(new Event('input', { bubbles: true }));
   }
 });
-// A shortcut of edits: Request edit before the first instruction, with the
-// editor empty and a request in the Ask field (data-first), asks the AI. Its
-// answer shows as always (Retry, Discard), but its Accept also requests the
-// edit, with the bar as it is then. Per prompt in sessionStorage until accepted
-// or discarded.
-var goNext = false;
-function goKey(id) { return 'mig.go.' + id; }
-function goOn(id) { try { return !!sessionStorage.getItem(goKey(id)); } catch (_) { return false; } }
-function goSet(id, on) { try { on ? sessionStorage.setItem(goKey(id), '1') : sessionStorage.removeItem(goKey(id)); } catch (_) {} }
+// A shortcut of edits: Request edit before the first instruction, with the editor empty and
+// a request in the Ask field (data-first), asks the AI.
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('#genbtn'), ed = editor();
   var f = document.querySelector('#aibar form.aiask[data-first]'), req = f && f.querySelector('[name=request]');
   if (!b || !ed || ed.value.trim() || !req || !req.value.trim()) return;
   e.preventDefault();
   e.stopPropagation();
-  goNext = true;
   htmx.trigger(f, 'submit');
 }, true);
+document.addEventListener('click', function (e) { if (e.target.closest('[data-review]')) setFullPage(true); });
+// A quick look at the answer, also while it is written: a panel that slides up from the line
+// of Ask AI. Asking opens it, with the first words; closed by the user it stays closed for that
+// question. Each prompt has its own. The bar is replaced at every bit of text, so the panel is put back, with its place: at the end while
+// that is in view.
+var peeks = {}, peekAt = null, barWas = null;
+function peeking() { var bar = askBar(); return !!bar && bar.classList.contains('peek'); }
+function syncPeek() {
+  var bar = askBar();
+  if (!bar) return;
+  var on = !!peeks[bar.dataset.prompt] && !!bar.querySelector('.aiprop, .aidraft');
+  if (on) {
+    var line = bar.querySelector('.aislot').getBoundingClientRect(), area = document.querySelector('#stage .stagearea');
+    var above = line.top - (area || document.getElementById('main')).getBoundingClientRect().top;
+    var below = window.innerHeight - line.bottom - 100; // not over Generate
+    var down = above < Math.min(200, below);
+    bar.style.setProperty('--peekh', Math.max(120, down ? below : above) + 'px');
+    bar.classList.toggle('down', down);
+  }
+  if (on !== bar.classList.contains('peek')) { bar.classList.toggle('peek', on); syncGenRev(); }
+  var c = bar.querySelector('.aislot .chev'), r = bar.querySelector('[data-review]');
+  if (c) c.setAttribute('aria-expanded', String(on));
+  if (r) r.classList.toggle('go', !on); // open, the panel has the big one
+}
+function slidePeek(bar) {
+  bar.classList.add('sliding');
+  setTimeout(function () { bar.classList.remove('sliding'); }, 250);
+}
+function setPeek(on) {
+  var bar = askBar();
+  if (on) peeks[bar.dataset.prompt] = true; else delete peeks[bar.dataset.prompt];
+  slidePeek(bar);
+  syncPeek();
+  var d = bar.querySelector('.aidraft .aidiff');
+  if (on && d) d.scrollTop = d.scrollHeight;
+}
+document.addEventListener('htmx:beforeSwap', function (e) {
+  var bar = e.detail.target && e.detail.target.id === 'aibar' && e.detail.target, d = bar && bar.querySelector('.aidraft .aidiff');
+  barWas = bar && { prompt: bar.dataset.prompt, asked: !!bar.querySelector('.aislot[data-started]'), form: !!bar.querySelector('.aiask'), peek: peeking() };
+  peekAt = d && { top: d.scrollTop, end: d.scrollHeight - d.scrollTop - d.clientHeight < 30 };
+});
+document.addEventListener('htmx:afterSwap', function () {
+  var bar = askBar(), was = barWas;
+  barWas = null;
+  if (bar && was && was.prompt === bar.dataset.prompt) { // a new question, a retry, or an answer back by Undo
+    if (bar.querySelector('.aislot[data-started]') ? !was.asked : was.form && proposal()) peeks[was.prompt] = true;
+    else if (bar.querySelector('.aiask')) delete peeks[was.prompt];
+  }
+  syncPeek();
+  if (was && !was.peek && peeking()) slidePeek(bar);
+  var d = document.querySelector('#aibar .aidraft .aidiff');
+  if (d && peekAt) d.scrollTop = peekAt.end ? d.scrollHeight : peekAt.top;
+  peekAt = null;
+});
+['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncPeek); });
+window.addEventListener('resize', syncPeek);
+// The divider and the big view move the line.
+new MutationObserver(syncPeek).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+// The whole line opens and closes it. A mouse acts on press, as for Stop: the line can be
+// replaced before the release.
+function peekLine(e) {
+  var l = e.target.closest && e.target.closest('.ailine');
+  return l && l.querySelector('[data-aipeek]') && !fullPage();
+}
+document.addEventListener('pointerdown', function (e) {
+  if (e.button === 0 && peekLine(e)) { e.preventDefault(); setPeek(!peeking()); }
+});
+document.addEventListener('click', function (e) {
+  if (e.detail === 0 && peekLine(e)) setPeek(!peeking()); // the keyboard
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !peeking() || big() || covered() || document.querySelector('dialog[open], :popover-open')) return;
+  e.preventDefault();
+  setPeek(false);
+});
+// "Accept and generate": Generate is pressed once the text is in the editor and the page has
+// settled (the regions the new revision refreshes may bring a new editor).
+var genWait = 0, beforeAccept = '';
 document.addEventListener('htmx:beforeRequest', function (e) {
-  var el = e.detail.elt, bar = document.getElementById('aibar');
-  if (!el.matches || !bar || !bar.contains(el)) return;
-  var id = bar.dataset.prompt;
-  if (el.matches('form.aiask')) { goSet(id, goNext); goNext = false; return; }
-  if (!goOn(id) || !el.matches('.aihead button, .aiwarn button')) return;
-  if (/\/ai\/retry/.test(el.getAttribute('hx-post'))) return; // asks again: still on
-  goSet(id, false);
-  if (!/\/ai\/accept/.test(el.getAttribute('hx-post'))) return; // discarded
-  // Generate once the text is in the editor and the page has settled (the
-  // regions the new revision refreshes may bring a new editor).
-  var tries = 0, wait = setInterval(function () {
-    var b = document.getElementById('genbtn'), ed = editor(), bar = document.getElementById('aibar');
-    if (++tries > 300 || !bar || bar.dataset.prompt !== id) { clearInterval(wait); return; }
-    if (!b || b.disabled || !ed || !ed.value.trim() || document.querySelector('.htmx-request') || bar.querySelector('.aiprop')) return;
-    clearInterval(wait);
+  var el = e.detail.elt;
+  if (!el.closest || !el.closest('.aiprop')) return;
+  clearInterval(genWait);
+  if (editor()) beforeAccept = editor().value;
+  if (!el.matches('[data-acceptgo]')) return;
+  var tries = 0, id = askBar().dataset.prompt;
+  genWait = setInterval(function () {
+    var b = document.getElementById('genbtn'), ed = editor(), bar = askBar();
+    if (++tries > 300 || !bar || bar.dataset.prompt !== id) { clearInterval(genWait); return; }
+    if (!b || b.disabled || !ed || !ed.value.trim() || document.querySelector('.htmx-request') || proposal()) return;
+    clearInterval(genWait);
     b.click();
   }, 100);
 });
-// Its Accept says so.
-document.addEventListener('htmx:afterSettle', function (e) {
-  var bar = document.getElementById('aibar'), g = document.getElementById('genbtn');
-  if (!bar || e.target !== bar || !g || !goOn(bar.dataset.prompt)) return;
-  bar.querySelectorAll('.aihead button.go, .aiwarn button').forEach(function (b) {
-    b.textContent = b.textContent.replace(/^Accept( anyway)?$/, 'Accept$1 and ' + g.dataset.go.toLowerCase());
+document.addEventListener('htmx:afterRequest', function (e) {
+  var el = e.detail.elt;
+  if (el.matches && el.matches('[data-acceptgo]') && !e.detail.successful) clearInterval(genWait);
+  if (el.id === 'genbtn' && e.detail.successful) setFullPage(false); // back to where the image will show
+});
+// Generate beside an answer is the choice of the own text: the answer goes.
+document.addEventListener('htmx:configRequest', function (e) {
+  if (e.detail.elt.id === 'genbtn' && reviewing()) e.detail.parameters.dropai = '1';
+});
+document.addEventListener('input', function (e) {
+  var w = document.querySelector('.aiwarn');
+  if (w && e.target.matches('textarea.ed')) w.hidden = false;
+});
+// An answer that went, by Accept too, comes back with Undo; Accept also gives back the text.
+document.addEventListener('mig:aidropped', function (e) {
+  var d = e.detail, text = beforeAccept;
+  keepAsk(d.prompt, ''); // done with that question
+  setTimeout(function () { // over the notice of the queue
+    toastUndo(d.say, function () {
+      post('/prompts/' + d.prompt + '/ai/restore', {}).then(function () {
+        var bar = askBar();
+        if (d.say === 'Accepted.' && bar && bar.dataset.prompt === String(d.prompt)) htmx.trigger(document.body, 'mig:settext', { text: text });
+      });
+    });
   });
 });
 
@@ -317,7 +413,7 @@ function copyText(text, near) {
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-copytext]');
   if (!b) return;
-  var box = b.closest('.diffpane, .dlgform, .cmsg');
+  var box = b.closest('.revpage, .dlgform, .cmsg, .imginfo');
   var text = (box.querySelector('.copytext') || box.querySelector('.rotext')).textContent;
   var label = b.dataset.label || (b.dataset.label = b.textContent);
   function say(what) { // on the button: a toast would be under the dialog
@@ -329,37 +425,58 @@ document.addEventListener('click', function (e) {
 document.addEventListener('keydown', function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 's') {
     var b = document.getElementById('savebtn');
-    if (b) { e.preventDefault(); if (!proposal()) b.click(); }
+    if (b) { e.preventDefault(); b.click(); }
   }
 });
 
-// Picking: over the whole page (below) a click on a thumbnail picks it, to delete
-// many or add them to a collection, instead of opening it. The picks live here,
-// by image id in the order of the clicks, which a collection keeps, and are put
-// back on the strip after each refresh (new images arriving redraw it).
-var picking = { ids: [], last: null };
-function wide() { return document.documentElement.classList.contains('wide'); }
+// Selecting (.selecting on <html>, the button in the heading of the history): a click on
+// a thumbnail picks it, for the actions in the row that opens there, instead of showing
+// it. The picks live here, by image id in the order of the clicks, which a collection
+// keeps, and are put back on the strip after each refresh (new images arriving redraw it).
+var picking = { ids: [], last: null, before: [], page: '' };
+function selecting() { return document.documentElement.classList.contains('selecting'); }
+function promptNow() { return new URLSearchParams(location.search).get('prompt') || ''; }
+function setSelecting(on) {
+  if (on && !document.querySelector('#strip .thumb')) return;
+  document.documentElement.classList.toggle('selecting', on);
+  picking.page = promptNow();
+  clearPicks();
+}
+// The images that All, Invert and a revision's heading pick, oldest first, as a story
+// is made; the start image of an edit cannot be deleted or flagged, so only a click picks it.
+function pickable(within) {
+  return Array.prototype.slice.call((within || document.getElementById('strip')).querySelectorAll('.thumb')).filter(function (t) {
+    return t.querySelector('[data-flag]');
+  }).map(function (t) { return t.dataset.image; }).reverse();
+}
 function syncPicking() {
   var strip = document.getElementById('strip');
+  if (selecting() && (!strip || !strip.querySelector('.thumb') || picking.page && picking.page !== promptNow())) { setSelecting(false); return; }
   if (!strip) return;
-  var bar = strip.querySelector('.selbar');
-  var all = {};
+  picking.page = picking.page || promptNow();
+  var on = selecting(), all = {}, n;
   strip.querySelectorAll('.thumb').forEach(function (t) { all[t.dataset.image] = t; });
   picking.ids = picking.ids.filter(function (id) { return all[id]; }); // forget images that went
   Object.keys(all).forEach(function (id) {
     var i = picking.ids.indexOf(id);
     all[id].classList.toggle('picked', i >= 0);
-    all[id].dataset.n = i + 1;
+    all[id].dataset.n = i < 0 ? '' : i + 1;
   });
-  if (!bar) return;
-  bar.querySelector('[data-seldone]').disabled = !picking.ids.length;
-  var n = picking.ids.length;
-  bar.querySelector('.seln').textContent = n ? n + ' selected' : 'Pick images';
-  var del = bar.querySelector('[data-seldelete]');
-  del.disabled = bar.querySelector('[data-selcollect]').disabled = bar.querySelector('[data-selarchive]').disabled = !n;
-  del.textContent = n > 1 ? 'Delete ' + n + '…' : 'Delete…';
+  strip.querySelectorAll('.ver').forEach(function (v) {
+    if (v.dataset.title === undefined) v.dataset.title = v.title;
+    v.title = !on ? v.dataset.title : v.matches('.start') ? '' : 'Pick all images of this revision';
+  });
+  var b = strip.querySelector('[data-select]');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Stop selecting (Esc)' : 'Select images, to delete, flag or collect many at once';
+  n = picking.ids.length;
+  strip.querySelector('.seln b').textContent = n;
+  strip.querySelectorAll('.selacts button').forEach(function (x) { x.disabled = !n; });
+  strip.querySelector('[data-selflag]').setAttribute('aria-pressed', String(n > 0 && picking.ids.every(function (id) { return all[id].querySelector('.flag.on'); })));
 }
-function clearPicks() { picking = { ids: [], last: null }; syncPicking(); }
+function clearPicks() { picking.ids = []; picking.last = null; syncPicking(); }
+['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, function () { if (selecting()) syncPicking(); }); });
 document.addEventListener('htmx:afterSettle', function (e) {
   if (e.detail.target && e.detail.target.id === 'strip') syncPicking();
 });
@@ -371,8 +488,7 @@ document.addEventListener('htmx:beforeSwap', function (e) {
 document.addEventListener('htmx:afterSwap', function (e) {
   if (!e.detail.target || e.detail.target.id !== 'strip') return;
   syncPicking();
-  syncVers(); // before the scroll position: opened texts take height
-  syncWide();
+  syncSizes();
   document.getElementById('strip').scrollTop = stripTop;
 });
 // A newly chosen image is scrolled into view in the history: a prompt's tile opens its
@@ -476,16 +592,27 @@ document.addEventListener('htmx:afterSwap', function (e) {
   if (e.detail.target && e.detail.target.contains && (e.detail.target.id === 'strip' || !e.detail.target.isConnected || e.detail.target.querySelector('#strip'))) watchHead();
 });
 document.addEventListener('mig:seldone', clearPicks);
-// Capture phase: over the whole page a thumb click must not reach htmx (which
-// would open the image).
+// Capture phase: a click that picks must not reach htmx, which would show the image. One
+// made by the arrow keys does: they show the images also while selecting.
 document.addEventListener('click', function (e) {
-  if (!wide()) return;
-  var a = e.target.closest('#strip .thumb');
-  if (!a || e.target.closest('[data-flag]')) return; // the flag is not a pick
+  if (!selecting() || !e.isTrusted || !e.target.closest) return;
+  var a = e.target.closest('#strip .thumb'), v = e.target.closest('#strip .verwrap .ver');
+  if (!a && !v || e.target.closest('[data-flag], [data-info]')) return; // nor the flag nor the bar is a pick
   e.preventDefault();
   e.stopPropagation();
-  pick(a, e.shiftKey);
+  if (e.detail === 1) picking.before = picking.ids.slice();
+  if (a) pick(a, e.shiftKey);
+  else pickRevision(v.closest('.verwrap'));
 }, true);
+// All images of a revision, or none of them when all are picked.
+function pickRevision(w) {
+  var shots = w.nextElementSibling;
+  if (!shots || !shots.matches('.shots')) return;
+  var ids = pickable(shots), had = ids.every(function (id) { return picking.ids.indexOf(id) >= 0; });
+  picking.ids = picking.ids.filter(function (id) { return !had || ids.indexOf(id) < 0; });
+  if (!had) ids.forEach(function (id) { if (picking.ids.indexOf(id) < 0) picking.ids.push(id); });
+  syncPicking();
+}
 // pick toggles one image; with range, everything from the last one picked.
 function pick(a, range) {
   var id = a.dataset.image, i = picking.ids.indexOf(id);
@@ -505,106 +632,382 @@ function pick(a, range) {
 // The images of the history, or of the collection shown instead.
 function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile, #archive .ctile, #flagged .ctile')); }
 document.addEventListener('click', function (e) {
-  if (e.target.closest('[data-seldone]')) clearPicks();
-  else if (e.target.closest('[data-seldelete], [data-selcollect], [data-selarchive]') && picking.ids.length) {
-    var q = location.search ? location.search + '&' : '?';
-    htmx.ajax('GET', (e.target.closest('[data-selcollect]') ? '/dlg/collect' : e.target.closest('[data-selarchive]') ? '/dlg/archive-copy' : '/dlg/images/delete') + q + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
-      { target: '#dlgbody', swap: 'innerHTML' });
+  var b = e.target.closest('[data-select], [data-seldone], [data-selall], [data-selinvert], .selacts button');
+  if (!b) return;
+  if (b.matches('[data-select]')) setSelecting(!selecting());
+  else if (b.matches('[data-seldone]')) setSelecting(false);
+  else if (b.matches('[data-selall]')) { picking.ids = pickable(); syncPicking(); }
+  else if (b.matches('[data-selinvert]')) {
+    picking.ids = pickable().filter(function (id) { return picking.ids.indexOf(id) < 0; });
+    syncPicking();
+  } else if (!picking.ids.length) return;
+  else if (b.matches('[data-selflag]')) flagPicks(b.getAttribute('aria-pressed') !== 'true');
+  else htmx.ajax('GET', b.dataset.selact + (location.search ? location.search + '&' : '?') + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
+    { target: '#dlgbody', swap: 'innerHTML' });
+});
+// Flags all picks in their order, or takes the flags off when all have one.
+function flagPicks(on) {
+  var ids = picking.ids.filter(function (id) { return document.querySelector('#strip [data-flag="' + id + '"]'); });
+  fetch('/flags/set', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': document.body.dataset.csrf },
+    body: new URLSearchParams(ids.map(function (id) { return ['id', id]; }).concat([['on', on ? '1' : '0']]))
+  }).then(function (r) {
+    return r.text().then(function (t) {
+      toast(t.trim() || 'Marking failed');
+      if (!r.ok) return;
+      ids.forEach(function (id) { showFlag(id, on); });
+      clearPicks();
+    });
+  }, function () { toast('sloppator is not reachable.'); });
+}
+document.addEventListener('keydown', function (e) {
+  if (!selecting() || big() || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('dialog[open], :popover-open')) return;
+  if (e.key === 'Escape') { e.preventDefault(); setSelecting(false); }
+});
+// Space picks the image shown, also while it is big; Delete is for the picks, if there are any.
+document.addEventListener('keydown', function (e) {
+  if (!selecting() || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.target.closest('input, textarea, select, button, [contenteditable]')) return;
+  if (e.key === ' ') {
+    var on = document.querySelector('#strip .thumb.on');
+    e.preventDefault();
+    if (on && !e.repeat) pick(on, e.shiftKey);
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && picking.ids.length) {
+    e.preventDefault();
+    if (!e.repeat) document.querySelector('#strip [data-seldelete]').click();
   }
 });
+// + and - change the size of the thumbnails, where nothing is typed; while the picture is
+// big they zoom it, and 0 fits it.
 document.addEventListener('keydown', function (e) {
-  var d = document.getElementById('dlg');
-  if (e.key !== 'Escape' || !wide() || (d && d.open)) return;
-  if (!picking.ids.length) setWide(false); else clearPicks();
+  if (e.key !== '+' && e.key !== '=' && e.key !== '-' && !(e.key === '0' && big()) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!document.querySelector('#strip .thumb') || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault();
+  if (big()) stepZoom(e.key === '0' ? 'fit' : e.key === '-' ? 'out' : 'in');
+  else stepTiles(e.key === '-' ? -1 : 1);
 });
 
-// The strip over the whole page, to sort through many images: they are
-// bigger, a click picks them, and the keyboard moves between them. The
-// class is on <html>, so it outlives refreshes; a reload ends it.
-function tileSize() { return parseInt(document.documentElement.style.getPropertyValue('--tile'), 10) || 240; }
-function setTile(px) {
-  px = Math.max(140, Math.min(600, px));
-  document.documentElement.style.setProperty('--tile', px + 'px');
-  try { localStorage.setItem('mig.tile', String(px)); } catch (_) {}
-  syncWide();
+// The size of tiles: a slider for any grid of them (repeat(auto-fill,minmax(min(var(--NAME),100%),1fr))):
+//   <input type="range" class="tilesize" data-tiles="GRID" data-size="NAME" data-least="PX">
+// GRID is a selector (the first one is measured), NAME a CSS variable on <html>, kept in this
+// browser as mig.NAME and listed here, PX the smallest tile. Tiles fill the width, so only another number
+// of columns changes anything: the slider has one stop for each. What is kept is a
+// size, so that more room gets more columns.
+var tileSizes = ['tile', 'thumb'];
+var tileMost = 900; // no bigger than about this, while there is room for two
+function putSize(name, px) {
+  document.documentElement.style.setProperty('--' + name, px + 'px');
+  if (name === 'thumb') document.documentElement.classList.toggle('bigthumbs', px >= 160);
+}
+tileSizes.forEach(function (name) {
+  try { var px = +localStorage.getItem('mig.' + name); if (px) putSize(name, px); } catch (_) {}
+});
+// tilesOf measures the grid of a slider; the flagged images have only the keys.
+function tilesOf(slider) {
+  var d = slider ? slider.dataset : { tiles: '#flagged', size: 'tile', least: 140 };
+  var g = document.querySelector(d.tiles);
+  if (!g || !g.clientWidth) return null;
+  var c = getComputedStyle(g), gap = parseFloat(c.columnGap) || 0;
+  var room = g.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) + gap;
+  var cols = c.gridTemplateColumns.split(' ').length;
+  var most = Math.max(1, Math.floor(room / (+d.least + gap)));
+  return {
+    name: d.size, cols: cols, most: most, width: room / cols - gap,
+    fewest: Math.min(most, Math.ceil(room / (tileMost + gap))),
+    // A little less than what fills the row, so that a few pixels less room keep the columns.
+    size: function (n) {
+      var w = room / n - gap;
+      return Math.floor(Math.max(w * 0.95, (w + room / (n + 1) - gap) / 2));
+    }
+  };
+}
+function setCols(slider, n) {
+  var t = tilesOf(slider);
+  if (!t) return;
+  n = Math.max(t.fewest, Math.min(t.most, n));
+  if (n === t.cols) return;
+  // The chosen image of the history stays in view if it was.
+  var strip = document.getElementById('strip'), on = strip && strip.querySelector('.thumb.on');
+  var a = on && strip.getBoundingClientRect(), b = on && on.getBoundingClientRect();
+  putSize(t.name, t.size(n));
+  try { localStorage.setItem('mig.' + t.name, String(t.size(n))); } catch (_) {}
+  if (on && b.bottom > a.top && b.top < a.bottom) on.scrollIntoView({ block: 'nearest' });
+  syncSizes();
   syncPages();
 }
-try { var tile0 = +localStorage.getItem('mig.tile'); if (tile0) document.documentElement.style.setProperty('--tile', tile0 + 'px'); } catch (_) {}
-var wideAt = 0; // index of the image last focused, to go on from after a delete
-function setWide(on) {
-  var cur = document.querySelector(on ? '#strip .thumb.on' : '#strip .thumb:focus');
-  if (on && !thumbs().length) return;
-  setBig(false);
-  document.documentElement.classList.toggle('wide', on);
-  clearPicks();
-  syncWide();
-  if (!cur) cur = document.querySelector('#strip .thumb.on');
-  if (cur) { cur.focus({ preventScroll: true }); cur.scrollIntoView({ block: 'nearest' }); }
+function syncSliders() {
+  document.querySelectorAll('.tilesize').forEach(function (s) {
+    var t = tilesOf(s);
+    s.disabled = !t || t.most === t.fewest;
+    if (!t) return;
+    s.min = 0; s.step = 1; s.max = t.most - t.fewest;
+    s.value = t.most - t.cols;
+    s.setAttribute('aria-valuetext', t.cols === 1 ? '1 column' : t.cols + ' columns');
+  });
 }
-// syncWide redoes what a refreshed strip lost: the slider, the full images
-// (thumbnails are 256 px, too small for big tiles) and the button's label.
-function syncWide() {
+document.addEventListener('input', function (e) {
+  if (!e.target.matches('.tilesize')) return;
+  var t = tilesOf(e.target);
+  if (t) setCols(e.target, t.most - e.target.value);
+});
+// The keys + and -: one column less or more.
+function stepTiles(dir) {
+  var s = document.querySelector('.tilesize'), t = tilesOf(s);
+  if (t) setCols(s, t.cols - dir);
+}
+// After the mouse let it go, the arrow keys are for the images again.
+document.addEventListener('pointerup', function () {
+  var a = document.activeElement;
+  if (a && a.matches('.tilesize')) setTimeout(function () { a.blur(); });
+});
+// Another width of the window or of a column: other stops, and maybe sharper images.
+var widthSoon = 0;
+function widthChanged() { clearTimeout(widthSoon); widthSoon = setTimeout(function () { syncSizes(); syncPages(); }, 150); }
+window.addEventListener('resize', widthChanged);
+
+// syncSizes redoes what a refreshed strip lost: the slider and the full images.
+function syncSizes() {
+  var t = tilesOf(document.querySelector('#strip .tilesize'));
+  if (t) document.documentElement.classList.toggle('bigthumbs', t.width >= 160); // as drawn, not as set
+  syncSliders();
+  sharpen();
+}
+// Where they are drawn bigger than the 256 px of a thumbnail they become the full images,
+// but only near what is in view: the column is always there and can hold hundreds.
+var sharp = {}, sharpObs = null; // sharp: the addresses made full before, so that a refresh does not blur them
+function sharpen() {
+  if (sharpObs) sharpObs.disconnect();
+  sharpObs = null;
   var strip = document.getElementById('strip');
   if (!strip) return;
-  strip.querySelectorAll('.ver[title], .ver[data-title]').forEach(function (v) {
-    if (!v.dataset.title) v.dataset.title = v.title;
-    v.title = wide() ? '' : v.dataset.title;
-  });
-  var on = wide(), s = strip.querySelector('.tilesize'), b = strip.querySelector('[data-wide]');
-  if (s) s.value = tileSize();
-  if (b) { b.querySelector('.wideicon').textContent = on ? '×' : '⤢'; b.title = on ? 'Back to the prompt (Esc)' : 'Sort through the images over the whole page'; b.setAttribute('aria-expanded', on); }
-  if (on && tileSize() * (window.devicePixelRatio || 1) > 280) {
-    strip.querySelectorAll('.thumb img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
-  }
-}
-document.addEventListener('htmx:afterSettle', function (e) {
-  if (!wide() || !e.detail.target || e.detail.target.id !== 'strip') return;
-  var all = thumbs();
-  if (!all.length) { setWide(false); return; }
-  if (document.activeElement === document.body) all[Math.min(wideAt, all.length - 1)].focus({ preventScroll: true });
-});
-document.addEventListener('focusin', function (e) {
-  var t = wide() && e.target.closest && e.target.closest('#strip .thumb');
-  if (t) wideAt = thumbs().indexOf(t);
-});
-document.addEventListener('input', function (e) { if (e.target.matches('.tilesize')) setTile(+e.target.value); });
-// openFromWide goes back to the prompt with this image on the stage.
-function openFromWide(t) { setWide(false); t.click(); t.scrollIntoView({ block: 'nearest' }); }
-document.addEventListener('click', function (e) {
-  if (e.target.closest('[data-wide]')) setWide(!wide());
-});
-// Over the whole page a version opens its text in place. Capture phase: the
-// click must not reach htmx, which would load the diff into the prompt
-// underneath. Only the heading toggles: the text can be selected.
-var openVers = {};
-function syncVers() {
-  document.querySelectorAll('#strip .verwrap').forEach(function (w) {
-    var on = !!openVers[w.dataset.version], b = w.querySelector('.verexp');
-    w.classList.toggle('open', on);
-    if (b) b.setAttribute('aria-expanded', String(on));
+  sharpObs = new IntersectionObserver(function (seen) {
+    seen.forEach(function (x) {
+      var i = x.target, src = i.getAttribute('src');
+      if (!x.isIntersecting || !/\.thumb$/.test(src) || i.offsetWidth * (window.devicePixelRatio || 1) <= 280) return;
+      sharp[src] = true;
+      i.src = src.slice(0, -6);
+    });
+  }, { root: strip, rootMargin: '400px 0px' });
+  strip.querySelectorAll('.thumb img[src$=".thumb"]').forEach(function (i) {
+    var src = i.getAttribute('src');
+    if (sharp[src]) i.src = src.slice(0, -6);
+    else sharpObs.observe(i);
   });
 }
-document.addEventListener('click', function (e) {
-  if (!wide() || !e.target.closest) return;
-  var w = e.target.closest('#strip .verwrap');
-  if (!w || !e.target.closest('.ver')) return;
-  e.preventDefault();
-  e.stopPropagation();
-  openVers[w.dataset.version] = !openVers[w.dataset.version];
-  syncVers();
-}, true);
-// A double click over the whole page opens the image. In the column, where the
-// first click shows it, it makes the stage big (below), or small again if that
-// image was the big one already.
+['DOMContentLoaded', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
+  document.addEventListener(type, function (e) {
+    var t = e.detail && e.detail.target;
+    if (type !== 'htmx:afterSwap' || !t || !t.isConnected || t !== document.getElementById('strip') && t.querySelector('#strip')) syncSizes();
+  });
+});
+// A click on an image shows it; one more, slow or fast, on the image shown makes the stage
+// big (below), or small again. A double click on it counts as one, and does not go there
+// and back. An image that is hidden, or behind the page of a revision, is not shown yet.
+// While selecting a click picks, so there a double click does it, and leaves the picks as they were.
 var wasShown = false; // before the first click
 document.addEventListener('click', function (e) {
-  var t = e.detail === 1 && e.target.closest('#strip .thumb');
-  if (t) wasShown = t.classList.contains('on');
+  var t = e.target.closest && e.target.closest('#strip .thumb');
+  if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info]')) return;
+  if (e.detail === 1) {
+    wasShown = t.classList.contains('on') && (big() || !covered());
+  }
+  if (selecting() || !wasShown || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.detail === 1) setBig(!big());
 }, true);
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');
-  if (t && wide()) openFromWide(t);
-  else if (t) setBig(!(big() && wasShown));
+  if (!t || e.target.closest('[data-flag], [data-info]')) return;
+  if (selecting()) {
+    picking.ids = picking.before;
+    syncPicking();
+    t.click();
+    setBig(!(big() && wasShown));
+  } else if (!wasShown) setBig(true);
+});
+// The details of an image slide out of the bar under it: in the history (a click on the
+// bar), and on the stage out of the line below the picture (that line, the ⓘ or I), where
+// they follow the image shown, also while it is big. One sheet for all, outside the
+// regions; it stays with its image when they are replaced, and marks what differs from
+// the image shown.
+var info = null; // {id, on: 'strip' or 'stage', for: the image it was compared with}
+function infoSheet() { return document.getElementById('imginfo'); }
+function shownId() { var a = document.querySelector('#strip .thumb.on'); return a ? a.dataset.image : ''; }
+function openInfo(id, on) {
+  if (!id || !infoSheet()) return;
+  info = { id: id, on: on, for: null };
+  loadInfo();
+}
+function closeInfo() {
+  info = null;
+  var el = infoSheet();
+  if (el) { el.hidden = true; el.classList.remove('up', 'down'); el.replaceChildren(); }
+  markInfo();
+}
+function loadInfo() {
+  var now = info, el = infoSheet();
+  now.for = shownId();
+  fetch('/dlg/image/' + now.id + '/info?with=' + now.for, { credentials: 'same-origin' }).then(function (r) {
+    return r.text().then(function (t) {
+      if (info !== now || el !== infoSheet()) return;
+      if (!r.ok) { closeInfo(); if (r.status !== 404) toast(t.trim() || 'Request failed'); return; }
+      el.innerHTML = t;
+      el.scrollTop = 0;
+      el.hidden = false;
+      placeInfo();
+      markInfo();
+    });
+  }, function () { toast('sloppator is not reachable.'); });
+}
+function markInfo() {
+  document.querySelectorAll('[data-info], [data-infostage]').forEach(function (b) {
+    b.setAttribute('aria-expanded', String(!!info && (b.dataset.info ? info.on === 'strip' && b.dataset.info === info.id : info.on === 'stage')));
+  });
+}
+function placeInfo() {
+  var el = infoSheet();
+  if (!info || !el || el.hidden) return;
+  var left, width, top, floor, ceil, strip = document.getElementById('strip'), away = false;
+  if (info.on === 'strip') {
+    var bar = strip.querySelector('[data-info="' + info.id + '"]'), s = strip.getBoundingClientRect();
+    var b = bar.getBoundingClientRect(), room = strip.clientWidth - 12;
+    ceil = strip.querySelector('.striphead').getBoundingClientRect().bottom + 4;
+    width = Math.min(room, Math.max(b.width, 300));
+    left = Math.max(s.left + 6, Math.min(b.left, s.left + 6 + room - width));
+    top = b.top; floor = b.bottom;
+    away = b.bottom < ceil || b.top > window.innerHeight;
+  } else {
+    var a = document.querySelector('#stage .stagearea');
+    var r = (big() ? a.querySelector('.stage') : a).getBoundingClientRect();
+    ceil = Math.max(8, r.top); width = Math.min(560, r.width - 16);
+    left = r.left + (r.width - width) / 2;
+    var line = big() ? { top: r.bottom, bottom: r.bottom } : document.querySelector('#stage .meta').getBoundingClientRect();
+    top = line.top; floor = line.bottom;
+  }
+  el.style.setProperty('--ileft', left + 'px');
+  el.style.setProperty('--iwidth', width + 'px');
+  el.style.setProperty('--imax', 'none');
+  var above = top - ceil, below = window.innerHeight - 8 - floor;
+  // Over its image in the history; on the stage over the editor, as the picture can be small.
+  var high = el.scrollHeight + 2;
+  var up = info.on === 'strip' ? above >= Math.min(high, below) : below < Math.min(high, above);
+  el.style.setProperty('--itop', up ? 'auto' : floor + 'px');
+  el.style.setProperty('--ibottom', up ? window.innerHeight - top + 'px' : 'auto');
+  el.style.setProperty('--imax', Math.max(120, up ? above : below) + 'px');
+  el.classList.toggle('up', up);
+  el.classList.toggle('down', !up);
+  el.classList.toggle('away', away);
+}
+// syncInfo keeps the sheet right after anything changed: a region came anew, another image is shown.
+function syncInfo() {
+  if (!info) return;
+  if (info.on === 'stage') {
+    var id = shownId();
+    if (!id || !document.querySelector('#stage .stagearea')) { closeInfo(); return; }
+    if (id !== info.id) { openInfo(id, 'stage'); return; }
+  } else {
+    if (!document.querySelector('#strip [data-info="' + info.id + '"]')) { closeInfo(); return; }
+    if (info.for !== shownId()) { openInfo(info.id, 'strip'); return; }
+  }
+  placeInfo();
+  markInfo();
+}
+['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncInfo); });
+document.addEventListener('scroll', function (e) { if (info && e.target !== infoSheet()) placeInfo(); }, { capture: true, passive: true });
+window.addEventListener('resize', placeInfo);
+// The divider, the slider, the big view and the editor's height move what it hangs on.
+new MutationObserver(syncInfo).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+function toggleInfo(id, on) {
+  if (info && info.on === on && (on === 'stage' || info.id === id)) closeInfo();
+  else openInfo(id, on);
+}
+// Capture phase, as the bar is inside the link of its image.
+document.addEventListener('click', function (e) {
+  if (!e.target.closest) return;
+  var b = e.target.closest('[data-info]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.detail < 2) toggleInfo(b.dataset.info, 'strip');
+  // The frame of the focus would look like that of the image shown.
+  if (document.activeElement && document.activeElement.contains(b)) document.activeElement.blur();
+}, true);
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-infoclose]')) closeInfo();
+  else if (e.target.closest('[data-infostage]') || e.target.closest('[data-infobar]') && !e.target.closest('button, a')) toggleInfo(shownId(), 'stage');
+  // An image it was made from: as a click on it in the history, where it is there.
+  var a = e.target.closest(':is(#imginfo, #again) [data-toimage]');
+  var t = a && !e.metaKey && !e.ctrlKey && !e.shiftKey && document.querySelector('#strip .thumb[data-image="' + a.dataset.toimage + '"]');
+  if (t) { e.preventDefault(); t.click(); t.scrollIntoView({ block: 'nearest' }); }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.target.closest('input:not([type=range]), textarea, select, [contenteditable]')) return;
+  if (e.key === 'Escape' && info) { e.preventDefault(); e.stopImmediatePropagation(); closeInfo(); }
+  else if (e.key === 'i' || e.key === 'I') {
+    if (!shownId()) return;
+    e.preventDefault();
+    if (info) closeInfo();
+    else openInfo(shownId(), covered() ? 'strip' : 'stage');
+  }
+}, true);
+// The page of a revision (#diff) lies over everything but the history. A click on the
+// revision opens it, and another one closes it, as do Esc, × and a click on an image.
+function revOpen() { return document.querySelector('#diff .difftext'); }
+function closeRev() { document.querySelector('#diff .close').click(); }
+var revWas = null, revTop = 0; // the text shown before a swap, and how far it was scrolled
+document.addEventListener('htmx:beforeSwap', function () {
+  revWas = revOpen();
+  revTop = revWas ? revWas.scrollTop : 0;
+});
+function syncRev() {
+  var now = revOpen();
+  document.querySelectorAll('#strip .verwrap').forEach(function (w) {
+    w.querySelector('.ver').classList.toggle('on', !!now && w.dataset.version === now.dataset.rev);
+  });
+  if (!now || now === revWas) return;
+  closeAgain(); // one panel at a time
+  if (revWas && revWas.dataset.rev === now.dataset.rev && revWas.dataset.view === now.dataset.view) now.scrollTop = revTop;
+  // The keys scroll it; what had the focus may be hidden under it.
+  if (!document.activeElement || !document.activeElement.closest('#diff, #strip input, dialog')) now.focus({ preventScroll: true });
+  revWas = now;
+}
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncRev); });
+document.addEventListener('click', function (e) {
+  var v = e.target.closest && e.target.closest('#strip .verwrap .ver.on');
+  if (!v || selecting() || !revOpen()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.detail < 2) closeRev();
+}, true);
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || !revOpen() || document.querySelector('dialog[open], :popover-open')) return;
+  e.preventDefault();
+  closeRev();
+});
+// Make an image again (#again): a panel like the page of a revision, for the image it was opened
+// from. It stays open while its images are made, and goes when that image is deleted.
+function againOpen() { return document.querySelector('#again form'); }
+function closeAgain() { if (againOpen()) document.getElementById('again').replaceChildren(); }
+document.addEventListener('htmx:afterSettle', function (e) {
+  var f = againOpen();
+  if (!f) return;
+  if (e.detail.target && e.detail.target.id === 'again') {
+    if (info) closeInfo();
+    var a = f.querySelector('[autofocus]');
+    if (a) { a.focus(); if (a.select) a.select(); }
+  } else if (document.getElementById('strip') && !document.querySelector('#strip .thumb[data-image="' + f.dataset.image + '"]')) closeAgain();
+});
+document.addEventListener('htmx:historyRestore', closeAgain);
+document.addEventListener('click', function (e) { if (e.target.closest('[data-againclose]')) closeAgain(); });
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !againOpen() || document.querySelector('dialog[open], :popover-open')) return;
+  e.preventDefault();
+  closeAgain();
 });
 // The image above or below t: the nearest column in the next row that way.
 function rowStep(all, t, down) {
@@ -619,28 +1022,6 @@ function rowStep(all, t, down) {
   });
   return best;
 }
-document.addEventListener('keydown', function (e) {
-  if (!wide() || e.metaKey || e.ctrlKey || e.altKey) return;
-  var d = document.getElementById('dlg');
-  if ((d && d.open) || e.target.closest('input, button')) return;
-  if (e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); setTile(tileSize() + (e.key === '-' ? -40 : 40)); return; }
-  var all = thumbs(), t = e.target.closest('#strip .thumb'), next = null;
-  if (e.key === 'Delete' || e.key === 'Backspace') {
-    e.preventDefault();
-    var del = document.querySelector('#strip [data-seldelete]');
-    if (del && !del.disabled) del.click();
-  } else if (t && e.key === 'Enter') { e.preventDefault(); openFromWide(t); }
-  else if (t && e.key === ' ') { e.preventDefault(); pick(t, e.shiftKey); }
-  else if (/^Arrow/.test(e.key)) {
-    e.preventDefault();
-    if (!t) next = all[Math.min(wideAt, all.length - 1)];
-    else if (e.key === 'ArrowLeft') next = all[all.indexOf(t) - 1];
-    else if (e.key === 'ArrowRight') next = all[all.indexOf(t) + 1];
-    else next = rowStep(all, t, e.key === 'ArrowDown');
-    if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' }); }
-  }
-});
-
 // Film strip: an image click swaps only the stage, so mark it here. Showing
 // the image marks it seen on the server, so its "new" dot goes too.
 document.addEventListener('click', function (e) {
@@ -648,11 +1029,10 @@ document.addEventListener('click', function (e) {
   if (!a) return;
   document.querySelectorAll('.strip .thumb.on').forEach(function (x) { x.classList.remove('on'); });
   a.classList.add('on');
-  imgHidden(false); // picking an image is asking to see it
-  // ...so an open diff (shown in the image's place) closes; the link's URL
-  // already leaves it out.
-  var diff = document.getElementById('diff');
-  if (diff) diff.innerHTML = '';
+  setFullPage(false);
+  closeAgain();
+  // ...so the page of a revision over it closes; the link's URL already leaves it out.
+  if (revOpen()) { document.getElementById('diff').innerHTML = ''; syncRev(); }
   var dot = a.querySelector('.dot');
   if (dot) dot.remove();
 });
@@ -770,10 +1150,10 @@ function pageTarget(e) {
   });
   return t === drag.el ? null : t;
 }
-// Over the whole page the mouse picks images: a click that slips must not
+// While selecting the mouse picks images: a click that slips must not
 // drag the picture or its link away.
 document.addEventListener('dragstart', function (e) {
-  if (wide() && e.target.closest && e.target.closest('#strip .thumb')) e.preventDefault();
+  if (selecting() && e.target.closest && e.target.closest('#strip .thumb')) e.preventDefault();
 });
 document.addEventListener('dragstart', function (e) {
   var el = e.target.closest && e.target.closest('[draggable="true"][data-kind]');
@@ -840,6 +1220,7 @@ var rootClass = document.documentElement.classList;
 try { if (localStorage.getItem('mig.nofold')) rootClass.add('nofold'); } catch (_) {}
 function showFolders(on) {
   rootClass.toggle('nofold', !on);
+  widthChanged();
   syncFoldBtn();
 }
 function syncFoldBtn() {
@@ -906,6 +1287,20 @@ document.addEventListener('mig:toast', function (e) {
   toast(e.detail.text, 4000);
 });
 
+// A field with text in it begins with the cursor at the end, however it gets the focus: a
+// browser puts it at the start of text that came with the page. A click puts it where it
+// clicks, and a field left before keeps its place.
+var entered = new WeakSet();
+document.addEventListener('pointerdown', function (e) { if (e.target.matches && e.target.matches('input, textarea')) entered.add(e.target); }, true);
+document.addEventListener('focusin', function (e) {
+  var f = e.target;
+  if (!f.matches || !f.matches('input, textarea') || entered.has(f)) return;
+  entered.add(f);
+  if (!f.value || f.selectionStart !== 0 || f.selectionEnd !== 0) return; // null where it has no cursor
+  f.setSelectionRange(f.value.length, f.value.length);
+  if (f.matches('textarea')) f.scrollTop = f.scrollHeight;
+});
+
 // The revision Generate draws. An old one stays chosen until another prompt is
 // opened or the text is edited, and the button names it.
 var genRev = '';
@@ -913,7 +1308,12 @@ function syncGenRev() {
   var s = document.getElementById('grev'), b = document.getElementById('genbtn');
   if (s) s.value = genRev;
   if (!s || s.selectedIndex < 0) { genRev = ''; if (s) s.value = ''; } // deleted, or of another prompt
-  if (b) b.textContent = b.dataset.go + (genRev ? ' ' + s.selectedOptions[0].textContent : '');
+  if (!b) return;
+  // Beside an answer the big button is "Accept and generate"; this one takes the own text.
+  b.textContent = genRev ? b.dataset.go + ' ' + s.selectedOptions[0].textContent :
+    !reviewing() ? b.dataset.go : b.hasAttribute('data-needtext') ? 'Generate my text' : 'Request my edit';
+  b.classList.toggle('go', !reviewing());
+  syncProposal();
 }
 document.addEventListener('change', function (e) {
   if (e.target.id === 'grev') { genRev = e.target.value; syncGenRev(); }
@@ -945,7 +1345,7 @@ document.addEventListener('change', function (e) {
     if (x.matches('fieldset')) x.disabled = x.hidden;
   });
 });
-// The redraw dialog's variations: only the numbers the choice needs show. The
+// The variations of a redraw: only the numbers the choice needs show. The
 // others are disabled, as a bad number nobody sees would block the form.
 document.addEventListener('change', function (e) {
   if (!e.target.matches('input[name=vary]')) return;
@@ -960,6 +1360,7 @@ document.addEventListener('change', function (e) {
 function stopJob(b) {
   if (b.disabled) return;
   b.disabled = true;
+  if (b.closest('#aibar')) keepAsk(askBar().dataset.prompt, ''); // done with that question
   htmx.ajax('POST', '/jobs/' + b.dataset.stopjob + '/cancel', { source: b, swap: 'none' });
 }
 document.addEventListener('pointerdown', function (e) {
@@ -971,20 +1372,45 @@ document.addEventListener('click', function (e) {
   if (b && e.detail === 0) stopJob(b);
 });
 
-// Hide image: the stage goes with its info row, so the editor gets the
-// room. The class is on <html>, which no swap replaces, and is remembered.
-// Picking an image in the strip (click or arrows) shows it again.
-function imgHidden(on) {
-  document.documentElement.classList.toggle('noimg', on);
-  try { localStorage.setItem('mig.noimg', on ? '1' : ''); } catch (_) {}
+// The text with all that belongs to it over everything but the history (.fullpage on
+// <html>). Only the CSS moves it, so its undo stack stays.
+function fullPage() { return document.documentElement.classList.contains('fullpage'); }
+// covered: the stage is under something.
+function covered() { return revOpen() || againOpen() || fullPage(); }
+function setFullPage(on) {
+  if (on === fullPage()) return;
+  if (on && info && info.on === 'stage') closeInfo();
+  document.documentElement.classList.toggle('fullpage', on);
+  syncStripw();
+  syncEdTools();
+  syncGenRev();
 }
+function syncEdTools() {
+  if (fullPage() && !document.getElementById('genctl')) { setFullPage(false); return; }
+  var f = document.querySelector('[data-fullpage]');
+  if (!f) return;
+  f.setAttribute('aria-pressed', String(fullPage()));
+  f.textContent = fullPage() ? 'Back' : 'Full page';
+}
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncEdTools); });
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-fullpage]')) {
+    setFullPage(!fullPage());
+    if (editor()) editor().focus({ preventScroll: true });
+  }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !fullPage() || document.querySelector('dialog[open], :popover-open')) return;
+  e.preventDefault();
+  setFullPage(false);
+});
 // The divider between the image and the editor sets the editor height
 // (--edh on <html>, so it outlives swaps; kept per browser). The CSS caps
 // it so the image keeps some room whatever the window size.
 function setEdh(px) {
   var root = document.documentElement;
   if (px == null) { root.style.removeProperty('--edh'); try { localStorage.removeItem('mig.edh'); } catch (_) {} return; }
-  px = Math.max(280, Math.round(px));
+  px = Math.max(260, Math.round(px));
   root.style.setProperty('--edh', px + 'px');
   try { localStorage.setItem('mig.edh', String(px)); } catch (_) {}
 }
@@ -1011,41 +1437,155 @@ document.addEventListener('pointerdown', function (e) {
   sp.addEventListener('pointerup', up);
   sp.addEventListener('pointercancel', up);
 });
+// The divider between the prompt and the history sets the width of the history, as a
+// share of the window (--histw, kept per browser), so that it fits another monitor.
+function setHistw(px) {
+  var root = document.documentElement, all = document.querySelector('.app').clientWidth;
+  if (px == null) {
+    root.style.removeProperty('--histw');
+    try { localStorage.removeItem('mig.histw'); } catch (_) {}
+  } else {
+    var most = all - (root.classList.contains('nofold') ? 560 : 760); // as in the CSS
+    var pct = Math.max(236, Math.min(most, px)) / all * 100;
+    root.style.setProperty('--histw', pct.toFixed(2) + '%');
+    try { localStorage.setItem('mig.histw', pct.toFixed(2)); } catch (_) {}
+  }
+  syncStripw();
+  widthChanged();
+}
+try { var histw0 = +localStorage.getItem('mig.histw'); if (histw0) document.documentElement.style.setProperty('--histw', histw0 + '%'); } catch (_) {}
+document.addEventListener('pointerdown', function (e) {
+  var sp = e.target.closest && e.target.closest('[data-hsplit]');
+  if (!sp || e.button !== 0) return;
+  e.preventDefault();
+  var right = document.querySelector('.app').getBoundingClientRect().right;
+  var off = e.clientX - document.getElementById('strip').getBoundingClientRect().left, from = e.clientX, moved = false;
+  sp.classList.add('dragging');
+  sp.setPointerCapture(e.pointerId);
+  function move(ev) {
+    if (!moved && Math.abs(ev.clientX - from) < 3) return; // a click, or half of a double one
+    moved = true;
+    setHistw(right - ev.clientX + off);
+  }
+  function up() {
+    sp.classList.remove('dragging');
+    sp.removeEventListener('pointermove', move);
+    sp.removeEventListener('pointerup', up);
+    sp.removeEventListener('pointercancel', up);
+  }
+  sp.addEventListener('pointermove', move);
+  sp.addEventListener('pointerup', up);
+  sp.addEventListener('pointercancel', up);
+});
+document.addEventListener('dblclick', function (e) {
+  if (e.target.closest && e.target.closest('[data-hsplit]')) setHistw(null);
+});
+document.addEventListener('keydown', function (e) {
+  if (!e.target.matches || !e.target.matches('[data-hsplit]')) return;
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  setHistw(document.getElementById('strip').offsetWidth + (e.key === 'ArrowLeft' ? 40 : -40));
+});
 // The big image: the stage covers everything but the history (.big on <html>),
 // which goes on working: clicks, arrows and swipes change the image. A click on
 // the picture opens it; a click anywhere on it, Esc or Space closes it. What it covers is hidden, so no key gets there.
 function big() { return document.documentElement.classList.contains('big'); }
+// What lies over everything but the history leaves it its width.
+function syncStripw() {
+  var strip = document.getElementById('strip');
+  if (strip && (big() || fullPage())) document.documentElement.style.setProperty('--stripw', strip.offsetWidth + 'px');
+}
 function setBig(on) {
   var strip = document.getElementById('strip');
   if (on === big() || on && !strip) return;
-  if (on) document.documentElement.style.setProperty('--stripw', strip.offsetWidth + 'px');
   document.documentElement.classList.toggle('big', on);
+  syncStripw();
+  setZoom(1, 0, 0);
 }
 window.addEventListener('resize', function () {
-  if (big()) document.documentElement.style.setProperty('--stripw', document.getElementById('strip').offsetWidth + 'px');
+  syncStripw();
+});
+// Zoom of the big picture: 1 fits it. It and the place stay when another image comes, to
+// compare the same detail. The middle of the view stays in the middle.
+var zoom = { by: 1, x: 0, y: 0 };
+var zoomMost = 8;
+function setZoom(by, x, y) {
+  var root = document.documentElement, st = document.querySelector('#stage .stage'), i = st && st.querySelector('img.full');
+  zoom.by = Math.max(1, Math.min(zoomMost, by));
+  // No further than to the edges of the picture.
+  var k = i && i.naturalWidth ? Math.min(st.clientWidth / i.naturalWidth, st.clientHeight / i.naturalHeight) * zoom.by : 0;
+  var mx = k ? Math.max(0, i.naturalWidth * k - st.clientWidth) / 2 : 0, my = k ? Math.max(0, i.naturalHeight * k - st.clientHeight) / 2 : 0;
+  zoom.x = Math.max(-mx, Math.min(mx, x));
+  zoom.y = Math.max(-my, Math.min(my, y));
+  root.style.setProperty('--zoom', zoom.by);
+  root.style.setProperty('--zx', zoom.x + 'px');
+  root.style.setProperty('--zy', zoom.y + 'px');
+  document.querySelectorAll('.zoombar button').forEach(function (b) { b.disabled = b.dataset.zoom === 'in' ? zoom.by >= zoomMost : zoom.by <= 1; });
+}
+function stepZoom(how) {
+  var by = how === 'fit' ? 1 : Math.max(1, Math.min(zoomMost, zoom.by * (how === 'in' ? Math.SQRT2 : Math.SQRT1_2)));
+  if (by < 1.01) by = 1; // rounding
+  setZoom(by, zoom.x * by / zoom.by, zoom.y * by / zoom.by);
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-zoom]');
+  if (b) stepZoom(b.dataset.zoom);
+});
+// The focus stays where it was: Space and the arrows are for the images.
+document.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('.zoombar')) e.preventDefault(); });
+window.addEventListener('resize', function () { if (big()) setZoom(zoom.by, zoom.x, zoom.y); });
+// Another picture can have another shape.
+document.addEventListener('load', function (e) {
+  if (big() && e.target.matches && e.target.matches('#stage img.full')) setZoom(zoom.by, zoom.x, zoom.y);
+}, true);
+document.addEventListener('pointerdown', function (e) {
+  if (!big() || zoom.by <= 1 || e.button !== 0 || !stageLink(e)) return;
+  var root = document.documentElement, x = zoom.x, y = zoom.y;
+  function move(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!sized) {
+      if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
+      sized = true;
+      root.setPointerCapture(e.pointerId);
+      root.classList.add('panning');
+    }
+    setZoom(zoom.by, x + ev.clientX - e.clientX, y + ev.clientY - e.clientY);
+  }
+  function up(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    root.classList.remove('panning');
+    root.removeEventListener('pointermove', move);
+    root.removeEventListener('pointerup', up);
+    root.removeEventListener('pointercancel', up);
+  }
+  sized = false;
+  root.addEventListener('pointermove', move);
+  root.addEventListener('pointerup', up);
+  root.addEventListener('pointercancel', up);
 });
 var bigClick = -1e9; // when a click opened or closed it: the rest of a double click does nothing
 window.addEventListener('click', function (e) {
   if (e.detail > 1 && e.timeStamp - bigClick < 600) ; // nothing
+  else if (big() && sized && e.detail) sized = false; // the end of a drag
   else if (big() && stageLink(e)) { setBig(false); bigClick = e.timeStamp; }
   else return;
   e.preventDefault();
   e.stopPropagation();
 }, true);
 document.addEventListener('keydown', function (e) {
-  if (wide() || document.querySelector('dialog[open], :popover-open')) return;
+  if (document.querySelector('dialog[open], :popover-open')) return;
   if (e.key === 'Escape' && big()) { e.preventDefault(); setBig(false); return; }
   // Space does both, where it neither types nor presses something.
-  if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (selecting() || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   if (e.target.closest('input, textarea, select, button, [contenteditable]')) return;
-  if (!big() && (!document.querySelector('#stage .stage a') || document.querySelector('#diff .difftext'))) return;
+  if (!big() && (!document.querySelector('#stage .stage a') || covered())) return;
   e.preventDefault(); // no scrolling
   if (!e.repeat) setBig(!big());
 });
-// The last image is gone, or a comparison opened in its place.
+// The last image is gone, or the page of a revision opened over it.
 ['htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, function () {
-    if (big() && (!document.querySelector('#stage .stage a') || document.querySelector('#diff .difftext'))) setBig(false);
+    if (big() && (!document.querySelector('#stage .stage a') || covered())) setBig(false);
   });
 });
 // Dragging the image itself does the same: down is bigger, up smaller. A press that hardly moves stays a click, which makes it big.
@@ -1123,16 +1663,6 @@ document.addEventListener('keydown', function (e) {
   var ed = document.querySelector('#main .editor');
   var main = document.getElementById('main');
   setEdh(Math.min(main.clientHeight - 220, ed.getBoundingClientRect().height + (e.key === 'ArrowUp' ? 40 : -40)));
-});
-try { if (localStorage.getItem('mig.noimg')) document.documentElement.classList.add('noimg'); } catch (_) {}
-document.addEventListener('click', function (e) {
-  if (e.target.closest('[data-imgtoggle]')) imgHidden(true);
-  if (e.target.closest('#collection .cbar a')) imgHidden(false); // a link to one image
-});
-// Ask makes room for the answer to read. Hidden at the click and not when the
-// answer comes, so that the page does not move by itself.
-document.addEventListener('submit', function (e) {
-  if (e.target.matches('.aiask') && e.target.elements.request.value.trim()) imgHidden(true);
 });
 // Typed seeds make one image each: the count is hidden while there are any.
 function syncCount() {
@@ -1271,23 +1801,51 @@ document.addEventListener('click', function (e) {
   location.assign(back);
 }, true);
 window.addEventListener('beforeunload', function (e) { if (unsaved()) e.preventDefault(); });
-// "Advanced": settings other than the model's for the next images. Unticked, the
-// fields are off, so nothing hidden is sent; ticked again, what was typed is back.
+// The settings of the next images. They apply whether the fields are open (.adv on <html>)
+// or not; one line says what they are, bold where they are not the model's own.
 function advFields() { return Array.prototype.slice.call(document.querySelectorAll('#advrow input:not([type=hidden])')); }
+function advOpen() { return document.documentElement.classList.contains('adv'); }
 function syncAdv() {
-  var c = document.getElementById('advon'), on = document.documentElement.classList.contains('adv');
-  if (!c) return;
-  c.checked = on;
-  document.querySelectorAll('#advrow input').forEach(function (i) { i.disabled = !on; });
-  document.querySelector('[data-advsave]').disabled = !advFields().some(function (i) { return i.value.trim(); });
+  var sum = document.querySelector('.advsum'), list = document.querySelector('.advlist');
+  if (!sum) return;
+  var any = advFields().filter(function (i) { return i.value.trim(); });
+  list.textContent = '';
+  advFields().forEach(function (i) {
+    var v = i.value.trim(), neg = i.name === 'negative', own = neg ? i.dataset.own : i.placeholder;
+    var lora = i.parentNode.querySelector('.advlora'), other = v && v !== own;
+    var now = v || own;
+    if (!now || now === 'auto') return;
+    if (list.childNodes.length) list.append(' · ');
+    var t = document.createElement(other ? 'b' : 'span');
+    t.textContent = lora ? lora.textContent + ' ×' + now : neg ? 'negative: ' + (now.length > 40 ? now.slice(0, 40) + '…' : now) : i.name === 'steps' ? now + ' steps' : i.name + ' ' + now;
+    list.append(t);
+    if (other && !neg) list.append(' (' + own + ')');
+  });
+  if (!list.childNodes.length) list.textContent = "The image model's own settings";
+  list.title = list.textContent;
+  document.querySelectorAll('[data-advsave], #advrow [data-advreset]').forEach(function (b) { b.disabled = !any.length; });
+  document.querySelectorAll('.chev[data-advopen]').forEach(function (b) { b.setAttribute('aria-expanded', String(advOpen())); });
 }
 try { if (localStorage.getItem('mig.adv')) document.documentElement.classList.add('adv'); } catch (_) {}
-document.addEventListener('change', function (e) {
-  if (e.target.id === 'advon') {
-    document.documentElement.classList.toggle('adv', e.target.checked);
-    try { localStorage.setItem('mig.adv', e.target.checked ? '1' : ''); } catch (_) {}
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-advopen]')) {
+    document.documentElement.classList.toggle('adv');
+    try { localStorage.setItem('mig.adv', advOpen() ? '1' : ''); } catch (_) {}
     syncAdv();
-  } else if (e.target.matches('.gconfig')) { // at once: a quick Generate must not send them with the other model
+  } else if (e.target.closest('[data-advreset]')) {
+    var id = seedPrompt(), was = advs[id];
+    advFields().forEach(function (i) { i.value = ''; });
+    keepAdv();
+    syncAdv();
+    toastUndo('Changes reset.', function () {
+      advs[id] = was;
+      try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
+      refillAdv(); // not while others are typed there already, or for another model
+    });
+  }
+});
+document.addEventListener('change', function (e) {
+  if (e.target.matches('.gconfig')) { // at once: a quick Generate must not send them with the other model
     advFields().forEach(function (i) { i.value = ''; });
     keepAdv();
     syncAdv();
@@ -1312,6 +1870,14 @@ function keepAdv(id) {
 function refillAdv() {
   var id = seedPrompt(), a = id && advs[id], f = advFields();
   if (!a || !f.length || f.some(function (i) { return i.value; })) return;
+  if (a.set) { // from an image: by the names of the fields
+    f.forEach(function (i) {
+      i.value = (i.name === 'scale' ? a.set.scales[i.parentNode.querySelector('[name=lora]').value] : a.set[i.name]) || '';
+    });
+    keepAdv();
+    syncAdv();
+    return;
+  }
   if (a.fields !== advKey()) { keepAdv(id); return; } // another model now: they are gone
   f.forEach(function (i, n) { i.value = a.values[n] || ''; });
   syncAdv();
@@ -1320,6 +1886,53 @@ function refillAdv() {
 ['DOMContentLoaded', 'htmx:afterSwap', 'htmx:oobAfterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, syncAdv);
 });
+// "New prompt like this" in the details of an image: a new prompt with its text. The seed,
+// the size and what is not the model's own are filled into the bar.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-like]');
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  fetch('/images/' + b.dataset.like + '/like', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': document.body.dataset.csrf }
+  }).then(function (r) {
+    if (!r.ok) return r.text().then(function (t) { b.disabled = false; toast(t.trim() || 'Request failed'); });
+    return r.json().then(function (l) {
+      keepSeeds(l.prompt, l.seed);
+      if (l.size) keepSize(l.prompt, l.size);
+      if (l.advanced || l.scales) {
+        advs[l.prompt] = { set: Object.assign({ scales: l.scales || {} }, l.advanced) };
+        try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
+      }
+      if (l.say) try { sessionStorage.setItem('mig.say', l.say); } catch (_) {}
+      location.assign(l.url);
+    });
+  }, function () { b.disabled = false; toast('sloppator is not reachable.'); });
+});
+try { // said after the page changed
+  var said = sessionStorage.getItem('mig.say');
+  sessionStorage.removeItem('mig.say');
+  if (said) document.addEventListener('DOMContentLoaded', function () { toast(said, 15000); });
+} catch (_) {}
+// The size of such a prompt, until another is chosen or it has images: then it is the last one used.
+var sizes = {}; // by prompt id
+try { sizes = JSON.parse(sessionStorage.getItem('mig.size')) || {}; } catch (_) {}
+function keepSize(id, size) {
+  if (size) sizes[id] = size;
+  else delete sizes[id];
+  try { sessionStorage.setItem('mig.size', JSON.stringify(sizes)); } catch (_) {}
+}
+function refillSize() {
+  var id = seedPrompt(), s = document.querySelector('#runcfg .gsize'), c = document.querySelector('#runcfg .gcustom');
+  if (!s || !id || !sizes[id]) return;
+  if (document.querySelector('#strip .thumb')) { keepSize(id); return; }
+  var listed = Array.prototype.some.call(s.options, function (o) { return o.value === sizes[id]; });
+  s.value = listed ? sizes[id] : 'custom';
+  c.value = listed ? '' : sizes[id];
+  c.hidden = listed;
+}
+document.addEventListener('input', function (e) { if (e.target.matches('.gsize, .gcustom')) keepSize(seedPrompt()); });
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSize); });
 // Enter in a field of the generate bar (seeds, custom size) generates.
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -1350,7 +1963,6 @@ document.addEventListener('keydown', function (e) {
 // left for the next (older) image, right for the previous — like a photo
 // viewer. Keys are ignored while typing or with a dialog open.
 function stepImage(delta) {
-  if (wide()) return false;
   var thumbs = Array.prototype.slice.call(document.querySelectorAll('#strip .thumb'));
   if (!thumbs.length) return false;
   var i = thumbs.findIndex(function (t) { return t.classList.contains('on'); });
@@ -1366,7 +1978,6 @@ function stepImage(delta) {
 // Up and down: to the image at the same place in the newer or older revision (the last
 // one where it has fewer); with no image chosen, as left and right.
 function stepRevision(delta) {
-  if (wide()) return false;
   var on = document.querySelector('#strip .thumb.on');
   if (!on) return stepImage(delta);
   var groups = Array.prototype.slice.call(document.querySelectorAll('#strip .shots'));
@@ -1383,15 +1994,16 @@ function stepRevision(delta) {
 document.addEventListener('keydown', function (e) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   var t = e.target;
-  if (t.closest && t.closest('input, textarea, select, [contenteditable], [data-split]')) return;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable], [data-split], [data-hsplit]')) return;
   var d = document.getElementById('dlg');
   if (d && d.open) return;
   var delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key], rev = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (rev && (revOpen() || againOpen())) return; // they scroll its text
   if (delta && stepImage(delta) || rev && stepRevision(rev)) e.preventDefault();
   // Delete (Backspace is the Mac's Delete key) asks about the marked image;
   // the stage can still be a moment behind it.
   var on = document.querySelector('#strip .thumb.on');
-  if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat || wide() || showOn() || !on) return;
+  if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat || e.defaultPrevented || showOn() || !on) return;
   e.preventDefault();
   htmx.ajax('GET', '/dlg/images/delete' + (location.search ? location.search + '&' : '?') + 'id=' + on.dataset.image,
     { target: '#dlgbody', swap: 'innerHTML' });
@@ -1418,8 +2030,8 @@ document.addEventListener('pointerdown', keyArea, true);
 document.addEventListener('keyup', function (e) { if (e.key === 'Tab') keyArea(e); }, true);
 document.addEventListener('keydown', function (e) {
   if (!keyCol || !/^Arrow/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-  if (wide() || big() || document.querySelector('dialog[open], :popover-open')) return;
-  if (e.target.closest('input, textarea, select, [contenteditable], [data-split]')) return;
+  if (big() || covered() || document.querySelector('dialog[open], :popover-open')) return;
+  if (e.target.closest('input, textarea, select, [contenteditable], [data-split], [data-hsplit]')) return;
   // Left and right do not go through the images either: the keys are the column's.
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopImmediatePropagation(); return; }
   var all = Array.prototype.slice.call(document.querySelectorAll(keyCol + ' :is(.row, .pitem, .setitem)'));
@@ -1463,6 +2075,11 @@ window.addEventListener('wheel', function (e) {
   var r = st.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
   var dx = e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+  if (big() && zoom.by > 1 && !showOn() && !e.ctrlKey && !e.target.closest('#imginfo')) { // zoomed in it moves the picture
+    e.preventDefault();
+    setZoom(zoom.by, zoom.x - dx, zoom.y - e.deltaY * (e.deltaMode === 1 ? 16 : 1));
+    return;
+  }
   if (Math.abs(dx) <= Math.abs(e.deltaY) || dx === 0) return;
   e.preventDefault(); // no browser back/forward swipe over the image
   var now = performance.now(), dir = dx > 0 ? 1 : -1;
@@ -1492,23 +2109,31 @@ window.addEventListener('wheel', function (e) {
 }, { passive: false, capture: true });
 
 // Slideshow: the strip's images one after another, starting with the one on
-// the stage (or focused, over the whole page). The strip is read anew at
+// the stage. It plays the way of the button that started it, left to newer images or
+// right to older ones, as the arrow keys go everywhere; a collection only forward.
+// The images of the history are numbered by age, 1 is the oldest. The strip is read anew at
 // each step, so images that arrive meanwhile join in. The bar behaves like
 // mod_mudeck's: shown at the start, then when the pointer nears the bottom.
-var show = { id: null, timer: null, hide: null };
+var show = { id: null, timer: null, hide: null, dir: 1 }; // dir: 1 right, -1 left
+function inHistory() { return !!document.querySelector('#strip .thumb'); }
 function showOn() { var d = document.getElementById('show'); return !!(d && d.open); }
 function showEl(sel) { return document.querySelector('#show ' + sel); }
 function showAt() { return thumbs().findIndex(function (t) { return t.dataset.image === show.id; }); }
 function fullSrc(t) { return t.querySelector('img').getAttribute('src').replace(/\.thumb$/, ''); }
 function showSecs() { return Math.max(1, Math.min(600, parseFloat(showEl('#showsecs').value) || 5)); }
-function openShow(from) {
+function openShow(from, dir) {
   var all = thumbs(), d = document.getElementById('show');
   if (!all.length || d.open) return;
-  var t = from || (wide() && all[wideAt]) || all.find(function (x) { return x.classList.contains('on'); }) || all[0];
+  var t = from || all.find(function (x) { return x.classList.contains('on'); }) || all[0];
+  show.dir = dir || 1;
+  show.play = !!dir;
+  // Nothing left that way: from the other end.
+  if (dir && t === (dir > 0 ? all[all.length - 1] : all[0])) t = dir > 0 ? all[0] : all[all.length - 1];
   try {
     showEl('#showauto').checked = localStorage.getItem('mig.showauto') === '1';
     showEl('#showsecs').value = +localStorage.getItem('mig.showsecs') || 5;
   } catch (_) {}
+  if (dir) showEl('#showauto').checked = true; // a play button plays
   d.showModal();
   showEl('.showbox').focus();
   showImage(t);
@@ -1517,18 +2142,17 @@ function openShow(from) {
 // showImage keeps the old picture until the new one has loaded; the time
 // for auto-advance counts from then.
 function showImage(t) {
-  var all = thumbs(), i = all.indexOf(t), img = showEl('img'), src = fullSrc(t), auto = showEl('#showauto').checked;
+  var all = thumbs(), i = all.indexOf(t), img = showEl('img'), src = fullSrc(t);
   show.id = t.dataset.image;
   clearTimeout(show.timer);
-  showEl('.showcount').textContent = (i + 1) + ' / ' + all.length;
-  showEl('[data-showstep="-1"]').disabled = i === 0;
-  showEl('[data-showstep="1"]').disabled = i === all.length - 1 && !auto;
+  showEl('.showcount').textContent = (inHistory() ? all.length - i : i + 1) + ' / ' + all.length;
+  showButtons();
   var load = new Image(), id = show.id;
   load.onload = load.onerror = function () {
     if (!showOn() || show.id !== id) return;
     img.src = src;
     showArm();
-    var next = thumbs()[showAt() + 1];
+    var next = thumbs()[showAt() + show.dir];
     if (next) new Image().src = fullSrc(next);
     // Looked at: no longer new. Asking for the stage is what marks it.
     var dot = t.querySelector('.dot');
@@ -1536,19 +2160,36 @@ function showImage(t) {
   };
   load.src = src;
 }
+// At the ends there is no further step, except where auto-advance starts over.
+function showButtons() {
+  var i = showAt(), n = thumbs().length, auto = showEl('#showauto').checked, h = inHistory();
+  var left = showEl('[data-showstep="-1"]'), right = showEl('[data-showstep="1"]'), d = showEl('[data-showdir]');
+  left.disabled = i === 0 && !(auto && show.dir < 0);
+  right.disabled = i === n - 1 && !(auto && show.dir > 0);
+  left.title = h ? 'Newer (←)' : 'Previous (←)';
+  right.title = h ? 'Older (→)' : 'Next (Space, →)';
+  d.hidden = !h;
+  d.textContent = show.dir < 0 ? '◀\uFE0E to newer' : 'to older ▶\uFE0E';
+}
+function showTurn() {
+  if (!inHistory()) return;
+  show.dir = -show.dir;
+  showButtons();
+  showArm();
+}
 function showArm() {
   clearTimeout(show.timer);
   if (!showOn() || !showEl('#showauto').checked || thumbs().length < 2) return;
   show.timer = setTimeout(function () {
     if (document.hidden) { showArm(); return; } // nobody is looking
-    showStep(1);
+    showStep(show.dir);
   }, showSecs() * 1000);
 }
 // showStep stops at both ends, except that auto-advance starts over.
 function showStep(delta) {
   var all = thumbs(), i = showAt() + delta;
   if (!all.length) { document.getElementById('show').close(); return; }
-  if (i >= all.length && showEl('#showauto').checked) i = 0;
+  if (delta === show.dir && showEl('#showauto').checked) i = (i + all.length) % all.length;
   if (i >= 0 && i < all.length) showImage(all[i]);
 }
 function showBar(ms) { // ms: how long; null = until told otherwise
@@ -1562,13 +2203,13 @@ function showFull() {
   else showEl('.showbox').requestFullscreen().catch(function () {});
 }
 function showAutoChanged() {
-  var i = showAt();
-  try { localStorage.setItem('mig.showauto', showEl('#showauto').checked ? '1' : ''); localStorage.setItem('mig.showsecs', String(showSecs())); } catch (_) {}
-  showEl('[data-showstep="1"]').disabled = i === thumbs().length - 1 && !showEl('#showauto').checked;
+  try { if (!show.play) localStorage.setItem('mig.showauto', showEl('#showauto').checked ? '1' : ''); localStorage.setItem('mig.showsecs', String(showSecs())); } catch (_) {}
+  showButtons();
   showArm();
 }
 document.addEventListener('click', function (e) {
-  if (e.target.closest('[data-show]')) { openShow(); return; }
+  var play = e.target.closest('[data-show]');
+  if (play) { openShow(null, +play.dataset.show); return; }
   if (e.target.closest('[data-read]')) { readAs(''); openShow(thumbs()[0]); return; }
   if (e.target.closest('[data-scroll]')) { readAs('scroll'); openStrip(strip.from || thumbs()[0]); return; }
   var page = e.target.closest('#collection .ctile, #archive .ctile');
@@ -1576,13 +2217,14 @@ document.addEventListener('click', function (e) {
   if (!showOn() || !e.target.closest('#show')) return;
   var step = e.target.closest('[data-showstep]');
   if (step) showStep(+step.dataset.showstep);
+  else if (e.target.closest('[data-showdir]')) showTurn();
   else if (e.target.closest('[data-showfull]')) showFull();
   else if (e.target.closest('[data-showclose]')) { document.getElementById('show').close(); return; }
   else if (!e.target.closest('.showbar')) { // the picture: its outer quarters step
     var x = e.clientX / window.innerWidth;
     if (x < 0.25) showStep(-1); else if (x > 0.75) showStep(1); else showBar(2500);
   }
-  // Back to the picture, so that Space goes forward again.
+  // Back to the picture, so that Space goes on again.
   if (!e.target.closest('label')) showEl('.showbox').focus();
 });
 document.addEventListener('change', function (e) {
@@ -1603,11 +2245,13 @@ window.addEventListener('keydown', function (e) {
   var num = e.target.id === 'showsecs', act = null;
   if (num) { if (e.key === 'Enter') { e.target.blur(); showEl('.showbox').focus(); } return; }
   if (e.key === ' ' && e.target.closest('button, input')) return; // Space presses a focused control
-  if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') act = function () { showStep(1); };
+  if (e.key === ' ') act = function () { showStep(show.dir); };
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') act = function () { showStep(1); };
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') act = function () { showStep(-1); };
   else if (e.key === 'Home') act = function () { showImage(thumbs()[0]); };
   else if (e.key === 'End') act = function () { showImage(thumbs().pop()); };
   else if (e.key === 'f' || e.key === 'F') act = showFull;
+  else if (e.key === 'd' || e.key === 'D') act = function () { showTurn(); showBar(1500); };
   else if (e.key === 'a' || e.key === 'A') act = function () { var c = showEl('#showauto'); c.checked = !c.checked; showAutoChanged(); showBar(1500); };
   if (act) { e.preventDefault(); act(); }
 }, true);
@@ -1620,7 +2264,7 @@ document.addEventListener('close', function (e) {
   showEl('img').removeAttribute('src');
   var t = thumbs()[showAt()];
   if (!t) return;
-  if (wide() || t.matches('.ctile')) t.focus({ preventScroll: true });
+  if (t.matches('.ctile')) t.focus({ preventScroll: true });
   else if (!t.classList.contains('on')) t.click();
   t.scrollIntoView({ block: 'nearest' });
 }, true);
@@ -1780,10 +2424,10 @@ document.addEventListener('close', function (e) { if (e.target.id === 'scroll') 
 function syncPages() {
   var page = document.getElementById('collection') || document.getElementById('archive');
   if (!page) return;
-  rootClass.remove('wide', 'big'); // left over from a prompt, by Back
-  var s = document.querySelector('#collhead .tilesize, .arcadd .tilesize');
-  if (s) s.value = tileSize();
-  if (tileSize() * (window.devicePixelRatio || 1) > 280) {
+  rootClass.remove('selecting', 'big'); // left over from a prompt, by Back
+  syncSliders();
+  var t = tilesOf(document.querySelector('.tilesize'));
+  if (t && t.width * (window.devicePixelRatio || 1) > 280) {
     document.querySelectorAll('.ctile>img[src$=".thumb"], .stile>img[src$=".thumb"]').forEach(function (i) { i.src = i.getAttribute('src').slice(0, -6); });
   }
 }
@@ -1796,7 +2440,7 @@ document.addEventListener('keydown', function (e) {
   var all = thumbs(), t = e.target.closest('.ctile'), next = null;
   if ((e.key === ' ' || e.key === 'Enter') && document.getElementById('flagged')) { if (t) t.querySelector('.cbar a').click(); }
   else if (e.key === ' ' || e.key === 'Enter' && t) openPages(t || all[0]);
-  else if (e.key === '+' || e.key === '=' || e.key === '-') setTile(tileSize() + (e.key === '-' ? -40 : 40));
+  else if (e.key === '+' || e.key === '=' || e.key === '-') stepTiles(e.key === '-' ? -1 : 1);
   else if ((e.key === 'Delete' || e.key === 'Backspace') && t) {
     if (e.repeat) return;
     next = all[all.indexOf(t) + 1] || all[all.indexOf(t) - 1];
@@ -1840,8 +2484,8 @@ document.addEventListener('click', function (e) {
   // Undoable, as it may replace something typed.
   if (!document.execCommand('insertText', false, b.dataset.fillask)) f.value = b.dataset.fillask;
   growAsk(f);
-  f.setSelectionRange(0, 0);
-  f.scrollTop = 0;
+  f.setSelectionRange(f.value.length, f.value.length);
+  f.scrollTop = f.scrollHeight;
 });
 // One for an edit is the instruction itself: it goes into the editor, below what is
 // there, with its first [part] selected to type over it.
@@ -1859,6 +2503,70 @@ document.addEventListener('click', function (e) {
   var end = ed.selectionEnd, part = /\[[^\]\n]+\]/.exec(text);
   if (part) ed.setSelectionRange(end - text.length + part.index, end - text.length + part.index + part[0].length);
 });
+// Typing there suggests what was asked before with these words; arrow down shows them also in an empty field. Nothing is chosen until the arrows
+// do it, so that Enter still sends what is typed.
+var sugTimer = 0, sugFor = null;
+function sugList() { var l = document.getElementById('asksug'); return l && !l.hidden ? l : null; }
+function closeSug() {
+  clearTimeout(sugTimer);
+  sugFor = null;
+  var l = document.getElementById('asksug'), f = askField();
+  if (l) { l.hidden = true; l.replaceChildren(); }
+  if (f) { f.setAttribute('aria-expanded', 'false'); f.removeAttribute('aria-activedescendant'); }
+}
+function suggest(f) {
+  var q = f.value;
+  sugFor = q;
+  fetch('/prompts/' + askBar().dataset.prompt + '/ai/suggest?q=' + encodeURIComponent(q), { credentials: 'same-origin' }).then(function (r) {
+    return r.ok ? r.text() : '';
+  }).then(function (t) {
+    if (f !== askField() || sugFor !== q || f.value !== q || document.activeElement !== f) return;
+    if (!t.trim()) { closeSug(); return; }
+    var l = document.getElementById('asksug');
+    if (!l) {
+      l = document.createElement('div');
+      l.id = 'asksug';
+      l.setAttribute('role', 'listbox');
+      l.setAttribute('aria-label', 'Suggestions');
+      l.addEventListener('mousedown', function (e) { e.preventDefault(); }); // the field keeps the focus
+      f.closest('.askbox').appendChild(l);
+    }
+    l.innerHTML = t;
+    l.hidden = false;
+    l.scrollTop = 0;
+    f.setAttribute('aria-expanded', 'true');
+    f.removeAttribute('aria-activedescendant');
+  }, closeSug);
+}
+function pickSug(l, by) {
+  var all = Array.prototype.slice.call(l.children), at = all.findIndex(function (x) { return x.getAttribute('aria-selected') === 'true'; });
+  // Past either end nothing is chosen: back in what is typed.
+  at = at < 0 && by < 0 ? all.length - 1 : at + by;
+  all.forEach(function (x, i) { x.setAttribute('aria-selected', String(i === at)); });
+  if (all[at]) { all[at].scrollIntoView({ block: 'nearest' }); askField().setAttribute('aria-activedescendant', all[at].id); }
+  else askField().removeAttribute('aria-activedescendant');
+}
+document.addEventListener('input', function (e) {
+  if (!e.target.matches || !e.target.matches('.aireq')) return;
+  var f = e.target;
+  clearTimeout(sugTimer);
+  if (f.value.trim().length < 2 || /\n/.test(f.value)) { closeSug(); return; }
+  sugTimer = setTimeout(function () { suggest(f); }, 120);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.isComposing || !e.target.matches || !e.target.matches('.aireq')) return;
+  var l = sugList(), on = l && l.querySelector('[aria-selected=true]');
+  if (e.key === 'Escape' && l) closeSug();
+  else if (e.key === 'ArrowDown' && l) pickSug(l, 1);
+  else if (e.key === 'ArrowUp' && l) pickSug(l, -1);
+  else if (e.key === 'ArrowDown' && !/\n/.test(e.target.value)) suggest(e.target);
+  else if ((e.key === 'Enter' && !e.shiftKey || e.key === 'Tab') && on) on.click();
+  else { if (e.key === 'Enter' && !e.shiftKey) closeSug(); return; }
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+document.addEventListener('click', function (e) { if (e.target.closest('#asksug, .aiask')) closeSug(); }); // one was put in, or Ask
+document.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('.aireq')) closeSug(); });
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-askclear]'), f = b && b.parentNode.querySelector('.aireq');
   if (!f) return;
@@ -1869,7 +2577,7 @@ document.addEventListener('click', function (e) {
 });
 // What stands in the Ask field is kept for each prompt until this browser tab closes: it
 // is there again after a look at other pages, and what was asked comes back when its
-// answer is discarded or fails, to be tried in other words. An accepted one is done.
+// answer fails, to be tried in other words. One accepted, discarded or cancelled is done.
 var asks = {}; // by prompt id: text, and whether it was sent
 try { asks = JSON.parse(sessionStorage.getItem('mig.asks')) || {}; } catch (_) {}
 function keepAsk(id, text, sent) {
@@ -1897,7 +2605,7 @@ document.addEventListener('htmx:beforeOnLoad', function (e) {
   if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) { keepAsk(to[1], ''); keepSeeds(to[1], ''); delete advs[to[1]]; keepAdv(to[1]); }
 });
 document.addEventListener('submit', function (e) {
-  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.count'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
+  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.size'); sessionStorage.removeItem('mig.count'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
 });
 // The cursor outlives a refresh of the bar, which any AI job can cause.
 var typed = null;
@@ -1910,6 +2618,7 @@ document.addEventListener('htmx:afterSwap', function (e) {
   typed = null;
   if (!bar) return;
   var id = bar.dataset.prompt;
+  if (info && /\/ai\/discard/.test(info.path)) keepAsk(id, '');
   if (info && /\/ai\/accept/.test(info.path) && !proposal() && asks[id] && asks[id].sent) keepAsk(id, '');
   if (!f || was && was.field === f) return;
   refillAsk();
@@ -2298,6 +3007,12 @@ document.addEventListener('change', function (e) {
 // The flag in the top right corner of an image (or F on the selected one) puts it on
 // the Flagged page, or takes it off. It acts before the image's own click, which would
 // open it.
+function showFlag(id, on) {
+  document.querySelectorAll('[data-flag="' + id + '"]').forEach(function (x) {
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-checked', String(on));
+  });
+}
 function toggleFlag(m) {
   var id = m.dataset.flag;
   fetch('/images/' + id + '/flag', {
@@ -2306,10 +3021,8 @@ function toggleFlag(m) {
   }).then(function (r) {
     return r.text().then(function (t) {
       if (!r.ok) { toast(t.trim() || 'Marking failed'); return; }
-      document.querySelectorAll('[data-flag="' + id + '"]').forEach(function (x) {
-        x.classList.toggle('on', t === '1');
-        x.setAttribute('aria-checked', String(t === '1'));
-      });
+      showFlag(id, t === '1');
+      if (selecting()) syncPicking();
     });
   }, function () { toast('sloppator is not reachable.'); });
 }
@@ -2326,8 +3039,7 @@ document.addEventListener('keydown', function (e) {
   if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
   var d = document.getElementById('dlg');
   if (d && d.open) return;
-  // Over the whole page the arrows move the focus, not the image shown.
-  var cur = wide() && document.querySelector('#strip .thumb:focus') || document.querySelector('#strip .thumb.on');
+  var cur = document.querySelector('#strip .thumb.on');
   var m = cur && cur.querySelector('[data-flag]');
   if (m) { e.preventDefault(); toggleFlag(m); }
 });
@@ -2481,14 +3193,16 @@ document.addEventListener('htmx:afterRequest', function (e) {
   if (e.detail.successful) t.value = '';
   else if (e.detail.failed) { try { sessionStorage.setItem(chatKey(f), t.value); } catch (_) {} } // (a redirect is neither)
 });
-// The seconds an answer has been waited for.
+// How long an answer has been waited for, in a chat and in the line of Ask AI.
 function chatSecs() {
-  var w = document.querySelector('.cwait[data-started]');
-  if (!w) return;
-  var t = Date.parse(w.dataset.started.replace(/(\.\d{3})\d+/, '$1'));
-  var s = w.querySelector('.secs');
-  if (s && !isNaN(t)) s.textContent = Math.max(0, Math.round((Date.now() - t) / 1000)) + ' s';
+  document.querySelectorAll('.cwait[data-started], .aislot[data-started]').forEach(function (w) {
+    var t = Date.parse(w.dataset.started.replace(/(\.\d{3})\d+/, '$1')), s = w.querySelector('.secs');
+    if (!s || isNaN(t)) return;
+    var n = Math.max(0, Math.round((Date.now() - t) / 1000)), two = function (x) { return String(x).padStart(2, '0'); };
+    s.textContent = n < 60 ? n + ' s' : (n < 3600 ? '' : Math.floor(n / 3600) + ':') + two(Math.floor(n / 60) % 60) + ':' + two(n % 60);
+  });
 }
+document.addEventListener('htmx:afterSwap', chatSecs);
 setInterval(chatSecs, 1000);
 // Scrolling: a new chat opens at its end, or at the message a search found (#m<id>); a
 // refresh keeps the place, but a new message shows: its start, if it is longer than the view.

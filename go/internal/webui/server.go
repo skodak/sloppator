@@ -53,6 +53,7 @@ type Server struct {
 	limiter        loginLimiter
 	undo           undoList
 	arcUndo        archiveUndo
+	aiUndo         sync.Map     // the last AI answer that went, by prompt id: a store.Proposal
 	runner         *runner      // images
 	chatRunner     *runner      // "Ask AI"
 	instrDir       string       // the AI instruction files

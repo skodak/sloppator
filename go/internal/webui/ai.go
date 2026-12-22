@@ -74,7 +74,9 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 		}
 	default:
 		if err == nil {
-			note, err = r.s.deliverAI(job.PromptID.Int64, sp, text)
+			note, err = r.s.deliverAI(job, sp, text)
+		} else {
+			r.s.failedAsk(job, sp, err)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
@@ -246,7 +248,8 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 
 // deliverAI stores an answer as the prompt's proposal: the AI bar shows it
 // against the editor text, Accept makes it the next version.
-func (s *Server) deliverAI(promptID int64, sp ai.Spec, text string) (aiNote, error) {
+func (s *Server) deliverAI(job store.Job, sp ai.Spec, text string) (aiNote, error) {
+	promptID := job.PromptID.Int64
 	note := aiNote{Prompt: promptID}
 	p, err := s.st.Prompt(promptID)
 	if err != nil {
@@ -256,6 +259,14 @@ func (s *Server) deliverAI(promptID int64, sp ai.Spec, text string) (aiNote, err
 	meta := store.ProposalMeta{Task: sp.Task, Request: sp.Request, BaseText: sp.BaseText, ImageID: sp.ImageID}
 	if sp.Task == ai.Describe {
 		meta.Source = describedFrom(s.st, sp)
+	}
+	if old, err := s.st.GetProposal(promptID); err == nil { // asked in two windows
+		s.askOutcome(old, store.AskDiscarded)
+	}
+	a := s.askOf(job, sp)
+	a.Answer, a.Outcome = text, store.AskWaiting
+	if meta.AskID, err = s.st.AddAsk(a); err != nil {
+		return note, err
 	}
 	return note, s.st.SetProposal(promptID, text, meta)
 }
@@ -293,13 +304,13 @@ type aiView struct {
 	Job      *jobItem // a waiting or running chat job of this prompt
 	Proposal *store.Proposal
 	Diff     template.HTML
-	Changed  bool // the editor text is not what the proposal answers
+	Changed  bool // the text is not the one it was asked about any more
 	ImageID  int64
 	Blank    bool // a new prompt: an image file can be described into it
-	First    bool // an edit without an instruction yet: Request edit with only the Ask field filled asks, and its Accept requests the edit (app.js)
+	First    bool // an edit without an instruction yet: Request edit with only the Ask field filled asks (app.js)
 	Error    string
 	Same     bool   // the answer is the text asked about: nothing to accept
-	Title    string // the proposal's request in one line
+	Title    string // what was asked, in one line
 	Menu     aiMenu
 }
 
@@ -399,13 +410,26 @@ func (s *Server) aiView(v *view) error {
 			it = *run
 		}
 		a.Job = &it
+		if a.Title = firstWords(ai.Title(it.AI.Request), 80); it.AI.Request == "" {
+			a.Title = it.What()
+		}
 	}
 	if p, err := s.st.GetProposal(v.Prompt.ID); err == nil {
-		a.Proposal, a.Title = &p, firstWords(ai.Title(p.Meta.Request), 50)
+		a.Proposal, a.Title = &p, firstWords(ai.Title(p.Meta.Request), 80)
 		// Clean trims the answer, so that is no change of the model's.
 		a.Same = strings.TrimSpace(p.Text) == strings.TrimSpace(p.Meta.BaseText)
+		// Against the text as it is now, also when that changed since.
+		text := v.Prompt.DraftText.String
+		if !v.Prompt.DraftText.Valid {
+			if lv, err := s.st.LatestVersion(v.Prompt.ID); err == nil {
+				text = lv.Text
+			} else if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+		a.Changed = text != p.Meta.BaseText
 		// Only line breaks or spaces changed: mark them, or it looks like nothing.
-		a.Diff = diffHTML(p.Meta.BaseText, p.Text, v.Sel.View == viewExact || !a.Same && sameWords(p.Meta.BaseText, p.Text))
+		a.Diff = diffHTML(text, p.Text, strings.TrimSpace(text) != strings.TrimSpace(p.Text) && sameWords(text, p.Text))
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
@@ -416,7 +440,7 @@ func (s *Server) aiView(v *view) error {
 // aiSection renders the AI bar alone: it refreshes on every job event, so
 // it loads only what it shows.
 func (s *Server) aiSection(w http.ResponseWriter, r *http.Request) {
-	s.renderAI(w, r, "", false)
+	s.renderAI(w, r, "")
 }
 
 // aiBarView loads what the AI bar needs of the selection.
@@ -442,14 +466,14 @@ func (s *Server) aiBarView(r *http.Request) (view, error) {
 	return v, s.aiView(&v)
 }
 
-func (s *Server) renderAI(w http.ResponseWriter, r *http.Request, errMsg string, changed bool) {
+func (s *Server) renderAI(w http.ResponseWriter, r *http.Request, errMsg string) {
 	v, err := s.aiBarView(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	if v.AI != nil {
-		v.AI.Error, v.AI.Changed = errMsg, changed
+		v.AI.Error = errMsg
 	}
 	s.render(w, http.StatusOK, "aibar", v)
 }
@@ -493,10 +517,10 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 		sp.Edit, sp.ImageID = true, base.ID
 	}
 	if err := s.enqueueAI(id, sp); err != nil {
-		s.renderAI(w, r, capitalize(err.Error())+".", false)
+		s.renderAI(w, r, capitalize(err.Error())+".")
 		return
 	}
-	s.renderAI(w, r, "", false)
+	s.renderAI(w, r, "")
 }
 
 // handleAIDescribe describes an uploaded file (multipart "file") or else
@@ -564,13 +588,12 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.renderAI(w, r, "", false)
+	s.renderAI(w, r, "")
 }
 
 // handleAIAccept makes the proposal the prompt's new version and puts it into
 // the editor (an undoable edit). Edits not saved yet become a version before
-// it. It asks first when the editor text changed since the question, because
-// the answer does not know those changes.
+// it.
 func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -580,10 +603,6 @@ func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.GetProposal(id)
 	if err != nil {
 		fail(w, err)
-		return
-	}
-	if r.PostFormValue("force") != "1" && formText(r) != p.Meta.BaseText {
-		s.renderAI(w, r, "", true)
 		return
 	}
 	source, note := "ai", ai.Title(p.Meta.Request)
@@ -601,8 +620,7 @@ func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.OOB = true
-	// After the swap: until then the proposal hides the editor, and a hidden
-	// field takes no undoable edit.
+	s.droppedAI(w, id, p, "Accepted.")
 	w.Header().Set("HX-Trigger-After-Swap", headerJSON(map[string]any{"mig:settext": map[string]string{"text": p.Text}}))
 	s.render(w, http.StatusOK, "aiaccepted", v)
 }
@@ -613,12 +631,61 @@ func (s *Server) handleAIDiscard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.st.ClearProposal(id); err != nil {
+	if err := s.dropAI(w, id, store.AskDiscarded, "Answer discarded."); err != nil {
 		fail(w, err)
 		return
 	}
 	s.settle()
-	s.renderAI(w, r, "", false)
+	s.renderAI(w, r, "")
+}
+
+// dropAI takes the prompt's answer away, if there is one; outcome says why (store.Ask).
+func (s *Server) dropAI(w http.ResponseWriter, id int64, outcome, say string) error {
+	p, err := s.st.GetProposal(id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err == nil {
+		err = s.st.ClearProposal(id)
+	}
+	if err == nil {
+		s.askOutcome(p, outcome)
+		s.droppedAI(w, id, p, say)
+	}
+	return err
+}
+
+// droppedAI keeps an answer that went for the Undo of the notice, which app.js shows.
+func (s *Server) droppedAI(w http.ResponseWriter, id int64, p store.Proposal, say string) {
+	s.aiUndo.Store(id, p)
+	triggerAlso(w, "mig:aidropped", map[string]any{"prompt": id, "say": say})
+}
+
+// handleAIRestore is that Undo.
+func (s *Server) handleAIRestore(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.st.GetProposal(id); err == nil {
+		http.Error(w, "There is a newer AI answer already.", http.StatusConflict)
+		return
+	}
+	p, ok := s.aiUndo.LoadAndDelete(id)
+	if !ok {
+		http.Error(w, "Too late to undo.", http.StatusNotFound)
+		return
+	}
+	if err := s.st.SetProposal(id, p.(store.Proposal).Text, p.(store.Proposal).Meta); err != nil {
+		fail(w, err)
+		return
+	}
+	s.askOutcome(p.(store.Proposal), store.AskWaiting)
+	b, _ := json.Marshal(aiNote{Prompt: id})
+	s.hub.notify(event{Topic: evAI, Data: string(b)})
+	s.settle()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleAIRetry asks the same question again.
@@ -652,6 +719,7 @@ func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	s.askOutcome(p, store.AskRetried)
 	s.settle()
-	s.renderAI(w, r, "", false)
+	s.renderAI(w, r, "")
 }

@@ -10,11 +10,12 @@ import (
 // ProposalMeta is what a pending AI proposal answers: stored as JSON in
 // prompts.proposal_request.
 type ProposalMeta struct {
-	Task     string `json:"task"`     // write | improve | describe
-	Request  string `json:"request"`  // what the user asked for ("" for describe)
-	BaseText string `json:"base"`     // the editor text it was asked about
-	Source   string `json:"source"`   // what was described ("image #12", "upload x.jpg")
-	ImageID  int64  `json:"image_id"` // describe: the image, for Try again
+	Task     string `json:"task"`             // write | improve | describe
+	Request  string `json:"request"`          // what the user asked for ("" for describe)
+	BaseText string `json:"base"`             // the editor text it was asked about
+	Source   string `json:"source"`           // what was described ("image #12", "upload x.jpg")
+	ImageID  int64  `json:"image_id"`         // describe: the image, for Try again
+	AskID    int64  `json:"ask_id,omitempty"` // its row in asks
 }
 
 // Proposal is a prompt's pending AI answer.
@@ -47,9 +48,11 @@ func (s *Store) SetProposal(promptID int64, text string, meta ProposalMeta) erro
 }
 
 // GetProposal returns the prompt's pending proposal (ErrNotFound if none).
-func (s *Store) GetProposal(promptID int64) (Proposal, error) {
+func (s *Store) GetProposal(promptID int64) (Proposal, error) { return getProposal(s.DB, promptID) }
+
+func getProposal(db querier, promptID int64) (Proposal, error) {
 	var text, meta sql.NullString
-	err := s.DB.QueryRow(`SELECT proposal_text, proposal_request FROM prompts WHERE id = ?`, promptID).Scan(&text, &meta)
+	err := db.QueryRow(`SELECT proposal_text, proposal_request FROM prompts WHERE id = ?`, promptID).Scan(&text, &meta)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !text.Valid {
 		return Proposal{}, ErrNotFound
 	} else if err != nil {
@@ -81,7 +84,15 @@ func (s *Store) AcceptProposal(promptID int64, editor, text, source, note string
 			return err
 		}
 	}
-	if _, _, err := saveText(tx, promptID, text, source, note); err != nil {
+	v, _, err := saveText(tx, promptID, text, source, note)
+	if err != nil {
+		return err
+	}
+	p, err := getProposal(tx, promptID)
+	if err == nil {
+		err = setAskOutcome(tx, p.Meta.AskID, AskAccepted, sql.NullInt64{Int64: v.ID, Valid: true})
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
 	if err := clearProposal(tx, promptID); err != nil {

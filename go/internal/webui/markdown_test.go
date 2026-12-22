@@ -33,3 +33,17 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("unescaped: %s", got)
 	}
 }
+
+// Only headings, lists and bold; what can belong to a trigger word is left alone.
+func TestPromptMarkdown(t *testing.T) {
+	for in, want := range map[string]string{
+		"# Scene\nA **red** cat\nsits":           "<h3>Scene</h3>\n<p>A <strong>red</strong> cat<br>sits</p>\n",
+		"- one\n- <lora:my_style_v2:0.8>":        "<ul><li>one</li><li>&lt;lora:my_style_v2:0.8&gt;</li></ul>\n",
+		"<b>x</b> __w__ _s_ *i* `c` [a](b) #tag": "<p>&lt;b&gt;x&lt;/b&gt; __w__ _s_ *i* `c` [a](b) #tag</p>\n",
+		"a | b\n---|---\n> q\n---":               "<p>a | b<br>---|---<br>&gt; q<br>---</p>\n",
+	} {
+		if got := string(promptMarkdown(in)); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
