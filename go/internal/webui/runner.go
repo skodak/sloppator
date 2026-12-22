@@ -62,6 +62,11 @@ type progress struct {
 	Started  time.Time
 	AI       ai.Spec // chat jobs
 	Partial  string  // chat jobs: the answer so far
+	// While its model loads, as /v1/load-progress tells (watchLoad).
+	Model    string // the model it runs on, "" until known
+	Loading  bool   // Stage says what the load does
+	LoadPct  int    // how far, 0-100; -1 = no count
+	stageWas string // Stage before the load, to put back
 }
 
 func newRunner(s *Server, client mlxClient, g *gate, chats bool) *runner {
@@ -246,10 +251,14 @@ func (r *runner) runJob(ctx context.Context, job store.Job) {
 	jctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	r.mu.Lock()
-	r.cur = &progress{Job: job, Spec: sp, AI: as, Stage: "Starting", Started: time.Now()}
+	r.cur = &progress{Job: job, Spec: sp, AI: as, Stage: "Starting", Started: time.Now(), LoadPct: -1}
+	if job.Lane == store.LaneChat {
+		r.cur.Model = r.s.cfg().Chat.Model
+	}
 	r.stopCur, r.stopped = cancel, false
 	r.mu.Unlock()
 	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob})
+	go r.watchLoad(jctx)
 
 	if job.Lane == store.LaneChat {
 		r.runChat(ctx, jctx, job, as)
@@ -299,12 +308,94 @@ func (r *runner) generate(ctx context.Context, job store.Job, sp gen.Spec) (*sto
 	if err != nil {
 		return nil, err
 	}
+	r.mu.Lock()
+	if r.cur != nil {
+		r.cur.Model = prep.Req.Model
+	}
+	r.mu.Unlock()
 	var img *store.Image
 	err = r.fit(ctx, "Waiting for the AI", func() (err error) {
 		img, err = prep.Run(ctx, r.client, r.s.st, job.ID, true, r.onProgress)
 		return err
 	})
 	return img, err
+}
+
+// loadEvery is how often watchLoad asks while the running job has no progress yet.
+var loadEvery = 500 * time.Millisecond
+
+// watchLoad shows what mlx-serve's load of the running job's model does, until the job
+// has progress of its own (a step, or text) or ends. A server without /v1/load-progress
+// is not asked again until its address changes.
+func (r *runner) watchLoad(ctx context.Context) {
+	t := time.NewTicker(loadEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		r.mu.Lock()
+		c := r.cur
+		if c == nil {
+			r.mu.Unlock()
+			return
+		}
+		model, done := c.Model, c.Step > 0 || c.Partial != ""
+		r.mu.Unlock()
+		if done {
+			r.showLoad(nil)
+			return
+		}
+		endpoint := r.s.cfg().Endpoint
+		if model == "" || r.s.noLoadProgress.Load() == endpoint {
+			continue
+		}
+		qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		ls, err := r.s.mlx().LoadProgress(qctx)
+		cancel()
+		if errors.Is(err, mlx.ErrNoLoadProgress) {
+			r.s.noLoadProgress.Store(endpoint)
+			continue
+		} else if err != nil {
+			continue
+		}
+		var mine *mlx.Loading
+		for i := range ls {
+			if ls[i].ID == model {
+				mine = &ls[i]
+			}
+		}
+		r.showLoad(mine)
+	}
+}
+
+// showLoad puts a load into the running job's stage, or (nil) the stage it had back.
+func (r *runner) showLoad(l *mlx.Loading) {
+	r.mu.Lock()
+	c := r.cur
+	if c == nil || (l == nil && !c.Loading) {
+		r.mu.Unlock()
+		return
+	}
+	stage, pct := c.Stage, c.LoadPct
+	switch {
+	case l != nil:
+		if !c.Loading {
+			c.stageWas, c.Loading = c.Stage, true
+		}
+		c.Stage, c.LoadPct = l.Words(), l.Percent()
+	case c.Stage != "Stopping":
+		c.Stage, c.Loading, c.LoadPct = c.stageWas, false, -1
+	default:
+		c.Loading, c.LoadPct = false, -1
+	}
+	changed := stage != c.Stage || pct != c.LoadPct
+	r.mu.Unlock()
+	if changed {
+		r.s.hub.notify(event{Topic: evJob})
+	}
 }
 
 // onProgress shows the progress of the running image.
@@ -316,6 +407,7 @@ func (r *runner) onProgress(p mlx.Progress) {
 		return
 	}
 	c.Stage, c.Step, c.Total = p.Stage, p.Step, p.Total
+	c.Loading, c.LoadPct = false, -1 // mlx-serve says itself what it does now
 	if strings.EqualFold(p.Stage, "generating") {
 		c.Stage = "Sloppifying" // other stages (loading a model) say something useful
 	}

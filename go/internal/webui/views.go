@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/discard", s.handlePromptDiscard)
 	p("GET /col/aibar", s.aiSection)
 	p("POST /settings/check", s.handleSettingsCheck)
+	p("GET /dlg/models-raw", s.handleModelsRaw)
 	p("POST /settings/server", s.handleSettingsServer)
 	p("POST /settings/chat", s.handleSettingsChat)
 	p("POST /settings/builtin", s.handleSettingsShow(func(c *config.Config, show bool) { c.HideBuiltin = !show }))

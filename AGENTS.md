@@ -124,6 +124,9 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   queued in the chat lane as `{"task":"chat","chat_id"}` (no text in the job); the answer
   comes whole as the next message, no streaming (the user finds text typing itself out
   annoying): a spinner with counting seconds and Stop instead. Sent: the chat instructions,
+  a line Sloppator adds after them, also after the user's own (`ai.About`: the model, "served by
+  mlx-serve" when its `owned_by` says so, and where it runs as its address tells, `mlx.Place`:
+  this computer, the local network or the internet, and so whether the talk leaves it),
   then the whole conversation. Answers show as Markdown (`webui/markdown.go`, a small
   subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
   no Undo. Found by search.
@@ -144,7 +147,11 @@ nothing. When it has no memory for both models (503 `out_of_memory`), the refuse
 job waits until it can run alone, before anything new starts (`gate.go`). Refused
 even alone, as another program uses mlx-serve, it is sent again every 3 seconds for
 half an hour. Within
-a lane, jobs of the same model run together. Jobs found running at startup are
+a lane, jobs of the same model run together. Until a job has progress of its own, its runner asks
+`/v1/load-progress` twice a second, and while its model loads the card says so ("Loading the model,
+12.3 of 20.1 GB, about 40 s left", with a bar where there is a count: chat models; image models
+tell only that they start). A server without that route is not asked again until its address
+changes. Jobs found running at startup are
 queued again. Finished jobs stay as Recent on the Queue page, with what Ask AI was asked, until
 "Clear history" there forgets them. Over the history of a prompt its running image and the buttons "Cancel N of
 older revs" and "Cancel all N waiting" stick to the top (the running one goes on: it has its
@@ -168,7 +175,8 @@ looks for new models only at its start) and makes a config
 of every model in `setup.go` that is there: the first in that list is the default
 (the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
-full paths on the machine of mlx-serve, so only their form is checked; their order is kept, as it
+full paths on the machine of mlx-serve, or aliases the server knows them by (anything not starting
+with `/`, one word, `config.LoRAAlias`), so only their form is checked; their order is kept, as it
 changes the image slightly (same seed, tested 2026-12-19); newer versions of
 mlx-serve take them only from their own machine (403). Renaming an image model renames
 it in folders, prompts and waiting jobs; images keep the old name.
@@ -283,7 +291,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   a list (LLM API endpoint, My AI requests, General settings, the configured image models, About)
   and the page of the chosen one. Dialogs are for short questions. The first has the
   address of mlx-serve, all its image models under full names, to use them from there, and
-  the chat model. A page never waits for the server: it shows the last answer, and where
+  the chat model; "Diagnostics…" beside Connect shows its answer to `/v1/models` as it came,
+  the JSON indented, from the saved address with its key. A page never waits for the server: it shows the last answer, and where
   that is old asks from the browser, with a spinner, which replaces only the parts that
   depend on it. A name is asked only when a model is in use already; then its page
   opens. Save shows once something is changed, and leaving asks. The folder one came from

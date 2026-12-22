@@ -28,7 +28,7 @@
     <button type="button" class="stopjob" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)" aria-label="Stop">×</button>
     <div class="pjinfo"><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
       <small>{{with .Rev}}<b>rev{{.}}</b> {{end}}{{.What}}</small>
-      {{if .Total}}<progress max="{{.Total}}" value="{{.Step}}"></progress>{{end}}</div>
+      {{if ge .LoadPct 0}}<progress max="100" value="{{.LoadPct}}" title="Loading the model"></progress>{{else if .Total}}<progress max="{{.Total}}" value="{{.Step}}"></progress>{{end}}</div>
   </div>{{end}}{{end}}{{end -}}
 </div>{{end}}
 

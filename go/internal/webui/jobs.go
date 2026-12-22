@@ -38,6 +38,7 @@ type jobItem struct {
 	Total      int
 	PreviewURL string
 	Partial    string // chat: the answer so far
+	LoadPct    int    // its model's load, 0-100; -1 = none or no count
 }
 
 // What describes the job: "generate 512x512 seed 7", "redraw #3 at 2048x2048".
@@ -176,6 +177,10 @@ func (s *Server) runningItem(r *runner) *jobItem {
 	}
 	it := s.jobItems([]store.Job{c.Job})[0]
 	it.Stage, it.Step, it.Total, it.Partial = c.Stage, c.Step, c.Total, c.Partial
+	it.LoadPct = -1
+	if c.Loading {
+		it.LoadPct = c.LoadPct
+	}
 	if c.Previews > 0 {
 		it.PreviewURL = fmt.Sprintf("/jobs/%d/preview?n=%d", c.Job.ID, c.Previews)
 	}

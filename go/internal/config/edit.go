@@ -191,7 +191,8 @@ func CheckName(name string) error {
 }
 
 // CleanLoRA turns what people paste into a full path: with quotes, as
-// file://, or with the backslashes the Terminal puts in. The file is on the
+// file://, or with the backslashes the Terminal puts in. Or it is an alias
+// (LoRAAlias), kept as it is. The file is on the
 // machine of mlx-serve, so nothing here can check that it exists.
 func CleanLoRA(s string) (string, error) {
 	p := strings.TrimSpace(s)
@@ -205,10 +206,21 @@ func CleanLoRA(s string) (string, error) {
 		p = strings.ReplaceAll(p, `\ `, " ")
 	}
 	if !path.IsAbs(p) {
-		return "", fmt.Errorf("LoRA %q: the full path is needed, starting with /, as it is on the computer with mlx-serve", s)
+		if !LoRAAlias(p) {
+			return "", fmt.Errorf("LoRA %q: the full path is needed, starting with /, as it is on the computer with mlx-serve, or a name the server knows it by", s)
+		}
+		return p, nil
 	}
 	if !strings.HasSuffix(strings.ToLower(p), ".safetensors") {
 		return "", fmt.Errorf("LoRA %q: the path must end with the file, name.safetensors", s)
 	}
 	return path.Clean(p), nil
+}
+
+// LoRAAlias reports whether s can be a name that mlx-serve knows a LoRA by, instead
+// of its path: one word, not a file name, home path or address, which are mistakes.
+func LoRAAlias(s string) bool {
+	return s != "" && len(s) <= 200 && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "~") &&
+		!strings.Contains(s, "://") && !strings.HasSuffix(strings.ToLower(s), ".safetensors") &&
+		!strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
 }

@@ -27,6 +27,7 @@ type chatWait struct {
 	JobID   int64
 	Busy    bool   // waiting or running: Send waits
 	Stage   string // the slop word while it runs
+	LoadPct int    // the chat model's load, 0-100; -1 = none
 	Started string // when it was queued or started, for the counting seconds
 	Failed  string // the error of the last try
 	Stopped bool   // stopped or cancelled before it answered
@@ -66,14 +67,14 @@ func (s *Server) chatWaitOf(chatID int64, ms []store.ChatMessage) (*chatWait, er
 		return nil, err
 	}
 	asked := len(ms) > 0 && ms[len(ms)-1].Role == store.RoleUser // no answer after it yet
-	w := &chatWait{JobID: j.ID, Started: j.Created}
+	w := &chatWait{JobID: j.ID, Started: j.Created, LoadPct: -1}
 	switch j.State {
 	case store.JobQueued:
 		w.Busy, w.Stage = true, "Waiting for its turn"
 	case store.JobRunning:
 		w.Busy, w.Stage, w.Started = true, "Starting", j.Started
 		if run := s.runningItem(s.chatRunner); run != nil && run.ID == j.ID && run.Stage != "" {
-			w.Stage = run.Stage
+			w.Stage, w.LoadPct = run.Stage, run.LoadPct
 		}
 	case store.JobFailed:
 		if !asked {

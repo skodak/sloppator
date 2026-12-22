@@ -40,25 +40,26 @@ var page = template.Must(template.New("page").Funcs(funcs).ParseFS(templateFS, "
 
 // Server is the web UI.
 type Server struct {
-	conf         atomic.Pointer[config.Config] // read with cfg(), replaced by saveConfig
-	confMu       sync.Mutex
-	st           *store.Store
-	hub          *hub
-	watch        *watcher
-	version      string
-	epoch        string
-	hosts        []string
-	passwordFile string
-	loopback     bool // only this machine can connect; set by Serve
-	limiter      loginLimiter
-	undo         undoList
-	arcUndo      archiveUndo
-	runner       *runner // images
-	chatRunner   *runner // "Ask AI"
-	instrDir     string  // the AI instruction files
-	models       modelList
-	quit         chan struct{} // closed by stop
-	quitOnce     sync.Once
+	conf           atomic.Pointer[config.Config] // read with cfg(), replaced by saveConfig
+	confMu         sync.Mutex
+	st             *store.Store
+	hub            *hub
+	watch          *watcher
+	version        string
+	epoch          string
+	hosts          []string
+	passwordFile   string
+	loopback       bool // only this machine can connect; set by Serve
+	limiter        loginLimiter
+	undo           undoList
+	arcUndo        archiveUndo
+	runner         *runner      // images
+	chatRunner     *runner      // "Ask AI"
+	instrDir       string       // the AI instruction files
+	noLoadProgress atomicString // the address of a server without /v1/load-progress
+	models         modelList
+	quit           chan struct{} // closed by stop
+	quitOnce       sync.Once
 }
 
 // cfg is the configuration now. Do not keep it: Settings replaces it.
@@ -203,3 +204,13 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	}
 	return nil
 }
+
+// atomicString is a string read and written from several goroutines.
+type atomicString struct{ v atomic.Value }
+
+func (a *atomicString) Load() string {
+	s, _ := a.v.Load().(string)
+	return s
+}
+
+func (a *atomicString) Store(s string) { a.v.Store(s) }

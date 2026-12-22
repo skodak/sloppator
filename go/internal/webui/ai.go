@@ -153,10 +153,23 @@ func (r *runner) chatTurns(ctx context.Context, chatID int64) (string, error) {
 	var text string
 	err = r.fit(ctx, "Waiting for the image", func() (err error) {
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
-		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, turns)
+		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, r.s.chatAbout(ctx, c.Model), turns)
 		return err
 	})
 	return text, err
+}
+
+// chatAbout is the line about the chat model after its instructions. Which server it
+// is comes from the last list of models; without one it is asked for, briefly.
+func (s *Server) chatAbout(ctx context.Context, model string) string {
+	info, _, at := s.lastInfo()
+	if at.IsZero() {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		info, _ = s.mlx().Info(ctx)
+	}
+	m, _ := info.Find(model)
+	return ai.About(model, m.OwnedBy, mlx.Place(s.cfg().Endpoint))
 }
 
 // slopWords say that the chat model is thinking, one picked for each job.

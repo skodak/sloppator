@@ -41,8 +41,17 @@ func TestOldLoRADir(t *testing.T) {
 }
 
 func TestLoRAErrors(t *testing.T) {
+	// An alias, a name mlx-serve knows a LoRA by, is kept as it is.
+	var a Config
+	if err := json.Unmarshal([]byte(`{"endpoint":"x","configs":{"a":{"model":"m","loras":[["anime-v2",1]]}}}`), &a); err != nil || a.validate() != nil {
+		t.Errorf("alias: %v %v", err, a.validate())
+	}
+	if a.fullLoRAPaths(); a.Configs["a"].LoRAs[0].Path != "anime-v2" {
+		t.Errorf("alias became %q", a.Configs["a"].LoRAs[0].Path)
+	}
 	for body, want := range map[string]string{
-		`[["rel",1]]`:               "needs its full path",
+		`[["~/a.safetensors",1]]`:   "needs its full path",
+		`[["a.safetensors",1]]`:     "needs its full path",
 		`[{"path":"/a","scale":1}]`: `lora must be ["/full/path", scale]`,
 		`[["/a","high"]]`:           "lora scale must be a number",
 		`[["/a",1,2]]`:              `lora must be ["/full/path", scale]`,

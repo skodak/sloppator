@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -26,6 +28,9 @@ type Model struct {
 	Types []string // what it can do, in the words of the server
 	// Loaded: in memory now. mlx-serve may know only then that a model sees images.
 	Loaded bool
+	// OwnedBy is the OpenAI field owned_by: mlx-serve puts its own name there, other
+	// servers an organisation or anything else.
+	OwnedBy string
 }
 
 // Sees tells whether a chat model is known to describe images.
@@ -56,6 +61,50 @@ func (i Info) Of(kind string) []Model {
 		return cmp.Or(cmp.Compare(a.Bytes, b.Bytes), strings.Compare(a.ID, b.ID))
 	})
 	return out
+}
+
+// Find returns the model of that id.
+func (i Info) Find(id string) (Model, bool) {
+	for _, m := range i.Models {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Model{}, false
+}
+
+// Places of a server, as its address tells.
+const (
+	ThisComputer = "this computer"
+	LocalNetwork = "local network"
+	Internet     = "internet"
+)
+
+// Place guesses from an address where the server runs: loopback is this computer,
+// private addresses and names without a dot or in .local are the local network, the
+// rest the internet.
+func Place(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" {
+		return Internet
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return ThisComputer
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		switch {
+		case ip.IsLoopback():
+			return ThisComputer
+		case ip.IsPrivate(), ip.IsLinkLocalUnicast():
+			return LocalNetwork
+		}
+		return Internet
+	}
+	if !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan") || strings.HasSuffix(host, ".home.arpa") {
+		return LocalNetwork
+	}
+	return Internet
 }
 
 // Has reports whether the server has the model.
@@ -95,6 +144,18 @@ func (c *Client) Rescan(ctx context.Context) (int, error) {
 	return found.Added, err
 }
 
+// RawModels is the answer to GET /v1/models as it came (8 MiB at most), with its
+// status, for a look at what the server says.
+func (c *Client) RawModels(ctx context.Context) (status int, body []byte, err error) {
+	res, err := c.send(ctx, http.MethodGet, "/v1/models")
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	body, err = io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	return res.StatusCode, body, err
+}
+
 // Info asks which models there are.
 func (c *Client) Info(ctx context.Context) (Info, error) {
 	var info Info
@@ -111,6 +172,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 			ID           string   `json:"id"`
 			Capabilities []string `json:"capabilities"`
 			Loaded       bool     `json:"loaded"`
+			OwnedBy      string   `json:"owned_by"`
 			Bytes        int64    `json:"bytes_on_disk"`
 		} `json:"data"`
 		Machine struct {
@@ -134,7 +196,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		case len(m.Capabilities) > 0:
 			kind = KindOther
 		}
-		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded})
+		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded, OwnedBy: m.OwnedBy})
 	}
 	return info, nil
 }

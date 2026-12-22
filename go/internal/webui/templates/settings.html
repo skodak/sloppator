@@ -42,6 +42,7 @@
       {{/* Not type=password: browsers would offer logins for the address. */}}
       <label>API key <input name="api_key" class="secret" autocomplete="off" spellcheck="false" size="14" placeholder="{{if .HasKey}}saved{{else}}usually none{{end}}"></label>
       <button class="go"><span class="rest">Connect</span><span class="busy">{{template "spinner"}} Connecting…</span></button>
+      <button type="button" hx-get="/dlg/models-raw" hx-target="#dlgbody" hx-swap="innerHTML" title="What the saved address answers to GET /v1/models, as it comes">Diagnostics…</button>
     </div>
     {{if .HasKey}}<label class="chk"><input type="checkbox" name="forget" value="1"> Forget the API key</label>{{end}}
   </fieldset></form>
@@ -173,7 +174,7 @@
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
   </fieldset>
   <fieldset class="loras"><legend>LoRAs</legend>
-    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors. On a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname. Strength 1 is normal. Another order changes the image a little.</p>
+    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname), or the name the server knows a LoRA by. Strength 1 is normal. Another order changes the image a little.</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
     <div><button type="button" hx-get="/dlg/model/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
   </fieldset>
@@ -204,7 +205,7 @@
 
 {{define "lorarow"}}{{template "lorafields" .Dialog}}{{end}}
 {{define "lorafields"}}<div class="lorarow">
-  <input name="lora" value="{{.Path}}" autocomplete="off" spellcheck="false" aria-label="Full path of the LoRA" placeholder="/Users/you/loras/style.safetensors">
+  <input name="lora" value="{{.Path}}" autocomplete="off" spellcheck="false" aria-label="Full path or name of the LoRA" placeholder="/Users/you/loras/style.safetensors">
   <input name="scale" value="{{.Scale}}" size="4" inputmode="decimal" autocomplete="off" aria-label="Strength" title="Strength">
   <button type="button" data-rowup title="Move up" aria-label="Move up">↑</button>
   <button type="button" data-rowdel title="Remove this LoRA" aria-label="Remove this LoRA">×</button>

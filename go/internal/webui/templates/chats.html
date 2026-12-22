@@ -30,7 +30,8 @@
     <div class="cacts"><button type="button" class="link" data-copytext title="Copy this answer as it came, in Markdown">Copy</button></div><div class="copytext" hidden>{{.Text}}</div>{{end}}</div>
   {{end}}
   {{with .Chat.Wait}}{{if .Busy}}<div class="cmsg assistant cwait" data-started="{{.Started}}"><span class="spinner" aria-hidden="true"></span> {{.Stage}}… <span class="secs"></span>
-    <button type="button" class="x" data-stopjob="{{.JobID}}" title="Stop" aria-label="Stop">×</button></div>
+    <button type="button" class="x" data-stopjob="{{.JobID}}" title="Stop" aria-label="Stop">×</button>{{if ge .LoadPct 0}}
+    <progress max="100" value="{{.LoadPct}}" title="Loading the model"></progress>{{end}}</div>
   {{else}}<div class="cmsg assistant cfail">{{if .Stopped}}Stopped before it answered.{{else}}No answer: {{.Failed}}{{end}}
     <button type="button" hx-post="/chats/{{$.Chat.Chat.ID}}/retry" hx-target="#chatlog" hx-swap="outerHTML">Try again</button></div>{{end}}{{end}}
 </div>{{end}}

@@ -194,12 +194,31 @@ type Turn struct {
 
 // RunChat answers a chat: its instructions first, with the model's name, so that it can
 // say which it is (the fixed prefix mlx-serve's cache reuses), then the whole
+// About is what Sloppator adds after the chat instructions, also the user's own: the
+// facts of this chat model, which a file cannot know. server is the owned_by of the
+// model ("" = unknown); only mlx-serve is named, as other servers put an organisation
+// there. place is from mlx.Place. Last, so that the fixed part comes first for the
+// prefix cache.
+func About(model, server, place string) string {
+	s := "You are the model " + model
+	if server == "mlx-serve" {
+		s += ", served by mlx-serve"
+	}
+	switch place {
+	case mlx.ThisComputer:
+		return s + ", on the user's own computer. Nothing said here leaves it."
+	case mlx.LocalNetwork:
+		return s + ", on another computer in the user's local network. Nothing said here leaves that network."
+	}
+	return s + ", on a server on the internet: all that is said here goes there."
+}
+
 // conversation. The answer is only trimmed.
-func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, turns []Turn) (string, error) {
+func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir, about string, turns []Turn) (string, error) {
 	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {
 		return "", errors.New("there is no question to answer")
 	}
-	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\nYou are the model " + req.Model + "."
+	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\n" + about
 	req.Messages = []mlx.ChatMessage{{Role: "system", Content: system}}
 	for _, t := range turns {
 		req.Messages = append(req.Messages, mlx.ChatMessage{Role: t.Role, Content: t.Text})

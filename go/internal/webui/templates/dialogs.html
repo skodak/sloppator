@@ -155,6 +155,19 @@
 </form>
 {{end}}{{end}}
 
+{{define "modelsraw"}}{{with .Dialog}}
+<div class="dlgform">
+  <h2>What mlx-serve answers</h2>
+  <p><code>GET {{.URL}}</code>{{with .Status}}: {{.}}{{end}}</p>
+  {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+  {{if .Text}}<div class="rotext json" tabindex="0" role="region" aria-label="The answer">{{.Text}}</div>{{end}}
+  <div class="btns"><span class="sp"></span>
+    {{if .Text}}<button type="button" data-copytext title="Copy the answer as shown">Copy to clipboard</button>{{end}}
+    <button type="button" class="go" data-dlgclose autofocus>Close</button>
+  </div>
+</div>
+{{end}}{{end}}
+
 {{define "promptdialog"}}{{with .Dialog}}
 <div class="dlgform">
   <h2>Prompt rev{{.Number}}</h2>

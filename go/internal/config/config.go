@@ -249,8 +249,8 @@ func (c *Config) validate() error {
 			return fmt.Errorf("%s: config %q has more than 8 loras", c.path, name)
 		}
 		for _, l := range p.LoRAs {
-			if !path.IsAbs(l.Path) {
-				return fmt.Errorf("%s: config %q: lora %q needs its full path on the mlx-serve machine", c.path, name, l.Path)
+			if !path.IsAbs(l.Path) && !LoRAAlias(l.Path) {
+				return fmt.Errorf("%s: config %q: lora %q needs its full path on the mlx-serve machine, or a name the server knows it by", c.path, name, l.Path)
 			}
 		}
 	}
@@ -260,12 +260,15 @@ func (c *Config) validate() error {
 // fullLoRAPaths applies an old lora_dir, if there is one. The paths are of a
 // Mac, so package path and not filepath.
 func (c *Config) fullLoRAPaths() {
+	if c.OldLoRADir == "" {
+		return // the paths are full, or aliases (LoRAAlias)
+	}
 	for _, p := range c.Configs {
 		for i, l := range p.LoRAs {
 			if !strings.HasSuffix(strings.ToLower(l.Path), ".safetensors") {
 				l.Path += ".safetensors"
 			}
-			if !path.IsAbs(l.Path) && c.OldLoRADir != "" {
+			if !path.IsAbs(l.Path) {
 				l.Path = path.Join(c.OldLoRADir, l.Path)
 			}
 			p.LoRAs[i].Path = l.Path // shared with the preset in the map

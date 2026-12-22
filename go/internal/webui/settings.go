@@ -6,7 +6,9 @@ package webui
 // is written to config.json at once.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -264,6 +266,33 @@ func (s *Server) showParts(w http.ResponseWriter, r *http.Request, note, problem
 	s.settingsView(&v)
 	v.Set.Note, v.Set.Error, v.Set.Checking, v.Set.Parts, v.OOB = note, problem, false, true, true
 	s.render(w, http.StatusOK, "setparts", v)
+}
+
+// handleModelsRaw shows what the saved server answers to GET /v1/models, the JSON
+// indented: to see what a new version of mlx-serve tells. The saved address and key,
+// never one only typed: a key goes only to its own server.
+func (s *Server) handleModelsRaw(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), setup.Timeout)
+	defer cancel()
+	d := struct {
+		URL, Status, Text, Error string
+	}{URL: strings.TrimRight(s.cfg().Endpoint, "/") + "/v1/models"}
+	status, body, err := s.mlx().RawModels(ctx)
+	switch {
+	case err != nil:
+		d.Error = capitalize(err.Error()) + "."
+	default:
+		d.Status = strconv.Itoa(status) + " " + http.StatusText(status)
+		var out bytes.Buffer
+		if json.Indent(&out, body, "", "  ") == nil {
+			d.Text = out.String()
+		} else {
+			d.Text = strings.ToValidUTF8(string(body), "�") // not JSON: as it came
+		}
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "modelsraw", v)
 }
 
 // handleSettingsCheck is sent by a page with an old answer, or none.

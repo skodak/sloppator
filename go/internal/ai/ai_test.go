@@ -136,20 +136,32 @@ func TestImageDataURL(t *testing.T) {
 func TestRunChat(t *testing.T) {
 	f := &fake{answer: "\n```go\nx := 1\n```\n"}
 	turns := []Turn{{"user", "Hi"}, {"assistant", "Hello."}, {"user", "Code?"}}
-	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), turns)
+	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), "ABOUT.", turns)
 	if err != nil || text != "```go\nx := 1\n```" { // trimmed only, the fence stays
 		t.Fatalf("%q %v", text, err)
 	}
 	ms := f.req.Messages
-	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "running in mlx-serve") || !strings.HasSuffix(ms[0].Content.(string), "\n\nYou are the model m.") ||
+	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "through Sloppator") || !strings.HasSuffix(ms[0].Content.(string), "facts, names or sources.\n\nABOUT.") ||
 		ms[2].Content != "Hello." || ms[3].Role != "user" || f.req.MaxTokens != 4096 {
 		t.Errorf("%+v", f.req)
 	}
-	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), turns[:2]); err == nil {
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", turns[:2]); err == nil {
 		t.Error("answered an answer")
 	}
 	f.answer = "  "
-	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), turns); err == nil {
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", turns); err == nil {
 		t.Error("empty answer")
+	}
+}
+
+func TestAbout(t *testing.T) {
+	for _, c := range []struct{ server, place, want string }{
+		{"mlx-serve", mlx.ThisComputer, "You are the model m, served by mlx-serve, on the user's own computer. Nothing said here leaves it."},
+		{"organization-owner", mlx.LocalNetwork, "You are the model m, on another computer in the user's local network. Nothing said here leaves that network."},
+		{"", mlx.Internet, "You are the model m, on a server on the internet: all that is said here goes there."},
+	} {
+		if got := About("m", c.server, c.place); got != c.want {
+			t.Errorf("About(%q, %q) = %q", c.server, c.place, got)
+		}
 	}
 }

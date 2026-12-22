@@ -349,3 +349,24 @@ func TestAbout(t *testing.T) {
 		}
 	}
 }
+
+// Diagnostics: the saved server's answer to /v1/models, indented, with its key.
+func TestModelsRaw(t *testing.T) {
+	_, _, c := settingsServer(t)
+	a := modelServer(t, "k1", "x/pic")
+	must(t, c.act("/settings/server", url.Values{"endpoint": {a.URL}, "api_key": {"k1"}}), 200, "Connected")
+	must(t, c.get("/?settings=server"), 200, `hx-get="/dlg/models-raw"`, "Diagnostics…")
+	body := must(t, c.get("/dlg/models-raw"), 200, "GET "+a.URL+"/v1/models", "200 OK", "\n  &#34;data&#34;: [", "&#34;total_mib&#34;: 24576")
+	if strings.Contains(body, "k1") {
+		t.Error("shows the key")
+	}
+	// Something else than JSON shows as it came; a server that is not there says so.
+	odd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "<b>broken</b>", http.StatusBadGateway)
+	}))
+	defer odd.Close()
+	must(t, c.act("/settings/server", url.Values{"endpoint": {odd.URL}}), 200)
+	must(t, c.get("/dlg/models-raw"), 200, "502 Bad Gateway", "&lt;b&gt;broken&lt;/b&gt;")
+	odd.Close()
+	must(t, c.get("/dlg/models-raw"), 200, `class="err"`)
+}
