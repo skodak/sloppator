@@ -375,6 +375,20 @@ document.addEventListener('htmx:afterSwap', function (e) {
   syncWide();
   document.getElementById('strip').scrollTop = stripTop;
 });
+// A newly chosen image is scrolled into view in the history: a prompt's tile opens its
+// oldest new image, which may be far down. Its own refresh, or a click in it, moves nothing.
+var thumbWas = null;
+function onThumb() { var on = document.querySelector('#strip .thumb.on'); return on && on.dataset.image; }
+function showThumb() {
+  var on = document.querySelector('#strip .thumb.on');
+  if (on && on.dataset.image !== thumbWas) on.scrollIntoView({ block: 'center' });
+}
+document.addEventListener('htmx:beforeSwap', function () { thumbWas = onThumb(); });
+document.addEventListener('htmx:afterSettle', function (e) {
+  if (!e.detail.target || e.detail.target.id !== 'strip') showThumb();
+});
+document.addEventListener('DOMContentLoaded', showThumb);
+document.addEventListener('htmx:historyRestore', function () { thumbWas = null; showThumb(); });
 // The folders and prompts too, also when a click replaces the whole page. A new
 // selection is scrolled into view; a mere refresh moves nothing.
 var colWas = {};

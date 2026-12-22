@@ -313,6 +313,8 @@ del{background:var(--del);border-radius:3px}
 .ver:hover{background:var(--hov)}.ver.on{background:var(--sel)}
 .ver .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
 .verwrap{position:relative}
+/* A line over each revision but the first: its heading and its images below are one group. */
+.strip :is(.shots,.verwrap,.ver.start)+:is(.verwrap,.ver.start){margin-top:6px;border-top:1px solid var(--sep);padding-top:6px}
 .vdel{position:absolute;top:0;right:10px;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:6px;background:var(--side);color:var(--ink2);opacity:0}
 .vdel .ico{width:20px;height:20px}.vdel:hover{background:var(--hov);color:var(--err);filter:none}
 .verwrap:hover .vdel,.vdel:focus-visible{opacity:1}
