@@ -12,7 +12,7 @@
     <div class="cover">{{if .Cover}}<img src="/img/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
       <span class="cband">{{template "stackicon"}} {{.Images}} image{{if ne .Images 1}}s{{end}}</span></div>
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
-  </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}" hx-boost="true"
+  </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}{{with $p.FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true"
       draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
     <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{if $p.Edits}}<span class="editmark" title="Edits an image">{{template "ico-brush"}}</span>{{end}}{{if or $p.Unseen $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
       {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}

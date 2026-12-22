@@ -432,6 +432,10 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .status{flex:none}.status .statusbtn{width:calc(100% - 12px);margin:2px 6px 4px}
 .qflags{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}.left .ad{margin:auto 8px 10px}.left .ad:not([hidden])+.sidefoot{margin-top:0}.mid>.siderow:last-of-type{margin-bottom:12px}
 .statusbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--win);border:1px solid var(--sep);padding:5px 8px}
+/* Two links: the running job opens where it shows, the slopglass the queue. */
+.statusbtn a{color:inherit;text-decoration:none}
+.statusbtn .qgo{flex:1;min-width:0;display:flex;gap:8px;align-items:center}
+.statusbtn .qgo:hover b,.statusbtn .qleft:hover{color:var(--acc)}
 /* the ad under it: always as high as three lines, so that nothing jumps */
 .ad{position:relative;flex:none;height:68px;margin:5px 8px 8px;border-radius:6px;background:linear-gradient(120deg,var(--ad1),var(--ad2));color:var(--ad3);
   font-size:13px;font-weight:700;line-height:17px;text-align:center;text-wrap:balance}

@@ -22,7 +22,6 @@ You will need an Apple Silicon Mac, even something like an old M2 MacBook Air wi
 1. Download [mlx-serve](https://github.com/ddalcu/mlx-serve#install) app and install it
 2. Launch mlx-serve and download some smaller chat model, such as `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`
 3. Download some smaller image model, such as `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`
-4. Restart mlx-serve to make sure the external API reports the new models
 
 ### Install sloppator binary
 

@@ -275,12 +275,13 @@ what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
-and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works) and "Flagged" (a flag and their number, only while there
+and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works; a click on the image opens its prompt or chat, on the slopglass the queue) and "Flagged" (a flag and their number, only while there
 are some) stand above Chats and Settings in the folder column; the ads stand right above them.
 They open a page beside the folders, in place of all to their right (`?flagged`, `?queue`, `?chats`).
 
 - The picture of a prompt in the list has a band while its images are in the queue: how many
-  wait, and a spinner on the one being made.
+  wait, and a spinner on the one being made. With new images it opens at the oldest new one, as reruns of an
+  older revision are not the newest images.
 - After a click (or Tab) on an item of the folders, the prompts or the list of Settings, arrow
   up and down go through that column and left and right do nothing; after any other click,
   also elsewhere in those columns, left and right go through the images and up and down

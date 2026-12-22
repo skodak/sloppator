@@ -49,6 +49,8 @@ type PromptSummary struct {
 	Latest Version
 	Images int
 	Unseen int
+	// FirstNew is the oldest new image (0 = none): where a click on the prompt goes.
+	FirstNew int64
 	// Thumb is the starred image, else the newest image ("" = none).
 	Thumb string // image uuid
 	// Waiting counts its images in the queue; Making: one is being made now.
@@ -202,6 +204,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
+			ifnull((SELECT min(id) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
 			ifnull((SELECT uuid FROM images i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
 			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0, ifnull(q.asking, 0) > 0
 		FROM prompts p
@@ -220,7 +223,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
 		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.Proposal, &p.Kind, &p.Base,
-			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
+			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}
 		v.PromptID = p.ID

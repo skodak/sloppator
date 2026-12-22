@@ -41,6 +41,17 @@ type jobItem struct {
 	LoadPct    int    // its model's load, 0-100; -1 = none or no count
 }
 
+// Href is where the job shows: its chat, or its prompt, whose history has it on top.
+func (j jobItem) Href() string {
+	switch {
+	case j.Lane == store.LaneChat && j.AI.ChatID != 0:
+		return "/?chat=" + strconv.FormatInt(j.AI.ChatID, 10)
+	case j.PromptID.Valid:
+		return fmt.Sprintf("/?folder=%d&prompt=%d", j.FolderID, j.PromptID.Int64)
+	}
+	return "/?queue"
+}
+
 // What describes the job: "generate 512x512 seed 7", "redraw #3 at 2048x2048".
 func (j jobItem) What() string {
 	if j.Lane == store.LaneChat {
