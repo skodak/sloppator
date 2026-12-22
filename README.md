@@ -77,7 +77,7 @@ it to.
 
 ### Editing
 
-One good picture in twenty, and it has three hands? Click ✎ beside it,
+One good picture in twenty, and it has three hands? Click the brush beside it,
 then "Remove the extra hand on the left. Keep everything else." Sometimes it takes the
 right hand. "+ Edit image" does the same with your own pictures.
 

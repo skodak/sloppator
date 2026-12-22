@@ -117,6 +117,18 @@ var upgrades = []string{
 	CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
 	INSERT INTO search (kind, ref_id, text) SELECT 'note', id, note FROM prompt_versions
 		WHERE note <> '' AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'note')`, // starts of edits made since 10
+	// 11 to 12: archive items have names the user may change, also copies of images, which
+	// had none: the title of the prompt (else the first 40 characters of the revision's
+	// first line, else its number) and the revision, as Store.ImageLabel; and names are searched.
+	`WITH c AS (SELECT f.id, p.id AS pid, p.title, v.number,
+			trim(substr(trim(v.text), 1, instr(trim(v.text) || char(10), char(10)) - 1)) AS line
+			FROM archive_files f JOIN images i ON i.id = f.source_image_id JOIN prompts p ON p.id = i.prompt_id
+			JOIN prompt_versions v ON v.id = i.prompt_version_id WHERE f.name = ''),
+		l AS (SELECT id, coalesce(nullif(trim(title), ''),
+			nullif(CASE WHEN length(line) > 40 THEN trim(substr(line, 1, 40)) || '…' ELSE line END, ''),
+			'#' || pid) || ' rev' || number AS name FROM c)
+	UPDATE archive_files SET name = (SELECT name FROM l WHERE l.id = archive_files.id) WHERE id IN (SELECT id FROM l);
+	INSERT INTO search (kind, ref_id, text) SELECT 'archivefile', id, name FROM archive_files WHERE name <> ''`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

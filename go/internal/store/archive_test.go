@@ -147,3 +147,85 @@ func TestDeleteArchive(t *testing.T) {
 		t.Errorf("row left: %v", err)
 	}
 }
+
+// Names of items: a copy is named after its prompt and revision, the same in Go and in
+// the upgrade to 12; any can be renamed, and search finds them until deleted.
+func TestArchiveFileNames(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	a, _ := st.CreateArchive(f.ID, "Bikes")
+	long := "A red motorbike on a wet mountain road at dusk, rain\nmore"
+	for _, c := range []struct{ title, text, want string }{
+		{"Hero", "x", "Hero rev1"},
+		{"", "A raccoon chef\nin a kitchen", "A raccoon chef rev1"},
+		{"", long, "A red motorbike on a wet mountain road a… rev1"},
+	} {
+		p, v, _ := st.CreatePrompt(f.ID, c.text, "edit")
+		if c.title != "" {
+			st.UpdatePrompt(p.ID, c.title)
+		}
+		img := addTestImage(t, st, p, v)
+		got, err := st.ImageLabel(img.ID)
+		if err != nil || got != c.want {
+			t.Errorf("ImageLabel = %q %v, want %q", got, err, c.want)
+		}
+		// The upgrade's SQL names an unnamed copy the same.
+		cp, err := st.AddArchiveFile(a.ID, testPNG(t, 8, 8), "", img.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB.Exec(upgrades[12-firstVersion-1]); err != nil {
+			t.Fatal(err)
+		}
+		if again, _ := st.ArchiveFile(cp.ID); again.Name != c.want {
+			t.Errorf("upgrade named it %q, want %q", again.Name, c.want)
+		}
+		st.DB.Exec(`DELETE FROM search WHERE kind = 'archivefile'`) // the step indexes all again
+	}
+
+	up, _ := st.AddArchiveFile(a.ID, testPNG(t, 8, 8), "kawasaki.png", 0)
+	found := func(q string) int {
+		t.Helper()
+		res, err := st.Search(q, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(res.ArchiveFiles)
+	}
+	if found("kawasaki") != 1 {
+		t.Error("an upload's name is not found")
+	}
+	if err := st.RenameArchiveFile(up.ID, "  "); err == nil {
+		t.Error("renamed to nothing")
+	}
+	if err := st.RenameArchiveFile(up.ID, " Green ninja "); err != nil {
+		t.Fatal(err)
+	}
+	if found("kawasaki") != 0 || found("ninja") != 1 {
+		t.Error("search does not follow the rename")
+	}
+	if res, _ := st.Search("ninja", 10); res.ArchiveFiles[0].Path != "f/Bikes" || res.ArchiveFiles[0].ArchiveID != a.ID || res.ArchiveFiles[0].Title != "Green ninja" {
+		t.Errorf("hit %+v", res.ArchiveFiles[0])
+	}
+	d, err := st.DeleteArchiveFile(up.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found("ninja") != 0 {
+		t.Error("found after delete")
+	}
+	if err := st.UndoArchiveFile(d); err != nil {
+		t.Fatal(err)
+	}
+	if found("ninja") != 1 {
+		t.Error("not found after undo")
+	}
+	if err := st.DeleteFolder(f.ID); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM search WHERE kind = 'archivefile'`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d names left in the index", n)
+	}
+}

@@ -114,6 +114,8 @@ func (s *Server) Handler() http.Handler {
 	p("POST /archives/{id}/files", s.handleArchiveUpload)
 	p("POST /archive-files/{id}/move", s.handleArchiveFileMove)
 	p("GET /dlg/archive-file/{id}/delete", s.handleArchiveFileDeleteDialog)
+	p("GET /dlg/archive-file/{id}/rename", s.handleArchiveFileRenameDialog)
+	p("POST /archive-files/{id}/rename", s.handleArchiveFileRename)
 	p("POST /archive-files/{id}/delete", s.handleArchiveFileDelete)
 	p("POST /archive-files/{id}/edit", s.handleArchiveFileEdit)
 	p("POST /archive-undo/{token}", s.handleArchiveUndo)

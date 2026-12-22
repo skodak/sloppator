@@ -350,6 +350,8 @@ func (s *Store) DeleteFolder(id int64) error {
 				(SELECT id FROM collections WHERE folder_id IN sub)`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'archive' AND ref_id IN
 				(SELECT id FROM archives WHERE folder_id IN sub)`,
+			subtreeCTE + ` DELETE FROM search WHERE kind = 'archivefile' AND ref_id IN
+				(SELECT id FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub))`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'folder' AND ref_id IN sub`,
 			`DELETE FROM folders WHERE id = ?1`,
 		} {

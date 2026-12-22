@@ -11,7 +11,7 @@
     <button type="button" class="dl" hx-get="/dlg/collect?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Add this image to a collection…" aria-label="Add this image to a collection">{{template "ico-stack"}}</button>
     <button type="button" class="dl" hx-get="/dlg/archive-copy?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Copy this image to an archive, to keep it when the prompt goes…" aria-label="Copy this image to an archive">{{template "ico-archive"}}</button>
     {{if or $drawn .SourceImageID.Valid}}{{if not $start}}<button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/redraw?pick=again" hx-target="#dlgbody" hx-swap="innerHTML" title="{{if $drawn}}Make it again: other seeds, LoRA strengths, steps, or redraw it…{{else}}Make this edit again: the same change of the same image, other seeds…{{end}}" aria-label="Make this image again">{{template "ico-again"}}</button>{{end}}{{end}}
-    {{if not $start}}<button type="button" class="dl" hx-post="/images/{{.ID}}/edit" hx-swap="none" title="Edit this image: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this image in a new prompt">{{template "ico-pen"}}</button>{{end}}
+    {{if not $start}}<button type="button" class="dl" hx-post="/images/{{.ID}}/edit" hx-swap="none" title="Edit this image: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this image in a new prompt">{{template "ico-brush"}}</button>{{end}}
     <button type="button" class="dl" hx-get="/dlg/image/{{.ID}}/info" hx-target="#dlgbody" hx-swap="innerHTML" title="All about this image: settings and prompt…" aria-label="About this image">{{template "ico-info"}}</button>
     <span class="sp"></span>
     {{if not $start}}<button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this image… (Delete key)">{{template "ico-bin"}}</button>{{end}}
@@ -32,7 +32,7 @@
     {{if and .LoRAs $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=lora" hx-target="#dlgbody" hx-swap="innerHTML" title="Generate again with other LoRA strengths… ({{range $i, $l := .LoRAs}}{{if $i}}, {{end}}{{$l.Path}} ×{{$l.Scale}}{{end}})">LoRA {{range .LoRAs}}×{{.Scale}}{{end}}</button>{{end}}
     <span>{{secs .Duration}}</span><span>{{when .CreatedAt}}</span>
     {{if eq .Origin "upscale"}}<span>redrawn</span>{{else if eq .Origin "replay"}}<span>regenerated</span>{{end}}{{end}}
-    {{with $.Base}}{{if eq .ID $.Image.ID}}<span class="isbase" title="Edit changes this image">✎ Edits start here</span>{{else}}<button type="button" class="act" hx-post="/images/{{$.Image.ID}}/base?{{($.Sel.WithImage $.Image.ID).Query}}" hx-target="#stage" hx-swap="outerHTML" title="The next edits start from this image">Edit this one next</button>{{end}}{{end}}
+    {{with $.Base}}{{if eq .ID $.Image.ID}}<span class="isbase" title="Edit changes this image">{{template "ico-brush"}} Edits start here</span>{{else}}<button type="button" class="act" hx-post="/images/{{$.Image.ID}}/base?{{($.Sel.WithImage $.Image.ID).Query}}" hx-target="#stage" hx-swap="outerHTML" title="The next edits start from this image">Edit this one next</button>{{end}}{{end}}
   </div>
 {{else}}
   <div class="stage empty">No images yet.</div>

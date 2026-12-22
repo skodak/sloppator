@@ -95,6 +95,17 @@ func TestArchivePages(t *testing.T) {
 		t.Errorf("after joined undo %+v", again)
 	}
 
+	// Names: a copy is named after its prompt; any can be renamed, and search finds it.
+	if !strings.HasSuffix(files[0].Name, " rev1") {
+		t.Errorf("copy named %q", files[0].Name)
+	}
+	must(t, c.get("/dlg/archive-file/"+itoa(files[1].ID)+"/rename"), 200, "Rename this picture", `value="pan.png"`)
+	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/rename", url.Values{"name": {" "}}), 200, "Type a name.")
+	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/rename", url.Values{"name": {"Frying <pan>"}}), 204)
+	must(t, c.get("/col/archive?folder="+itoa(f.ID)+"&archive="+a), 200, "Frying &lt;pan&gt;</button>")
+	must(t, c.get("/?search=frying"), 200, "Archive items", "#arc-"+itoa(files[1].ID))
+	files, _ = st.ArchiveFiles(arcs[0].ID)
+
 	// Last viewed offers it to a new edit, which starts from a copy.
 	e, _ := st.CreateEditPrompt(f.ID)
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(e.ID)), 200, `{"file":"`+itoa(files[1].ID)+`"}`, "/arc/"+files[1].UUID+".thumb")
@@ -102,7 +113,7 @@ func TestArchivePages(t *testing.T) {
 	if base, err := st.BaseImage(e); err != nil || base.Origin != "start" || base.Size != "2048x682" {
 		t.Errorf("start image %+v %v", base, err)
 	}
-	if ver, err := st.Versions(e.ID); err != nil || len(ver) != 1 || ver[0].Note != "pan.png" {
+	if ver, err := st.Versions(e.ID); err != nil || len(ver) != 1 || ver[0].Note != "Frying <pan>" {
 		t.Errorf("start %+v %v", ver, err)
 	}
 

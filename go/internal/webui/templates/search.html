@@ -12,7 +12,7 @@
   {{else}}{{range .Groups}}<section class="sgroup">
     <h2>{{.Name}} <span class="scount">{{len .Items}}{{if eq (len .Items) 100}}+{{end}}</span></h2>
     <div class="sres">{{range .Items}}<div class="shit" data-pid="{{.ID}}"><a class="srow" href="{{.URL}}" hx-boost="true">
-      <span class="sthumb">{{if .Thumb}}<img src="{{.Thumb}}" alt="" loading="lazy">{{else}}<span class="noimg"></span>{{end}}{{if .Edit}}<span class="editmark" title="Edits an image">✎</span>{{end}}</span>
+      <span class="sthumb">{{if .Thumb}}<img src="{{.Thumb}}" alt="" loading="lazy">{{else}}<span class="noimg"></span>{{end}}{{if .Edit}}<span class="editmark" title="Edits an image">{{template "ico-brush"}}</span>{{end}}</span>
       <span class="stext"><span class="stitle">{{with .Title}}{{.}}{{else}}(untitled){{end}}</span>
         <span class="spath">{{with .Path}}{{.}}{{else}}top level{{end}}{{if .Number}} · #{{.ID}} rev{{.Number}}{{end}}</span>
         {{if .Snippet}}<span class="ssnip">{{if .InNote}}<span class="snote">Note:</span> {{end}}{{snippet .Snippet}}</span>{{end}}</span>

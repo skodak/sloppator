@@ -192,7 +192,7 @@
 {{end}}{{end}}
 
 {{define "reqhelp"}}<p>They show in the ⋮ menu beside the Ask field. Those under "# Prompts" fill that field, to have the AI change your prompt. Those under "# Edits" are for editing images and go straight into the editor. Each is a line with ## and a name, and below it the text. A part in [brackets] is selected, to type over it.</p>
-<p>With each request the AI sees the text in the editor, also unsaved. When editing an image it sees the one marked ✎ too, which the next edit starts from, if the chat model can see images. It does not see earlier revisions.</p>{{end}}
+<p>With each request the AI sees the text in the editor, also unsaved. When editing an image it sees the one marked with the brush too, which the next edit starts from, if the chat model can see images. It does not see earlier revisions.</p>{{end}}
 
 {{/* The newline after <textarea> protects a leading newline of the text. */}}
 {{define "reqfields"}}{{if not .Unreadable}}<textarea name="text" rows="14" spellcheck="false" aria-label="My AI requests" placeholder="# Prompts&#10;&#10;## Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.&#10;&#10;# Edits&#10;&#10;## Add a hat&#10;Add [a red hat]. Keep everything else exactly the same.">

@@ -195,6 +195,49 @@ func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Re
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
+// handleArchiveFileRenameDialog asks for a new name of an item.
+func (s *Server) handleArchiveFileRenameDialog(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	f, err := s.st.ArchiveFile(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = struct {
+		store.ArchiveFile
+		Error string
+	}{ArchiveFile: f}
+	s.render(w, http.StatusOK, "arcfilerename", v)
+}
+
+// handleArchiveFileRename renames an item; a bad name is told in the dialog.
+func (s *Server) handleArchiveFileRename(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	err := s.st.RenameArchiveFile(id, r.PostFormValue("name"))
+	if errors.Is(err, store.ErrNotFound) {
+		fail(w, err)
+		return
+	} else if err != nil {
+		f, ferr := s.st.ArchiveFile(id)
+		if ferr != nil {
+			fail(w, ferr)
+			return
+		}
+		f.Name = r.PostFormValue("name")
+		v := s.baseView(r)
+		v.Dialog = struct {
+			store.ArchiveFile
+			Error string
+		}{f, capitalize(err.Error()) + "."}
+		s.render(w, http.StatusOK, "arcfilerename", v)
+		return
+	}
+	s.settle()
+	trigger2(w, "mig:dlgclose")
+	w.WriteHeader(http.StatusNoContent) // nothing swapped: the dialog closes
+}
+
 // handleArchiveFileDelete deletes and answers with the notice and its Undo. A delete
 // while the notice of an earlier one shows joins it (join), as images do.
 func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request) {
@@ -370,7 +413,10 @@ func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
 			data, err = os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(img.File)))
 		}
 		if err == nil {
-			_, err = s.st.AddArchiveFile(a.ID, data, "", img.ID)
+			var name string
+			if name, err = s.st.ImageLabel(img.ID); err == nil {
+				_, err = s.st.AddArchiveFile(a.ID, data, name, img.ID)
+			}
 		}
 		if err != nil {
 			s.settle()

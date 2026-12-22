@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -180,6 +182,9 @@ func (s *Store) DeleteArchive(id int64) error {
 		if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'archive' AND ref_id = ?`, id); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'archivefile' AND ref_id IN (SELECT id FROM archive_files WHERE archive_id = ?)`, id); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`DELETE FROM archives WHERE id = ?`, id)
 		return err
 	})
@@ -221,7 +226,7 @@ func (s *Store) ArchiveFileByUUID(id string) (ArchiveFile, error) {
 
 // AddArchiveFile stores a PNG as the archive's last file, without its metadata,
 // under a new uuid: a file of its own, also when it is a copy of image from (0 = an
-// upload). name is a label only.
+// upload). name is a label only, which the user may change.
 func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, from int64) (ArchiveFile, error) {
 	pngData, err := CleanPNG(pngData)
 	if err != nil {
@@ -267,8 +272,10 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 		if err != nil {
 			return err
 		}
-		f.ID, err = res.LastInsertId()
-		return err
+		if f.ID, err = res.LastInsertId(); err != nil || f.Name == "" {
+			return err
+		}
+		return indexSearch(tx, "archivefile", f.ID, f.Name)
 	})
 	if err != nil {
 		os.Remove(abs)
@@ -277,6 +284,61 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 	}
 	return f, nil
 }
+
+// maxFileName is the longest name of an archive item, in characters.
+const maxFileName = 200
+
+// RenameArchiveFile changes the name of an item; it cannot be empty.
+func (s *Store) RenameArchiveFile(id int64, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("type a name")
+	}
+	if utf8.RuneCountInString(name) > maxFileName {
+		return fmt.Errorf("a name has %d characters at most", maxFileName)
+	}
+	f, err := s.ArchiveFile(id)
+	if err != nil {
+		return err
+	}
+	return s.editArchive(f.ArchiveID, func(tx querier) error {
+		if _, err := tx.Exec(`UPDATE archive_files SET name = ? WHERE id = ?`, name, id); err != nil {
+			return err
+		}
+		return reindexSearch(tx, "archivefile", id, name)
+	})
+}
+
+// ImageLabel names an image for a copy of it: the title of its prompt, else the first
+// words of its revision, else the prompt's number; and the revision, as "Hero rev3".
+// The upgrade to version 12 names older copies much the same in SQL.
+func (s *Store) ImageLabel(id int64) (string, error) {
+	var title, text string
+	var promptID int64
+	var number int
+	err := s.DB.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM images i JOIN prompts p ON p.id = i.prompt_id
+		JOIN prompt_versions v ON v.id = i.prompt_version_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	} else if err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(title)
+	if name == "" {
+		first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+		name = strings.TrimSpace(first)
+		if r := []rune(name); len(r) > labelWords {
+			name = strings.TrimSpace(string(r[:labelWords])) + "…"
+		}
+	}
+	if name == "" {
+		name = "#" + strconv.FormatInt(promptID, 10)
+	}
+	return name + " rev" + strconv.Itoa(number), nil
+}
+
+// labelWords is how many characters of a revision's first line ImageLabel takes.
+const labelWords = 40
 
 // MoveArchiveFile puts a file at index in its archive's order.
 func (s *Store) MoveArchiveFile(fileID int64, index int) error {
@@ -326,6 +388,9 @@ func (s *Store) DeleteArchiveFile(id int64) (ArchiveFile, error) {
 	}
 	_ = os.Rename(ThumbFile(abs), ThumbFile(park))
 	err = s.editArchive(f.ArchiveID, func(tx querier) error {
+		if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'archivefile' AND ref_id = ?`, id); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`DELETE FROM archive_files WHERE id = ?`, id)
 		return err
 	})
@@ -356,7 +421,10 @@ func (s *Store) UndoArchiveFile(f ArchiveFile) error {
 		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_image_id, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?)`,
 			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt)
-		return err
+		if err != nil || f.Name == "" {
+			return err
+		}
+		return indexSearch(tx, "archivefile", f.ID, f.Name)
 	})
 	if err != nil {
 		_ = os.Rename(abs, park)

@@ -863,6 +863,24 @@ document.addEventListener('htmx:configRequest', function (e) {
   if (b && (b.dataset.joinkind || '') === kind) e.detail.parameters.join = b.dataset.join;
 });
 
+// Enter in a name field (prompt, collection, archive, chat) saves it, as before, and
+// leaves the field, which then looks as it does when not edited. Esc puts back what
+// it had when it was entered, and leaves it without saving.
+document.addEventListener('focusin', function (e) {
+  if (e.target.matches && e.target.matches('input.title')) e.target.dataset.was = e.target.value;
+});
+document.addEventListener('keydown', function (e) {
+  if (e.isComposing || !e.target.matches || !e.target.matches('input.title')) return;
+  var f = e.target;
+  if (e.key === 'Enter') setTimeout(function () { f.blur(); }); // after the form's submit
+  else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (f.dataset.was !== undefined) f.value = f.dataset.was; // no change, so nothing is saved
+    f.blur();
+  }
+}, true);
+
 // A menu item that opens another page loads it whole, as a link does.
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('#menu [data-href]');

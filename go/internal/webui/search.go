@@ -96,6 +96,11 @@ func (s *Server) searchView(v *view) error {
 	for _, h := range res.Archives {
 		arcs = append(arcs, searchItem{SearchHit: h, URL: sel{Folder: h.FolderID, Archive: h.ID}.URL(), Thumb: thumb("/arc/", h.Thumb)})
 	}
+	var items []searchItem
+	for _, h := range res.ArchiveFiles {
+		u := sel{Folder: h.FolderID, Archive: h.ArchiveID}.URL() + "#arc-" + strconv.FormatInt(h.ID, 10)
+		items = append(items, searchItem{SearchHit: h, URL: u, Thumb: thumb("/arc/", h.Thumb)})
+	}
 	var chats []searchItem
 	for _, h := range res.Chats {
 		u := sel{Chats: true, Chat: h.ID}.URL()
@@ -105,7 +110,7 @@ func (s *Server) searchView(v *view) error {
 		h.Path = "Chats"
 		chats = append(chats, searchItem{SearchHit: h, URL: u})
 	}
-	for _, g := range []searchGroup{{"Prompts", prompts}, {"Folders", folders}, {"Collections", colls}, {"Archives", arcs}, {"Chats", chats}} {
+	for _, g := range []searchGroup{{"Prompts", prompts}, {"Folders", folders}, {"Collections", colls}, {"Archives", arcs}, {"Archive items", items}, {"Chats", chats}} {
 		if len(g.Items) > 0 {
 			v.Found.Groups = append(v.Found.Groups, g)
 		}

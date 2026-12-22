@@ -102,6 +102,7 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 				WHEN 'folder' THEN ref_id NOT IN (SELECT id FROM folders)
 				WHEN 'collection' THEN ref_id NOT IN (SELECT id FROM collections)
 				WHEN 'archive' THEN ref_id NOT IN (SELECT id FROM archives)
+				WHEN 'archivefile' THEN ref_id NOT IN (SELECT id FROM archive_files)
 				WHEN 'chat' THEN ref_id NOT IN (SELECT id FROM chat_messages)
 				WHEN 'chattitle' THEN ref_id NOT IN (SELECT id FROM chats) END
 			GROUP BY kind`},
@@ -111,6 +112,8 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 			UNION ALL SELECT count(*), 'notes of revisions' FROM prompt_versions WHERE note <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'note')
 			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder')
+			UNION ALL SELECT count(*), 'names of archive items' FROM archive_files WHERE name <> ''
+				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'archivefile')
 			UNION ALL SELECT count(*), 'chat messages' FROM chat_messages WHERE text <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'chat'))
 			WHERE n > 0`},

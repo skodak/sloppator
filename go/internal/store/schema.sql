@@ -147,7 +147,7 @@ CREATE TABLE archive_files (
     position        INTEGER NOT NULL,       -- the user's order; gaps are fine
     uuid            TEXT    NOT NULL UNIQUE,  -- UUIDv7: archive/<archive_id>/<uuid>.png and .thumb.jpg
     file            TEXT    NOT NULL,       -- relative to the stash
-    name            TEXT    NOT NULL DEFAULT '',  -- the uploaded file's name, a label only
+    name            TEXT    NOT NULL DEFAULT '',  -- a label, which the user may change: the uploaded file's name, or of a copy its prompt and revision
     width           INTEGER NOT NULL,
     height          INTEGER NOT NULL,
     source_image_id INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- copied from; a label only
@@ -211,7 +211,7 @@ CREATE TABLE sessions (
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive' | 'chat' (a message) | 'chattitle'
+    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'chat' (a message) | 'chattitle'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

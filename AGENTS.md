@@ -113,7 +113,10 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
   archive can be taken from the stash without Sloppator. A file never moves: another
   archive gets a copy of its own. Deleting a prompt keeps them; deleting an item asks (it is
   the safety copy) and has Undo, joined as image deletes are (later for videos too), deleting the archive or its folder asks and takes the files.
-  ✎ on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
+  An item has a name, only a label, to organise them: the uploaded file's name, or for a copy
+  of an image its prompt and revision ("Hero rev3", `Store.ImageLabel`, fixed when copied);
+  a click on it renames it, and search finds it.
+  The brush on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
 - **Chat**: a conversation with the chat model about anything, not tied to images
   (`store/chats.go`, `webui/chats.go`): "Chats" above Settings opens a page beside the
@@ -286,18 +289,18 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   opens. Save shows once something is changed, and leaving asks. The folder one came from
   opens with the prompt that was open in it.
 - "+ Edit image" opens a page that asks for the image: a file, or one of the 24 images and
-  archive items looked at last (`viewed_at`, not part of `Stamp`). ✎ beside an image skips it: a new edit with that image, last in the folder.
+  archive items looked at last (`viewed_at`, not part of `Stamp`). The brush beside an image skips it: a new edit with that image, last in the folder.
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
   The page says in red that real people must have given their permission: keep it visible.
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
-  "Edit this one next" under a result goes on from there; a pencil marks that image in
+  "Edit this one next" under a result goes on from there; a brush marks that image in
   the history, and edits among the prompts.
 - Search: a field under "Sloppator" at the top of the folder column, outside the refreshed
   region and `hx-preserve`d, as it is typed into while the page is replaced. It asks for the whole
   page after a pause; the results are a page beside the folders (`?search=`, `webui/search.go`,
   `store/search.go`): prompts by the text or note (what Ask AI was asked) of any revision, or the title, one row each with the
   best revision's snippet and the other matching ones folded under it (newest first; kept open
-  over refreshes in `app.js`), then folders, collections and archives by name, and chats by their messages and title (a click opens the message, `#m<id>`). All words must be
+  over refreshes in `app.js`), then folders, collections, archives and archive items by name, and chats by their messages and title (a click opens the message, `#m<id>`). All words must be
   there, the last also as a prefix, `"…"` a phrase; every term is quoted, so nothing typed is FTS5
   syntax. A click opens the newest image of that revision, or its text. The first search of a
   row is a new history entry, the next replace it. An image or archive file name (its uuid) goes

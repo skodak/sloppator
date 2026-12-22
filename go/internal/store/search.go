@@ -10,7 +10,7 @@ import (
 )
 
 // Search finds prompts by the text or note (what Ask AI was asked) of any of their revisions and by title, and folders,
-// collections and archives by name, in the full-text index (table search).
+// collections, archives and archive items by name, in the full-text index (table search).
 
 // Marks around the matched words in a Snippet: control characters, which no indexed
 // text has, so that the caller can escape the rest and turn only these into markup.
@@ -37,6 +37,8 @@ type SearchHit struct {
 	Others []SearchRevision
 	// Chats only: the best matching message, 0 when only the title matched.
 	MessageID int64
+	// Archive items only: their archive.
+	ArchiveID int64
 }
 
 // SearchRevision is one more revision of a prompt that matches.
@@ -50,12 +52,12 @@ type SearchRevision struct {
 
 // SearchResults are the hits of one search, best first in each group.
 type SearchResults struct {
-	Prompts, Folders, Collections, Archives, Chats []SearchHit
+	Prompts, Folders, Collections, Archives, ArchiveFiles, Chats []SearchHit
 }
 
 // Empty tells that nothing was found.
 func (r SearchResults) Empty() bool {
-	return len(r.Prompts)+len(r.Folders)+len(r.Collections)+len(r.Archives)+len(r.Chats) == 0
+	return len(r.Prompts)+len(r.Folders)+len(r.Collections)+len(r.Archives)+len(r.ArchiveFiles)+len(r.Chats) == 0
 }
 
 // ftsQuery turns what the user typed into an FTS5 query: every word must appear,
@@ -125,7 +127,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		UNION ALL
 		SELECT 'chat', c.chat_id, c.id, 0, m.r, m.sn, 0 FROM m JOIN chat_messages c ON m.kind = 'chat' AND c.id = m.ref_id
 		UNION ALL
-		SELECT m.kind, m.ref_id, 0, 0, m.r, m.sn, 0 FROM m WHERE m.kind IN ('title', 'folder', 'collection', 'archive', 'chattitle')
+		SELECT m.kind, m.ref_id, 0, 0, m.r, m.sn, 0 FROM m WHERE m.kind IN ('title', 'folder', 'collection', 'archive', 'archivefile', 'chattitle')
 		ORDER BY 5`, fq, searchRows)
 	if err != nil {
 		return res, err
@@ -272,7 +274,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 	return res, nil
 }
 
-// addPlace adds a folder, collection or archive hit to its group.
+// addPlace adds a folder, collection, archive or archive item hit to its group.
 func (s *Store) addPlace(res *SearchResults, kind string, id int64, limit int, paths map[int64]string) error {
 	var group *[]SearchHit
 	var q string
@@ -285,6 +287,25 @@ func (s *Store) addPlace(res *SearchResults, kind string, id int64, limit int, p
 	case "archive":
 		group, q = &res.Archives, `SELECT a.folder_id, a.title, ifnull((SELECT uuid FROM archive_files f
 			WHERE f.archive_id = a.id ORDER BY f.position LIMIT 1), '') FROM archives a WHERE a.id = ?`
+	case "archivefile":
+		if len(res.ArchiveFiles) >= limit {
+			return nil
+		}
+		h := SearchHit{ID: id}
+		var arcTitle string
+		err := s.DB.QueryRow(`SELECT a.folder_id, a.id, a.title, f.name, f.uuid FROM archive_files f JOIN archives a ON a.id = f.archive_id
+			WHERE f.id = ?`, id).Scan(&h.FolderID, &h.ArchiveID, &arcTitle, &h.Title, &h.Thumb)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if h.Path = paths[h.FolderID]; h.Path != "" {
+			h.Path += "/"
+		}
+		h.Path += arcTitle
+		res.ArchiveFiles = append(res.ArchiveFiles, h)
+		return nil
 	default:
 		return nil
 	}
