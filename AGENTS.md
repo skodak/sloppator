@@ -223,49 +223,57 @@ Typing in the Ask field (arrow down in an empty one) suggests from what was aske
 (`handleAskSuggest`, `suggest` in `app.js`); never the ready-made requests, own or built in: with them it was chaos. Nothing is chosen by itself: Enter sends what is typed, until an arrow key chooses.
 
 **Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
-browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate. The settings of the next
+browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate.
+The selector beside Generate draws an older revision as it is and leaves
+the editor alone; the button then names it, and typing goes back to "latest".
+The settings of the next
 images (steps, guidance, negative prompt, LoRA strengths: `gen.Override`, stored with the job) open upward from the chevron
 beside Generate. They apply also while closed (no checkbox: what shows is what is sent): a line there says what they are,
 with the model's own value in brackets where another is set, and "Reset changes" among the fields puts all back (Undo). They go when another model is chosen, stay with the prompt
 as the seeds do, and can be saved as a new image model.
-The details of an image (`imageinfo.go`, `#imginfo`) list all it was made from, what the image shown has where that
+Image models have
+no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
+stash without one when it is opened, and never changed by an upgrade. A prompt opens with
+the size used last in it, a new one with the first of the list; another model leaves it.
+
+**Image details.** (`imageinfo.go`, `#imginfo`) They list all an image was made from, what the image shown has where that
 differs, and what its image model has now; lines that tell nothing are left out. They slide out of the bar with the
 seed under an image in the history, and on the stage down from the line below the picture (that line, ⓘ or I), where they
 follow the image shown, also big. A click on an image it was made from shows that.
 "New prompt like this" there (`likeimage.go`) makes a prompt with the text of the image, after the prompt of the image, and fills in
 its seed, size and what is not its image model's own, so that Generate gives that very image; it says what cannot be kept.
-Not for edits. The selector beside Generate draws an older revision as it is and leaves
-the editor alone; the button then names it, and typing goes back to "latest". Image models have
-no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
-stash without one when it is opened, and never changed by an upgrade. A prompt opens with
-the size used last in it, a new one with the first of the list; another model leaves it. Tiles in the history show their seed. Redraw (`upscale` in code
-and database; the slot machine beside the picture, or a click on an image's size or model) is one half of the panel "Make this image again", image-to-image from the
+Not for edits. "rev7" in the line below the picture shows its text; "Copy to clipboard" there is for
+pasting it into this or a new prompt.
+
+**Making an image again.** A panel (`#again`, `redrawpanel` in `dialogs.html`) over everything but the history, as the page of a revision: the picture (small: the history has it too),
+all its details and its text at the left, the settings at the right, in two halves, Redraw and Generate image. It stays open after its button, for the image it was opened from, so that the
+results come in beside it and the next try is one change away; Esc, × or a click on an image closes it. No jokes in it: it is for work.
+The new images belong to the image's revision, so they pile up beside it in the history, however old it is.
+
+**Redraw** (`upscale` in code
+and database; the slot machine beside the picture, or a click on an image's size or model) is image-to-image from the
 stored PNG, in another size, with other models (one image each)
-or both; the result belongs to the same version. Its sizes are the same list; in another shape
-mlx-serve keeps the middle and cuts off the edges, it never stretches. "Single ticket", the default, is one
-redraw with a strength of its own, 0.1 to 1 (`gen.DefaultStrength`, 0.5, to begin with; the rows of variations always use that). The same
-request again only repeats the picture. A chain of redraws, each from the one before, was tried and taken out
-(2026-12-22: at 0.1 it piles up losses and turns ugly, at 0.7 and more it settles after one big change). A redraw of a
-redraw changes small details, such as accessories (seen 2026-12-22).
-It can also make a row of variations: growing sizes ("Pixel bumps", 5 × 32 px: the most rewarding to watch) with the same seed, which change
-expressions, hair and other small details, or random seeds, which the user finds often
-give rubbish. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat
-images. "rev7" beside them shows the text; "Copy to clipboard" is for
-pasting it into this or a new prompt. The other half of the panel, "Generate image" (a click on "LoRA ×…", the steps, guidance or "negative" opens
-it, with one try and the same seed; for an edit it is all there is), is `replay` (`gen.Settings`, `gen/shuffle.go`): the stored request from
+or both. Its sizes are the same list; in another shape
+mlx-serve keeps the middle and cuts off the edges, it never stretches.
+
+- "Single ticket", the default, is one redraw with a strength of its own, 0.1 to 1, 0.5 to begin with
+  (`gen.DefaultStrength`; the rows of variations always use that): sharper than 0.3, and it keeps the composition. The same
+  request again only repeats the picture. A chain of redraws, each from the one before, was tried and taken out
+  (2026-12-22: at 0.1 it piles up losses and turns ugly, at 0.7 and more it settles after one big change). A redraw of a
+  redraw changes small details, such as accessories.
+- "Pixel bumps" is a row of growing sizes (5 × 32 px) with the same seed, which change
+  expressions, hair and other small details: the most rewarding to watch. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat images.
+- "New seeds" is a row of random seeds, which the user finds often give rubbish.
+
+**Generate image** (`replay` in code and database, `gen.Settings`, `gen/shuffle.go`; a click on "LoRA ×…", the steps, guidance or "negative" opens
+it, with one try and the same seed; for an edit it is all there is) is the stored request from
 scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away (never in
 another order), and other steps, guidance or negative prompt, or with another image model ("(same)" is the image's
 own request): choosing one puts its steps, guidance and negative prompt into the fields and unticks Same seed ("(same)" ticks it), and its LoRAs
 replace the image's unless they are the same ones (`replayLoRAs`). The strengths of the LoRAs used are
-fields of their own; the ± spread is there only when there are LoRAs. The new images belong to
-the image's revision, so they pile up beside it in the history, however old it is. It refuses what
+fields of their own; the ± spread is there only when there are LoRAs. It refuses what
 would only repeat the picture. LoRAs, tested 2026-12-20: the composition holds even
-at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02. Plain replay (the exact stored
-request) has a route but no button: it confused people.
-
-The panel (`#again`, `redrawpanel` in `dialogs.html`) lies over everything but the history, as the page of a revision does: the picture (small: the history has it too),
-all its details and its text at the left, the settings at the right. It stays open after its button, for the image it was opened from, so that the
-results come in beside it and the next try is one change away; Esc, × or a click on an image closes it. No jokes in it: it is for work.
+at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02.
 
 **Showing the result.** The image of Generate or "Request edit" comes to the stage by
 itself and is not new, but only if it was the one image in the queue, before and after,
@@ -336,7 +344,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   slideshow both ways and Select after the title, where no width moves them, and the size at the right. ◀ and ▶ play
   the way the ← and → keys go everywhere, to newer and to older images (a collection only forward); in the
   slideshow the images are numbered by age, 1 is the oldest, so that a number stays when new ones come. Only a mode opens a second row, with
-  its options; one mode at a time, its icon looks pressed. More of them (filter, compare) would go there.
+  its options; one mode at a time, its icon looks pressed.
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
   a list (My AI requests, General settings, LLM API endpoint right above the configured image models, About)
   and the page of the chosen one. Dialogs are for short questions. The endpoint page, shown first, has the
@@ -425,7 +433,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   its changes up to the current one, the current one with its text ("Read"); its changes are those since the one before,
   or another chosen there. Changes always read from old to new. Nothing chosen there is remembered: that was not useful.
   "Read" shows only headings, lists and bold (`promptMarkdown`), all else as typed, also HTML tags and `<lora:…>`, as
-  it can matter to a LoRA; "Raw" is the exact text. It is the first of the panels in the plan.
+  it can matter to a LoRA; "Raw" is the exact text.
 - "Show changes" compares the editor with the current version, whitespace
   always marked: there is no mode to hide a changed line break.
 - While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,
@@ -473,26 +481,26 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
 - One added line break keeps the layout but changes details. Markdown or prose
   matters less than line breaks, and markup is not drawn into the image.
 - The negative prompt acts only with guidance above 1, and even then barely.
-  Turbo models run without guidance, so there is no field for it.
+  Turbo models run without guidance, so it does nothing there.
 - Edits (2026-12-20, also FLUX.2 klein and full Qwen-Image 2.1 can; Krea cannot): what is
   not asked for stays practically the same. Swapping or removing a thing works at
   once. An extra arm went alone with one seed of three, the others took its neighbour too:
   say exactly which one, and try a few seeds. 16 s at 768x768, 92 s at 2048x1536. There is no
   mask, mlx-serve refuses one.
-- Upscaling at strength 0.5 is sharper than 0.3 and keeps the composition.
 
 ## Plan
 
 Data model, web shell, browsing and editing, queue and generation, AI and
 collections, search, chats and a new look of the middle panel are done. Next:
 
-1. Panels over everything from the left edge to the history, for reading and deciding; what needs the picture
-   in view stays in the middle (writing, asking, settings). One at a time, closed by Esc, × or a click on an image.
+1. Panels over everything from the left edge to the history, instead of big dialogs; what needs the picture
+   in view stays in the middle (writing, asking, settings of the next images). One at a time, closed by Esc, × or a click on an image.
    Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate). The answers of Ask AI are on the full page of the text.
-   Next: the settings of the next images (seeds, count and the rest) as a
+   Next: "Regenerate…" of the Flagged page, "Show changes", and the settings of the next images (seeds, count and the rest) as a
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit
    bigger.
+3. Video, also as items of archives.
 
-Waiting: collections: captions, two pages at once, dragging images from the history onto a
-collection; not now.
+Maybe later: captions in collections, two pages of them at once, dragging images from the history onto a
+collection; filter and compare as modes of the history.

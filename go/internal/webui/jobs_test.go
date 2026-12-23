@@ -155,18 +155,16 @@ func TestGenerateQueue(t *testing.T) {
 
 	must(t, c.get("/"+q), 200, `title="guided: qwen-g, `)
 
-	// Replay: the exact stored request, same seed, no matter today's config.
+	// Generate image: the stored request, no matter today's config, with a new seed.
 	src := imgs[1] // seed 7, v1, default
-	must(t, c.act("/images/"+itoa(src.ID)+"/replay", nil), 204)
+	again := func(img store.Image) url.Values {
+		return url.Values{"how": {"regenerate"}, "rcount": {"1"}, "asap": {"1"}, "steps": {strings.TrimPrefix(itoa(int64(img.Steps)), "0")}, "guidance": {numPtr(img.GuidanceScale)}, "negative": {img.NegativePrompt}}
+	}
+	must(t, c.act("/images/"+itoa(src.ID)+"/upscale", again(src)), 204)
 	drain(s)
 	rp := fake.reqs[len(fake.reqs)-1]
-	if rp.Model != "qwen" || rp.Seed != 7 || rp.Prompt != "a fox" || rp.Size != "512x512" {
+	if rp.Model != "qwen" || rp.Seed == 7 || rp.Prompt != "a fox" || rp.Size != "512x512" {
 		t.Errorf("replay %+v", rp)
-	}
-	must(t, c.act("/images/"+itoa(src.ID)+"/replay", url.Values{"seeds": {"99"}}), 204)
-	drain(s)
-	if rp := fake.reqs[len(fake.reqs)-1]; rp.Seed != 99 {
-		t.Errorf("replay seed %d", rp.Seed)
 	}
 
 	// Upscale: image-to-image from the PNG, bigger size, strength 0.5, the
@@ -177,9 +175,6 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("unknown version: %d", rec.Code)
 	}
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x900">1600x900 (crops the edges)</option>`, "default (same)", `name="config" value="guided"`, `aria-label="Prompt">a fox</div>`)
-	if strings.Contains(body, "/replay") {
-		t.Error("replay button is back")
-	}
 	if rec := c.act("/images/"+itoa(src.ID)+"/upscale", url.Values{"size": {"bad"}}); rec.Code != 400 {
 		t.Errorf("bad upscale size: %d", rec.Code)
 	}
@@ -282,8 +277,8 @@ func TestGenerateQueue(t *testing.T) {
 	if n := drain(s); n != 2 {
 		t.Errorf("%d jobs for two models", n)
 	}
-	// Replaying the upscale sends the same source PNG again.
-	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/replay", nil), 204)
+	// Generating the upscale again sends the same source PNG again.
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/upscale", again(imgs[0])), 204)
 	drain(s)
 	if rp := fake.reqs[len(fake.reqs)-1]; rp.Image == "" || rp.Size != "1024x1024" {
 		t.Errorf("replayed upscale %+v", rp.Size)

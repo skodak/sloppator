@@ -575,43 +575,6 @@ func (s *Server) handleJobResult(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleImageReplay resends an image's stored request, with typed seeds if
-// any (else its own seed).
-func (s *Server) handleImageReplay(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	img, err := s.st.Image(id)
-	if err == nil {
-		err = redrawable(img)
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	seeds, err := gen.ParseSeeds(r.PostFormValue("seeds"))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	var jobs []store.NewJob
-	if len(seeds) == 0 {
-		jobs = append(jobs, store.NewJob{PromptID: img.PromptID, Params: gen.Spec{Origin: gen.Replay, SourceImageID: id}})
-	}
-	for _, seed := range seeds {
-		seed := seed
-		jobs = append(jobs, store.NewJob{PromptID: img.PromptID, Params: gen.Spec{Origin: gen.Replay, SourceImageID: id, Seed: &seed}})
-	}
-	if _, err := s.st.Enqueue(store.LanePriority, jobs); err != nil {
-		serverError(w, err)
-		return
-	}
-	s.queued(w, len(jobs), store.LanePriority)
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func orOwn(ok bool, v string) string {
 	if ok {
 		return v

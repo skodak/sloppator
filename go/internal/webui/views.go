@@ -139,7 +139,6 @@ func (s *Server) Handler() http.Handler {
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
 	p("GET /jobs/{id}/result", s.handleJobResult)
 	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
-	p("POST /images/{id}/replay", s.handleImageReplay)
 	p("GET /dlg/image/{id}/info", s.handleImageInfo)
 	p("GET /dlg/image/{id}/redraw", s.handleRedrawDialog)
 	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
