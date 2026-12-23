@@ -45,6 +45,19 @@ const (
 
 var setPages = []string{setServer, setRequests, setGeneral, setPreset, setAbout}
 
+// presetKinds are the lists of model presets in Settings, in their order.
+var presetKinds = []struct{ media, title string }{
+	{config.Image, "Image model presets"},
+	{config.Video, "Video model presets"},
+	{config.Audio, "Audio model presets"},
+}
+
+// presetList are the model presets for one kind of result.
+type presetList struct {
+	Title string
+	Rows  []presetRow
+}
+
 type presetRow struct {
 	Name, Model, Color string
 	LoRAs              int
@@ -70,11 +83,12 @@ type settingsView struct {
 	Thinking     bool
 	ChatBlind    bool          // the chat model cannot describe images
 	Images       []serverModel // what the server has, with who uses it
-	Others       []serverModel // neither for images nor for chat
+	Videos       []serverModel // the same for video models
+	Others       []serverModel // for nothing of these
 	LoRAs        []serverLoRA  // what the server names (mpd-llm), with who uses it
 	Named        bool          // the server lists LoRAs
-	Presets      []presetRow
-	Preset       presetForm // of the page setPreset
+	Presets      []presetList  // without the empty ones
+	Preset       presetForm    // of the page setPreset
 	Requests     requestsForm
 	Asked        []store.Asked        // what Ask AI was asked, of the same page
 	Asks         int                  // how many questions are kept, of the page setAbout
@@ -212,15 +226,21 @@ func (s *Server) settingsView(v *view) {
 	d.Known = !at.IsZero()
 	d.Checking = time.Since(at) > modelListAge || (why != "" && v.Sel.Settings == setServer)
 	d.NoImages = d.Known && why == "" && len(info.Of(mlx.KindImage)) == 0
-	for _, m := range info.Of(mlx.KindImage) {
+	served := func(m mlx.Model) serverModel {
 		sm := serverModel{ID: m.ID, Name: setup.Label(m.ID), Label: gib(m)}
 		for _, name := range usedBy(c, m.ID) {
 			sm.Used = append(sm.Used, usedLink{name, sel{Settings: setPreset, Preset: name}.Query()})
 		}
-		d.Images = append(d.Images, sm)
+		return sm
+	}
+	for _, m := range info.Of(mlx.KindImage) {
+		d.Images = append(d.Images, served(m))
 	}
 	for _, m := range info.Models {
 		d.ChatBlind = d.ChatBlind || m.ID == c.Chat.Model && m.Blind()
+		if m.Kind == mlx.KindVideo { // not Of: a model of no known kind is hardly one
+			d.Videos = append(d.Videos, served(m))
+		}
 		if m.Kind == mlx.KindOther {
 			d.Others = append(d.Others, serverModel{ID: m.ID, Name: setup.Label(m.ID), Label: gib(m), Types: strings.Join(m.Types, ", ")})
 		}
@@ -240,7 +260,7 @@ func (s *Server) settingsView(v *view) {
 		d.LoRAs = append(d.LoRAs, sl)
 	}
 	if v.Sel.Settings == setPreset {
-		if p, err := c.Preset(v.Sel.Preset); err == nil && v.Sel.Preset != "" {
+		if p, ok := c.Presets[v.Sel.Preset]; ok {
 			d.Preset = formOf(p)
 			d.Preset.Old, d.Preset.Name = v.Sel.Preset, v.Sel.Preset
 			d.Preset.fill(c, info, why == "" && d.Known)
@@ -263,14 +283,20 @@ func (s *Server) settingsView(v *view) {
 		d.FreeSpace, _ = s.st.FreeSpace()
 		d.Undoable = s.undo.count() + s.arcUndo.count()
 	}
-	def := c.DefaultName()
-	for name, p := range c.Presets {
-		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, Color: p.Color, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
-			URL: sel{Settings: setPreset, Preset: name}.Query()})
+	for _, k := range presetKinds {
+		l, def := presetList{Title: k.title}, c.DefaultName(k.media)
+		for _, name := range c.PresetsFor(k.media) {
+			p := c.Presets[name]
+			l.Rows = append(l.Rows, presetRow{Name: name, Model: p.Model, Color: p.Color, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
+				URL: sel{Settings: setPreset, Preset: name}.Query()})
+		}
+		sort.SliceStable(l.Rows, func(i, j int) bool {
+			return strings.ToLower(l.Rows[i].Name) < strings.ToLower(l.Rows[j].Name)
+		})
+		if len(l.Rows) > 0 {
+			d.Presets = append(d.Presets, l)
+		}
 	}
-	sort.Slice(d.Presets, func(i, j int) bool {
-		return strings.ToLower(d.Presets[i].Name) < strings.ToLower(d.Presets[j].Name)
-	})
 	v.Set = d
 }
 
@@ -334,7 +360,7 @@ func (s *Server) handleSettingsCheck(w http.ResponseWriter, r *http.Request) {
 // some, the first choice is made without any question.
 func (s *Server) firstModels(r *http.Request) (note, problem string) {
 	info, why := s.askInfo(r.Context())
-	if why != "" || len(s.cfg().Presets) > 0 {
+	if why != "" || len(s.cfg().PresetsFor(config.Image)) > 0 {
 		return "", ""
 	}
 	err := s.saveConfig(func(c *config.Config) (*config.Config, error) { return setup.Fill(c, info) })
@@ -440,10 +466,11 @@ func (s *Server) handleSettingsDefault(w http.ResponseWriter, r *http.Request) {
 	problem := ""
 	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
 		return c.Update(func(n *config.Config) error {
-			if _, err := n.Preset(name); err != nil {
-				return err
+			p, ok := n.Presets[name]
+			if !ok {
+				return fmt.Errorf("%s is not there any more", name)
 			}
-			n.Default = name
+			n.SetDefault(p.Makes(), name)
 			return nil
 		})
 	}); err != nil {

@@ -1,0 +1,392 @@
+package webui
+
+import (
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+type archived struct{ store.ArchiveFile }
+
+// has tells whether all of its files are there; false also when only some are.
+func (a archived) has(dir string) bool {
+	base := filepath.Join(dir, strings.TrimSuffix(filepath.FromSlash(a.File), ".mp4"))
+	for _, ext := range []string{".mp4", ".png", ".thumb.jpg"} {
+		if _, err := os.Stat(base + ext); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func TestVideo(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	folder := "?folder=" + itoa(f.ID)
+
+	// Without a model preset for videos nothing speaks of them.
+	if body := must(t, c.get("/"+folder), 200, "Add image prompt"); strings.Contains(body, "Add video prompt") {
+		t.Error("a video prompt without a video model")
+	}
+	s.models.info = mlx.Info{Models: []mlx.Model{{ID: "ltx", Kind: mlx.KindVideo}, {ID: "qwen", Kind: mlx.KindImage}}}
+	s.models.at, s.models.endpoint, s.models.key = time.Now(), s.cfg().Endpoint, s.cfg().APIKey
+	must(t, c.get("/?settings=server"), 200, "Video models", "ltx")
+	if rec := c.act("/settings/preset/new?settings=server", url.Values{"model": {"ltx"}}); rec.Code >= 300 {
+		t.Fatalf("+ Use: %d %s", rec.Code, rec.Body)
+	}
+	if p := s.cfg().Presets["LTX-Video"]; p.Media != config.Video || p.Model != "ltx" {
+		t.Fatalf("preset %+v of %v", p, s.cfg().Presets)
+	}
+	s.cfg().Web.Listen = "" // read again from the file
+	page := must(t, c.get("/?settings=preset&preset=LTX-Video"), 200, "Video model preset")
+	for _, no := range []string{`name="steps"`, "Add LoRA"} {
+		if strings.Contains(page, no) {
+			t.Errorf("the page of a video preset has %s", no)
+		}
+	}
+
+	must(t, c.get("/"+folder), 200, "Add video prompt")
+	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
+	ps, _ := st.Prompts(f.ID)
+	if len(ps) != 1 || !ps[0].Video() {
+		t.Fatalf("prompts %+v", ps)
+	}
+	pid := itoa(ps[0].ID)
+	q := folder + "&prompt=" + pid
+	page = must(t, c.get("/"+q), 200, "Video:", `<option value="704x448" selected>`, `<option value="4" selected>4 s`, "LTX-Video (inherited)", "No videos yet.")
+	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `id="runadv"`) {
+		t.Error("a video prompt has what is only for images")
+	}
+
+	gen := func(v url.Values) int {
+		v.Set("text", "A possum opens a biscuit tin.\nIt rattles.")
+		v.Set("asap", "1")
+		return c.act("/prompts/"+pid+"/generate"+q, v).Code
+	}
+	for _, v := range []url.Values{{"size": {"1920x1088"}, "seconds": {"8"}}, {"size": {"700x400"}, "seconds": {"2"}}, {"seconds": {"9"}}} {
+		if code := gen(v); code != 400 {
+			t.Errorf("%v: %d", v, code)
+		}
+	}
+	if code := gen(url.Values{"size": {"448x704"}, "seconds": {"2"}, "seeds": {"7"}, "preset": {"LTX-Video"}}); code != 200 {
+		t.Fatalf("generate: %d", code)
+	}
+	drain(s)
+	if len(fake.films) != 1 {
+		t.Fatalf("requests %+v", fake.films)
+	}
+	if r := fake.films[0]; r.Model != "ltx" || r.Width != 448 || r.Height != 704 || r.Frames != 49 || r.Seed != 7 || r.Prompt != "A possum opens a biscuit tin.\nIt rattles." {
+		t.Errorf("sent %+v", r)
+	}
+	imgs, _ := st.Images(ps[0].ID)
+	if len(imgs) != 1 {
+		jobs, _ := st.RecentJobs(5)
+		t.Fatalf("no video: %+v", jobs)
+	}
+	v := imgs[0]
+	if !v.Video() || v.Size != "32x16" || v.Length.Round(time.Second) != 2*time.Second || strings.Contains(string(v.Request), "preview") {
+		t.Errorf("stored %+v %s", v, v.Request)
+	}
+
+	rec := c.get("/vid/" + v.UUID)
+	if b := rec.Body.Bytes(); rec.Code != 200 || rec.Header().Get("Content-Type") != "video/mp4" || len(b) < 100 || string(b[4:8]) != "ftyp" {
+		t.Errorf("/vid: %d %v", rec.Code, rec.Header())
+	}
+	if rec := c.get("/img/" + v.UUID); rec.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("the still: %v", rec.Header())
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "media-src 'self'") {
+		t.Error(csp)
+	}
+	at := q + "&image=" + itoa(v.ID)
+	page = must(t, c.get("/"+at), 200, `src="/vid/`+v.UUID, "playmark", "<span>2 s</span>", `<option value="448x704" selected>`, `<option value="2" selected>`)
+	for _, no := range []string{"/redraw", `href="/img/`, "/edit?", "data-show="} {
+		if strings.Contains(page, no) {
+			t.Errorf("a video offers %s", no)
+		}
+	}
+	must(t, c.get("/dlg/image/"+itoa(v.ID)+"/info"), 200, "2.0 s, 24 frames a second")
+	must(t, c.get("/col/sloppit"), 200)
+
+	// What does not take videos yet says so, and makes nothing.
+	if rec := c.act("/collect", url.Values{"id": {itoa(v.ID)}, "folder": {itoa(f.ID)}, "title": {"X"}}); rec.Code < 400 {
+		t.Errorf("collect: %d", rec.Code)
+	}
+	if cs, _ := st.Collections(0); len(cs) != 0 {
+		t.Errorf("collections %+v", cs)
+	}
+
+	must(t, c.get("/archive-copy"+at+"&id="+itoa(v.ID)), 200, "this video")
+	if rec := c.act("/archive-copy", url.Values{"id": {itoa(v.ID)}, "folder": {itoa(f.ID)}, "title": {"Clips"}}); rec.Code >= 400 {
+		t.Fatalf("archive: %d %s", rec.Code, rec.Body)
+	}
+	arcs, _ := st.Archives(0)
+	files, _ := st.ArchiveFiles(arcs[0].ID)
+	if len(files) != 1 {
+		t.Fatalf("archive files %+v", files)
+	}
+	arc := archived{files[0]}
+	page = must(t, c.get("/"+folder+"&archive="+itoa(arc.ArchiveID)), 200, `data-film="/vid/`+arc.UUID, "playmark")
+	if strings.Contains(page, "/edit\"") {
+		t.Error("the brush on a video")
+	}
+	if rec := c.get("/vid/" + arc.UUID); rec.Code != 200 || rec.Header().Get("Content-Type") != "video/mp4" {
+		t.Errorf("archived /vid: %d", rec.Code)
+	}
+	if rec := c.get("/arc/" + arc.UUID); rec.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("archived still: %v", rec.Header())
+	}
+	if rec := c.act("/archive-files/"+itoa(arc.ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}); rec.Code < 400 {
+		t.Errorf("edit of an archived video: %d", rec.Code)
+	}
+	if ps, _ := st.LastViewedPictures(9); len(ps) != 0 {
+		t.Errorf("videos offered to edits: %+v", ps)
+	}
+	gone := must(t, c.act("/archive-files/"+itoa(arc.ID)+"/delete", nil), 200, "Video deleted.")
+	if arc.has(st.Dir) {
+		t.Error("archived file still there")
+	}
+	k := strings.Index(gone, `hx-post="/archive-undo/`) + len(`hx-post="/archive-undo/`)
+	c.act("/archive-undo/"+gone[k:k+strings.IndexByte(gone[k:], '"')], nil)
+	if !arc.has(st.Dir) {
+		t.Error("Undo did not bring back all files")
+	}
+
+	r, err := store.Examine(st.Dir, func(string) bool { return true })
+	if err != nil || len(r.Problems) != 0 {
+		t.Errorf("doctor: %v %v", r, err)
+	}
+
+	// Delete and Undo take all three files along.
+	base := filepath.Join(st.Dir, strings.TrimSuffix(filepath.FromSlash(v.File), ".mp4"))
+	there := func() (n int) {
+		for _, ext := range []string{".mp4", ".png", ".thumb.jpg"} {
+			if _, err := os.Stat(base + ext); err == nil {
+				n++
+			}
+		}
+		return n
+	}
+	if there() != 3 {
+		t.Fatalf("%d files", there())
+	}
+	body := must(t, c.act("/images/delete"+at, url.Values{"id": {itoa(v.ID)}}), 200, "Video deleted.")
+	if there() != 0 {
+		t.Errorf("%d files left", there())
+	}
+	i := strings.Index(body, `hx-post="/undo/`) + len(`hx-post="/undo/`)
+	c.act("/undo/"+body[i:i+strings.IndexByte(body[i:], '"')], nil)
+	if back, err := st.Image(v.ID); err != nil || there() != 3 || back.Length != v.Length || !back.Video() || string(back.Settings) != string(v.Settings) {
+		t.Errorf("back: %+v %v, %d files", back, err, there())
+	}
+	if cp, err := st.CopyPrompt(ps[0].ID); err != nil || !cp.Video() {
+		t.Errorf("copy %+v %v", cp, err)
+	}
+	if _, err := st.DeleteRevision(v.RevisionID); err != nil {
+		t.Fatal(err)
+	}
+	if there() != 0 {
+		t.Errorf("%d files left by the revision", there())
+	}
+
+	// The copy in the archive is still there, with a file of its own.
+	arc.ArchiveFile, _ = st.ArchiveFile(arc.ID)
+	if arc.SourceImageID.Valid || !arc.Video() || arc.Length != v.Length || !arc.has(st.Dir) {
+		t.Errorf("archived %+v", arc)
+	}
+}
+
+// A video that begins with an image has a copy of it, which stays when the image goes.
+func TestVideoFromImage(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Presets = map[string]config.Preset{"img": {Model: "qwen"}, "ltx": {Model: "ltx", Media: config.Video}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	v, _ := st.AddRevision(p.ID, "a possum", "edit", "")
+	src := store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "a possum", Request: []byte(`{}`), PresetName: "img", Size: "16x16"}
+	if err := st.AddImage(&src, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	st.SetPromptPreset(p.ID, "img")
+	at := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	video := "/images/" + itoa(src.ID) + "/video"
+	must(t, c.get("/"+at), 200, video)
+	must(t, c.get(video), 200, "Make a video from this image", `hx-post="`+video+`"`)
+	if rec := c.act(video, url.Values{"folder": {itoa(f.ID)}, "open": {"1"}}); rec.Code >= 400 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	ps, _ := st.Prompts(f.ID)
+	if len(ps) != 2 || !ps[1].Video() || ps[1].PresetName.Valid || ps[1].Images != 0 {
+		t.Fatalf("prompts %+v", ps)
+	}
+	id := ps[1].ID
+	_, first, last, err := st.StartImages(id)
+	if err != nil || first == nil || last != nil {
+		t.Fatalf("start images %v %v %v", first, last, err)
+	}
+	start := *first
+	if start.Video() || start.UUID == src.UUID {
+		t.Fatalf("start %+v", start)
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(id)
+	// A square picture gets a square video.
+	must(t, c.get("/"+q), 200, `<option value="640x640" selected>`, "Start image", "What happens from this picture on")
+	if d, err := st.DeleteImage(src.ID); err != nil {
+		t.Fatal(err)
+	} else {
+		st.ForgetDeleted(d)
+	}
+	if rec := c.act("/prompts/"+itoa(id)+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}, "size": {"640x640"}, "asap": {"1"}}); rec.Code != 200 {
+		t.Fatalf("generate: %d %s", rec.Code, rec.Body)
+	}
+	drain(s)
+	if len(fake.films) != 1 || fake.films[0].First == "" || fake.films[0].Width != 640 {
+		t.Fatalf("sent %+v", fake.films)
+	}
+	imgs, _ := st.Images(id)
+	if len(imgs) != 2 || !imgs[0].Video() || imgs[0].SourceImageID.Int64 != start.ID {
+		t.Fatalf("images %+v", imgs)
+	}
+	if want := `"first_frame_image":{"drip_id":` + itoa(start.ID) + `}`; !strings.Contains(string(imgs[0].Request), want) {
+		t.Errorf("request %s", imgs[0].Request)
+	}
+	if page := must(t, c.get("/"+q+"&image="+itoa(imgs[0].ID)), 200, "/vid/"); strings.Contains(page, "/redraw") {
+		t.Error("the slot machine beside a video")
+	}
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", "image #"+itoa(start.ID))
+	if rec := c.act("/images/"+itoa(imgs[0].ID)+"/video", url.Values{"folder": {itoa(f.ID)}}); rec.Code < 400 {
+		t.Errorf("a video of a video: %d", rec.Code)
+	}
+	if ps, _ := st.Prompts(f.ID); len(ps) != 2 || ps[1].Images != 1 {
+		t.Errorf("prompts %+v", ps)
+	}
+	cp, err := st.CopyPrompt(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all, first, _, err := st.StartImages(cp.ID); err != nil || len(all) != 1 || first == nil || !cp.Video() {
+		t.Errorf("copy: %+v %v %v", cp, all, err)
+	}
+
+	a, _ := st.CreateArchive(f.ID, "A")
+	file, _ := st.AddArchiveFile(a.ID, pngBytes(t), "photo", 0)
+	arc := "/archive-files/" + itoa(file.ID) + "/video"
+	must(t, c.get("/?folder="+itoa(f.ID)+"&archive="+itoa(a.ID)), 200, arc)
+	if rec := c.act(arc, url.Values{"folder": {itoa(f.ID)}}); rec.Code >= 400 {
+		t.Errorf("from an archive: %d %s", rec.Code, rec.Body)
+	}
+	must(t, c.get(arc), 200, "add it to a video prompt", `hx-post="/prompts/`+itoa(id)+`/start" hx-vals='{"file":"`+itoa(file.ID)+`"}'`)
+	if rec := c.act("/prompts/"+itoa(id)+"/start", url.Values{"file": {itoa(file.ID)}}); rec.Code >= 400 {
+		t.Errorf("add to a prompt: %d %s", rec.Code, rec.Body)
+	}
+	if all, _, _, _ := st.StartImages(id); len(all) != 2 {
+		t.Errorf("%d start images", len(all))
+	}
+	if ps, _ := st.Prompts(f.ID); len(ps) != 4 {
+		t.Errorf("%d prompts", len(ps))
+	}
+}
+
+// A video prompt can have any number of start images; each can begin or end the next videos.
+func TestStartImages(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Presets = map[string]config.Preset{"ltx": {Model: "ltx", Media: config.Video}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	pid := itoa(p.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	gen := func() mlx.VideoRequest {
+		t.Helper()
+		if rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}, "asap": {"1"}}); rec.Code != 200 {
+			t.Fatalf("generate: %d %s", rec.Code, rec.Body)
+		}
+		drain(s)
+		return fake.films[len(fake.films)-1]
+	}
+	must(t, c.get("/"+q), 200, "Start images", "/prompts/"+pid+"/start")
+	if r := gen(); r.First != "" || r.Last != "" {
+		t.Error("a video without start images has one")
+	}
+	must(t, c.get("/prompts/"+pid+"/start"), 200, "Add a start image", `data-upload="/prompts/`+pid+`/start"`)
+	for _, n := range []string{"a.png", "b.png", "c.png"} { // also after the first text
+		if rec := c.sendFile("/prompts/"+pid+"/start", n, pngBytes(t)); rec.Code >= 400 {
+			t.Fatalf("%s: %d %s", n, rec.Code, rec.Body)
+		}
+	}
+	all, first, last, err := st.StartImages(p.ID)
+	if err != nil || len(all) != 3 || first == nil || first.ID != all[0].ID || last != nil {
+		t.Fatalf("%d %v %v %v", len(all), first, last, err)
+	}
+	a, b := all[0].ID, all[1].ID
+	use := func(id int64, what, on string) {
+		t.Helper()
+		if rec := c.act("/images/"+itoa(id)+"/use", url.Values{"use": {what}, "on": {on}}); rec.Code != 204 {
+			t.Fatalf("use: %d %s", rec.Code, rec.Body)
+		}
+	}
+	use(b, "last", "1")
+	page := must(t, c.get("/"+q), 200, "/vid/")
+	if n := strings.Count(page, `aria-checked="true" title="The next videos`); n != 2 {
+		t.Errorf("%d marks", n)
+	}
+	if r := gen(); r.First == "" || r.Last == "" {
+		t.Errorf("sent without both: %+v", r)
+	}
+	imgs, _ := st.Images(p.ID)
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", "image #"+itoa(a), "Ends with", "image #"+itoa(b))
+	use(b, "first", "1") // both: a loop
+	if _, first, last, _ := st.StartImages(p.ID); first == nil || last == nil || first.ID != b || last.ID != b {
+		t.Errorf("loop: %v %v", first, last)
+	}
+	use(b, "first", "0")
+	use(b, "last", "0")
+	if r := gen(); r.First != "" || r.Last != "" {
+		t.Error("sent an image without a mark")
+	}
+
+	// Deleting one takes the waiting videos that need it, and Undo brings both back.
+	use(b, "last", "1")
+	c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}, "asap": {"1"}})
+	must(t, c.get("/dlg/images/delete"+q+"&id="+itoa(b)), 200, "this image")
+	d, err := st.DeleteImage(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if js, _ := st.QueuedJobs(); len(js) != 0 {
+		t.Errorf("%d jobs wait for a deleted image", len(js))
+	}
+	if err := st.UndoDelete(d); err != nil {
+		t.Fatal(err)
+	}
+	if js, _ := st.QueuedJobs(); len(js) != 1 {
+		t.Errorf("%d jobs after Undo", len(js))
+	}
+	if _, _, last, _ := st.StartImages(p.ID); last == nil || last.ID != b {
+		t.Errorf("after Undo it ends with %v", last)
+	}
+	if cp, err := st.CopyPrompt(p.ID); err != nil {
+		t.Error(err)
+	} else if all, _, last, _ := st.StartImages(cp.ID); len(all) != 3 || last == nil || last.ID != all[1].ID {
+		t.Errorf("the copy has %d, ends with %v", len(all), last)
+	}
+	// The tile and the stage show what was made, not what it started from.
+	if ps, _ := st.Prompts(f.ID); slices.ContainsFunc(all, func(i store.Image) bool { return i.UUID == ps[0].Thumb }) {
+		t.Error("the tile shows a start image")
+	}
+}

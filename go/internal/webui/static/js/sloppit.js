@@ -72,7 +72,7 @@ document.addEventListener('htmx:pushedIntoHistory', function () {
 });
 document.addEventListener('click', function (e) {
   var t = e.target.closest && e.target.closest('#strip .thumb');
-  if (!t || jump.going || e.target.closest('[data-info]')) return;
+  if (!t || jump.going || e.target.closest('[data-info], [data-use]')) return;
   jump.mine = null;
   jump.at = { id: t.dataset.image, prompt: promptNow() };
 });

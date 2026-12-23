@@ -6,10 +6,10 @@
     <a class="setitem{{if eq $at "requests"}} on{{end}}" href="/?settings=requests" hx-boost="true"><b>My AI requests</b></a>
     <a class="setitem{{if eq $at "general"}} on{{end}}" href="/?settings=general" hx-boost="true"><b>General settings</b></a>
     <a class="setitem{{if eq $at "server"}} on{{end}}" href="/?settings=server" hx-boost="true"><b>LLM API endpoint {{if and .Checking (or .Offline (not .Known))}}{{template "spinner"}}{{else}}{{template "plugicon" .Offline}}{{end}}</b>{{if and .Offline (not .Checking)}}<small class="err">not connected</small>{{end}}</a>
-    <h3>Model presets</h3>
-    {{range .Presets}}<a class="setitem{{if and (eq $at "preset") (eq .Name $.Sel.Preset)}} on{{end}}" href="/?{{.URL}}" hx-boost="true" title="{{.Model}}"><b>{{with .Color}}<i class="mdot mc-{{.}}" aria-hidden="true"></i>{{end}}{{.Name}}{{if .Default}} <span class="isdef" role="img" aria-label="default" title="The default, used where no folder or prompt sets another">✓</span>{{end}}{{if .Missing}} <span class="ismissing" role="img" aria-label="missing" title="The server does not have its model: {{.Model}}">✗</span>{{else if and $.Set.Offline (not $.Set.Checking)}} <span class="ismissing" role="img" aria-label="not available" title="Not available: the server is not connected">✗</span>{{end}}</b>
+    {{range .Presets}}<h3>{{.Title}}</h3>
+    {{range .Rows}}<a class="setitem{{if and (eq $at "preset") (eq .Name $.Sel.Preset)}} on{{end}}" href="/?{{.URL}}" hx-boost="true" title="{{.Model}}"><b>{{with .Color}}<i class="mdot mc-{{.}}" aria-hidden="true"></i>{{end}}{{.Name}}{{if .Default}} <span class="isdef" role="img" aria-label="default" title="The default, used where no folder or prompt sets another">✓</span>{{end}}{{if .Missing}} <span class="ismissing" role="img" aria-label="missing" title="The server does not have its model: {{.Model}}">✗</span>{{else if and $.Set.Offline (not $.Set.Checking)}} <span class="ismissing" role="img" aria-label="not available" title="Not available: the server is not connected">✗</span>{{end}}</b>
       {{if .LoRAs}}<small>{{.LoRAs}} LoRA{{if ne .LoRAs 1}}s{{end}}</small>{{end}}</a>
-    {{else}}<p class="hint">None yet.</p>{{end}}
+    {{end}}{{end}}
   </div>{{end}}
 </section>{{end}}
 
@@ -63,6 +63,11 @@
   <div class="btns whenchanged"><button class="go">Save changes</button></div>
 </form>{{end}}{{end}}
 
+{{/* Models of the server; "+ Use" makes a model preset. */}}
+{{define "served"}}
+  <ul class="served">{{range .}}<li><span>{{if .Name}}<b>{{.Name}}</b><small>{{.Label}}</small>{{else}}{{.Label}}{{end}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}</span>
+    <button type="button" hx-post="/settings/preset/new" hx-vals='{"model":{{json .ID}}}' hx-target="#dlgbody" hx-swap="innerHTML"{{if .Used}} title="Once more, under another name and with its own settings"{{end}}>+ Use</button></li>{{end}}</ul>{{end}}
+
 {{define "setstatus"}}<div id="setstatus" class="setstatus"{{if .Set.Parts}} hx-swap-oob="true"{{end}}>{{with .Set}}
   {{with .Note}}<p class="note" role="status">{{.}}</p>{{end}}
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
@@ -93,9 +98,8 @@
   {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.GetChat}}</p>{{end}}
   {{/* All the server has, by name and model id. "+ Use" makes a model preset of one. */}}
   {{if not .Offline}}
-  {{with .Images}}<h3>Image models</h3>
-  <ul class="served">{{range .}}<li><span>{{if .Name}}<b>{{.Name}}</b><small>{{.Label}}</small>{{else}}{{.Label}}{{end}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}</span>
-    <button type="button" hx-post="/settings/preset/new" hx-vals='{"model":{{json .ID}}}' hx-target="#dlgbody" hx-swap="innerHTML"{{if .Used}} title="Once more, under another name and with its own settings"{{end}}>+ Use</button></li>{{end}}</ul>{{end}}
+  {{with .Images}}<h3>Image models</h3>{{template "served" .}}{{end}}
+  {{with .Videos}}<h3>Video models</h3>{{template "served" .}}{{end}}
   {{if .Named}}<h3>LoRAs</h3>
   {{with .LoRAs}}<ul class="served">{{range .}}<li><span>{{.ID}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}
     <small>{{.For}}{{with .Scale}}; strength {{.}}{{end}}{{with .Hint}}; {{.}}{{end}}</small></span></li>{{end}}</ul>
@@ -200,30 +204,30 @@
 {{/* Save shows once something is changed, the other buttons until then (.changed, settings.js). */}}
 {{define "setpreset"}}{{with .Set.Preset}}
 <form class="dlgform settings setform{{if .Error}} changed{{end}}" data-guard hx-post="/settings/preset" hx-target="#setpage" hx-swap="outerHTML">
-  <h2>Model preset: {{.Old}}</h2>
+  <h2>{{.Title}}: {{.Old}}</h2>
   {{with $.Set.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <input type="hidden" name="old" value="{{.Old}}">
   <label>Name <input name="name" value="{{.Name}}" required maxlength="64" autocomplete="off" placeholder="as you want to see it in the lists"></label>
   <label>Model
     {{template "setmodels" $}}</label>
   {{with $.Set.Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
-  <div class="setline">
+  {{if not .Video}}<div class="setline">
     <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
-  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>
-  <fieldset class="swatches"><legend>Colour of its images in the history</legend>
+  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{end}}
+  <fieldset class="swatches"><legend>Colour of its {{if .Video}}videos{{else}}images{{end}} in the history</legend>
     <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
   </fieldset>
-  <fieldset class="loras"><legend>LoRAs</legend>
+  {{if .Video}}{{template "setloranames" $}}{{else}}<fieldset class="loras"><legend>LoRAs</legend>
     <p class="hint">A LoRA is a small add-on for a model: it teaches it one more thing, such as a style, a face or better hands. Each is made for one kind of model, so get those made for yours. The strength says how much of it you get, 1 is the full dose.</p>
     <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname).
       “On” is used for every image. “Optional” only waits in the settings of the next images, where any of them is switched on or off for a prompt.</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
     {{template "setloranames" $}}
     <div><button type="button" hx-get="/dlg/preset/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
-  </fieldset>
+  </fieldset>{{end}}
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <div class="btns whenchanged"><button class="go">Save changes</button></div>
   <div class="btns unlesschanged">

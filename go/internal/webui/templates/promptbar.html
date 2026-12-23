@@ -1,10 +1,10 @@
 {{define "promptbar"}}<form class="top" id="promptbar" hx-post="/prompts/{{.Prompt.ID}}?{{.Sel.Query}}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML">
-  <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else}}Prompt:{{end}}</label>
+  <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else if .Prompt.Video}}Video:{{else}}Prompt:{{end}}</label>
   <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type your name here" maxlength="200" autocomplete="off">
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/prompts/{{.Prompt.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
-    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the images{{if .Prompt.Edits}} but the start image{{end}}">Copy to new prompt</button>
+    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{.Prompt.Media}}s{{if .Prompt.Edits}} but the start image{{else if .Prompt.Video}} but the start images{{end}}">Copy to new prompt</button>
   </template></button>
   <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
 </form>{{end}}
@@ -21,12 +21,15 @@
   <select name="size" class="gsize" title="Size">
     {{if .Prompt.Edits}}<option value="" title="The size of the image it starts from">Like the image</option>{{end}}
     {{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}</option>{{end}}
-    <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
+    {{if not .Prompt.Video}}<option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>{{end}}
   </select>
+  {{if .Prompt.Video}}<select name="seconds" class="gsecs" title="How long it plays">
+    {{range .Lengths}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}
+  </select>{{end}}
   <input name="custom" class="gcustom" placeholder="WxH" size="9" value="{{.CustomSize}}"{{if ne .Size "custom"}} hidden{{end}} autocomplete="off">
 </span>{{end}}
 
-{{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
+{{define "runcfgadv"}}{{template "runcfg" .}}{{if not .Prompt.Video}}{{template "runadv" .}}{{end}}{{end}}
 
 {{/* The settings of the next images. The line above Generate says what they will be made
      with, open or closed, and marks what is not the model preset's own (generate.js). Another model replaces

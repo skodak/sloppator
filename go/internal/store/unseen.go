@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // NewImage is an image nobody has looked at yet, with its place.
@@ -12,12 +13,16 @@ type NewImage struct {
 	PromptID int64
 	FolderID int64
 	Prompt   string // its title
+	Media    string
+	Length   time.Duration // of a video
 }
 
-const newImageQuery = `SELECT i.id, i.uuid, p.id, p.folder_id, p.title FROM drips i JOIN prompts p ON p.id = i.prompt_id `
+const newImageQuery = `SELECT i.id, i.uuid, p.id, p.folder_id, p.title, i.media, i.length_ms FROM drips i JOIN prompts p ON p.id = i.prompt_id `
 
 func scanNewImage(r interface{ Scan(...any) error }) (n NewImage, err error) {
-	err = r.Scan(&n.ID, &n.UUID, &n.PromptID, &n.FolderID, &n.Prompt)
+	var ms int64
+	err = r.Scan(&n.ID, &n.UUID, &n.PromptID, &n.FolderID, &n.Prompt, &n.Media, &ms)
+	n.Length = time.Duration(ms) * time.Millisecond
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}

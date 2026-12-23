@@ -119,6 +119,7 @@ function syncStripw() {
   var strip = document.getElementById('strip');
   if (strip && (big() || fullPage())) document.documentElement.style.setProperty('--stripw', strip.offsetWidth + 'px');
 }
+function onStage() { return !!document.querySelector('#stage .stage :is(a, .film)'); }
 function setBig(on) {
   var strip = document.getElementById('strip');
   if (on === big() || on && !strip) return;
@@ -205,17 +206,18 @@ window.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('keydown', function (e) {
   if (dialogOpen()) return;
-  // Space does both, where it neither types nor presses something.
+  // Space does both, or plays a video, where it neither types nor presses something.
   if (selecting() || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   if (e.target.closest('input, textarea, select, button, [contenteditable]')) return;
-  if (!big() && (!document.querySelector('#stage .stage a') || covered())) return;
+  if (!big() && (!onStage() || covered())) return;
   e.preventDefault(); // no scrolling
-  if (!e.repeat) setBig(!big());
+  if (e.repeat) return;
+  if (film()) playFilm(); else setBig(!big());
 });
 // The last image is gone, or a panel opened over it.
 ['htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, function () {
-    if (big() && (!document.querySelector('#stage .stage a') || covered())) setBig(false);
+    if (big() && (!onStage() || covered())) setBig(false);
   });
 });
 // Dragging the image itself resizes it, as the divider does: down is bigger, up smaller. A

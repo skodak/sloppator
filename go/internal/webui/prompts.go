@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -26,7 +27,11 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 		s.promptFromChat(w, r, text)
 		return
 	} else {
-		p, err = s.st.CreateEmptyPrompt(formID(r, "folder"))
+		media := config.Image
+		if r.PostFormValue("media") == config.Video {
+			media = config.Video
+		}
+		p, err = s.st.CreatePromptFor(formID(r, "folder"), media)
 	}
 	if err != nil {
 		fail(w, err)
@@ -40,7 +45,7 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 // first image at once; then the page stays.
 func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text string) {
 	preset := r.PostForm.Get("preset") // "" = that of the folder
-	if _, known := s.cfg().Presets[preset]; preset != "" && !known {
+	if _, err := s.cfg().Preset(config.Image, preset); preset != "" && err != nil {
 		http.Error(w, "There is no such model preset any more.", http.StatusBadRequest)
 		return
 	}
@@ -80,7 +85,7 @@ func (s *Server) promptPreset(p *store.Prompt, name string) error {
 	if name == p.PresetName.String {
 		return nil
 	}
-	if _, known := s.cfg().Presets[name]; name != "" && !known {
+	if _, err := s.cfg().Preset(p.Media, name); name != "" && err != nil {
 		return fmt.Errorf("no model preset named %s", name)
 	}
 	if err := s.st.SetPromptPreset(p.ID, name); err != nil {
@@ -115,6 +120,9 @@ func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.PostForm.Has("size") {
 		v.setSize(r.PostForm.Get("size"), r.PostForm.Get("custom"))
+	}
+	if n, err := strconv.Atoi(r.PostForm.Get("seconds")); err == nil {
+		v.setSeconds(n)
 	}
 	v.AdvOOB = true
 	s.render(w, http.StatusOK, "runcfgadv", v)
@@ -312,7 +320,7 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := sel{Folder: p.FolderID}
-	if p.Edits() { // back to the image it was made from
+	if p.Edits() || p.Video() { // back to the image it was made from
 		if img, err := s.st.StartSource(id); err == nil && img.PromptID != id {
 			if from, err := s.st.Prompt(img.PromptID); err == nil {
 				to = sel{Folder: from.FolderID, Prompt: from.ID, Image: img.ID}

@@ -5,7 +5,6 @@ package webui
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -140,8 +139,7 @@ func againModels(cfg *config.Config, img store.Image) []againModel {
 	if img.Steps > 0 {
 		out[0].Steps = strconv.Itoa(img.Steps)
 	}
-	names := slices.Sorted(maps.Keys(cfg.Presets))
-	for _, name := range names {
+	for _, name := range cfg.PresetsFor(config.Image) {
 		p := cfg.Presets[name]
 		m := againModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(againLoRAs(cfg, img, name))}
 		if p.Steps > 0 {
@@ -245,7 +243,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 			continue
 		}
 		if name != "" { // "" = the image's own settings
-			if _, err := s.cfg().Preset(name); err != nil {
+			if _, err := s.cfg().Preset(config.Image, name); err != nil {
 				return nil, err
 			}
 		}
@@ -279,7 +277,7 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 		if img.Origin == gen.Edit {
 			return nil, errors.New("An edit is made again only with its own model.")
 		}
-		if _, err := cfg.Preset(name); err != nil {
+		if _, err := cfg.Preset(config.Image, name); err != nil {
 			return nil, errors.New("There is no model preset " + name + " any more.")
 		}
 	}
@@ -405,7 +403,7 @@ func (s *Server) handleImageAgain(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	s.queued(w, len(jobs), lane)
+	s.queued(w, len(jobs), config.Image, lane)
 	w.WriteHeader(http.StatusNoContent) // the panel stays, for more
 }
 
@@ -490,7 +488,7 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 			if o := specs[0].Settings; o != nil {
 				steps, guidance = o.Steps, o.GuidanceScale
 			}
-			if p, err := s.cfg().Preset(specs[0].PresetName); err == nil && specs[0].PresetName != "" {
+			if p, err := s.cfg().Preset(config.Image, specs[0].PresetName); err == nil && specs[0].PresetName != "" {
 				model = p.Model
 			}
 			ts, err := s.st.Timings(model, steps, guidance, img.Origin == gen.Redraw)

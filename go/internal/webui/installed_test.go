@@ -11,7 +11,7 @@ import (
 
 func TestInstalledText(t *testing.T) {
 	scale := 0.8
-	c := &config.Config{Default: "pic", Presets: map[string]config.Preset{
+	c := &config.Config{Defaults: map[string]string{"image": "pic"}, Presets: map[string]config.Preset{
 		"pic":  {Model: "x/pic", Steps: 8, LoRAs: []config.LoRA{{Path: "/home/me/skin.safetensors", Scale: 0.5, Note: "softer\nskin"}, {Path: "flux/ink", Scale: 1, Optional: true}}},
 		"gone": {Model: "x/gone"},
 	}}

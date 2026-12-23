@@ -53,6 +53,10 @@ func (f *busyMLX) GenerateImage(ctx context.Context, _ mlx.ImageRequest, _ func(
 	return f.png, f.do(ctx, "image")
 }
 
+func (f *busyMLX) GenerateVideo(ctx context.Context, _ mlx.VideoRequest, _ func(mlx.Progress), _ func(*mlx.Video, int, []byte) error) (*mlx.Video, error) {
+	return nil, f.do(ctx, "video")
+}
+
 func (f *busyMLX) seen() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

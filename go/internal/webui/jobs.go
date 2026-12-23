@@ -100,6 +100,9 @@ func (j jobItem) What() string {
 	if sp.Size != "" {
 		s += " " + sp.Size
 	}
+	if sp.Seconds != 0 {
+		s += fmt.Sprintf(" %d s", sp.Seconds)
+	}
 	if sp.Seed != nil {
 		s += fmt.Sprintf(" seed %d", *sp.Seed)
 	}

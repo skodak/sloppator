@@ -260,13 +260,13 @@ func (s *Store) CollectionImages(id int64) ([]CollectionImage, error) {
 }
 
 // AddToCollection appends images in the order given. Those it has already keep
-// their place; those deleted meanwhile are left out.
+// their place; those deleted meanwhile are left out, and so are videos.
 func (s *Store) AddToCollection(id int64, images []int64) (added int, err error) {
 	err = s.editCollection(id, func(tx querier) error {
 		for _, img := range images {
 			res, err := tx.Exec(`INSERT OR IGNORE INTO collection_drips (collection_id, drip_id, position)
 				SELECT ?1, id, (SELECT ifnull(max(position), -1) + 1 FROM collection_drips WHERE collection_id = ?1)
-				FROM drips WHERE id = ?2`, id, img)
+				FROM drips WHERE id = ?2 AND media = 'image'`, id, img)
 			if err != nil {
 				return err
 			}
@@ -370,6 +370,11 @@ func placeAt(tx querier, id, image int64, index int, add bool) error {
 	if len(others) == len(ids) {
 		if !add {
 			return ErrNotFound
+		}
+		if img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, image)); err != nil {
+			return err
+		} else if img.Video() {
+			return errors.New("collections are for images, not videos")
 		}
 		if _, err := tx.Exec(`INSERT INTO collection_drips (collection_id, drip_id, position) VALUES (?, ?, ?)`, id, image, len(ids)); err != nil {
 			return err

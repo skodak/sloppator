@@ -55,6 +55,9 @@ func (s *Server) startFrom(promptID, imageID int64) error {
 	if err != nil {
 		return err
 	}
+	if img.Video() {
+		return errors.New("that works only with an image, not with a video")
+	}
 	data, err := os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(img.File)))
 	if err != nil {
 		return err
@@ -94,10 +97,70 @@ func (s *Server) handlePromptStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: id})
+	to := sel{Folder: p.FolderID, Prompt: id}
+	if p.Video() { // the new one, beside the videos made already
+		if all, _, _, err := s.st.StartImages(id); err == nil && len(all) > 0 {
+			to.Image = all[len(all)-1].ID
+		}
+	}
+	navigate(w, to)
 }
 
-// handleImageEditPanel asks for the folder of a new edit of an image.
+// handleStartPanel asks for one more start image of a video prompt.
+func (s *Server) handleStartPanel(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	p, err := s.st.Prompt(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Prompt = &p
+	if v.Recent, err = s.st.LastViewedPictures(recentImages); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.render(w, http.StatusOK, "startpanel", v)
+}
+
+// handleStartUse makes the next videos begin or end with a start image, or no more.
+func (s *Server) handleStartUse(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	use, on := img.Use(), r.PostFormValue("on") == "1"
+	switch r.PostFormValue("use") {
+	case "first":
+		use.First = on
+	case "last":
+		use.Last = on
+	default:
+		http.Error(w, "Begin or end?", http.StatusBadRequest)
+		return
+	}
+	if err := s.st.SetStartUse(id, use); err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// toVideo: the same handlers also make a video that begins with an image, by their address.
+func toVideo(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/video") }
+
+// newFrom makes the prompt for an edit of an image, or for a video that begins with one.
+func (s *Server) newFrom(r *http.Request) (store.Prompt, error) {
+	if toVideo(r) {
+		return s.st.CreatePromptFor(formID(r, "folder"), store.MediaVideo)
+	}
+	return s.st.CreateEditPrompt(formID(r, "folder"))
+}
+
+// handleImageEditPanel asks for the folder of a new edit of an image, or a video of it.
 func (s *Server) handleImageEditPanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	img, err := s.st.Image(id)
@@ -110,11 +173,11 @@ func (s *Server) handleImageEditPanel(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.movePanel(w, r, moveTo{Edit: "/img/" + img.UUID + ".thumb", Action: fmt.Sprintf("/images/%d/edit", id)}, from.FolderID)
+	s.movePanel(w, r, moveTo{Edit: "/img/" + img.UUID + ".thumb", Video: toVideo(r), Field: "image", ID: id, Action: r.URL.Path}, from.FolderID)
 }
 
 // handleImageEdit makes a new edit of an image, last in the folder chosen and with the same
-// model preset.
+// model preset, or a video prompt that begins with it.
 func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -131,12 +194,12 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.st.CreateEditPrompt(formID(r, "folder"))
+	p, err := s.newFrom(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if err = s.startFrom(p.ID, id); err == nil && from.PresetName.Valid {
+	if err = s.startFrom(p.ID, id); err == nil && p.Edits() && from.PresetName.Valid {
 		err = s.st.SetPromptPreset(p.ID, from.PresetName.String)
 	}
 	if err != nil {
@@ -172,6 +235,8 @@ var errNoSource = errors.New("the image this edit changed is deleted: it cannot 
 // start, and an edit only while the image it changed is still there.
 func againable(img store.Image) error {
 	switch {
+	case img.Video():
+		return errors.New("a video cannot be made again yet: generate it from its text")
 	case img.Origin == "start":
 		return errNotDrawn
 	case img.Origin == "edit" && !img.SourceImageID.Valid:

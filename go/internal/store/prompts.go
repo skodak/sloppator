@@ -19,6 +19,8 @@ type Prompt struct {
 	Kind string
 	// Base is the image the next edits start from, if not the start image.
 	Base sql.NullInt64
+	// Media is what is made from it, MediaImage or MediaVideo; never changed.
+	Media string
 }
 
 // Kinds of prompts: the text describes an image, or says what to change in one.
@@ -26,6 +28,9 @@ const (
 	KindGenerate = "generate"
 	KindEdit     = "edit"
 )
+
+// Video tells that its text describes a video.
+func (p Prompt) Video() bool { return p.Media == MediaVideo }
 
 // Edits tells that the text is an instruction to change an image.
 func (p Prompt) Edits() bool { return p.Kind == KindEdit }
@@ -49,7 +54,7 @@ type PromptSummary struct {
 	Latest Revision
 	// Revisions counts those with a text: not the start image of an edit.
 	Revisions int
-	Images    int
+	Images    int // of a video prompt its videos, without the start image
 	Unseen    int
 	// FirstNew is the oldest new image (0 = none): where a click on the prompt goes.
 	FirstNew int64
@@ -62,11 +67,11 @@ type PromptSummary struct {
 	Asking bool
 }
 
-const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, kind, base_image_id`
+const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, kind, base_drip_id, media`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base, &p.Media)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -169,14 +174,31 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 	return s.promptsWhere(`p.folder_id = ?`, folderID)
 }
 
+// LastVideoPrompts are the video prompts of all folders changed last, the latest first.
+func (s *Store) LastVideoPrompts(limit int) ([]PromptSummary, error) {
+	ids, err := idList(s.DB, `SELECT id FROM prompts WHERE media = 'video' ORDER BY updated_at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	var out []PromptSummary
+	for _, id := range ids {
+		ps, err := s.promptsWhere(`p.id = ?`, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ps...)
+	}
+	return out, nil
+}
+
 func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_image_id,
+	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_drip_id, p.media,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id AND r.number > 0),
-			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id),
+			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id AND (p.media = 'image' OR i.media = p.media)),
 			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0),
 			ifnull((SELECT min(id) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
-			ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
+			ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.origin = 'start', i.id DESC LIMIT 1), ''),
 			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0, ifnull(q.asking, 0) > 0
 		FROM prompts p
 		LEFT JOIN (SELECT prompt_id, sum(state = 'queued' AND lane <> 'chat') AS waiting, sum(state = 'running' AND lane <> 'chat') AS running,
@@ -193,7 +215,7 @@ func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 	for rows.Next() {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
-		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base,
+		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base, &p.Media,
 			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Revisions, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}

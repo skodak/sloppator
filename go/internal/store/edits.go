@@ -2,6 +2,8 @@ package store
 
 import (
 	"bytes"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
@@ -45,7 +47,8 @@ func (s *Store) CreateEditPrompt(folderID int64) (Prompt, error) {
 	return p, tx.Commit()
 }
 
-// SetStart gives an edit prompt the image it starts from, once and for good. from is
+// SetStart gives an edit the image it starts from, once and for good, or a video prompt one more.
+// The first one of a video prompt is what the video begins with; more only wait there (SetStartUse). from is
 // the image it is a copy of, 0 for a file; note says which file.
 func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string) (Image, error) {
 	tx, err := s.DB.Begin()
@@ -57,15 +60,22 @@ func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string
 	if err != nil {
 		return Image{}, err
 	}
-	if !p.Edits() {
-		return Image{}, errors.New("this prompt does not edit an image")
+	if !p.Edits() && !p.Video() {
+		return Image{}, errors.New("this prompt does not begin with an image")
 	}
-	if _, err := latestRevision(tx, promptID); err == nil {
+	var use StartUse
+	if p.Video() {
+		starts, err := startImages(tx, promptID)
+		if err != nil {
+			return Image{}, err
+		}
+		use.First = len(starts) == 0
+	} else if _, err := latestRevision(tx, promptID); err == nil {
 		return Image{}, errors.New("this prompt has its start image already")
 	} else if !errors.Is(err, ErrNotFound) {
 		return Image{}, err
 	}
-	img, undo, err := s.addStart(tx, promptID, pngData, from, note)
+	img, undo, err := s.addStart(tx, promptID, pngData, from, note, use)
 	if err != nil {
 		return Image{}, err
 	}
@@ -76,29 +86,85 @@ func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string
 	return img, nil
 }
 
-func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64, note string) (Image, func(), error) {
+// StartUse is what the next videos do with a start image: begin with it, end with it, both or neither.
+type StartUse struct {
+	First bool `json:"first"`
+	Last  bool `json:"last"`
+}
+
+// Use is that of a start image.
+func (i Image) Use() (u StartUse) {
+	if string(i.Settings) == "{}" { // the only one there is
+		return StartUse{First: true}
+	}
+	_ = json.Unmarshal(i.Settings, &u)
+	return u
+}
+
+// SetStartUse changes it for a start image of a video prompt, and takes what is now on from the others.
+func (s *Store) SetStartUse(imageID int64, use StartUse) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ? AND origin = 'start'`, imageID))
+	if err != nil {
+		return err
+	}
+	starts, err := startImages(tx, img.PromptID)
+	if err != nil {
+		return err
+	}
+	for _, o := range starts {
+		u := o.Use()
+		if o.ID == imageID {
+			u = use
+		} else {
+			u = StartUse{First: u.First && !use.First, Last: u.Last && !use.Last}
+		}
+		b, _ := json.Marshal(u)
+		if _, err := tx.Exec(`UPDATE drips SET settingsjson = ? WHERE id = ?`, string(b), o.ID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE prompts SET updated_at = ? WHERE id = ?`, now(), img.PromptID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// addStart puts a start image on revision 0, which it makes when there is none.
+func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64, note string, use StartUse) (Image, func(), error) {
 	c, err := png.DecodeConfig(bytes.NewReader(pngData))
 	if err != nil {
 		return Image{}, nil, fmt.Errorf("start image: %w", err)
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at)
-		VALUES (?, 0, '', 'edit', ?, ?)`, promptID, note, t)
+	var revision int64
+	err = tx.QueryRow(`SELECT id FROM prompt_revisions WHERE prompt_id = ? AND number = 0`, promptID).Scan(&revision)
+	made := errors.Is(err, sql.ErrNoRows)
+	if made {
+		var res sql.Result
+		if res, err = tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at)
+			VALUES (?, 0, '', 'edit', ?, ?)`, promptID, note, t); err == nil {
+			revision, err = res.LastInsertId()
+		}
+	}
 	if err != nil {
 		return Image{}, nil, err
 	}
-	revision, err := res.LastInsertId()
-	if err != nil {
-		return Image{}, nil, err
-	}
-	if note != "" { // the file's name or "copy of image #N": found by search, as other notes
+	if made && note != "" { // the file's name or "copy of image #N": found by search, as other notes
 		if err := indexSearch(tx, "note", revision, note); err != nil {
 			return Image{}, nil, err
 		}
 	}
 	img := Image{PromptID: promptID, RevisionID: revision, Origin: "start", SourceImageID: nullID(from), CreatedAt: time.Now(),
 		Size: fmt.Sprintf("%dx%d", c.Width, c.Height), Request: []byte("{}"), Seen: true}
-	undo, err := s.addImage(tx, &img, pngData)
+	if img.Settings, err = json.Marshal(use); err != nil {
+		return Image{}, nil, err
+	}
+	undo, err := s.addImage(tx, &img, pngData, nil)
 	if err != nil {
 		return Image{}, nil, err
 	}
@@ -109,15 +175,30 @@ func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64,
 	return img, undo, nil
 }
 
-// copyStart gives prompt to the start image of prompt from, if that has one (else
-// undo is nil).
+// copyStart gives prompt to the start images of prompt from; undo removes their files.
 func (s *Store) copyStart(tx querier, from, to int64) (undo func(), err error) {
-	img, err := startImage(tx, from)
-	if errors.Is(err, ErrNotFound) {
-		return nil, nil
-	} else if err != nil {
+	imgs, err := startImages(tx, from)
+	if err != nil {
 		return nil, err
 	}
+	var undos []func()
+	undo = func() {
+		for _, u := range undos {
+			u()
+		}
+	}
+	for _, img := range imgs {
+		u, err := s.copyOneStart(tx, img, to)
+		if err != nil {
+			undo()
+			return nil, err
+		}
+		undos = append(undos, u)
+	}
+	return undo, nil
+}
+
+func (s *Store) copyOneStart(tx querier, img Image, to int64) (undo func(), err error) {
 	v, err := scanRevision(tx.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions WHERE id = ?`, img.RevisionID))
 	if err != nil {
 		return nil, err
@@ -126,12 +207,31 @@ func (s *Store) copyStart(tx querier, from, to int64) (undo func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	_, undo, err = s.addStart(tx, to, data, img.ID, v.Note)
+	_, undo, err = s.addStart(tx, to, data, img.ID, v.Note, img.Use())
 	return undo, err
 }
 
 func startImage(q querier, promptID int64) (Image, error) {
-	return scanImage(q.QueryRow(`SELECT `+imageCols+` FROM drips WHERE prompt_id = ? AND origin = 'start'`, promptID))
+	return scanImage(q.QueryRow(`SELECT `+imageCols+` FROM drips WHERE prompt_id = ? AND origin = 'start' ORDER BY id LIMIT 1`, promptID))
+}
+
+// startImages are those of a video prompt, in the order they were added.
+func startImages(q querier, promptID int64) ([]Image, error) {
+	return imagesOf(q, `SELECT `+imageCols+` FROM drips WHERE prompt_id = ? AND origin = 'start' ORDER BY id`, promptID)
+}
+
+// StartImages lists them, and which the next videos begin and end with (nil = none).
+func (s *Store) StartImages(promptID int64) (all []Image, first, last *Image, err error) {
+	all, err = startImages(s.DB, promptID)
+	for i := range all {
+		if u := all[i].Use(); u.First {
+			first = &all[i]
+		}
+		if u := all[i].Use(); u.Last {
+			last = &all[i]
+		}
+	}
+	return all, first, last, err
 }
 
 // BaseImage is the image the next edits of a prompt start from.
@@ -160,7 +260,7 @@ func (s *Store) StartSource(promptID int64) (Image, error) {
 // SetBase makes the next edits of the image's prompt start from it.
 func (s *Store) SetBase(imageID int64) error {
 	res, err := s.DB.Exec(`UPDATE prompts SET updated_at = ?2,
-			base_image_id = (SELECT nullif(?1, id) FROM drips WHERE prompt_id = prompts.id AND origin = 'start')
+			base_drip_id = (SELECT nullif(?1, id) FROM drips WHERE prompt_id = prompts.id AND origin = 'start')
 		WHERE kind = 'edit' AND id = (SELECT prompt_id FROM drips WHERE id = ?1)`, imageID, now())
 	if err != nil {
 		return err

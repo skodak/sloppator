@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -38,7 +39,7 @@ func (s *Server) flaggedView(v *view) error {
 			title = "#" + strconv.FormatInt(p.ID, 10)
 		}
 		v.FlaggedImages = append(v.FlaggedImages, flaggedItem{img, sel{Folder: p.FolderID, Prompt: p.ID, Image: img.ID}.URL(), title})
-		if img.Origin != "edit" && img.Origin != "start" {
+		if img.Origin != "edit" && img.Origin != "start" && !img.Video() {
 			v.Remakeable++
 		}
 	}
@@ -145,7 +146,7 @@ func (s *Server) handleFlagsRemakePanel(w http.ResponseWriter, r *http.Request) 
 // and takes their flags away if asked.
 func (s *Server) handleFlagsRemake(w http.ResponseWriter, r *http.Request) {
 	name := r.PostFormValue("preset")
-	if _, err := s.cfg().Preset(name); err != nil || name == "" {
+	if _, err := s.cfg().Preset(config.Image, name); err != nil || name == "" {
 		http.Error(w, "Choose a model preset.", http.StatusBadRequest)
 		return
 	}

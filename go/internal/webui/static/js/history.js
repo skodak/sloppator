@@ -182,7 +182,7 @@ document.addEventListener('mig:seldone', clearPicks);
 document.addEventListener('click', function (e) {
   if (!selecting() || !e.isTrusted || !e.target.closest) return;
   var a = e.target.closest('#strip .thumb'), v = e.target.closest('#strip .revwrap .rev');
-  if (!a && !v || e.target.closest('[data-flag], [data-info]')) return; // nor the flag nor the bar is a pick
+  if (!a && !v || e.target.closest('[data-flag], [data-info], [data-use]')) return; // nor the flag nor the bar is a pick
   e.preventDefault();
   e.stopPropagation();
   if (e.detail === 1) picking.before = picking.ids.slice();
@@ -277,7 +277,7 @@ document.addEventListener('keydown', function (e) {
 var wasShown = false; // before the first click
 document.addEventListener('click', function (e) {
   var t = e.target.closest && e.target.closest('#strip .thumb');
-  if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info]')) return;
+  if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info], [data-use]')) return;
   if (e.detail === 1) {
     wasShown = t.classList.contains('on') && (big() || !covered());
   }
@@ -290,7 +290,7 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');
-  if (!t || e.target.closest('[data-flag], [data-info]')) return;
+  if (!t || e.target.closest('[data-flag], [data-info], [data-use]')) return;
   if (selecting()) {
     picking.ids = picking.before;
     syncPicking();

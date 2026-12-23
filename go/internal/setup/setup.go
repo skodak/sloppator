@@ -5,6 +5,8 @@ package setup
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,10 +33,35 @@ var known = []string{
 	"mlx-community/flux2-klein-9b-4bit",
 }
 
+// knownVideo go before the other LTX models: the first one that is there becomes the default.
+var knownVideo = []string{"ddalcu/LTX-2.5-MLX-Serve-4bit", "ddalcu/LTX-2.5-MLX-Serve-8bit"}
+
+// ltx tells the video models that Sloppator is made for, by the last part of their ids.
+var ltx = regexp.MustCompile(`(?i)(?:^|/)ltx[^/]*$`)
+
+// videoModels are the LTX models on the server, the default first.
+func videoModels(info mlx.Info) []string {
+	var out []string
+	for _, m := range info.Models {
+		if m.Kind == mlx.KindVideo && ltx.MatchString(m.ID) {
+			out = append(out, m.ID)
+		}
+	}
+	rank := func(id string) int {
+		if i := slices.Index(knownVideo, id); i >= 0 {
+			return i
+		}
+		return len(knownVideo)
+	}
+	slices.SortStableFunc(out, func(a, b string) int { return rank(a) - rank(b) })
+	return out
+}
+
 // Choice is a first configuration.
 type Choice struct {
 	Presets map[string]config.Preset
-	Default string
+	Default string // for images
+	Video   string // the default for videos; "" = the server has no LTX
 	Chat    string // "" = the server has none
 }
 
@@ -68,7 +95,8 @@ func Free(name string, taken map[string]config.Preset) string {
 }
 
 // Choose makes a preset for every known image model on the server, or for all
-// image models when it knows none; then the smallest is the default.
+// image models when it knows none; then the smallest is the default. With them come
+// all LTX models. Without an image model there are none at all: it is not ready yet.
 func Choose(info mlx.Info) Choice {
 	c := Choice{Presets: map[string]config.Preset{}}
 	add := func(id string) string {
@@ -93,6 +121,15 @@ func Choose(info mlx.Info) Choice {
 			name := add(m.ID)
 			if c.Default == "" || m.Bytes < least {
 				c.Default, least = name, m.Bytes
+			}
+		}
+	}
+	if len(c.Presets) > 0 {
+		for _, id := range videoModels(info) {
+			name := Name(id, c.Presets)
+			c.Presets[name] = config.Preset{Media: config.Video, Model: id}
+			if c.Video == "" {
+				c.Video = name
 			}
 		}
 	}
@@ -126,10 +163,10 @@ func chooseChat(info mlx.Info) string {
 // ErrNoModels: the server answers, but cannot make images yet.
 var ErrNoModels = errors.New("mlx-serve has no image model yet")
 
-// Fill gives a config without model presets its first ones. One that has some
+// Fill gives a config without model presets for images its first ones. One that has some
 // is returned as it is.
 func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
-	if len(cfg.Presets) > 0 {
+	if len(cfg.PresetsFor(config.Image)) > 0 {
 		return cfg, nil
 	}
 	c := Choose(info)
@@ -137,10 +174,26 @@ func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
 		return cfg, ErrNoModels
 	}
 	return cfg.Update(func(n *config.Config) error {
-		if len(n.Presets) > 0 {
+		if len(n.PresetsFor(config.Image)) > 0 {
 			return nil // another process was faster
 		}
-		n.Presets, n.Default = c.Presets, c.Default
+		if n.Presets == nil {
+			n.Presets = map[string]config.Preset{}
+		}
+		hadVideo := len(n.PresetsFor(config.Video)) > 0
+		for name, p := range c.Presets {
+			if hadVideo && p.Makes() == config.Video {
+				continue // chosen already
+			}
+			free := Free(name, n.Presets) // of a video preset
+			n.Presets[free] = p
+			switch name {
+			case c.Default:
+				n.SetDefault(config.Image, free)
+			case c.Video:
+				n.SetDefault(config.Video, free)
+			}
+		}
 		if n.Chat.Model == "" {
 			n.Chat.Model = c.Chat
 		}

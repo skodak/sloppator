@@ -16,7 +16,7 @@ func TestPromptLikeImage(t *testing.T) {
 	s.cfg().Presets = map[string]config.Preset{
 		"plain":  {Model: "other"},
 		"styled": {Model: "qwen", Steps: 20, LoRAs: []config.LoRA{{Path: "/l/a", Scale: 0.8}, {Path: "/l/b", Scale: 1}}}}
-	s.cfg().Default = "plain"
+	s.cfg().SetDefault(config.Image, "plain")
 	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
 	c := newClient(t, s.Handler())
 	c.login(t)

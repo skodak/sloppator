@@ -20,7 +20,7 @@ and do not make up menus, commands or downloads:
   there. Other models need more, often 20 to 50.
 - Sloppator is at https://github.com/skodak/sloppator, nowhere else. It finds the models of
   mlx-serve by itself: Settings, "LLM API endpoint" has the address and the list of models,
-  "Model presets" the settings of each.
+  "Image model presets" the settings of each.
 - Its words: a drip is an image it made, a fresh drip one nobody has looked at yet, the
   slop pit the row under the history where fresh drips wait (J shows the next one), a
   flagged drip a keeper (F flags it), the slot machine makes an image again, a stash is the

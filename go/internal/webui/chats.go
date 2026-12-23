@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -114,7 +115,7 @@ type chatWait struct {
 }
 
 func (s *Server) chatView(v *view) error {
-	cv := &chatView{Model: s.cfg().Chat.Model, Default: s.cfg().DefaultName(), Sizes: quickSizes(s.cfg().SizeList())}
+	cv := &chatView{Model: s.cfg().Chat.Model, Default: s.cfg().DefaultName(config.Image), Sizes: quickSizes(s.cfg().SizeList())}
 	var err error
 	if cv.List, err = s.st.Chats(); err != nil {
 		return err

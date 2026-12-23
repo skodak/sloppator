@@ -18,6 +18,7 @@
     {{if .Sel.Folder}}<div class="addfoot">
     <button type="button" class="addmain" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} Add image prompt</button>
     <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">{{template "ico-plus"}} Edit image</button>
+    {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="A prompt for a short video with sound">{{template "ico-plus"}} Add video prompt</button>{{end}}
     <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">{{template "ico-plus"}} Add collection</button>
     <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-plus"}} Add archive</button>
     </div>{{end}}{{end}}
@@ -45,7 +46,8 @@
     <div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-split
       title="Drag to share the height between image and editor (double-click: default)"></div>
     <div class="editor">
-      {{template "aibar" .}}
+      {{/* Its instructions are for images so far. */}}
+      {{if not .Prompt.Video}}{{template "aibar" .}}{{end}}
       <div class="edrow">
       {{template "edstatus" .}}
       {{/* The newline after <textarea> protects a leading newline of the
@@ -55,7 +57,7 @@
         hx-post="/prompts/{{.Prompt.ID}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
         hx-target="#edstatus" hx-swap="outerHTML" hx-sync="this:queue last"
         spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
-        placeholder="{{if .Prompt.Edits}}What to change, such as: remove the extra hand on the left. Keep everything else.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}">
+        placeholder="{{if .Prompt.Edits}}What to change, such as: remove the extra hand on the left. Keep everything else.{{else if .Begins}}What happens from this picture on, in one paragraph: who does what, how the camera moves, and what is heard. What the picture shows need not be told.{{else if .Prompt.Video}}Describe the video in one paragraph, in the order things happen: the shot, who does what, how the camera moves, and what is heard.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}">
 {{.EditorText}}</textarea>
       {{/* What can be done with the text. The first two show only
            with unsaved changes (app.css), each in its own place. Outside the status line,
@@ -71,11 +73,11 @@
       </div>
       <div class="genrow">
       <div class="genbar" id="genctl">
-        {{template "runadv" .}}
+        {{if not .Prompt.Video}}{{template "runadv" .}}{{end}}
         <div class="runrow">
         {{template "runcfg" .}}
-        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="any seed" size="9" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one image per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
-        <select name="count" id="gcount" title="How many images (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="any seed" size="9" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one {{.Prompt.Media}} per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
+        <select name="count" id="gcount" title="How many {{.Prompt.Media}}s (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
         <label class="chk" title="Ahead of background work; untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
         {{template "genrev" .}}
         </div>
@@ -109,7 +111,7 @@
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (slideshow.js). The inner div goes fullscreen: a dialog may not. */}}
 <dialog id="show" aria-label="Slideshow"><div class="showbox" tabindex="-1">
-  <img alt="">
+  <img alt=""><video hidden controls controlslist="nodownload" playsinline tabindex="-1"></video>
   <div class="showbar">
     <button type="button" data-showstep="-1" title="Previous (←)" aria-label="Previous">‹</button>
     <span class="showcount" aria-live="polite"></span>

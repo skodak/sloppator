@@ -49,7 +49,7 @@ A release is one button on GitHub: Actions, Release, Run workflow (`.github/work
 macOS, makes the tag (the date, unless a version is typed), builds and publishes with checksums and a signed note of the commit.
 Never upload files built elsewhere.
 
-A new or updated Go module, or htmx: update `NOTICE` with its license. `LICENSE` and `NOTICE`
+A new or updated Go module, or htmx: update `NOTICE` with its license. mlx-serve (MIT) is in it for pieces taken from its source. `LICENSE` and `NOTICE`
 are copied to `go/internal/webui/static/*.txt`, so that a program passed around alone has them
 (Settings, About); a test compares them.
 
@@ -61,8 +61,9 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
-    go/internal/mlx/     HTTP client of mlx-serve (images, chat)
-    go/internal/gen/     one image: preset + prompt to request, redraw, regenerate
+    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound
+    go/internal/mlx/     HTTP client of mlx-serve (images, videos, chat)
+    go/internal/gen/     one image: preset + prompt to request, redraw, regenerate; one video (video.go)
     go/internal/ai/      chat tasks and their instruction files
     go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
 
@@ -89,7 +90,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 - **Edit**: a prompt whose text says what to change in an image (`kind` `edit`, set when
   it is made, never changed). It begins with its **start image**, a copy of a file or of an
   image of the stash, attached to revision 0, which has no text: everywhere that number
-  means "no text yet". Both go only with the prompt. `base_image_id` is the image the
+  means "no text yet". Both go only with the prompt. `base_drip_id` is the image the
   next edits start from, NULL the start image.
 - **Revision** ("rev7"; "version" is only for the program and the database): immutable text with a source (`edit`, `ai`, `describe`,
   `copy`; the history says "edited", "by AI" and so on, as `edit` would pass
@@ -99,7 +100,11 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 - **Image**: belongs to one prompt and the revision it was made from. Named by a
   UUIDv7: `prompts/<prompt id>/<uuid>.png` and `.thumb.jpg`; the folder goes with the prompt, and no id is given twice. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
-- **Drip**: slang of our own for anything a model made, an image now, a video later. A **fresh drip** is one nobody has
+- **Video prompt**: a prompt with `media` `video`, set when it is made, never changed; everything made from it is a video, a row of `drips` like
+  an image (`Image` in Go, `Video()` tells). Its file is `<uuid>.mp4`, and beside it `<uuid>.png`, the first frame, is its still: `/img/<uuid>` and
+  the thumbnail show that wherever a picture is shown, `/vid/<uuid>` is the video. Whatever moves or deletes a file takes all of them (`allFiles`). It can have any number of **start images**, copies attached to revision 0 as that of an edit, which stay when the
+  originals go; a video prompt can do without, so here they can be deleted. See Videos.
+- **Drip**: slang of our own for anything a model made, an image or a video. A **fresh drip** is one nobody has
   looked at yet, a **flagged drip** one with a flag (below). For talk, slogans, and the tooltip and notices of the slop pit;
   buttons, menus, Settings and the Go code say "image", as they must be clear at once. In the database it is the plain name of what is made,
   of any `media`: the table `drips`, with `drip_id` in what points to it.
@@ -125,14 +130,16 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   images, deleting an image takes it out (Undo puts it back, and the dialogs warn).
   An image is in one at most once. ★ picks the front page, the picture of its tile;
   else it is the first image.
-- **Archive**: items of its own (photos for now), a safety copy against deleting
+- **Archive**: items of its own (photos and videos), a safety copy against deleting
   something by accident. An item of a folder like a collection (`store/archive.go`,
   `webui/archive.go`), but it owns copies: an upload (cleaned and shrunk like an edit's
   start) or "Copy to archive…" (beside the picture, and for the images selected in the
   history) makes a new file under a new uuid, in `archives/<archive id>/`, so that one
   archive can be taken from the stash without Sloppator. A file never moves: another
-  archive gets a copy of its own. Deleting a prompt keeps them; deleting an item asks (it is
-  the safety copy) and has Undo, joined as image deletes are (later for videos too), deleting the archive or its folder asks and takes the files.
+  archive gets a copy of its own. An item is a set of files with one uuid, a video with its still and thumbnail, so they never collide and it is known what belongs together
+  (`allFiles`). Videos come only as copies, no uploads yet: those would need their metadata removed and a format browsers play. A click on one plays it in the slideshow, where Space
+  then pauses instead of going on, and auto-advance waits for its end. Deleting a prompt keeps them; deleting an item asks (it is
+  the safety copy) and has Undo, joined as image deletes are, deleting the archive or its folder asks and takes the files.
   An item has a name, only a label, to organise them: the uploaded file's name, or for a copy
   of an image its prompt and revision ("Hero rev3", `Store.ImageLabel`, fixed when copied);
   a click on it makes it a field (Enter saves, Esc does not, Tab saves and goes on to the next), and search finds it.
@@ -169,8 +176,10 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 - **Model preset** (`Preset`): a model with its settings under a name, an entry of `presets` in
   `config.json` (`configs` in older files, still read): model, LoRAs, steps, guidance, negative prompt.
   A LoRA in it is on (used for every image) or **optional** (only listed, to be switched on for a prompt), and can have a note. "Image model"
-  means only a model of mlx-serve; image or video will matter in Settings only, elsewhere it is plain which one it is.
-  `default` names the one used where no folder or prompt sets one. Optionally a
+  means only a model of mlx-serve; image or video matters in Settings only, elsewhere it is plain which one it is.
+  `media` says what it makes ("image" when missing, "video", "audio"): Settings has a list for each, an empty one is not shown, and a prompt offers
+  only those for its own `media` (`Config.PresetsFor`, `Config.Preset`). "+ Use" adds those for images and video; one for video has no settings but the model. A name is there once in all three.
+  `defaults` names, for each, the one used where no folder or prompt sets one (`default` in older files, still read). Optionally a
   colour (`color`, a fixed palette, chosen from swatches), shown as a thin strip at the right
   edge of its images in the history and behind its name under the picture,
   to tell drafts from finals.
@@ -215,7 +224,7 @@ and never keeps it. A new config holds only the usual address of mlx-serve. Whil
 are no model presets, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
 looks for new models only at its start) and makes a preset
 of every model in `setup.go` that is there: the first in that list is the default
-(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. A name made for a model preset is never with its vendor: the name for people, or the last part
+(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. All LTX models get one too, for videos, 2.5 4-bit being the default there; other video models only with "+ Use". A name made for a model preset is never with its vendor: the name for people, or the last part
 of the id, with a number when taken (`setup.Name`). mlx-serve shows names for people in its window but does not tell them, so `setup.Label` makes them
 from the ids of known families ("Qwen-Image 2.1 Turbo 4-bit"): new models are a line there and one in its test. Drop it when the server tells them. The model id (its word for `ddalcu/LTX-2.5-MLX-Serve-4bit`) shows in the image details and in the settings of the next images. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
@@ -339,6 +348,16 @@ makes. HEIC photos (Apple) are read by the browser (only Safari can) and sent as
 decoder for them. Ask AI has its own instructions for them (`edit.md`), and gets the
 image to look at; a model that cannot see is asked again without it. "Describe image"
 is about descriptions and left out.
+
+**Videos.** (`gen/video.go`, `webui/video_test.go`, `static/js/video.js`) A first version, single clips of LTX. "Add video prompt" is there once there is
+a model preset for video. There is one kind of video prompt; what is attached to it decides what it does. "Start images" at the end of the history take any number
+("Add image…": a file or one looked at last), and "Begin" and "End" under one say what the next videos do with it (`StartUse` in `settingsjson` of the image; both on one image make a loop, neither lets it wait).
+The first one added gets "Begin". Each video records the ids of those it was made from in its request, so changing the marks changes no history.
+The film icon beside an image or an archive picture makes a new video prompt with it in the folder chosen (`newFrom`), or adds it to one of the video prompts changed last (at the bottom of that panel). mlx-serve cuts the image to the shape of the video, so the nearest shape is chosen
+already (`VideoSizeLike`); the two squares in the list are ours, 640x640 works well (2026-12-24). Beside Generate are the sizes LTX is made for and the length, 2 to 8 seconds; mlx-serve sends 768 MB of raw picture at the most, so
+the biggest sizes cannot be that long (`CheckVideo`). The file is made while the frames arrive. The stage has the browser's own player, without its download; Space plays and pauses,
+a second click in the history makes it big. Repeat is the top icon beside it (`mig.repeat`, per browser), off by default: a video plays once. It keeps playing while the stage is refreshed (`hx-preserve`). A video can be starred, flagged, deleted and copied to an archive. Collections stay for images, which are read at one's own pace: the order of clips is for a storyboard. Not yet, hidden and refused:
+Ask AI, making it again, an edit from it, the slideshow of the history and the settings of the next ones.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `live.js` fires them as `mig:<topic>` on `<body>` and regions refetch
@@ -567,6 +586,16 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
   say exactly which one, and try a few seeds. 16 s at 768x768, 92 s at 2048x1536. There is no
   mask, mlx-serve refuses one.
 
+LTX 2.5 4-bit (2026-12-24, 704x448, one stage, 8 steps): 4 s of video with sound take about a minute.
+
+- It does what the prompt tells in the order told, sounds too. Prompts as its makers want them: one paragraph in the present tense, only what is seen and
+  heard, with the shot, the camera and the sounds in it.
+- A storyboard is ours to make, the server knows only single clips: each shot is a request that begins with the last frame of the one before, which
+  comes twice and is left out once. The joint is smooth in the picture, only a trace brighter after it. The sound begins anew in each shot.
+- Previews come at each step, but tiny (22 pixels wide), good for the mood only.
+- The sound is 16 kHz stereo and a thirtieth of a second shorter than the picture: fill it up before joining. The "total" of the
+  progress is wrong while the prompt is read.
+
 Instructions for a small chat model (2026-12-23, Bonsai 2 27B 2-bit):
 
 - What is left out counts more than what is put in, as in prompts for turbo models. Told "answer with an image prompt" in one file and "but
@@ -589,9 +618,13 @@ collections, search, chats and a new look of the middle panel are done. Next:
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit
    bigger.
-3. Sound (effects first), then video, also as items of archives. The database has the place for it, unused so far: `media` ("image", "video", "audio")
-   on prompts, images, archive items and questions, a model preset of a folder for each (`folder_presets`), a second text for lyrics, and what a revision
-   refers to (`revision_refs`): only items of archives, by uuid. The text says it as the model reads it (`<Picture 1>`), never with an id.
+3. Video: single clips are there (see Videos). Next Ask AI with instructions of its own, for a text alone and for one with a start image, a storyboard, and what is still
+   refused there. Then sound (effects first), also as items of archives. The database has the place for it, much of it unused so far: `media` ("image", "video", "audio")
+   on prompts, images, archive items and questions, a model preset of a folder for each (`folder_presets`), and a second text for lyrics. For models whose text
+   names several pictures (`<Picture 1>`) the start images need an order and numbers. References to archive items were planned instead and taken out: copies in the prompt do not break.
+   mlx-serve sends a video as raw frames and raw sound, so `clip` makes the file, without ffmpeg (hundreds of MB to install): H.264 Constrained Baseline with every
+   frame whole (any of them can be cut at or taken out, and they are made in parallel), lossless FLAC (each frame names its rate, else QuickTime is silent), the head first. Patents on so old a part of H.264 are gone or nearly;
+   never H.265. Its tests compare with ffmpeg to the bit where it is installed, and are skipped elsewhere. Chromium and QuickTime play it (2026-12-24), Safari is to be tried.
 4. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
    image, several times; what makes them stop and think gets fixed.
 

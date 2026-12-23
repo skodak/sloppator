@@ -16,7 +16,8 @@ You need a Mac with Apple silicon; an old M2 MacBook Air with 24 GB is enough to
 1. Install [mlx-serve](https://github.com/ddalcu/mlx-serve#install) and start it
 2. Download a small chat model: **Bonsai 2 27B**, ~16GB `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`
 3. Download a small image model: **Qwen-Image 2.1 Turbo 4-bit**, ~11GB `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`
-4. In its Settings, Server: set Host to `0.0.0.0`, so that the sandbox can reach it, and an API key,
+4. Optional, for moving slop with sound: **LTX 2.5 4-bit**, ~32GB `ddalcu/LTX-2.5-MLX-Serve-4bit` (MiniMax was not tested)
+5. In its Settings, Server: set Host to `0.0.0.0`, so that the sandbox can reach it, and an API key,
    so that your neighbours can't
 
 ### Sloppator in the sandbox
@@ -67,7 +68,7 @@ It's like English, eh, but with more slime.
 **LoRA**: a spice for the model. Bit like Marmite: a scrape is choice, the whole jar is
 munted.
 
-**Drip**: what you got, an image. Sloppator keeps the recipe, so you can cook another batch.
+**Drip**: what you got, an image or a video. Sloppator keeps the recipe, so you can cook another batch.
 
 **Fresh drip**: one you waited ages for, and still haven't had a perv at.
 

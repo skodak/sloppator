@@ -101,7 +101,6 @@ var words = []struct{ table, column, known string }{
 	{"search", "kind", "revision note drip title folder collection archive archivefile chat chattitle"},
 	{"folder_presets", "media", mediaWords},
 	{"prompts", "media", mediaWords},
-	{"revision_refs", "media", mediaWords},
 	{"drips", "media", mediaWords},
 	{"archive_files", "media", mediaWords},
 	{"asks", "media", mediaWords},
@@ -124,6 +123,8 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			SELECT '#' || id || ' ' || name FROM folders WHERE id NOT IN seen`},
 		{"waiting job %s: the image it starts from is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.source_drip_id') NOT IN (SELECT id FROM drips)`},
+		{"waiting job %s: the image its video is to end with is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
+			AND json_extract(params, '$.last_drip_id') NOT IN (SELECT id FROM drips)`},
 		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
 			WHERE CASE kind WHEN 'revision' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
 				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
@@ -221,10 +222,14 @@ func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time, tabl
 	}
 	for _, name := range names {
 		thumb := ThumbFile(name)
-		delete(files, name)
-		delete(files, thumb)
+		for _, f := range allFiles(name) {
+			delete(files, f)
+		}
 		abs := filepath.Join(dir, filepath.FromSlash(name))
-		pngErr := checkPNG(abs)
+		pngErr := checkPNG(StillFile(abs))
+		if pngErr == nil && StillFile(abs) != abs {
+			_, pngErr = os.Stat(abs) // a video
+		}
 		_, thumbErr := os.Stat(ThumbFile(abs))
 		if pngErr == nil && thumbErr == nil {
 			continue

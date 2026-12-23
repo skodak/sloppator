@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,12 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -42,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
+	p("GET /vid/{uuid}", s.handleVideoFile)
 	p("GET /arc/{uuid}", s.handleArchiveFile)
 
 	p("GET /folders/{id}/settings", s.handleFolderPanel)
@@ -54,6 +56,10 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/start", s.handlePromptStart)
 	p("GET /images/{id}/edit", s.handleImageEditPanel)
 	p("POST /images/{id}/edit", s.handleImageEdit)
+	p("GET /prompts/{id}/start", s.handleStartPanel)
+	p("POST /images/{id}/use", s.handleStartUse)
+	p("GET /images/{id}/video", s.handleImageEditPanel)
+	p("POST /images/{id}/video", s.handleImageEdit)
 	p("POST /images/{id}/like", s.handleImageLike)
 	p("POST /images/{id}/base", s.handleImageBase)
 	p("POST /prompts/{id}", s.handlePromptUpdate)
@@ -128,6 +134,8 @@ func (s *Server) Handler() http.Handler {
 	p("POST /archive-files/{id}/delete", s.handleArchiveFileDelete)
 	p("GET /archive-files/{id}/edit", s.handleArchiveFileEditPanel)
 	p("POST /archive-files/{id}/edit", s.handleArchiveFileEdit)
+	p("GET /archive-files/{id}/video", s.handleArchiveFileEditPanel)
+	p("POST /archive-files/{id}/video", s.handleArchiveFileEdit)
 	p("POST /archive-undo/{token}", s.handleArchiveUndo)
 	p("POST /archive-undo/{token}/forget", handleUndoForget(&s.arcUndo))
 	p("GET /archive-copy", s.handleArchiveCopyPanel)
@@ -349,6 +357,7 @@ type view struct {
 	EditorText    string
 	Dirty         bool
 	Image         *store.Image    // the one on the stage
+	Begins, Ends  *store.Image    // of a video: the start images the next ones begin and end with; nil: none
 	Base          *store.Image    // of an edit: what the next ones start from; nil: none chosen yet
 	Recent        []store.Picture // offered to a new edit
 	ImageRev      int             // the number of its revision
@@ -368,6 +377,8 @@ type view struct {
 	PresetName string
 	Size       string // the size selected: a preset or "custom"
 	CustomSize string
+	Seconds    int  // of a video
+	CanVideo   bool // there is a model preset for videos
 	RunOOB     bool // the model and size fields come along with a dialog
 	AdvOOB     bool // the settings of the next images come along with those
 }
@@ -447,13 +458,13 @@ func (v *view) revisionPage() {
 func (s *Server) baseView(r *http.Request) view {
 	v := view{Version: s.version, Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
 	v.Colors = map[string]string{}
+	v.Presets = s.cfg().PresetsFor(config.Image) // to choose from; promptView has others for a video
+	v.CanVideo = len(s.cfg().PresetsFor(config.Video)) > 0
 	for name, p := range s.cfg().Presets {
-		v.Presets = append(v.Presets, name)
 		if p.Color != "" {
 			v.Colors[name] = p.Color
 		}
 	}
-	sort.Strings(v.Presets)
 	return v
 }
 
@@ -548,12 +559,19 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 func (s *Server) promptView(v *view) error {
 	p := v.Prompt
 	var err error
+	if p.Video() {
+		v.Presets, v.Sizes = s.cfg().PresetsFor(config.Video), gen.VideoSizes
+		if v.Seconds, err = s.st.LastSeconds(p.ID); err != nil {
+			return err
+		}
+		v.setSeconds(v.Seconds)
+	}
 	if !p.PresetName.Valid {
 		if v.Inherited, err = s.st.InheritedPreset(p.ID); err != nil {
 			return err
 		}
 		if v.Inherited == "" {
-			v.Inherited = s.cfg().DefaultName()
+			v.Inherited = s.cfg().DefaultName(p.Media)
 		}
 	}
 	revisions, err := s.st.Revisions(p.ID)
@@ -593,8 +611,10 @@ func (s *Server) promptView(v *view) error {
 	}
 	if v.Image == nil {
 		v.Sel.Image = 0
-		if len(images) > 0 {
-			v.Image = &images[0]
+		for i := range images { // the newest; a start image only while there is nothing else
+			if v.Image == nil || v.Image.Origin == "start" && images[i].Origin != "start" {
+				v.Image = &images[i]
+			}
 		}
 	}
 	v.revisionPage()
@@ -609,6 +629,12 @@ func (s *Server) promptView(v *view) error {
 		last, err := s.st.LastSize(p.ID)
 		if err != nil {
 			return err
+		}
+		if p.Video() {
+			if _, v.Begins, v.Ends, err = s.st.StartImages(p.ID); err != nil {
+				return err
+			}
+			last = cmp.Or(last, videoSize(v.Begins, v.Ends))
 		}
 		v.setSize(last, last)
 	} else {
@@ -632,12 +658,26 @@ func (s *Server) promptView(v *view) error {
 
 // setSize selects a size of the list, "custom" with that size, or the first one when
 // there is none. "" is a choice only for an edit.
+// Lengths are the ones to choose from for a video, in seconds.
+func (v view) Lengths() []int { return []int{2, 3, 4, 5, 6, 7, 8} }
+
+// HasStarts tells whether revision 0 is there, which has the start images.
+func (v view) HasStarts() bool {
+	return v.Current != nil && v.Revisions[len(v.Revisions)-1].Number == 0
+}
+
+func (v *view) setSeconds(n int) {
+	if v.Seconds = n; !slices.Contains(v.Lengths(), n) {
+		v.Seconds = gen.DefaultSeconds
+	}
+}
+
 func (v *view) setSize(size, custom string) {
 	v.CustomSize = ""
 	switch {
 	case slices.Contains(v.Sizes, size) || size == "" && v.Prompt.Edits():
 		v.Size = size
-	case size == "":
+	case size == "" || v.Prompt.Video():
 		v.Size = v.Sizes[0]
 	default:
 		v.Size, v.CustomSize = "custom", custom
@@ -670,7 +710,7 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	// Nothing can be made without a model: choose the first ones, or ask.
-	if r.URL.RawQuery == "" && len(s.cfg().Presets) == 0 {
+	if r.URL.RawQuery == "" && len(s.cfg().PresetsFor(config.Image)) == 0 {
 		http.Redirect(w, r, sel{Settings: setServer}.URL(), http.StatusSeeOther)
 		return
 	}
@@ -838,8 +878,9 @@ var funcs = template.FuncMap{
 		}
 		return t.Local().Format("2 Jan 15:04")
 	},
-	"when": func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
-	"secs": func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },
+	"when":  func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
+	"plays": func(d time.Duration) string { return fmt.Sprintf("%.0f s", d.Seconds()) },
+	"secs":  func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },
 	// made says how a revision came to be: "edit" would pass for an edit of an image.
 	"made": func(source string) string {
 		if m, ok := map[string]string{"edit": "edited", "ai": "by AI", "describe": "described", "copy": "copied"}[source]; ok {

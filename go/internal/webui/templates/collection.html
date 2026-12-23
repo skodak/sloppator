@@ -44,7 +44,7 @@
 {{else if .Collection}}
   <div class="empty"><div>No images yet.<br>
     <button type="button" class="go" hx-get="/collections/{{.Collection.ID}}/source" hx-target="#side" hx-swap="innerHTML">Add images…</button><br>
-    Or add them while you look at a prompt, with {{template "stackicon"}} under its image.</div></div>
+    Or add them while you look at a prompt, with {{template "stackicon"}} beside its image.</div></div>
 {{else}}<div class="empty">This collection is gone.</div>{{end}}
 </div>{{end}}
 

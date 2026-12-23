@@ -14,7 +14,7 @@ func TestUpdate(t *testing.T) {
 	if err != nil || !created || c.Endpoint != DefaultEndpoint || len(c.Presets) != 0 {
 		t.Fatalf("new: %+v %v %v", c, created, err)
 	}
-	if _, err := c.Preset("default"); err == nil || !strings.Contains(err.Error(), "Settings") {
+	if _, err := c.Preset(Image, "default"); err == nil || !strings.Contains(err.Error(), "Settings") {
 		t.Errorf("no models: %v", err)
 	}
 	file := filepath.Join(dir, "config.json")
@@ -33,14 +33,15 @@ func TestUpdate(t *testing.T) {
 		if n.Endpoint != "http://mac:1" {
 			t.Errorf("edits %s, not the file", n.Endpoint)
 		}
-		n.Presets["b"], n.Default, n.Chat.Model, n.APIKey = Preset{Model: "y"}, "b", "chat", ""
+		n.Presets["b"], n.Chat.Model, n.APIKey = Preset{Model: "y"}, "chat", ""
+		n.SetDefault(Image, "b")
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A running server keeps its address; the old config is untouched.
-	if n.Endpoint != "http://mac:1" || n.Web.Listen != "127.0.0.1:77" || n.DefaultName() != "b" || len(c.Presets) != 1 {
+	if n.Endpoint != "http://mac:1" || n.Web.Listen != "127.0.0.1:77" || n.DefaultName(Image) != "b" || len(c.Presets) != 1 {
 		t.Errorf("%+v", n)
 	}
 	f, _, err := Load(dir)
@@ -75,14 +76,14 @@ func TestDefaultName(t *testing.T) {
 	p := Preset{Model: "m"}
 	for want, c := range map[string]*Config{
 		"default": {},
-		"a":       {Presets: map[string]Preset{"b": p, "a": p}, Default: "gone"},
-		"b":       {Presets: map[string]Preset{"b": p, "default": p}, Default: "b"},
+		"a":       {Presets: map[string]Preset{"b": p, "a": p}, Defaults: map[string]string{"image": "gone"}},
+		"b":       {Presets: map[string]Preset{"b": p, "default": p}, Defaults: map[string]string{"image": "b"}},
 	} {
-		if got := c.DefaultName(); got != want {
+		if got := c.DefaultName(Image); got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	}
-	if got := (&Config{Presets: map[string]Preset{"a": p, "default": p}}).DefaultName(); got != "default" {
+	if got := (&Config{Presets: map[string]Preset{"a": p, "default": p}}).DefaultName(Image); got != "default" {
 		t.Errorf("old file: %s", got)
 	}
 }
@@ -117,5 +118,34 @@ func TestClean(t *testing.T) {
 		if got, err := CleanLoRA(in); got != want || (err == nil) != (want != "") {
 			t.Errorf("lora %q: %q %v", in, got, err)
 		}
+	}
+}
+
+// One list for each kind of result, with a default of its own; a preset without "media", and
+// "default" of an older file, are for images.
+func TestPresetKinds(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.json")
+	os.WriteFile(file, []byte(`{"default": "b", "presets": {"a": {"model": "x"}, "b": {"model": "y"},
+		"clip": {"model": "v", "media": "video"}, "song": {"model": "s", "media": "audio"}}}`), 0o600)
+	c, _, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.PresetsFor(Image), " "); got != "a b" || c.DefaultName(Image) != "b" || c.DefaultName(Video) != "clip" {
+		t.Errorf("%q, %q, %q", got, c.DefaultName(Image), c.DefaultName(Video))
+	}
+	if _, err := c.Preset(Image, "clip"); err == nil {
+		t.Error("a video preset for an image")
+	}
+	if c, err = c.Update(func(n *Config) error { n.SetDefault(Audio, "song"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.ReadFile(file)
+	if s := string(out); strings.Contains(s, `"default":`) || !strings.Contains(s, `"media": "video"`) {
+		t.Error(s)
+	}
+	if c, _, err = Load(dir); err != nil || c.Defaults[Image] != "b" || c.Defaults[Audio] != "song" {
+		t.Error(c, err)
 	}
 }

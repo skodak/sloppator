@@ -38,6 +38,18 @@ between columns can be dragged; a double click puts them back.
   **Let's discuss this**, a chat about it under Help. "Describe image" and
   ready requests are in the ⋮ menu beside it. It needs a chat model.
 
+## Videos
+- **Add video prompt** is at the bottom of the prompts. Not there? Download an LTX model in mlx-serve, then **+ Use**
+  beside it in Settings, **LLM API endpoint**.
+- Describe in one paragraph what happens in order, the camera and the sounds. Choose size and length (2 to
+  8 seconds), press **Generate**. It takes a minute or more.
+- To make a picture move: the film icon beside an image or an archive picture, then the folder, or a video prompt you
+  have. Write only what happens from there on.
+- **Start images** at the bottom of the History: **Add image…** for more, **Begin** and **End** under them say which the next
+  video begins and ends with. Both on one: a loop.
+- Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
+  for images. No Ask AI or making it again for videos yet.
+
 ## Looking at images
 - Click: shows it. A second click: big. Esc: back. Arrow keys go through them.
 - + and - change the size of the thumbnails, or zoom in the big picture; 0 fits it.
@@ -76,8 +88,8 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 
 ## Settings
 - **LLM API endpoint**: address of mlx-serve (usually http://127.0.0.1:11234), **Connect**,
-  the chat model, and all image models with **+ Use** to add one.
-- Model presets: a model with its steps, guidance, negative prompt and LoRAs. LoRAs are full
+  the chat model, and all image and video models with **+ Use** to add one.
+- **Image model presets**: a model with its steps, guidance, negative prompt and LoRAs. LoRAs are full
   paths on the Mac with mlx-serve; "On" is always used, "Optional" is switched on when
   wanted. **Duplicate…**, **Make default**, **Delete…** are at the bottom.
 - **General settings**: the list of sizes, one WIDTHxHEIGHT in a line, and the ads.

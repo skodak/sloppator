@@ -313,7 +313,7 @@ func (r *runner) generate(ctx context.Context, job store.Job, sp gen.Spec) (*sto
 	}
 	r.mu.Lock()
 	if r.cur != nil {
-		r.cur.Model = prep.Req.Model
+		r.cur.Model = prep.Model()
 	}
 	r.mu.Unlock()
 	var img *store.Image
@@ -410,6 +410,9 @@ func (r *runner) onProgress(p mlx.Progress) {
 		return
 	}
 	c.Stage, c.Step, c.Total = p.Stage, p.Step, p.Total
+	if strings.EqualFold(p.Stage, "encoding prompt") {
+		c.Step, c.Total = 0, 0 // of a video: it counts to a number it never gets near
+	}
 	c.Loading, c.LoadPct = false, -1 // mlx-serve says itself what it does now
 	if strings.EqualFold(p.Stage, "generating") {
 		c.Stage = "Sloppifying" // other stages (loading a model) say something useful

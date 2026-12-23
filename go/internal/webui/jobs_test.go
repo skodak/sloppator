@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -24,6 +25,7 @@ type fakeMLX struct {
 	t      *testing.T
 	png    []byte
 	reqs   []mlx.ImageRequest
+	films  []mlx.VideoRequest
 	fail   error
 	during func()
 	late   bool // finish even when cancelled (the stop came too late)
@@ -170,7 +172,7 @@ func TestGenerateQueue(t *testing.T) {
 	// Redraw: image-to-image from the PNG, bigger size, strength 0.5, the
 	// stored request referencing the source.
 	body = must(t, c.get("/"+q+"&image="+itoa(src.ID)), 200, `data-seed="7"`, "/dlg/image/"+itoa(src.ID)+"/redraw", "&amp;view=read\"", ">rev1</button>", `src="/img/`+src.UUID+`"`)
-	if strings.Contains(body, "download") {
+	if strings.Contains(strings.ReplaceAll(body, "nodownload", ""), "download") {
 		t.Error("a download button is back")
 	}
 	must(t, c.get("/col/diff"+q+"&view=read&diff="+itoa(src.RevisionID)), 200, "<h2>rev1", `data-view="read"`, "a fox")
@@ -754,4 +756,20 @@ func TestRegenerate(t *testing.T) {
 	if m := byPreset["other"]; len(m.LoRAs) != 2 || m.Model != "flux" {
 		t.Errorf("recorded %+v", m)
 	}
+}
+
+func (f *fakeMLX) GenerateVideo(ctx context.Context, req mlx.VideoRequest, on func(mlx.Progress), frame func(*mlx.Video, int, []byte) error) (*mlx.Video, error) {
+	f.films = append(f.films, req)
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	on(mlx.Progress{Stage: "Generating", Step: 1, Total: 8})
+	v := &mlx.Video{Width: 32, Height: 16, Frames: req.Frames, FPS: 24, Rate: 16000, Channels: 2}
+	for i := range v.Frames {
+		if err := frame(v, i, bytes.Repeat([]byte{byte(i), 90, 40}, v.Width*v.Height)); err != nil {
+			return nil, err
+		}
+	}
+	v.Sound = make([]byte, v.Rate*4*v.Frames/v.FPS/4*4)
+	return v, nil
 }

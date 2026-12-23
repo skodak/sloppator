@@ -90,12 +90,16 @@ func (l liveClient) GenerateImage(ctx context.Context, req mlx.ImageRequest, onP
 	return l.s.mlx().GenerateImage(ctx, req, onProgress)
 }
 
+func (l liveClient) GenerateVideo(ctx context.Context, req mlx.VideoRequest, onProgress func(mlx.Progress), frame func(*mlx.Video, int, []byte) error) (*mlx.Video, error) {
+	return l.s.mlx().GenerateVideo(ctx, req, onProgress, frame)
+}
+
 func (l liveClient) Chat(ctx context.Context, req mlx.ChatRequest, onDelta func(string)) (string, error) {
 	return l.s.mlx().Chat(ctx, req, onDelta)
 }
 
-// mlxClient is what the queue sends jobs to: mlx-serve's image and chat
-// APIs (an *mlx.Client; a fake in tests).
+// mlxClient is what the queue sends jobs to: mlx-serve's image,
+// video and chat APIs (an *mlx.Client; a fake in tests).
 type mlxClient interface {
 	gen.Client
 	ai.Client

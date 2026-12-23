@@ -39,13 +39,16 @@ type presetForm struct {
 	Suggest                   []loraOption // for the fields of its LoRAs
 	Others                    []loraOption // those the server says are not for its model: not suggested
 	Default                   bool
+	Video                     bool   // no settings but the model: LTX has its own
+	Title                     string // what kind of model preset, over its page
+	media                     string // likewise, as in the config; it stays when the form is saved
 	Error                     string
 }
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) presetForm {
-	d := presetForm{Model: p.Model, Negative: p.NegativePrompt, Color: p.Color}
+	d := presetForm{media: p.Media, Model: p.Model, Negative: p.NegativePrompt, Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -59,8 +62,23 @@ func formOf(p config.Preset) presetForm {
 }
 
 func (d *presetForm) fill(c *config.Config, info mlx.Info, online bool) {
-	d.Models = modelOptions(info.Of(mlx.KindImage), d.Model, online)
-	d.Default = d.Old != "" && d.Old == c.DefaultName()
+	makes, kind := c.Presets[d.Old].Makes(), mlx.KindImage
+	switch makes {
+	case config.Image:
+	case config.Video:
+		kind = mlx.KindVideo
+	default:
+		kind = mlx.KindOther
+	}
+	d.Video = makes == config.Video
+	d.Models = modelOptions(info.Of(kind), d.Model, online)
+	d.Default = d.Old != "" && d.Old == c.DefaultName(makes)
+	d.Title = "Model preset"
+	for _, k := range presetKinds {
+		if k.media == makes {
+			d.Title = strings.TrimSuffix(k.title, "s")
+		}
+	}
 	d.Suggest, d.Others = loraOptions(c, info.LoRAs, d.Model, d.Old)
 }
 
@@ -215,8 +233,8 @@ func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPr
 	c := s.cfg()
 	switch {
 	case d.Copy != "":
-		if _, err := c.Preset(d.Copy); err != nil {
-			fail(w, err)
+		if _, ok := c.Presets[d.Copy]; !ok {
+			fail(w, fmt.Errorf("%s is not there any more", d.Copy))
 			return
 		}
 		if d.Name == "" {
@@ -251,6 +269,15 @@ func usedBy(c *config.Config, model string) []string {
 	return names
 }
 
+// makes tells what a new model preset of the model is for, as the config wants it: "" for images.
+func (s *Server) makes(model string) string {
+	info, _, _ := s.lastInfo()
+	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.ID == model && m.Kind == mlx.KindVideo }) {
+		return config.Video
+	}
+	return ""
+}
+
 // handlePresetNew adds one and opens its page; from under the editor it only
 // joins the list there. The name is asked only for a copy, or when the
 // model is in use already.
@@ -261,11 +288,11 @@ func (s *Server) handlePresetNew(w http.ResponseWriter, r *http.Request) {
 	}
 	c := s.cfg()
 	d := newPresetDialog{Model: strings.TrimSpace(r.PostForm.Get("model")), Copy: r.PostForm.Get("copy"), Name: strings.TrimSpace(r.PostForm.Get("name"))}
-	f := presetForm{Model: d.Model}
+	f := presetForm{Model: d.Model, media: s.makes(d.Model)}
 	if d.Copy != "" {
-		p, err := c.Preset(d.Copy)
-		if err != nil {
-			fail(w, err)
+		p, ok := c.Presets[d.Copy]
+		if !ok {
+			fail(w, fmt.Errorf("%s is not there any more", d.Copy))
 			return
 		}
 		f = formOf(p)
@@ -367,7 +394,7 @@ func parseTemperature(s string) (*float64, error) {
 
 // preset reads the form; rows without a path are dropped.
 func (d presetForm) preset() (config.Preset, error) {
-	p := config.Preset{Model: d.Model, NegativePrompt: d.Negative, Color: d.Color}
+	p := config.Preset{Media: d.media, Model: d.Model, NegativePrompt: d.Negative, Color: d.Color}
 	if err := config.CheckName(d.Name); err != nil {
 		return p, err
 	}
@@ -417,6 +444,7 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
 	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Color: f("color")}
+	d.media = s.cfg().Presets[d.Old].Media
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {
@@ -476,15 +504,19 @@ func putPreset(n *config.Config, old, name string, p config.Preset) error {
 			return fmt.Errorf("there is a model preset named %s already", other)
 		}
 	}
-	def := n.DefaultName()
-	if len(n.Presets) == 0 {
-		n.Presets, def = map[string]config.Preset{}, name
+	def := n.DefaultName(p.Makes())
+	if len(n.PresetsFor(p.Makes())) == 0 {
+		def = name
+	}
+	if n.Presets == nil {
+		n.Presets = map[string]config.Preset{}
 	}
 	if old != "" && old == def {
 		def = name
 	}
 	delete(n.Presets, old)
-	n.Presets[name], n.Default = p, def
+	n.Presets[name] = p
+	n.SetDefault(p.Makes(), def)
 	return nil
 }
 
@@ -518,10 +550,12 @@ func (s *Server) handlePresetDelete(w http.ResponseWriter, r *http.Request) {
 			return nil, fmt.Errorf("images are waiting for %s: let them finish or cancel them first", name)
 		}
 		n, err := c.Update(func(n *config.Config) error {
-			if name == n.DefaultName() {
+			makes := n.Presets[name].Makes()
+			def := n.DefaultName(makes)
+			if name == def {
 				return errors.New("this is the default: make another one the default first")
 			}
-			n.Default = n.DefaultName()
+			n.SetDefault(makes, def)
 			delete(n.Presets, name)
 			return nil
 		})

@@ -29,7 +29,13 @@ type LoRA struct {
 	Scale float64 `json:"scale"`
 }
 
-// Image is one generated image's metadata.
+// What is made, in the words of the database.
+const (
+	MediaImage = "image"
+	MediaVideo = "video"
+)
+
+// Image is one generated image's metadata, or a video's.
 type Image struct {
 	ID             int64
 	UUID           string
@@ -51,8 +57,66 @@ type Image struct {
 	GuidanceScale  *float64
 	LoRAs          []LoRA
 	Request        json.RawMessage // exact body sent, minus stream/preview
-	Duration       time.Duration
+	Duration       time.Duration   // of making it
+	Media          string          // MediaImage or MediaVideo
+	Length         time.Duration   // how long a video plays
+	Settings       json.RawMessage // what only some media have, for show; nil = {}
 	Favorite, Seen bool
+}
+
+// Video tells that File is an MP4. Its pictures are the still (StillFile) and the thumbnail.
+func (i Image) Video() bool { return i.Media == MediaVideo }
+
+// PNG is the picture of an image, or the still of a video, relative to the stash.
+func (i Image) PNG() string { return StillFile(i.File) }
+
+// StillFile is the PNG that stands for a file: itself, or the one beside a video.
+func StillFile(file string) string { return strings.TrimSuffix(file, filepath.Ext(file)) + ".png" }
+
+// allFiles are a file and all that is kept beside it.
+func allFiles(file string) []string {
+	out := []string{file, ThumbFile(file)}
+	if still := StillFile(file); still != file {
+		out = append(out, still)
+	}
+	return out
+}
+
+// writeFiles writes a file with what belongs beside it, all or nothing: a PNG, or with mp4 a
+// video and its still.
+func writeFiles(file string, pngData, thumb, mp4 []byte) error {
+	files := []struct {
+		path string
+		data []byte
+	}{{StillFile(file), pngData}, {ThumbFile(file), thumb}, {file, mp4}}
+	if mp4 == nil {
+		files = files[:2]
+	}
+	for _, f := range files {
+		if err := safefile.Write(f.path, f.data); err != nil {
+			removeFiles(file)
+			return err
+		}
+	}
+	return nil
+}
+
+func removeFiles(file string) {
+	for _, f := range allFiles(file) {
+		os.Remove(f)
+	}
+}
+
+// moveFiles renames a file with all beside it. Only the file itself must be there.
+func moveFiles(from, to string) error {
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	dst := allFiles(to)
+	for i, f := range allFiles(from)[1:] {
+		_ = os.Rename(f, dst[i+1])
+	}
+	return nil
 }
 
 // ThumbFile is the thumbnail path for an image file path.
@@ -68,12 +132,23 @@ func promptDir(promptID int64) string { return "prompts/" + strconv.FormatInt(pr
 // transaction: a failed write leaves no row, a failed commit no files. It
 // fills ID, UUID, File and CreatedAt.
 func (s *Store) AddImage(img *Image, pngData []byte) error {
+	return s.add(img, pngData, nil)
+}
+
+// AddVideo does it for a video, an MP4 with nothing about how it was made. still is a PNG
+// of its size that stands for it wherever a picture is shown.
+func (s *Store) AddVideo(img *Image, mp4, still []byte) error {
+	img.Media = MediaVideo
+	return s.add(img, still, mp4)
+}
+
+func (s *Store) add(img *Image, pngData, mp4 []byte) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	undo, err := s.addImage(tx, img, pngData)
+	undo, err := s.addImage(tx, img, pngData, mp4)
 	if err != nil {
 		return err
 	}
@@ -85,8 +160,8 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 }
 
 // addImage does it in the caller's transaction; undo removes the files, for a
-// transaction that fails after all.
-func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), err error) {
+// transaction that fails after all. mp4 is nil for an image.
+func (s *Store) addImage(tx querier, img *Image, pngData, mp4 []byte) (undo func(), err error) {
 	pngData, err = CleanPNG(pngData)
 	if err != nil {
 		return nil, err
@@ -107,6 +182,15 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	}
 	img.UUID = id.String()
 	img.File = promptDir(img.PromptID) + img.UUID + ".png"
+	if img.Media == "" {
+		img.Media = MediaImage
+	}
+	if img.Video() {
+		img.File = promptDir(img.PromptID) + img.UUID + ".mp4"
+	}
+	if img.Settings == nil {
+		img.Settings = json.RawMessage("{}")
+	}
 
 	loras := img.LoRAs
 	if loras == nil {
@@ -124,13 +208,14 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	res, err := tx.Exec(`INSERT INTO drips
 		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 		 preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-		 loras, request, duration_ms, favorite, seen)
-		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson)
+		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.PresetName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
 		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),
-		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
+		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen,
+		img.Media, img.Length.Milliseconds(), string(img.Settings))
 	if err != nil {
 		return nil, err
 	}
@@ -142,21 +227,13 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	}
 
 	abs := filepath.Join(s.Dir, filepath.FromSlash(img.File))
-	absThumb := ThumbFile(abs)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, err
 	}
-	if err := safefile.Write(abs, pngData); err != nil {
+	if err := writeFiles(abs, pngData, thumb, mp4); err != nil {
 		return nil, err
 	}
-	if err := safefile.Write(absThumb, thumb); err != nil {
-		os.Remove(abs)
-		return nil, err
-	}
-	return func() {
-		os.Remove(abs)
-		os.Remove(absThumb)
-	}, nil
+	return func() { removeFiles(abs) }, nil
 }
 
 // makeThumb scales a PNG to fit ThumbSize and encodes it as JPEG.

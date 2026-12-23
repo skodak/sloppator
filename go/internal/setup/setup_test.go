@@ -55,3 +55,34 @@ func TestFree(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// All LTX models are there from the start, but no other video models.
+func TestVideoModels(t *testing.T) {
+	v := func(id string) mlx.Model { return mlx.Model{ID: id, Kind: mlx.KindVideo} }
+	img := mlx.Model{ID: ImageModel, Kind: mlx.KindImage}
+	info := mlx.Info{Models: []mlx.Model{v("dgrauet/ltx-2.3-mlx-q4"), v("ddalcu/LTX-2.5-MLX-Serve-8bit"), v("x/MiniMax-H3"), img, v("ddalcu/LTX-2.5-MLX-Serve-4bit")}}
+	c := Choose(info)
+	if len(c.Presets) != 4 || c.Video != "LTX-Video 2.5 4-bit" || c.Presets[c.Video].Media != config.Video || c.Default != "Qwen-Image 2.1 Turbo 4-bit" {
+		t.Errorf("%+v", c)
+	}
+	info.Models = info.Models[:4]
+	if c := Choose(info); c.Video != "LTX-Video 2.5 8-bit" {
+		t.Errorf("without the 4-bit one: %+v", c)
+	}
+	info.Models = info.Models[:3]
+	if c := Choose(info); len(c.Presets) != 0 {
+		t.Errorf("without an image model: %+v", c)
+	}
+
+	cfg, _, err := config.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Fill(cfg, mlx.Info{Models: []mlx.Model{img, v("a/LTX-9-4bit"), v("ddalcu/LTX-2.5-MLX-Serve-4bit")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PresetsFor(config.Video)) != 2 || got.DefaultName(config.Video) != "LTX-Video 2.5 4-bit" || len(got.PresetsFor(config.Image)) != 1 {
+		t.Errorf("%+v %v", got.Presets, got.Defaults)
+	}
+}

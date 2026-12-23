@@ -233,7 +233,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		var kind string
 		err := s.DB.QueryRow(`SELECT p.folder_id, p.title, p.kind,
 				ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = p.id ORDER BY number DESC LIMIT 1), ''),
-				ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
+				ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.origin = 'start', i.id DESC LIMIT 1), ''),
 				ifnull((SELECT id FROM drips i WHERE i.prompt_revision_id = ? ORDER BY i.id DESC LIMIT 1), 0)
 			FROM prompts p WHERE p.id = ?`, hit.RevisionID, id).Scan(&hit.FolderID, &title, &kind, &latest, &hit.Thumb, &hit.ImageID)
 		if errors.Is(err, sql.ErrNoRows) {

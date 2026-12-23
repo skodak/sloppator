@@ -14,8 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-
-	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // Archive owns pictures: photos of the user's and copies of images, a safety
@@ -36,29 +34,36 @@ type ArchiveSummary struct {
 	Updated string
 }
 
-// ArchiveFile is a picture in an archive.
+// ArchiveFile is a picture or a video in an archive.
 type ArchiveFile struct {
 	ID            int64
 	ArchiveID     int64
 	Position      int
 	UUID          string
-	File          string // archives/<archive id>/<uuid>.png, relative to the stash
+	File          string // archives/<archive id>/<uuid>.png or .mp4 with its still beside it (Image), relative to the stash
 	Name          string // the uploaded file's name, a label only
 	Width, Height int
 	SourceImageID sql.NullInt64 // copied from that image, while it exists
 	CreatedAt     string
+	Media         string        // MediaImage or MediaVideo
+	Length        time.Duration // of a video
 }
+
+func (f ArchiveFile) Video() bool { return f.Media == MediaVideo }
+
+// PNG is the picture, or the still of a video, relative to the stash.
+func (f ArchiveFile) PNG() string { return StillFile(f.File) }
 
 // archivePath is where a file of an archive lives: one folder per archive, so that
 // an archive can be taken from the stash without Sloppator.
-func archivePath(archiveID int64, uuid string) string {
-	return "archives/" + strconv.FormatInt(archiveID, 10) + "/" + uuid + ".png"
+func archivePath(archiveID int64, uuid, ext string) string {
+	return "archives/" + strconv.FormatInt(archiveID, 10) + "/" + uuid + ext
 }
 
 func (f ArchiveFile) Size() string { return strconv.Itoa(f.Width) + "x" + strconv.Itoa(f.Height) }
 
 const archiveCols = `id, folder_id, position, title`
-const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at`
+const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms`
 
 func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 	var a Archive
@@ -71,7 +76,9 @@ func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 
 func scanArchiveFile(r interface{ Scan(...any) error }) (ArchiveFile, error) {
 	var f ArchiveFile
-	err := r.Scan(&f.ID, &f.ArchiveID, &f.Position, &f.UUID, &f.File, &f.Name, &f.Width, &f.Height, &f.SourceImageID, &f.CreatedAt)
+	var ms int64
+	err := r.Scan(&f.ID, &f.ArchiveID, &f.Position, &f.UUID, &f.File, &f.Name, &f.Width, &f.Height, &f.SourceImageID, &f.CreatedAt, &f.Media, &ms)
+	f.Length = time.Duration(ms) * time.Millisecond
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
 	}
@@ -226,6 +233,30 @@ func (s *Store) ArchiveFileByUUID(id string) (ArchiveFile, error) {
 // under a new uuid: a file of its own, also when it is a copy of image from (0 = an
 // upload). name is a label only, which the user may change.
 func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, from int64) (ArchiveFile, error) {
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: MediaImage}, pngData, nil, name, from)
+}
+
+// CopyToArchive stores a copy of an image or video as the archive's last file, under its label.
+func (s *Store) CopyToArchive(archiveID int64, img Image) (ArchiveFile, error) {
+	name, err := s.ImageLabel(img.ID)
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	pngData, err := os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(img.PNG())))
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	var mp4 []byte
+	if img.Video() {
+		if mp4, err = os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(img.File))); err != nil {
+			return ArchiveFile{}, err
+		}
+	}
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: img.Media, Length: img.Length}, pngData, mp4, name, img.ID)
+}
+
+// addArchiveFile takes the media and length from f. mp4 is nil for a picture.
+func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, mp4 []byte, name string, from int64) (ArchiveFile, error) {
 	pngData, err := CleanPNG(pngData)
 	if err != nil {
 		return ArchiveFile{}, err
@@ -243,9 +274,12 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 		return ArchiveFile{}, err
 	}
 	created := time.Now()
-	f := ArchiveFile{ArchiveID: archiveID, UUID: u.String(), Name: strings.TrimSpace(name), Width: c.Width, Height: c.Height,
-		CreatedAt: created.UTC().Format(time.RFC3339Nano)}
-	f.File = archivePath(archiveID, f.UUID)
+	f.ArchiveID, f.UUID, f.Name, f.Width, f.Height = archiveID, u.String(), strings.TrimSpace(name), c.Width, c.Height
+	f.CreatedAt = created.UTC().Format(time.RFC3339Nano)
+	f.File = archivePath(archiveID, f.UUID, ".png")
+	if f.Video() {
+		f.File = archivePath(archiveID, f.UUID, ".mp4")
+	}
 	if from != 0 {
 		f.SourceImageID = sql.NullInt64{Int64: from, Valid: true}
 	}
@@ -253,20 +287,16 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return ArchiveFile{}, err
 	}
-	if err := safefile.Write(abs, pngData); err != nil {
-		return ArchiveFile{}, err
-	}
-	if err := safefile.Write(ThumbFile(abs), thumb); err != nil {
-		os.Remove(abs)
+	if err := writeFiles(abs, pngData, thumb, mp4); err != nil {
 		return ArchiveFile{}, err
 	}
 	err = s.editArchive(archiveID, func(tx querier) error {
 		if err := tx.QueryRow(`SELECT ifnull(max(position), -1) + 1 FROM archive_files WHERE archive_id = ?`, archiveID).Scan(&f.Position); err != nil {
 			return err
 		}
-		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?)`,
-			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt)
+		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms)
+			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?)`,
+			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds())
 		if err != nil {
 			return err
 		}
@@ -276,8 +306,7 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 		return indexSearch(tx, "archivefile", f.ID, f.Name)
 	})
 	if err != nil {
-		os.Remove(abs)
-		os.Remove(ThumbFile(abs))
+		removeFiles(abs)
 		return ArchiveFile{}, err
 	}
 	return f, nil
@@ -380,10 +409,9 @@ func (s *Store) DeleteArchiveFile(id int64) (ArchiveFile, error) {
 		return f, err
 	}
 	abs, park := filepath.Join(s.Dir, filepath.FromSlash(f.File)), s.parked(f.File)
-	if err := os.Rename(abs, park); err != nil {
+	if err := moveFiles(abs, park); err != nil {
 		return f, err
 	}
-	_ = os.Rename(ThumbFile(abs), ThumbFile(park))
 	err = s.editArchive(f.ArchiveID, func(tx querier) error {
 		if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'archivefile' AND ref_id = ?`, id); err != nil {
 			return err
@@ -392,8 +420,7 @@ func (s *Store) DeleteArchiveFile(id int64) (ArchiveFile, error) {
 		return err
 	})
 	if err != nil {
-		_ = os.Rename(park, abs)
-		_ = os.Rename(ThumbFile(park), ThumbFile(abs))
+		_ = moveFiles(park, abs)
 	}
 	return f, err
 }
@@ -402,39 +429,35 @@ func (s *Store) DeleteArchiveFile(id int64) (ArchiveFile, error) {
 func (s *Store) UndoArchiveFile(f ArchiveFile) error {
 	abs, park := filepath.Join(s.Dir, filepath.FromSlash(f.File)), s.parked(f.File)
 	if _, err := os.Stat(park); err != nil {
-		return errors.New("the deleted picture's file is gone; it cannot be restored")
+		return errors.New("the deleted item's file is gone; it cannot be restored")
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return err
 	}
-	if err := os.Rename(park, abs); err != nil {
+	if err := moveFiles(park, abs); err != nil {
 		return err
 	}
-	_ = os.Rename(ThumbFile(park), ThumbFile(abs))
 	err := s.editArchive(f.ArchiveID, func(tx querier) error {
 		if _, err := tx.Exec(`UPDATE archive_files SET position = position + 1 WHERE archive_id = ? AND position >= ?`, f.ArchiveID, f.Position); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?)`,
-			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt)
+		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?)`,
+			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds())
 		if err != nil || f.Name == "" {
 			return err
 		}
 		return indexSearch(tx, "archivefile", f.ID, f.Name)
 	})
 	if err != nil {
-		_ = os.Rename(abs, park)
-		_ = os.Rename(ThumbFile(abs), ThumbFile(park))
+		_ = moveFiles(abs, park)
 	}
 	return err
 }
 
 // ForgetArchiveFile removes a deleted file's parked copy for good.
 func (s *Store) ForgetArchiveFile(f ArchiveFile) {
-	park := s.parked(f.File)
-	os.Remove(park)
-	os.Remove(ThumbFile(park))
+	removeFiles(s.parked(f.File))
 	os.Remove(filepath.Dir(filepath.Join(s.Dir, filepath.FromSlash(f.File)))) // only if empty
 }
 
@@ -453,10 +476,10 @@ type Picture struct {
 }
 
 // LastViewedPictures lists the images and archive files looked at last, and then
-// the newest others. Start images are left out: they are copies.
+// the newest others. Start images are left out: they are copies; and videos.
 func (s *Store) LastViewedPictures(limit int) ([]Picture, error) {
-	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM drips WHERE origin <> 'start'
-		UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at FROM archive_files
+	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM drips WHERE origin <> 'start' AND media = 'image'
+		UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at FROM archive_files WHERE media = 'image'
 		ORDER BY 5 DESC NULLS LAST, 6 DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err

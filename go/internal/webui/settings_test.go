@@ -123,7 +123,7 @@ func TestFirstSetup(t *testing.T) {
 
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.", "Connected: 2 models", `<b>pic <span class="isdef"`, `id="setlist" hx-swap-oob="true"`)
 	must(t, c.get("/?settings=server"), 200, `value="x/chat" selected`)
-	if c := s.cfg(); c.Presets["pic"].Model != "x/pic" || c.Chat.Model != "x/chat" || c.DefaultName() != "pic" || s.mlx().Endpoint != srv.URL {
+	if c := s.cfg(); c.Presets["pic"].Model != "x/pic" || c.Chat.Model != "x/chat" || c.DefaultName(config.Image) != "pic" || s.mlx().Endpoint != srv.URL {
 		t.Errorf("%+v", c)
 	}
 	if body := must(t, c.get("/?settings=server"), 200, "Connected"); strings.Contains(body, "/settings/setup") {
@@ -180,8 +180,8 @@ func TestImageModels(t *testing.T) {
 	}
 	to("other", url.Values{"model": {"y/other"}})
 	to("my+pic", url.Values{"model": {"x/pic"}, "name": {"my pic"}})
-	must(t, c.get("/?preset=my+pic&settings=preset"), 200, "Model preset: my pic", `class="ismissing"`)
-	must(t, c.get("/?preset=other&settings=preset"), 200, "Model preset: other", "y/other (not on the server)")
+	must(t, c.get("/?preset=my+pic&settings=preset"), 200, "Image model preset: my pic", `class="ismissing"`)
+	must(t, c.get("/?preset=other&settings=preset"), 200, "Image model preset: other", "y/other (not on the server)")
 	to("styled", url.Values{"copy": {"other"}, "name": {"styled"}})
 	if g := s.cfg().Presets["styled"]; g.Model != "y/other" {
 		t.Errorf("%+v", g)
@@ -246,7 +246,7 @@ func TestImageModels(t *testing.T) {
 	if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, PresetName: "styled"}}}); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/settings/preset"+q, form("styled", "anime")), 200, "Saved.", "Model preset: anime")
+	must(t, c.act("/settings/preset"+q, form("styled", "anime")), 200, "Saved.", "Image model preset: anime")
 	if fo, pr, n, err := st.PresetUse("anime"); fo != 1 || pr != 1 || n != 1 || err != nil {
 		t.Errorf("renamed: %d %d %d %v", fo, pr, n, err)
 	}
@@ -264,8 +264,8 @@ func TestImageModels(t *testing.T) {
 	}
 	// The default can be renamed too.
 	must(t, c.act("/settings/preset", form("pic", "main")), 200)
-	if s.cfg().DefaultName() != "main" {
-		t.Error(s.cfg().DefaultName())
+	if s.cfg().DefaultName(config.Image) != "main" {
+		t.Error(s.cfg().DefaultName(config.Image))
 	}
 	must(t, c.act("/settings/chat?settings=server", url.Values{"model": {""}}), 200, "Saved.", `id="setstatus" class="setstatus" hx-swap-oob="true"`)
 	if s.cfg().Chat.Model != "" {
@@ -447,5 +447,33 @@ func TestServerLoRAs(t *testing.T) {
 	must(t, c.act("/settings/server", url.Values{"endpoint": {models.URL}}), 200)
 	if body := must(t, c.get("/?settings=server"), 200); strings.Contains(body, "<h3>LoRAs</h3>") {
 		t.Error("LoRAs of a server without a list")
+	}
+}
+
+// Model presets are listed by what they make, empty lists are left out, and only those for
+// images can be chosen for images.
+func TestPresetLists(t *testing.T) {
+	s, st, c := settingsServer(t)
+	f, _ := st.CreateFolder(0, "films")
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			n.Presets = map[string]config.Preset{"pic": {Model: "x/pic"}, "clip": {Model: "x/clip", Media: config.Video}, "reel": {Model: "x/clip", Media: config.Video}}
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body := must(t, c.get("/?settings=preset&preset=reel"), 200, "<h3>Image model presets</h3>", "<h3>Video model presets</h3>", "Video model preset: reel")
+	if strings.Contains(body, "Audio") {
+		t.Error("an empty list is shown")
+	}
+	if body := must(t, c.get("/folders/"+itoa(f.ID)+"/settings"), 200, `value="pic"`); strings.Contains(body, "clip") {
+		t.Error("a video preset for the images of a folder")
+	}
+	// Each list has its default, and a saved one stays what it is.
+	must(t, c.act("/settings/default", url.Values{"name": {"reel"}}), 200)
+	must(t, c.act("/settings/preset", url.Values{"old": {"reel"}, "name": {"film"}, "model": {"x/clip"}, "steps": {"9"}}), 200, "Video model preset: film")
+	if n := s.cfg(); n.DefaultName(config.Video) != "film" || n.DefaultName(config.Image) != "pic" || n.Presets["film"].Media != config.Video {
+		t.Errorf("%+v", n)
 	}
 }

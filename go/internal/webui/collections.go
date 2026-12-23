@@ -218,8 +218,12 @@ func (s *Server) handleCollect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Select the images to add first.", http.StatusBadRequest)
 		return
 	}
+	ids, err := s.withoutVideos(ids)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	var c store.Collection
-	var err error
 	if id != 0 {
 		c, err = s.st.Collection(id)
 	} else {
@@ -379,7 +383,7 @@ func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error
 			return nil, err
 		}
 		for _, p := range ps {
-			if p.Images > 0 {
+			if p.Images > 0 && !p.Video() {
 				prompts[f.ID] = append(prompts[f.ID], sourceChoice{p, in[p.ID], sel{Folder: c.FolderID, Collection: c.ID, From: p.ID}.URL(), p.ID == from})
 				total++
 			}

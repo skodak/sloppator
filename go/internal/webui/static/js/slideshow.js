@@ -37,12 +37,21 @@ function showImage(t) {
   var all = thumbs(), i = all.indexOf(t), img = showEl('img'), src = fullSrc(t);
   show.id = t.dataset.image;
   clearTimeout(show.timer);
+  var v = showEl('video');
+  if (v.getAttribute('src') !== (t.dataset.film || null)) stopFilm();
   showEl('.showcount').textContent = (inHistory() ? all.length - i : i + 1) + ' / ' + all.length;
   showButtons();
   var load = new Image(), id = show.id;
   load.onload = load.onerror = function () {
     if (!showOn() || show.id !== id) return;
     img.src = src;
+    img.hidden = !!t.dataset.film;
+    v.hidden = !img.hidden;
+    if (t.dataset.film && !v.hasAttribute('src')) {
+      v.poster = src;
+      v.src = t.dataset.film;
+      v.play().catch(function () {});
+    }
     showArm();
     var next = thumbs()[showAt() + show.dir];
     if (next) new Image().src = fullSrc(next);
@@ -52,6 +61,16 @@ function showImage(t) {
   };
   load.src = src;
 }
+function stopFilm() {
+  var v = showEl('video');
+  if (!v.hasAttribute('src')) return;
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+}
+document.addEventListener('ended', function (e) {
+  if (e.target === showEl('video') && showOn() && showEl('#showauto').checked && thumbs().length > 1) showStep(show.dir);
+}, true);
 // At the ends there is no further step, except where auto-advance starts over.
 function showButtons() {
   var i = showAt(), n = thumbs().length, auto = showEl('#showauto').checked, h = inHistory();
@@ -71,7 +90,9 @@ function showTurn() {
 }
 function showArm() {
   clearTimeout(show.timer);
-  if (!showOn() || !showEl('#showauto').checked || thumbs().length < 2) return;
+  var auto = showEl('#showauto').checked && thumbs().length > 1, v = showEl('video');
+  v.loop = repeats() && !auto;
+  if (!showOn() || !auto || !v.hidden) return; // a video: when it ends
   show.timer = setTimeout(function () {
     if (document.hidden) { showArm(); return; } // nobody is looking
     showStep(show.dir);
@@ -112,6 +133,7 @@ document.addEventListener('click', function (e) {
   else if (e.target.closest('[data-showdir]')) showTurn();
   else if (e.target.closest('[data-showfull]')) showFull();
   else if (e.target.closest('[data-showclose]')) { document.getElementById('show').close(); return; }
+  else if (e.target.closest('video')) return; // its own controls
   else if (!e.target.closest('.showbar')) { // the picture: its outer quarters step
     var x = e.clientX / window.innerWidth;
     if (x < 0.25) showStep(-1); else if (x > 0.75) showStep(1); else showBar(2500);
@@ -127,7 +149,8 @@ document.addEventListener('change', function (e) {
 });
 document.addEventListener('pointermove', function (e) {
   if (!showOn()) return;
-  if (e.clientY >= window.innerHeight * 0.85) showBar(null); else if (!showEl('.showbox').classList.contains('quiet')) showBar(1000);
+  var y = e.clientY / window.innerHeight; // the bar of a video is at the top
+  if (showEl('video').hidden ? y >= 0.85 : y <= 0.15) showBar(null); else if (!showEl('.showbox').classList.contains('quiet')) showBar(1000);
 });
 // First in line (window, capture), and no key reaches the page underneath.
 window.addEventListener('keydown', function (e) {
@@ -137,7 +160,7 @@ window.addEventListener('keydown', function (e) {
   var num = e.target.id === 'showsecs', act = null;
   if (num) { if (e.key === 'Enter') { e.target.blur(); showEl('.showbox').focus(); } return; }
   if (e.key === ' ' && e.target.closest('button, input')) return; // Space presses a focused control
-  if (e.key === ' ') act = function () { showStep(show.dir); };
+  if (e.key === ' ') act = function () { if (showEl('video').hidden) showStep(show.dir); else playFilm(showEl('video')); };
   else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') act = function () { showStep(1); };
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') act = function () { showStep(-1); };
   else if (e.key === 'Home') act = function () { showImage(thumbs()[0]); };
@@ -154,6 +177,7 @@ document.addEventListener('close', function (e) {
   clearTimeout(show.hide);
   if (document.fullscreenElement) document.exitFullscreen();
   showEl('img').removeAttribute('src');
+  stopFilm();
   var t = thumbs()[showAt()];
   if (!t) return;
   if (t.matches('.ctile')) t.focus({ preventScroll: true });
@@ -168,7 +192,7 @@ function readAs(how) { try { localStorage.setItem('mig.read', how); } catch (_) 
 function openPages(from) {
   var how = '';
   try { how = localStorage.getItem('mig.read'); } catch (_) {}
-  (how === 'scroll' ? openStrip : openShow)(from);
+  (how === 'scroll' && !from.dataset.film ? openStrip : openShow)(from);
 }
 function stripOn() { var d = document.getElementById('scroll'); return !!(d && d.open); }
 function stripEl(sel) { return document.querySelector('#scroll ' + sel); }

@@ -19,7 +19,7 @@ func TestFlagged(t *testing.T) {
 		"draft": {Model: "turbo", Steps: 8, LoRAs: []config.LoRA{{Path: "/a", Scale: 0.7}}, Color: "teal"},
 		"final": {Model: "full", Steps: 40, GuidanceScale: &g, NegativePrompt: "blurry", Color: "purple"},
 	}
-	s.cfg().Default = "draft"
+	s.cfg().SetDefault(config.Image, "draft")
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")

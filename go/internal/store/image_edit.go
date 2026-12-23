@@ -11,7 +11,7 @@ import (
 
 const imageCols = `id, uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 	preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-	loras, request, duration_ms, favorite, seen`
+	loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson`
 
 func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	var (
@@ -20,11 +20,14 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 		loras      string
 		request    string
 		durationMS int64
+		lengthMS   int64
+		settings   string
 		guidance   sql.NullFloat64
 	)
 	err := r.Scan(&img.ID, &img.UUID, &img.PromptID, &img.RevisionID, &img.JobID, &img.Origin, &img.SourceImageID,
 		&created, &img.File, &img.PresetName, &img.Endpoint, &img.Model, &img.Prompt, &img.NegativePrompt,
-		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &request, &durationMS, &img.Favorite, &img.Seen)
+		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &request, &durationMS, &img.Favorite, &img.Seen,
+		&img.Media, &lengthMS, &settings)
 	if errors.Is(err, sql.ErrNoRows) {
 		return img, ErrNotFound
 	}
@@ -38,11 +41,17 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	_ = json.Unmarshal([]byte(loras), &img.LoRAs)
 	img.Request = json.RawMessage(request)
 	img.Duration = time.Duration(durationMS) * time.Millisecond
+	img.Length = time.Duration(lengthMS) * time.Millisecond
+	img.Settings = json.RawMessage(settings)
 	return img, nil
 }
 
 func (s *Store) images(query string, args ...any) ([]Image, error) {
-	rows, err := s.DB.Query(query, args...)
+	return imagesOf(s.DB, query, args...)
+}
+
+func imagesOf(q querier, query string, args ...any) ([]Image, error) {
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -128,11 +137,16 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	if err != nil {
 		return nil, err
 	}
-	if img.Origin == "start" {
-		return nil, ErrStart
+	if img.Origin == "start" { // of an edit; a video can do without
+		var edits bool
+		if err := tx.QueryRow(`SELECT kind = 'edit' FROM prompts WHERE id = ?`, img.PromptID).Scan(&edits); err != nil {
+			return nil, err
+		} else if edits {
+			return nil, ErrStart
+		}
 	}
 	d := &DeletedImage{Image: img}
-	if err := tx.QueryRow(`SELECT ifnull(base_image_id = ?, 0) FROM prompts WHERE id = ?`, id, img.PromptID).Scan(&d.Base); err != nil {
+	if err := tx.QueryRow(`SELECT ifnull(base_drip_id = ?, 0) FROM prompts WHERE id = ?`, id, img.PromptID).Scan(&d.Base); err != nil {
 		return nil, err
 	}
 	if err := tx.QueryRow(`SELECT (SELECT position FROM flags WHERE drip_id = ?)`, id).Scan(&d.Flag); err != nil {
@@ -149,7 +163,7 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	}
 	// The jobs that start from it go too, also the failed ones, which could be
 	// sent again. A running one has the picture already and may finish (AddImage).
-	const its = `json_extract(params, '$.source_drip_id') = ?`
+	const its = `? IN (json_extract(params, '$.source_drip_id'), json_extract(params, '$.last_drip_id'))`
 	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
 		return nil, err
 	}
@@ -164,13 +178,11 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	}
 	abs := filepath.Join(s.Dir, filepath.FromSlash(img.File))
 	park := s.parked(img.File)
-	if err := os.Rename(abs, park); err != nil {
+	if err := moveFiles(abs, park); err != nil {
 		return nil, err
 	}
-	_ = os.Rename(ThumbFile(abs), ThumbFile(park))
 	if err := tx.Commit(); err != nil {
-		_ = os.Rename(park, abs)
-		_ = os.Rename(ThumbFile(park), ThumbFile(abs))
+		_ = moveFiles(park, abs)
 		return nil, err
 	}
 	return d, nil
@@ -195,11 +207,12 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 		loras = []byte("[]")
 	}
 	_, err = tx.Exec(`INSERT INTO drips (`+imageCols+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.ID, img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.PresetName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
-		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
+		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen,
+		img.Media, img.Length.Milliseconds(), string(img.Settings))
 	if err != nil {
 		return err
 	}
@@ -210,8 +223,8 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	}
 	for _, j := range d.Waiting {
 		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
-			VALUES (?, ?, ?, ?, ?, json_set(?, '$.source_drip_id', ?), ?)`,
-			j.GroupID, j.Lane, j.State, j.Position, j.PromptID, string(j.Params), img.ID, j.Created); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			j.GroupID, j.Lane, j.State, j.Position, j.PromptID, string(j.Params), j.Created); err != nil {
 			return err
 		}
 	}
@@ -224,7 +237,7 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 		return err
 	}
 	if d.Base { // unless another one was chosen since
-		if _, err := tx.Exec(`UPDATE prompts SET base_image_id = ? WHERE id = ? AND base_image_id IS NULL`, img.ID, img.PromptID); err != nil {
+		if _, err := tx.Exec(`UPDATE prompts SET base_drip_id = ? WHERE id = ? AND base_drip_id IS NULL`, img.ID, img.PromptID); err != nil {
 			return err
 		}
 	}
@@ -239,13 +252,11 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return err
 	}
-	if err := os.Rename(park, abs); err != nil {
+	if err := moveFiles(park, abs); err != nil {
 		return err
 	}
-	_ = os.Rename(ThumbFile(park), ThumbFile(abs))
 	if err := tx.Commit(); err != nil {
-		_ = os.Rename(abs, park)
-		_ = os.Rename(ThumbFile(abs), ThumbFile(park))
+		_ = moveFiles(abs, park)
 		return err
 	}
 	return nil
@@ -253,9 +264,7 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 
 // ForgetDeleted removes a deleted image's parked files for good.
 func (s *Store) ForgetDeleted(d *DeletedImage) {
-	park := s.parked(d.File)
-	os.Remove(park)
-	os.Remove(ThumbFile(park))
+	removeFiles(s.parked(d.File))
 }
 
 // PurgeUndo removes every parked file (Undo does not survive a restart).

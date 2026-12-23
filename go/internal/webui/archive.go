@@ -181,8 +181,26 @@ func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request)
 	fs := append(s.arcUndo.take(r.FormValue("join")), f)
 	v := s.baseView(r)
 	v.Undo = s.arcUndo.add(fs)
-	v.Dialog = newUndoNotice(len(fs), nil)
+	d := newUndoNotice(len(fs), nil)
+	switch videos := countVideos(fs); videos {
+	case 0:
+		d.What = "picture"
+	case len(fs):
+		d.What = "video"
+	default:
+		d.What = "item"
+	}
+	v.Dialog = d
 	s.render(w, http.StatusOK, "arcdeleted", v)
+}
+
+func countVideos(fs []store.ArchiveFile) (n int) {
+	for _, f := range fs {
+		if f.Video() {
+			n++
+		}
+	}
+	return n
 }
 
 // handleArchiveUndo brings back the deletes of a notice, the last first, so
@@ -207,7 +225,7 @@ func (s *Server) handleArchiveUndo(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK) // empties the toast
 }
 
-// handleArchiveFile serves /arc/<uuid> and /arc/<uuid>.thumb, as handleImageFile.
+// handleArchiveFile serves /arc/<uuid> (the PNG, of a video its still) and /arc/<uuid>.thumb, as handleImageFile.
 // The picture itself is looked at: it goes to the front of Last viewed.
 func (s *Server) handleArchiveFile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("uuid")
@@ -221,7 +239,7 @@ func (s *Server) handleArchiveFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	file := filepath.Join(s.st.Dir, filepath.FromSlash(f.File))
+	file := filepath.Join(s.st.Dir, filepath.FromSlash(f.PNG()))
 	if thumb {
 		file = store.ThumbFile(file)
 	} else {
@@ -255,15 +273,8 @@ func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, store.ErrNotFound) {
 			continue // deleted meanwhile
 		}
-		var data []byte
 		if err == nil {
-			data, err = os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(img.File)))
-		}
-		if err == nil {
-			var name string
-			if name, err = s.st.ImageLabel(img.ID); err == nil {
-				_, err = s.st.AddArchiveFile(a.ID, data, name, img.ID)
-			}
+			_, err = s.st.CopyToArchive(a.ID, img)
 		}
 		if err != nil {
 			s.settle()
@@ -288,6 +299,9 @@ func (s *Server) startFromArchive(promptID, fileID int64) error {
 	if err != nil {
 		return err
 	}
+	if f.Video() {
+		return errors.New("that works only with an image, not with a video")
+	}
 	data, err := os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(f.File)))
 	if err != nil {
 		return err
@@ -296,7 +310,7 @@ func (s *Server) startFromArchive(promptID, fileID int64) error {
 	return err
 }
 
-// handleArchiveFileEditPanel asks for the folder of a new edit of an archive item.
+// handleArchiveFileEditPanel asks for the folder of a new edit of an archive item, or a video of it.
 func (s *Server) handleArchiveFileEditPanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	f, err := s.st.ArchiveFile(id)
@@ -309,10 +323,10 @@ func (s *Server) handleArchiveFileEditPanel(w http.ResponseWriter, r *http.Reque
 		fail(w, err)
 		return
 	}
-	s.movePanel(w, r, moveTo{Edit: "/arc/" + f.UUID + ".thumb", Action: fmt.Sprintf("/archive-files/%d/edit", id)}, a.FolderID)
+	s.movePanel(w, r, moveTo{Edit: "/arc/" + f.UUID + ".thumb", Video: toVideo(r), Field: "file", ID: id, Action: r.URL.Path}, a.FolderID)
 }
 
-// handleArchiveFileEdit makes a new edit of an archive item, last in the folder chosen.
+// handleArchiveFileEdit makes a new edit of an archive item, last in the folder chosen, or a video prompt that begins with it.
 func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -323,7 +337,7 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.st.CreateEditPrompt(formID(r, "folder"))
+	p, err := s.newFrom(r)
 	if err != nil {
 		fail(w, err)
 		return

@@ -73,13 +73,30 @@ func (l LoRA) MarshalJSON() ([]byte, error) {
 // Preset is a model preset: a model with its settings, under a name.
 // Zero values are left out of the request so the model's defaults apply.
 type Preset struct {
-	Model          string   `json:"model"`
+	Model string `json:"model"`
+	// Media is what it makes: Image, Video or Audio; "" = Image. See Makes.
+	Media          string   `json:"media,omitempty"`
 	Steps          int      `json:"steps,omitempty"`
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
 	LoRAs          []LoRA   `json:"loras,omitempty"`
 	// Color marks its images in the history; "" = none. One of Colors.
 	Color string `json:"color,omitempty"`
+}
+
+// What is made, in the words of the database ("media").
+const (
+	Image = "image"
+	Video = "video"
+	Audio = "audio"
+)
+
+// Makes is what the preset is for.
+func (p Preset) Makes() string {
+	if p.Media == "" {
+		return Image
+	}
+	return p.Media
 }
 
 // Used are the LoRAs an image is made with: those not optional, without what is only
@@ -127,10 +144,11 @@ type Config struct {
 	HideAds bool `json:"hide_ads,omitempty"`
 	// Paused: the queue makes no more images until resumed; chat jobs go on.
 	Paused bool `json:"queue_paused,omitempty"`
-	// Default names the model preset used where neither a folder nor a prompt sets
-	// one; see DefaultName.
-	Default string            `json:"default,omitempty"`
-	Presets map[string]Preset `json:"presets"`
+	// Defaults name, for each of Image, Video and Audio, the model preset used where
+	// neither a folder nor a prompt sets one; see DefaultName. Presets of all three are
+	// in one map: a name is there once.
+	Defaults map[string]string `json:"defaults,omitempty"`
+	Presets  map[string]Preset `json:"presets"`
 	// Sizes are the image sizes offered for every model, the first one chosen;
 	// see KeepSizes.
 	Sizes Sizes `json:"sizes,omitempty"`
@@ -212,15 +230,23 @@ func Dir() (string, error) {
 	return filepath.Join(home, ".sloppator"), nil
 }
 
-// parse reads the file. Older ones have the presets under "configs"; Update writes the new name.
+// parse reads the file. Older ones have the presets under "configs" and the default one, for
+// images, under "default"; Update writes the new names.
 func (c *Config) parse(data []byte) error {
-	if err := json.Unmarshal(data, c); err != nil || c.Presets != nil {
+	old := struct {
+		Configs map[string]Preset
+		Default string
+	}{}
+	if err := errors.Join(json.Unmarshal(data, c), json.Unmarshal(data, &old)); err != nil {
 		return err
 	}
-	old := struct{ Configs map[string]Preset }{}
-	err := json.Unmarshal(data, &old)
-	c.Presets = old.Configs
-	return err
+	if c.Presets == nil {
+		c.Presets = old.Configs
+	}
+	if c.Defaults == nil && old.Default != "" {
+		c.SetDefault(Image, old.Default)
+	}
+	return nil
 }
 
 // Load reads config.json in dir. A missing one is written first (created), with just
@@ -366,17 +392,26 @@ func ExpandHome(d string) (string, error) {
 	return filepath.Abs(d)
 }
 
-func (c *Config) Preset(name string) (Preset, error) {
-	p, ok := c.Presets[name]
-	if !ok && len(c.Presets) == 0 {
-		return Preset{}, errors.New("no model preset yet: choose one in Settings")
-	}
-	if !ok {
-		names := make([]string, 0, len(c.Presets))
-		for n := range c.Presets {
+// PresetsFor are the names of those that make media, by name.
+func (c *Config) PresetsFor(media string) []string {
+	var names []string
+	for n, p := range c.Presets {
+		if p.Makes() == media {
 			names = append(names, n)
 		}
-		sort.Strings(names)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// Preset is the one with that name if it makes media.
+func (c *Config) Preset(media, name string) (Preset, error) {
+	p, ok := c.Presets[name]
+	if !ok || p.Makes() != media {
+		names := c.PresetsFor(media)
+		if len(names) == 0 {
+			return Preset{}, errors.New("no model preset yet: choose one in Settings")
+		}
 		return Preset{}, fmt.Errorf("no model preset named %q (there are: %s)", name, strings.Join(names, ", "))
 	}
 	return p, nil

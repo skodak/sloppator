@@ -33,7 +33,7 @@ CREATE TABLE folder_presets (
 ) WITHOUT ROWID;
 
 -- What is made: "media" is 'image', 'video' or 'audio' in all tables that have it. Only
--- images are made for now.
+-- images and videos are made for now.
 
 -- Prompts: ordered items in a folder.
 CREATE TABLE prompts (
@@ -44,7 +44,6 @@ CREATE TABLE prompts (
     media       TEXT    NOT NULL DEFAULT 'image',  -- set when it is made, never changed
     draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest revision
     draft_lyrics   TEXT,                    -- the same for prompt_revisions.lyrics
-    draft_refsjson TEXT CHECK (json_valid(draft_refsjson)),  -- the same for revision_refs: [{role, placeholder, item_uuid, name, media}]
     preset_name TEXT,                       -- NULL = inherit from folders
     -- Pending AI proposal (at most one per prompt), shown as a diff against
     -- proposal_base until accepted (-> new revision) or discarded (-> NULLs).
@@ -57,7 +56,7 @@ CREATE TABLE prompts (
     -- it is made, never changed.
     kind        TEXT    NOT NULL DEFAULT 'generate',
     -- An edit's next image to start from; NULL = its start image.
-    base_image_id INTEGER REFERENCES drips(id) ON DELETE SET NULL
+    base_drip_id INTEGER REFERENCES drips(id) ON DELETE SET NULL
 );
 CREATE INDEX prompts_folder ON prompts(folder_id, position);
 
@@ -66,7 +65,7 @@ CREATE INDEX prompts_folder ON prompts(folder_id, position);
 CREATE TABLE prompt_revisions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
-    number      INTEGER NOT NULL,           -- v1, v2, … per prompt; 0 = the start of an edit: no text, its start image
+    number      INTEGER NOT NULL,           -- v1, v2, … per prompt; 0 = no text, but the start images of an edit (one) or a video
     text        TEXT    NOT NULL,           -- exactly as typed
     lyrics      TEXT    NOT NULL DEFAULT '',-- of music, whose text is the style; exactly as typed
     source      TEXT    NOT NULL,           -- edit | ai | describe | copy
@@ -74,22 +73,8 @@ CREATE TABLE prompt_revisions (
     created_at  TEXT    NOT NULL,
     UNIQUE (prompt_id, number)
 );
--- What a revision refers to: items of archives. As fixed as the text.
-CREATE TABLE revision_refs (
-    revision_id INTEGER NOT NULL REFERENCES prompt_revisions(id) ON DELETE CASCADE,
-    position    INTEGER NOT NULL,
-    role        TEXT    NOT NULL DEFAULT '',-- what for: start image, last frame, audio track, voice…; '' = as the text says
-    placeholder TEXT    NOT NULL DEFAULT '',-- how the text names it, such as <Picture 1>; '' = it does not
-    -- archive_files.uuid, but no foreign key: the item may be deleted (and come back by
-    -- Undo). Name and media are as they were, to tell what is gone.
-    item_uuid   TEXT    NOT NULL,
-    name        TEXT    NOT NULL,
-    media       TEXT    NOT NULL,
-    PRIMARY KEY (revision_id, position)
-) WITHOUT ROWID;
-CREATE INDEX revision_refs_item ON revision_refs(item_uuid);
 
--- Drips: what the models made, images now, later also videos and sounds (media). Each
+-- Drips: what the models made, images and videos, later also sounds (media). Each
 -- belongs to one prompt and to the revision it was made from.
 -- uuid (UUIDv7, time-ordered) names the file and is the drip's public
 -- identity: paste a file name into search to find where it came from.
@@ -103,14 +88,14 @@ CREATE TABLE drips (
     -- 'regenerate' ("Generate image") sends the source drip's stored request again, with
     -- the changes in the job; 'redraw' is image-to-image from
     -- the source drip's PNG. 'edit' changes the source drip as the revision's text says; 'start'
-    -- is the image an edit prompt began with, a copy of the source drip or of a file.
+    -- is an image that an edit or video prompt starts from, a copy of the source drip or of a file.
     origin            TEXT    NOT NULL DEFAULT 'generate',
     source_drip_id   INTEGER REFERENCES drips(id) ON DELETE SET NULL,
     created_at        TEXT    NOT NULL,
-    file              TEXT    NOT NULL,     -- prompts/<prompt_id>/<uuid>.png; thumb = <uuid>.thumb.jpg beside it
+    file              TEXT    NOT NULL,     -- prompts/<prompt_id>/<uuid>.png or .mp4; beside it <uuid>.thumb.jpg, and the still of a video, <uuid>.png
     media             TEXT    NOT NULL DEFAULT 'image',
     length_ms         INTEGER NOT NULL DEFAULT 0,      -- how long it plays
-    settingsjson      TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(settingsjson)),  -- what only some kinds have, for show: frame rate, voice…
+    settingsjson      TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(settingsjson)),  -- what only some kinds have: frame rate, voice…; of a start image of a video what the next ones do with it (store.StartUse)
     -- What was actually sent (resolved, so editing config.json never
     -- rewrites history):
     preset_name       TEXT    NOT NULL,
@@ -123,8 +108,8 @@ CREATE TABLE drips (
     steps             INTEGER NOT NULL DEFAULT 0,      -- 0 = model default
     guidance_scale    REAL,
     loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),  -- [{"path","scale"}]
-    -- The exact JSON body sent to /v1/images/generations (minus stream and
-    -- preview; a base64 "image" is stored as {"drip_id": N}):
+    -- The exact JSON body sent to mlx-serve (minus stream and
+    -- preview; a picture in it is stored as {"drip_id": N}):
     -- the source of truth for making it again. The columns above repeat
     -- parts of it for search and display.
     request           TEXT    NOT NULL CHECK (json_valid(request)),
@@ -164,7 +149,7 @@ CREATE TABLE collection_drips (
 ) WITHOUT ROWID;
 CREATE INDEX collection_drips_drip ON collection_drips(drip_id);
 
--- Archives: photos of the user's and copies of images, owned (unlike a collection,
+-- Archives: photos of the user's and copies of images and videos, owned (unlike a collection,
 -- which links): a safety copy against deleting a prompt by accident, and material
 -- to start edits from. Items of a folder beside its prompts.
 CREATE TABLE archives (
@@ -180,7 +165,7 @@ CREATE TABLE archive_files (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     archive_id      INTEGER NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
     position        INTEGER NOT NULL,       -- the user's order; gaps are fine
-    uuid            TEXT    NOT NULL UNIQUE,  -- UUIDv7: archives/<archive_id>/<uuid>.png and .thumb.jpg
+    uuid            TEXT    NOT NULL UNIQUE,  -- UUIDv7: archives/<archive_id>/<uuid>, with the endings of drips.file
     file            TEXT    NOT NULL,       -- relative to the stash
     name            TEXT    NOT NULL DEFAULT '',  -- a label, which the user may change: the uploaded file's name, or of a copy its prompt and revision
     media           TEXT    NOT NULL DEFAULT 'image',
@@ -194,12 +179,12 @@ CREATE TABLE archive_files (
 CREATE INDEX archive_files_order ON archive_files(archive_id, position);
 CREATE INDEX archive_files_viewed ON archive_files(viewed_at);
 
--- Jobs: the one queue in front of mlx-serve. One image job = one seed.
+-- Jobs: the one queue in front of mlx-serve. One image or video job = one seed.
 CREATE TABLE jobs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     group_id    INTEGER NOT NULL,           -- first job's id of one click on Generate
     lane        TEXT    NOT NULL            -- what it is and where it queues, run in this order:
-                CHECK (lane IN ('chat','priority','background')),  -- chat = AI job; priority/background = image job
+                CHECK (lane IN ('chat','priority','background')),  -- chat = AI job; priority/background = image or video job
     state       TEXT    NOT NULL DEFAULT 'queued'
                 CHECK (state IN ('queued','running','done','failed','cancelled')),
     position    REAL    NOT NULL,           -- order within the lane; REAL so a move is one UPDATE

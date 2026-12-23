@@ -17,7 +17,8 @@ import (
 const (
 	KindImage = "image"
 	KindChat  = "chat"
-	KindOther = "other" // speech, video
+	KindVideo = "video"
+	KindOther = "other" // speech
 )
 
 // Model is one model mlx-serve has on its disk.
@@ -192,6 +193,8 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		switch {
 		case slices.Contains(m.Capabilities, "image"):
 			kind = KindImage
+		case slices.Contains(m.Capabilities, "video"):
+			kind = KindVideo
 		case slices.Contains(m.Capabilities, "chat"):
 			kind = KindChat
 		case len(m.Capabilities) > 0:

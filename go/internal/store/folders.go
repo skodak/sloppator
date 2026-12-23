@@ -318,8 +318,7 @@ func (s *Store) deleteWithImages(listQ string, arg any, del func(querier) error)
 			folders = append(folders, abs)
 			continue
 		}
-		os.Remove(abs)
-		os.Remove(ThumbFile(abs))
+		removeFiles(abs)
 	}
 	for _, f := range folders {
 		os.Remove(f)

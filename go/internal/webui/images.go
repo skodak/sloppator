@@ -14,7 +14,7 @@ import (
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.thumb)?$`)
 
-// handleImageFile serves /img/<uuid> (the PNG) and /img/<uuid>.thumb (the
+// handleImageFile serves /img/<uuid> (the PNG, of a video its still) and /img/<uuid>.thumb (the
 // JPEG thumbnail). Files are immutable: the uuid names one image forever.
 func (s *Server) handleImageFile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("uuid")
@@ -28,12 +28,31 @@ func (s *Server) handleImageFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	file := filepath.Join(s.st.Dir, filepath.FromSlash(img.File))
+	file := filepath.Join(s.st.Dir, filepath.FromSlash(img.PNG()))
 	if thumb {
 		file = store.ThumbFile(file)
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeFile(w, r, file)
+}
+
+// handleVideoFile serves /vid/<uuid>, the MP4 of a prompt or an archive, any part of it, as players ask.
+func (s *Server) handleVideoFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("uuid")
+	img, err := s.st.ImageByUUID(id)
+	file, video := img.File, img.Video()
+	if errors.Is(err, store.ErrNotFound) {
+		var f store.ArchiveFile
+		f, err = s.st.ArchiveFileByUUID(id)
+		file, video = f.File, f.Video()
+	}
+	if err != nil || !video {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Content-Type", "video/mp4")
+	http.ServeFile(w, r, filepath.Join(s.st.Dir, filepath.FromSlash(file)))
 }
 
 func (s *Server) handleImageFavorite(w http.ResponseWriter, r *http.Request) {
@@ -140,10 +159,6 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 			serverError(w, err)
 			return
 		}
-		if img.Origin == "start" {
-			d.Kept++
-			continue
-		}
 		if _, ok := revs[img.RevisionID]; !ok {
 			rev, err := s.st.Revision(img.RevisionID)
 			if err != nil {
@@ -154,6 +169,10 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 			if err != nil {
 				fail(w, err)
 				return
+			}
+			if img.Origin == "start" && p.Edits() {
+				d.Kept++
+				continue
 			}
 			revs[img.RevisionID], titles[img.PromptID] = rev.Number, p.Title
 		}
@@ -231,6 +250,10 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Undo = s.undo.add(ds)
 	}
-	v.Dialog = newUndoNotice(len(ds), ferr)
+	d := newUndoNotice(len(ds), ferr)
+	if len(ds) > 0 && !slices.ContainsFunc(ds, func(d *store.DeletedImage) bool { return !d.Video() }) {
+		d.What = store.MediaVideo
+	}
+	v.Dialog = d
 	s.render(w, http.StatusOK, "deleted", v)
 }

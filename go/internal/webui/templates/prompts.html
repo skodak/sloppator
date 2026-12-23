@@ -1,5 +1,9 @@
 {{define "texticon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3.5h12M2 8h12M2 12.5h7"/></svg>{{end}}
 
+{{define "filmicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M6.6 5.8l3.6 2.2-3.6 2.2z"/></svg>{{end}}
+{{/* On the still of a video: what it is and how long it plays. */}}
+{{define "playmark"}}<i class="playmark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg> {{plays .}}</i>{{end}}
+
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
   <div class="colhead"><span class="fpath">{{with .FolderPath}}{{.}}{{else}}No folder selected{{end}}</span>
     {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Settings, delete…">⋮<template>{{template "folderedit" .Sel.Folder}}</template></button>{{end}}</div>
@@ -18,11 +22,11 @@
       draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
     <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
       {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}</span>{{end}}
-      {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making an image"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} waiting{{else}}Generating{{end}}
+      {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else if $p.Video}}{{template "filmicon"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making it"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} waiting{{else}}Generating{{end}}
       {{- else if $p.Edits}}{{$p.Revisions}} edit{{if ne $p.Revisions 1}}s{{end}}{{else}}{{$p.Revisions}} revision{{if ne $p.Revisions 1}}s{{end}}{{end}}</span></div>
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.DraftText.Valid}} ✎{{end}}</span>
-      <span>{{$p.Images}} img</span></div>
+      <span>{{$p.Images}} {{if $p.Video}}video{{if ne $p.Images 1}}s{{end}}{{else}}img{{end}}</span></div>
   </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}
   </div>{{end}}
 </section>{{end}}

@@ -7,27 +7,32 @@ import (
 	"strings"
 )
 
-// CreateEmptyPrompt appends a prompt with no text yet (no revisions).
+// CreateEmptyPrompt appends a prompt for images with no text yet (no revisions).
 func (s *Store) CreateEmptyPrompt(folderID int64) (Prompt, error) {
+	return s.CreatePromptFor(folderID, MediaImage)
+}
+
+// CreatePromptFor does it for MediaImage or MediaVideo.
+func (s *Store) CreatePromptFor(folderID int64, media string) (Prompt, error) {
 	if _, err := s.Folder(folderID); err != nil {
 		return Prompt{}, err
 	}
-	return createEmptyPrompt(s.DB, folderID)
+	return createEmptyPrompt(s.DB, folderID, media)
 }
 
-func createEmptyPrompt(q querier, folderID int64) (Prompt, error) {
+func createEmptyPrompt(q querier, folderID int64, media string) (Prompt, error) {
 	pos, err := nextPosition(q, folderID)
 	if err != nil {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := q.Exec(`INSERT INTO prompts (folder_id, position, created_at, updated_at) VALUES (?, ?, ?, ?)`,
-		folderID, pos, t, t)
+	res, err := q.Exec(`INSERT INTO prompts (folder_id, position, media, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		folderID, pos, media, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
 	id, err := res.LastInsertId()
-	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate}, err
+	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate, Media: media}, err
 }
 
 // CreatePromptFromChat appends a prompt whose first revision is text, exactly as it is: a code
@@ -41,7 +46,7 @@ func (s *Store) CreatePromptFromChat(folderID int64, text string, messageID int6
 		return Prompt{}, err
 	}
 	defer tx.Rollback()
-	p, err := createEmptyPrompt(tx, folderID)
+	p, err := createEmptyPrompt(tx, folderID, MediaImage)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -209,8 +214,8 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, preset_name, kind, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.PresetName, p.Kind, t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, preset_name, kind, media, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.PresetName, p.Kind, p.Media, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -276,8 +281,8 @@ func (s *Store) PromptFromImage(img Image, preset string) (Prompt, error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, preset_name, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)`, from.FolderID, from.Position, nullString(preset), t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, preset_name, media, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, from.FolderID, from.Position, nullString(preset), from.Media, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}

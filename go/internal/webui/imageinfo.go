@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -108,7 +109,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if err != nil {
 		return d, err
 	}
-	d.Like = !p.Edits() && img.Prompt != ""
+	d.Like = !p.Edits() && !p.Video() && img.Prompt != ""
 	rev, err := s.st.Revision(img.RevisionID)
 	if err != nil {
 		return d, err
@@ -147,6 +148,29 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	add("Model preset", name)
 	compare("Model", img.Model, now.Model)
 	add("Size", orModels(img.Size))
+	if img.Video() {
+		var vi gen.VideoInfo
+		_ = json.Unmarshal(img.Settings, &vi)
+		length := fmt.Sprintf("%.1f s, %d frames a second", img.Length.Seconds(), vi.FPS)
+		if !vi.Sound {
+			length += ", no sound"
+		}
+		add("Length", length)
+		first, last := mlx.VideoImages(img.Request)
+		for _, x := range []struct {
+			label string
+			id    int64
+		}{{"Begins with", first}, {"Ends with", last}} {
+			if x.id == 0 {
+				continue
+			}
+			row, err := s.sourceRow(x.label, x.id, "")
+			if err != nil {
+				return d, err
+			}
+			d.Rows = append(d.Rows, row)
+		}
+	}
 	add("Seed", strconv.FormatInt(img.Seed, 10))
 	compare("Steps", infoSteps(img.Steps), infoSteps(now.Steps))
 	compare("Guidance", infoGuidance(img.GuidanceScale), infoGuidance(now.GuidanceScale))
@@ -189,7 +213,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 }
 
 // infoCompared are the lines worth comparing between two images.
-var infoCompared = []string{"Model preset", "Model", "Size", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
+var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
 
 // compareInfo fills in Shown: what the image on the stage has where it differs.
 func compareInfo(d, shown *infoDialog) {

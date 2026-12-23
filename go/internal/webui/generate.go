@@ -18,12 +18,12 @@ import (
 )
 
 // queued tells the page what was queued: a toast, and the queue topic.
-func (s *Server) queued(w http.ResponseWriter, n int, lane string) {
+func (s *Server) queued(w http.ResponseWriter, n int, media, lane string) {
 	s.poke()
 	s.hub.notify(event{Topic: evQueue})
-	what := "1 image"
+	what := "1 " + media
 	if n != 1 {
-		what = strconv.Itoa(n) + " images"
+		what = strconv.Itoa(n) + " " + media + "s"
 	}
 	if lane == store.LaneBackground {
 		what += " in the background"
@@ -46,7 +46,7 @@ func (s *Server) effectivePreset(p store.Prompt) (string, error) {
 	}
 	name, err := s.st.InheritedPreset(p.ID)
 	if name == "" {
-		name = s.cfg().DefaultName()
+		name = s.cfg().DefaultName(p.Media)
 	}
 	return name, err
 }
@@ -177,7 +177,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	preset, err := s.cfg().Preset(presetName)
+	preset, err := s.cfg().Preset(p.Media, presetName)
 	if err != nil {
 		fail(w, err)
 		return
@@ -191,6 +191,29 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := gen.Spec{PresetName: presetName, Override: over, Size: size}
+	if p.Video() {
+		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
+			spec.Seconds = gen.DefaultSeconds
+		}
+		_, first, last, err := s.st.StartImages(id)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if first != nil {
+			spec.SourceImageID = first.ID
+		}
+		if last != nil {
+			spec.LastImageID = last.ID
+		}
+		if size == "" {
+			spec.Size = videoSize(first, last)
+		}
+		if err := gen.CheckVideo(spec.Size, spec.Seconds); err != nil {
+			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+			return
+		}
+	}
 	if p.Edits() {
 		base, err := s.st.BaseImage(p)
 		if errors.Is(err, store.ErrNotFound) {
@@ -235,7 +258,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	s.queued(w, len(jobs), lane)
+	s.queued(w, len(jobs), p.Media, lane)
 	if r.PostForm.Get("dropai") == "1" { // generated instead of the answer beside it
 		if err := s.dropAI(w, id, store.AskOwn, "Answer discarded."); err != nil {
 			serverError(w, err)
@@ -249,6 +272,17 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		triggerAlso(w, "mig:await", map[string]int64{"job": ids[0]})
 	}
 	s.section("edstatus")(w, r)
+}
+
+// videoSize fits the image a video begins with, else the one it ends with.
+func videoSize(first, last *store.Image) string {
+	if first == nil {
+		first = last
+	}
+	if first == nil {
+		return gen.VideoSizes[0]
+	}
+	return gen.VideoSizeLike(first.Size)
 }
 
 // noOtherImages tells whether no image but that of job id is waiting or being made.

@@ -17,7 +17,7 @@
 {{define "archivehead"}}<div class="chead arcadd" data-upload="/archives/{{.Archive.ID}}/files" data-multi>
   <button type="button" class="go" data-read title="One picture at a time, from the first; Space goes on, Esc ends">Read</button>
   <label class="aifile"><span class="big">🖼️</span>
-    <span><b>Drop photos here</b> <small>or click to choose, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata.</small></span>
+    <span><b>Drop images here</b> <small>or click to choose, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata. Videos come from their prompts, with “Copy to archive”.</small></span>
     <input type="file" accept="image/*" multiple data-aifile hidden></label>
   <input type="range" class="tilesize" data-tiles="#archive .ctiles" data-size="tile" data-least="140" aria-label="Picture size" title="Picture size (+ and -)">
 </div>{{end}}
@@ -25,35 +25,36 @@
 {{define "archive"}}<div id="archive" class="cpage" hx-get="/col/archive" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>
 {{if .ArchiveFiles}}
   <div class="ctiles">
-  {{range $i, $f := .ArchiveFiles}}<div class="ctile" id="arc-{{.ID}}" tabindex="0" draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}" data-file="{{.ID}}" aria-label="Picture {{inc $i}}" title="{{with .Name}}{{.}}, {{end}}{{.Size}}{{if .SourceImageID.Valid}}, copy of image #{{.SourceImageID.Int64}}{{end}}">
-    <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false" width="{{.Width}}" height="{{.Height}}">
+  {{range $i, $f := .ArchiveFiles}}<div class="ctile" id="arc-{{.ID}}" tabindex="0" draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}" data-file="{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{end}} aria-label="{{if .Video}}Video{{else}}Picture{{end}} {{inc $i}}" title="{{with .Name}}{{.}}, {{end}}{{.Size}}{{if .SourceImageID.Valid}}, copy of {{.Media}} #{{.SourceImageID.Int64}}{{end}}">
+    <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false" width="{{.Width}}" height="{{.Height}}">{{if .Video}}{{template "playmark" .Length}}{{end}}
     <span class="cnum">{{inc $i}}</span>
     <div class="cbar">
       <button type="button" class="aname" data-name="{{.Name}}" title="{{with .Name}}{{.}}: {{end}}click to rename. Only a label: the file keeps using its internal name.">{{with .Name}}{{.}}{{else}}<i>no name</i>{{end}}</button>
-      <button type="button" class="aedit" hx-get="/archive-files/{{.ID}}/edit" hx-target="#side" hx-swap="innerHTML" title="Edit this picture in a new prompt…" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>
-      <button type="button" class="cdel" hx-get="/dlg/archive-file/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this picture… (Delete key)" aria-label="Delete this picture">×</button>
+      {{if not .Video}}<button type="button" class="aedit" hx-get="/archive-files/{{.ID}}/edit" hx-target="#side" hx-swap="innerHTML" title="Edit this picture in a new prompt…" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>{{if $.CanVideo}}
+      <button type="button" class="aedit" hx-get="/archive-files/{{.ID}}/video" hx-target="#side" hx-swap="innerHTML" title="Make a video from this picture…" aria-label="Make a video from this picture">{{template "ico-film"}}</button>{{end}}{{end}}
+      <button type="button" class="cdel" hx-get="/dlg/archive-file/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this {{if .Video}}video{{else}}picture{{end}}… (Delete key)" aria-label="Delete this {{if .Video}}video{{else}}picture{{end}}">×</button>
     </div>
   </div>{{end}}
   </div>
 {{else if .Archive}}
-  <div class="empty">No pictures yet. Drop photos above, or copy images here with {{template "boxicon"}} beside a picture.</div>
+  <div class="empty"><p>Nothing here yet. Drop images above, or copy images and videos here with {{template "boxicon"}} beside them.</p></div>
 {{else}}<div class="empty">This archive is gone.</div>{{end}}
 </div>{{end}}
 
-{{define "arcdeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Picture deleted.{{else}}{{.Deleted}} pictures deleted.{{end}}{{end}}
+{{define "arcdeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}{{if eq .What "video"}}Video{{else}}Picture{{end}} deleted.{{else}}{{.Deleted}} {{.What}}s deleted.{{end}}{{end}}
 <button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="archive">Undo</button><button type="button" class="tclose" hx-post="/archive-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}
 
 {{define "arcfiledelete"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML">
-  <h2>Delete this picture?</h2>
+  <h2>Delete this {{if .Video}}video{{else}}picture{{end}}?</h2>
   <div class="delone"><img src="/arc/{{.UUID}}.thumb" alt=""><div>
     {{with .Name}}<div><b>{{.}}</b></div>{{end}}
-    <div>{{.Size}}{{if .SourceImageID.Valid}}, copy of image #{{.SourceImageID.Int64}}{{end}}</div>
+    <div>{{.Size}}{{if .SourceImageID.Valid}}, copy of {{.Media}} #{{.SourceImageID.Int64}}{{end}}</div>
     <div>in the archive {{.In}}</div></div></div>
   <p>The notice that follows has Undo, for the 15 seconds it shows.</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
-    <button class="danger" autofocus>Delete picture</button>
+    <button class="danger" autofocus>Delete {{if .Video}}video{{else}}picture{{end}}</button>
   </div>
 </form>
 {{end}}{{end}}
@@ -61,7 +62,7 @@
 {{define "archivedelete"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/archives/{{.ID}}/delete" hx-swap="none">
   <h2>Delete archive {{.Name}}?</h2>
-  <p>{{if .Files}}This deletes its {{.Files}} picture{{if ne .Files 1}}s{{end}}, the files too, with no undo. Images they were copied from stay with their prompts.{{else}}It is empty.{{end}}</p>
+  <p>{{if .Files}}This deletes its {{.Files}} item{{if ne .Files 1}}s{{end}}, the files too, with no undo. What they were copied from stays with its prompt.{{else}}It is empty.{{end}}</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <button class="danger">Delete archive</button>

@@ -28,7 +28,7 @@ func TestArchivePages(t *testing.T) {
 	a := itoa(arcs[0].ID)
 	must(t, c.act("/archives/"+a, url.Values{"title": {"Kitchen"}}), 204)
 	must(t, c.get("/?folder="+itoa(f.ID)), 200, `data-kind="archive"`, "Kitchen", "0 items", "Add archive")
-	must(t, c.get("/?folder="+itoa(f.ID)+"&archive="+a), 200, `data-upload="/archives/`+a+`/files" data-multi`, "No pictures yet")
+	must(t, c.get("/?folder="+itoa(f.ID)+"&archive="+a), 200, `data-upload="/archives/`+a+`/files" data-multi`, "Nothing here yet")
 
 	// Uploads, one per request; not an image is refused.
 	must(t, c.sendFile("/archives/"+a+"/files", "x.txt", []byte("hello")), 400, "not an image")
@@ -133,7 +133,7 @@ func TestArchivePages(t *testing.T) {
 	if n, _ := st.ArchiveFiles(arcs[0].ID); len(n) != 3 {
 		t.Errorf("copies gone with the prompt: %d", len(n))
 	}
-	must(t, c.get("/dlg/archive/"+a+"/delete"), 200, "Delete archive Kitchen?", "its 3 pictures")
+	must(t, c.get("/dlg/archive/"+a+"/delete"), 200, "Delete archive Kitchen?", "its 3 items")
 	must(t, c.get("/dlg/folder/"+itoa(f.ID)+"/delete"), 200, "2 archives with 4 pictures")
 	must(t, c.act("/archives/"+a+"/delete", nil), 204)
 	if _, err := st.Archive(arcs[0].ID); err != store.ErrNotFound {

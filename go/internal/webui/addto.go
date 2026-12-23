@@ -28,6 +28,18 @@ type addTo struct {
 // Archive tells the words apart: archives get copies.
 func (d addTo) Archive() bool { return d.Kind == "archive" }
 
+// Word is what they are: "image", "video", or "item" for both.
+func (d addTo) Word() string {
+	word := ""
+	for _, img := range d.Images {
+		if word != "" && word != img.Media {
+			return "item"
+		}
+		word = img.Media
+	}
+	return cmp.Or(word, store.MediaImage)
+}
+
 type addChoice struct {
 	ID, Folder int64
 	Kind       string
@@ -71,6 +83,25 @@ func (s *Server) handleArchiveCopyPanel(w http.ResponseWriter, r *http.Request) 
 	s.addPanel(w, r, "archive", to)
 }
 
+var errOnlyVideos = errors.New("collections are for images, not videos")
+
+// withoutVideos leaves them out, as collections do not take them.
+func (s *Server) withoutVideos(ids []int64) (out []int64, err error) {
+	for _, id := range ids {
+		img, err := s.st.Image(id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+		if !img.Video() {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errOnlyVideos
+	}
+	return out, nil
+}
+
 // addPanel shows the images of the request (id, or all flagged ones) and where they can go.
 func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, to []addChoice) {
 	d := addTo{Kind: kind, Flagged: r.FormValue("flagged") == "1"}
@@ -100,6 +131,14 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 			fail(w, store.ErrNotFound)
 			return
 		}
+	}
+	had := len(d.Images)
+	if !d.Archive() {
+		d.Images = slices.DeleteFunc(d.Images, store.Image.Video)
+	}
+	if had > 0 && len(d.Images) == 0 {
+		fail(w, errOnlyVideos)
+		return
 	}
 	if len(d.Images) > 0 {
 		p, err := s.st.Prompt(d.Images[0].PromptID)
@@ -159,13 +198,38 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 // moveTo puts a prompt, collection or archive last into another folder, or a new edit
 // of an image into any.
 type moveTo struct {
-	Edit       string // URL of the image to edit; else it is a move
+	Edit       string        // URL of the image to edit; else it is a move
+	Video      bool          // not to edit, but to begin a video with
+	Prompts    []videoPrompt // then also to add to one of these
+	Field      string        // that takes ID in POST /prompts/{id}/start
+	ID         int64
 	Kind, Name string
 	Action     string
 	Folders    []folderRow // Selected: where it is now
 }
 
+// videoPrompt is one of the video prompts changed last.
+type videoPrompt struct {
+	store.PromptSummary
+	Path string
+}
+
 func (s *Server) movePanel(w http.ResponseWriter, r *http.Request, d moveTo, folder int64) {
+	if d.Video {
+		ps, err := s.st.LastVideoPrompts(lastChoices)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		for _, p := range ps {
+			path, err := s.st.FolderPath(p.FolderID)
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			d.Prompts = append(d.Prompts, videoPrompt{p, path})
+		}
+	}
 	all, err := s.st.AllFolders()
 	if err != nil {
 		serverError(w, err)

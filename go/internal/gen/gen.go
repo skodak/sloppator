@@ -35,6 +35,7 @@ const (
 
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: RevisionID, PresetName, Override, Size, Seed;
+//   - generate a video: the same, Seconds, and SourceImageID, the image it begins with, and LastImageID (0 = none);
 //   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
 //   - Regenerate: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
 //     PresetName (none = as in the stored request). The UI calls it "Generate image";
@@ -47,7 +48,9 @@ type Spec struct {
 	Override      *Override `json:"override,omitempty"`
 	Size          string    `json:"size,omitempty"`
 	Seed          *int64    `json:"seed,omitempty"`
+	Seconds       int       `json:"seconds,omitempty"` // of a video
 	SourceImageID int64     `json:"source_drip_id,omitempty"`
+	LastImageID   int64     `json:"last_drip_id,omitempty"` // of a video: the image it ends with
 	Strength      *float64  `json:"strength,omitempty"`
 	// LoRAs are all LoRAs of a Regenerate in their order, with their strengths; with
 	// NoLoRAs none at all. Else those of the image.
@@ -77,8 +80,13 @@ func RandomSeed() int64 {
 // to save it under.
 type Job struct {
 	Req   mlx.ImageRequest
-	Image store.Image // without ID/UUID/File; filled by Run
+	Video *mlx.VideoRequest // instead of Req, for a video
+	last  int64             // the image it ends with
+	Image store.Image       // without ID/UUID/File; filled by Run
 }
+
+// Model is the one it runs on.
+func (j *Job) Model() string { return j.Image.Model }
 
 // Prepare resolves a spec against today's config (generate) or the source
 // image's stored request (Regenerate, Redraw). Nothing is sent.
@@ -97,7 +105,14 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	if err != nil {
 		return nil, fmt.Errorf("prompt revision: %w", err)
 	}
-	preset, err := cfg.Preset(sp.PresetName)
+	p, err := st.Prompt(v.PromptID)
+	if err != nil {
+		return nil, err
+	}
+	if p.Video() {
+		return prepareVideo(cfg, st, sp, v)
+	}
+	preset, err := cfg.Preset(config.Image, sp.PresetName)
 	if err != nil {
 		return nil, err
 	}
@@ -105,10 +120,6 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		return nil, err
 	}
 	size := sp.Size
-	p, err := st.Prompt(v.PromptID)
-	if err != nil {
-		return nil, err
-	}
 	if p.Edits() != (sp.Origin == Edit) {
 		return nil, errors.New("this text does not fit: it describes an image or says how to change one")
 	}
@@ -191,6 +202,9 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	if err != nil {
 		return nil, fmt.Errorf("source image: %w", err)
 	}
+	if src.Video() {
+		return nil, errors.New("a video cannot be made again yet: generate it from its text")
+	}
 	// An edit's text does not describe the picture: it is only made again as it was,
 	// the same change of the same image, with its own model.
 	again := src.Origin == Edit && sp.Origin == Regenerate && sp.PresetName == ""
@@ -233,7 +247,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 		}
 		if sp.PresetName != "" { // made again with another model preset: its model, and its
 			// settings unless others are given; the image's text, seed and size
-			p, err := cfg.Preset(sp.PresetName)
+			p, err := cfg.Preset(config.Image, sp.PresetName)
 			if err != nil {
 				return nil, err
 			}
@@ -267,7 +281,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	img.Endpoint = cfg.Endpoint
 	j := &Job{Req: req, Image: img}
 	if sp.Origin == Redraw && sp.PresetName != "" {
-		preset, err := cfg.Preset(sp.PresetName)
+		preset, err := cfg.Preset(config.Image, sp.PresetName)
 		if err != nil {
 			return nil, err
 		}
@@ -293,15 +307,19 @@ func pngBase64(st *store.Store, imageID int64) (string, error) {
 	return base64.StdEncoding.EncodeToString(b), nil
 }
 
-// Client sends image requests; *mlx.Client is the real one.
+// Client sends the requests; *mlx.Client is the real one.
 type Client interface {
 	GenerateImage(ctx context.Context, req mlx.ImageRequest, onProgress func(mlx.Progress)) ([]byte, error)
+	GenerateVideo(ctx context.Context, req mlx.VideoRequest, onProgress func(mlx.Progress), frame func(v *mlx.Video, n int, rgb []byte) error) (*mlx.Video, error)
 }
 
 // Run sends the request, streaming progress (with previews when preview is
 // set), and records the image. jobID links the image to its queue job (0 =
 // none).
 func (j *Job) Run(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
+	if j.Video != nil {
+		return j.runVideo(ctx, client, st, jobID, preview, onProgress)
+	}
 	req := j.Req
 	if preview {
 		req.Preview, req.PreviewMaxSide = true, 256

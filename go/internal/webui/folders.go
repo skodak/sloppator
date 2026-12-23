@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -52,7 +53,7 @@ func (s *Server) folderSettings(w http.ResponseWriter, r *http.Request, d folder
 		d.Inherited, d.From = f.PresetName.String, f.Name
 	}
 	if d.Inherited == "" {
-		d.Inherited, d.From = s.cfg().DefaultName(), ""
+		d.Inherited, d.From = s.cfg().DefaultName(config.Image), ""
 	}
 	v := s.baseView(r)
 	v.Dialog = d

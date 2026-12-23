@@ -27,7 +27,7 @@ const DefaultEndpoint = "http://127.0.0.1:11234"
 func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if c.path == "" { // tests: nothing on disk
 		n := *c
-		n.Presets = maps.Clone(c.Presets)
+		n.Presets, n.Defaults = maps.Clone(c.Presets), maps.Clone(c.Defaults)
 		if err := edit(&n); err != nil {
 			return nil, err
 		}
@@ -49,7 +49,8 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if err := errors.Join(n.parse(data), json.Unmarshal(data, &raw)); err != nil {
 		return nil, fmt.Errorf("%s: %w", c.path, err)
 	}
-	delete(raw, "configs") // the old name of the presets
+	delete(raw, "configs") // the old names, see parse
+	delete(raw, "default")
 	n.fillEndpoint()
 	was := n.Web
 	if err := edit(n); err != nil {
@@ -76,7 +77,7 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 		set("hide_builtin_requests", true, !n.HideBuiltin),
 		set("hide_ads", true, !n.HideAds),
 		set("queue_paused", true, !n.Paused),
-		set("default", n.Default, n.Default == ""),
+		set("defaults", n.Defaults, len(n.Defaults) == 0),
 		set("sizes", n.Sizes, len(n.Sizes) == 0),
 		set("presets", n.Presets, len(n.Presets) == 0),
 	); err != nil {
@@ -109,16 +110,25 @@ func (c *Config) fillEndpoint() {
 	}
 }
 
-// DefaultName is the model preset used where nothing else is set: the chosen
+// DefaultName is the model preset for media where nothing else is set: the chosen
 // one, else "default", as older files have it, else the first by name.
-func (c *Config) DefaultName() string {
-	if _, ok := c.Presets[c.Default]; ok {
-		return c.Default
+func (c *Config) DefaultName(media string) string {
+	names := c.PresetsFor(media)
+	if name := c.Defaults[media]; slices.Contains(names, name) {
+		return name
 	}
-	if _, ok := c.Presets["default"]; !ok && len(c.Presets) > 0 {
-		return slices.Min(slices.Collect(maps.Keys(c.Presets)))
+	if len(names) > 0 && !slices.Contains(names, "default") {
+		return names[0]
 	}
 	return "default"
+}
+
+// SetDefault chooses the default for media.
+func (c *Config) SetDefault(media, name string) {
+	if c.Defaults == nil {
+		c.Defaults = map[string]string{}
+	}
+	c.Defaults[media] = name
 }
 
 // CleanEndpoint completes a typed address: "mac.local" is enough.

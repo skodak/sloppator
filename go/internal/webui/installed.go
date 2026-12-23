@@ -30,7 +30,12 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 		p := c.Presets[name]
 		used[p.Model] = true
 		var x []string
-		if name == c.Default {
+		if p.Makes() == config.Video {
+			x = append(x, "for video")
+		} else if p.Makes() != config.Image {
+			x = append(x, "for "+p.Makes()+", which Sloppator cannot make yet")
+		}
+		if name == c.DefaultName(p.Makes()) {
 			x = append(x, "the default")
 		}
 		x = append(x, "model "+p.Model)
@@ -73,7 +78,7 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 		var x []string
 		for _, m := range info.Of(kind) {
 			switch {
-			case kind == mlx.KindImage && used[m.ID]:
+			case kind != mlx.KindChat && used[m.ID]:
 			case kind == mlx.KindChat && m.ID == c.Chat.Model:
 				x = append(x, "- "+named(m)+", the one in use")
 			default:
@@ -86,6 +91,9 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 		line("\n%s:\n%s", head, strings.Join(x, "\n"))
 	}
 	list("Other image models on the server, without a model preset", mlx.KindImage)
+	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.Kind == mlx.KindVideo }) {
+		list("Other video models on the server, without a model preset", mlx.KindVideo)
+	}
 	list("Chat models on the server", mlx.KindChat)
 	if !info.Named {
 		line("\nThe server does not list its LoRAs: there may be more files than those in the model presets.")

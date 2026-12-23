@@ -163,6 +163,18 @@ func (s *Store) LastSize(promptID int64) (size string, err error) {
 	return size, err
 }
 
+// LastSeconds is the length chosen last for a video of the prompt; 0 = none yet.
+func (s *Store) LastSeconds(promptID int64) (n int, err error) {
+	err = s.DB.QueryRow(`SELECT n FROM (
+			SELECT created_at, json_extract(params, '$.seconds') AS n FROM jobs WHERE prompt_id = ?1 AND lane <> 'chat'
+			UNION ALL SELECT created_at, (length_ms + 500) / 1000 FROM drips WHERE prompt_id = ?1 AND job_id IS NULL)
+		WHERE n > 0 ORDER BY created_at DESC LIMIT 1`, promptID).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return n, err
+}
+
 // StartJob marks a queued job running. ok is false if it is no longer
 // queued (cancelled meanwhile).
 func (s *Store) StartJob(id int64) (ok bool, err error) {

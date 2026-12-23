@@ -32,7 +32,7 @@
 
 {{define "imagesdialog"}}{{with .Dialog}}{{$n := len .Images}}
 <form class="dlgform" hx-post="/images/delete?{{$.Sel.Query}}" hx-target="#toast" hx-swap="innerHTML">
-  <h2>Delete {{if eq $n 1}}this image{{else}}{{$n}} images{{end}}?</h2>
+  <h2>Delete {{if eq $n 1}}this {{(index .Images 0).Media}}{{else}}{{$n}} images{{end}}?</h2>
   {{/* Seed, prompt revision, model and size: enough to make it again. */}}
   {{if eq $n 1}}{{range .Images}}<div class="delone"><img src="/img/{{.UUID}}.thumb" alt=""><div>
     <div class="delseed">seed <b>{{.Seed}}</b></div>
@@ -52,7 +52,7 @@
 </form>
 {{end}}{{end}}
 
-{{define "deleted"}}{{with .Dialog}}{{if .Deleted}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Image deleted.{{else}}{{.Deleted}} images deleted.{{end}}
+{{define "deleted"}}{{with .Dialog}}{{if .Deleted}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}{{if eq .What "video"}}Video{{else}}Image{{end}} deleted.{{else}}{{.Deleted}} {{.What}}s deleted.{{end}}
 <button type="button" hx-post="/undo/{{$.Undo}}" data-join="{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button><button type="button" class="tclose" hx-post="/undo/{{$.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
 
 {{define "modelsraw"}}{{with .Dialog}}

@@ -230,7 +230,7 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 		} else {
 			var im store.Image
 			if im, err = r.s.st.Image(sp.ImageID); err == nil {
-				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(im.File)))
+				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(im.PNG())))
 			}
 		}
 		if err == nil {

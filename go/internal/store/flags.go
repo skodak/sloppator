@@ -172,7 +172,7 @@ func (s *Store) FlagAgain(ids []int64) error {
 // MakeFlaggedAgain queues the flagged images made from a description, in their
 // order at the end of the background lane, to be made again with the model preset
 // preset, and with unflag takes their flags away. Flagged edits are left out: their
-// text does not describe the picture.
+// text does not describe the picture. So are videos.
 func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error) {
 	if preset == "" {
 		return 0, errors.New("choose a model preset")
@@ -183,7 +183,7 @@ func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error
 	}
 	defer tx.Rollback()
 	ids, err := idList(tx, `SELECT f.drip_id FROM flags f JOIN drips i ON i.id = f.drip_id
-		WHERE i.origin NOT IN ('edit', 'start') ORDER BY f.position, f.drip_id`)
+		WHERE i.origin NOT IN ('edit', 'start') AND i.media = 'image' ORDER BY f.position, f.drip_id`)
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}

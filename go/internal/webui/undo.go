@@ -97,11 +97,12 @@ type undoNotice struct {
 	Thumbs  []int // indexes of the thumbnails shown
 	More    int
 	Err     error
+	What    string // "image" or "video"
 }
 
 func newUndoNotice(n int, err error) undoNotice {
 	shown := min(n, maxUndoThumbs)
-	return undoNotice{Deleted: n, Thumbs: make([]int, shown), More: n - shown, Err: err}
+	return undoNotice{Deleted: n, Thumbs: make([]int, shown), More: n - shown, Err: err, What: "image"}
 }
 
 // maxUndoThumbs is how many thumbnails the notice of a delete shows; "+N" for the rest.
