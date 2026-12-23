@@ -87,14 +87,14 @@ func TestChats(t *testing.T) {
 // How the model talks is chosen for a new chat and stays; the next one begins with that of the last.
 func TestChatPersonality(t *testing.T) {
 	_, st, c, _ := aiServer(t)
-	must(t, c.get("/?chats"), 200, `form="chatin-0"`, "<option selected>Chat bloke</option>", "<option>Bro</option>", "<option>Support guy</option>")
+	must(t, c.get("/?chats"), 200, `form="chatin-0"`, "<option selected>Good bloke</option>", "<option>Bro</option>", "<option>Support guy</option>")
 	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {"Support guy"}}), 204)
 	list, _ := st.Chats()
 	id := itoa(list[0].ID)
 	if body := must(t, c.get("/?chat="+id), 200, "Personality: Support guy"); strings.Contains(body, "<option") {
 		t.Error("it can be changed later")
 	}
-	must(t, c.get("/?chats"), 200, "<option selected>Support guy</option>")
+	must(t, c.get("/?chats"), 200, "<option selected>Good bloke</option>")
 }
 
 // A code block of an answer becomes a prompt, its text exactly as it is.
@@ -182,7 +182,7 @@ func TestDiscuss(t *testing.T) {
 		rec := c.act(path, url.Values{"text": {"A possum,\r\n with a hat."}})
 		must(t, rec, 204)
 		list, _ := st.Chats()
-		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "chat="+itoa(list[0].ID)) || list[0].Personality != "Chat bloke" || list[0].Title != "A possum," {
+		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "chat="+itoa(list[0].ID)) || list[0].Personality != "Good bloke" || list[0].Title != "A possum," {
 			t.Fatalf("%q %+v", q, list[0])
 		}
 		ms, _ := st.ChatMessages(list[0].ID)

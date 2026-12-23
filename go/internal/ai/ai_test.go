@@ -157,14 +157,17 @@ func TestRunChat(t *testing.T) {
 
 func TestPersonalities(t *testing.T) {
 	dir := t.TempDir()
-	if got := Personalities(dir); !slices.Equal(got, []string{"Chat bloke", "Bro", "Support guy"}) {
+	if got := PersonalityName(dir, "Chat bloke"); got != "Good bloke" { // his name in older chats
+		t.Errorf("the old name: %s", got)
+	}
+	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Support guy"}) {
 		t.Errorf("%q", got)
 	}
 	os.Mkdir(filepath.Join(dir, "personalities"), 0o700)
 	for name, text := range map[string]string{"Grumpy.md": "BAH.\n", "Support guy.md": "DRIER.", "Empty.md": " ", ".hidden.md": "x", "notes.txt": "x"} {
 		os.WriteFile(filepath.Join(dir, "personalities", name), []byte(text), 0o600)
 	}
-	if got := Personalities(dir); !slices.Equal(got, []string{"Chat bloke", "Bro", "Grumpy", "Support guy"}) {
+	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Grumpy", "Support guy"}) {
 		t.Errorf("%q", got)
 	}
 	f := &fake{answer: "x"}

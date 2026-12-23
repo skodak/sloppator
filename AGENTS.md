@@ -157,7 +157,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
   no Undo. Found by search.
   A personality is how the model talks and nothing else, one file each in `instructions/personalities/`, built in or in the stash, the
-  file name is its name; chosen at the top of a new chat, which begins with that of the last one, and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Chat bloke" is
+  file name is its name; chosen at the top of a new chat, which always begins with the default one, and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Good bloke" is
   the default; the list does not tell where he is from, people are to find out. "Support guy" has a guide to Sloppator in his file, the only
   user documentation there is: keep it true when a button, page or key changes, and short, as small models get lost in long texts.
   Any personality with "support" in its name, also the user's own, is told what is installed (`installed.go`), asked anew for each answer: model presets with their
@@ -241,7 +241,7 @@ answer as the next one; "Accept and generate" ("Accept and request edit") then a
 The other choice is "Generate my text" ("Request my edit") in the corner (`dropai`): the editor's text goes to the queue, the answer goes.
 Leaving the full page or closing the panel rejects nothing. While neither shows, Generate leaves the answer alone. Discard, Accept (with the text before it) and Generate my text have
 Undo (`aiUndo`, in memory). "Let's discuss this" (not in edits; `handleAIDiscuss`) leaves the
-answer where it is and opens a new, normal chat with the chat bloke, begun by a message of his that is made here, not by the model: the text as it is in the editor, with the card of its prompt,
+answer where it is and opens a new, normal chat with the good bloke, begun by a message of his that is made here, not by the model: the text as it is in the editor, with the card of its prompt,
 what was asked, the answer, and "What do you want to change then?". In edits, Request edit before the first
 instruction, with the editor empty and only the Ask field filled, asks. In a
 prompt with an empty editor (and "latest" beside Generate) Generate is off and Ask is the primary
@@ -385,7 +385,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   thumbnails there (`mig.thumb`); collections and archives share another one (`mig.tile`).
   From 160 px they show all of the image instead of a square, and its revision before the seed, as its heading is
   soon out of view. Drawn bigger than the stored 256 px they
-  become the full images, only near what is in view (`sharpen`).
+  become the full images, only near what is in view (`sharpen`), also on the Flagged page.
 - Every slider for the size of tiles is the same control (`.tilesize`, described in `tiles.js`): `data-` attributes
   name its grid, its remembered size and the smallest tile. It has one stop for each number of columns, as
   nothing between shows; + and - step it too. Use it for new grids.
@@ -469,8 +469,9 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   numbered in the order of the clicks (All and ranges: oldest first), which is the order a collection gets them in.
 - A collection takes the place of the prompt and the history: a page of numbered
   tiles to drag into order. A click, Space or Enter reads from that image in the
-  slideshow, Esc comes back. "Add to collection" starts at the one changed last, so
-  that Enter is enough. "Add images…" on its page splits it:
+  slideshow, Esc comes back. "Add to collection" (`addto.go`, also "Copy to archive…" and "Move to folder…") is
+  the side panel with a row for each, those changed last first: a click on one does it, and the first has the focus, so
+  that Enter is enough. A new one goes into the folder of the prompt (of flagged images, which are from anywhere: the one visited last), unless another is chosen there. "Add images…" on its page splits it:
   the images of one prompt, chosen from a tree, come to the right (`from` in the URL), to be
   dragged to their place, or all at once ("Add all N": those not in it yet, at its end, oldest
   first). One tile size for both, each half scrolls by itself;
@@ -576,8 +577,8 @@ collections, search, chats and a new look of the middle panel are done. Next:
 1. Panels over everything from the left edge to the history, instead of big dialogs; what needs the picture
    in view stays in the middle (writing, asking, settings of the next images). One at a time, closed by Esc, × or a click on an image.
    Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate), "Show changes". The side panel (`#side`, `panels.js`) over the right half, for what is
-   done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page. The answers of Ask AI are on the full page of the text.
-   Next, in the side panel: "Add to collection…", "Copy to archive…", "Move to folder…", the images for a collection, the settings of a folder;
+   done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page, "Add to collection…", "Copy to archive…", "Move to folder…". The answers of Ask AI are on the full page of the text.
+   Next, in the side panel: the images for a collection, the settings of a folder;
    in place: the name of an archive item, a new folder; pages of Settings: a new model preset, "Diagnostics…". What deletes, and log out, stay dialogs.
    Then the settings of the next images (seeds, count and the rest) as a
    draft in the database instead of the browser.
@@ -595,7 +596,7 @@ find out by talking what one wants. "Let's discuss this" leads from one to the o
 
 Experts: personalities that know one thing, such as painting or manga (ink lines, screentone, speech bubbles), set on a folder and inherited
 like its model preset, so that "Let's discuss this" goes to the one of the folder. A folder with a manga model, its LoRA and the guy who
-knows its trigger words is a small studio, set up with two choices. First write one or two by hand (a file is enough) and see if they beat the chat bloke.
+knows its trigger words is a small studio, set up with two choices. First write one or two by hand (a file is enough) and see if they beat the good bloke.
 
 Also later: chats with hands, done safely. The model only proposes, with markers in the text of its answer, which Sloppator shows
 as chips in the sentence; Sloppator acts, and only after a click. Markers are easier for a small model than tool calls (test that first).

@@ -120,7 +120,7 @@ func InstructionFiles(dir string) []InstructionFile {
 }
 
 // DefaultPersonality is how the chat model talks where a chat has no other one.
-const DefaultPersonality = "Chat bloke"
+const DefaultPersonality = "Good bloke"
 
 // Personalities are the ways the chat model can talk, by name, the default first: the
 // built-in ones and the files personalities/NAME.md in the user's instructions, where one

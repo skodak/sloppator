@@ -25,7 +25,7 @@ type chatView struct {
 	Default  string      // the model preset of folders without one
 	Sizes    []quickSize // for "Generate now"
 	Voices   []string    // the personalities to choose from
-	Voice    string      // the one of this chat; for a new one that of the last chat
+	Voice    string      // the one of this chat; for a new one the default
 }
 
 // chatMessage is a message, an answer cut after each of its code blocks.
@@ -121,10 +121,7 @@ func (s *Server) chatView(v *view) error {
 	}
 	v.Chat = cv
 	cv.Voices = ai.Personalities(s.instrDir)
-	if len(cv.List) > 0 {
-		cv.Voice = cv.List[0].Personality
-	}
-	cv.Voice = ai.PersonalityName(s.instrDir, cv.Voice)
+	cv.Voice = ai.DefaultPersonality // of a new chat, whoever was in the last one
 	if v.Sel.Chat == 0 {
 		return nil
 	}
@@ -371,7 +368,7 @@ func fenced(text string) string {
 	return fence + "\n" + text + "\n" + fence
 }
 
-// discussOpening is how the chat bloke begins a chat about a prompt and what the AI made of
+// discussOpening is how the good bloke begins a chat about a prompt and what the AI made of
 // it: said at once, not by the model, which reads it as its own words. An empty prompt has
 // no block.
 func discussOpening(text string, p store.Proposal) string {
