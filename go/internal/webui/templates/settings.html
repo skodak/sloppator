@@ -91,10 +91,10 @@
   <p class="hint">Best left empty and unticked. Temperature: about 0.3 keeps closer to what you ask, about 1 brings more varied ideas. Thinking can help with hard requests, such as contradictions, but takes much longer.</p>
   </div>
   {{if and .ChatMissing (not .Chats) (not .Offline)}}<p class="hint">Optional. To get one: mlx-serve pull {{.GetChat}}</p>{{end}}
-  {{/* All the server has, under full names. "+ Use" makes an image model of one. */}}
+  {{/* All the server has, by name and model id. "+ Use" makes a model preset of one. */}}
   {{if not .Offline}}
   {{with .Images}}<h3>Image models</h3>
-  <ul class="served">{{range .}}<li><span>{{.Label}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}</span>
+  <ul class="served">{{range .}}<li><span>{{if .Name}}<b>{{.Name}}</b><small>{{.Label}}</small>{{else}}{{.Label}}{{end}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}</span>
     <button type="button" hx-post="/settings/preset/new" hx-vals='{"model":{{json .ID}}}' hx-target="#dlgbody" hx-swap="innerHTML"{{if .Used}} title="Once more, under another name and with its own settings"{{end}}>+ Use</button></li>{{end}}</ul>{{end}}
   {{if .Named}}<h3>LoRAs</h3>
   {{with .LoRAs}}<ul class="served">{{range .}}<li><span>{{.ID}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}
@@ -102,7 +102,7 @@
   <p class="hint">Names the server gives LoRAs, to use in the LoRAs of a model preset.</p>
   {{else}}<p class="hint">The server lists LoRAs, but none for you.</p>{{end}}{{end}}
   {{with .Others}}<h3>Other types of models</h3>
-  <ul class="served">{{range .}}<li><span>{{.Label}}{{with .Types}}<small>{{.}}</small>{{end}}</span></li>{{end}}</ul>{{end}}
+  <ul class="served">{{range .}}<li><span>{{if .Name}}<b>{{.Name}}</b><small>{{.Label}}</small>{{else}}{{.Label}}{{end}}{{with .Types}}<small>{{.}}</small>{{end}}</span></li>{{end}}</ul>{{end}}
   {{end}}
   {{end}}{{end}}</div>{{end}}
 

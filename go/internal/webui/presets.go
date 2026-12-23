@@ -189,6 +189,7 @@ func (d *presetForm) advance(q url.Values) {
 
 type serverModel struct {
 	ID, Label string
+	Name      string     // for people, "" when not known
 	Types     string     // what else it is for
 	Used      []usedLink // the model presets that use it
 }
@@ -219,7 +220,7 @@ func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPr
 			return
 		}
 		if d.Name == "" {
-			d.Name = setup.Name(d.Copy+" copy", c.Presets)
+			d.Name = setup.Free(d.Copy+" copy", c.Presets)
 		}
 		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "lora", "scale", "lonset", "lon"} {
 			for _, v := range q[k] {

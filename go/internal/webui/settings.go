@@ -167,6 +167,14 @@ func gib(m mlx.Model) string {
 	return fmt.Sprintf("%s (%.1f GB)", m.ID, float64(m.Bytes)/1e9)
 }
 
+// named is gib with the name for people before it, where there is one.
+func named(m mlx.Model) string {
+	if name := setup.Label(m.ID); name != "" {
+		return name + ": " + gib(m)
+	}
+	return gib(m)
+}
+
 // modelOptions lists models with the current one selected, also when the
 // server does not have it.
 func modelOptions(models []mlx.Model, current string, online bool) []modelOption {
@@ -174,7 +182,7 @@ func modelOptions(models []mlx.Model, current string, online bool) []modelOption
 	found := false
 	for _, m := range models {
 		found = found || m.ID == current
-		label := gib(m)
+		label := named(m)
 		if m.Kind == mlx.KindChat && m.Sees() {
 			label += ", image-to-text"
 		}
@@ -205,7 +213,7 @@ func (s *Server) settingsView(v *view) {
 	d.Checking = time.Since(at) > modelListAge || (why != "" && v.Sel.Settings == setServer)
 	d.NoImages = d.Known && why == "" && len(info.Of(mlx.KindImage)) == 0
 	for _, m := range info.Of(mlx.KindImage) {
-		sm := serverModel{ID: m.ID, Label: gib(m)}
+		sm := serverModel{ID: m.ID, Name: setup.Label(m.ID), Label: gib(m)}
 		for _, name := range usedBy(c, m.ID) {
 			sm.Used = append(sm.Used, usedLink{name, sel{Settings: setPreset, Preset: name}.Query()})
 		}
@@ -214,7 +222,7 @@ func (s *Server) settingsView(v *view) {
 	for _, m := range info.Models {
 		d.ChatBlind = d.ChatBlind || m.ID == c.Chat.Model && m.Blind()
 		if m.Kind == mlx.KindOther {
-			d.Others = append(d.Others, serverModel{ID: m.ID, Label: gib(m), Types: strings.Join(m.Types, ", ")})
+			d.Others = append(d.Others, serverModel{ID: m.ID, Name: setup.Label(m.ID), Label: gib(m), Types: strings.Join(m.Types, ", ")})
 		}
 	}
 	d.Named = info.Named

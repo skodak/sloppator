@@ -75,9 +75,9 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 			switch {
 			case kind == mlx.KindImage && used[m.ID]:
 			case kind == mlx.KindChat && m.ID == c.Chat.Model:
-				x = append(x, "- "+gib(m)+", the one in use")
+				x = append(x, "- "+named(m)+", the one in use")
 			default:
-				x = append(x, "- "+gib(m))
+				x = append(x, "- "+named(m))
 			}
 		}
 		if len(x) == 0 {

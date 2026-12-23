@@ -18,11 +18,11 @@ func TestChoose(t *testing.T) {
 		n         int
 		def, chat string
 	}{
-		{"24 GB", mlx.Info{Models: all, MemoryMiB: 24 << 10}, 3, "qwen-4bit", ChatModel},
-		{"128 GB", mlx.Info{Models: all, MemoryMiB: 128 << 10}, 3, "qwen-4bit", ChatModel},
-		{"memory not said", mlx.Info{Models: all}, 3, "qwen-4bit", ChatModel},
-		{"only the bigger Qwen", mlx.Info{Models: all[:3], MemoryMiB: 24 << 10}, 2, "qwen-8bit", bigChat},
-		{"no Qwen", mlx.Info{Models: all[1:3], MemoryMiB: 128 << 10}, 1, "flux-klein-4b", bigChat},
+		{"24 GB", mlx.Info{Models: all, MemoryMiB: 24 << 10}, 3, "Qwen-Image 2.1 Turbo 4-bit", ChatModel},
+		{"128 GB", mlx.Info{Models: all, MemoryMiB: 128 << 10}, 3, "Qwen-Image 2.1 Turbo 4-bit", ChatModel},
+		{"memory not said", mlx.Info{Models: all}, 3, "Qwen-Image 2.1 Turbo 4-bit", ChatModel},
+		{"only the bigger Qwen", mlx.Info{Models: all[:3], MemoryMiB: 24 << 10}, 2, "Qwen-Image 2.1 Turbo 8-bit", bigChat},
+		{"no Qwen", mlx.Info{Models: all[1:3], MemoryMiB: 128 << 10}, 1, "FLUX.2-klein 4B 4-bit", bigChat},
 		{"unknown ones", mlx.Info{Models: []mlx.Model{img("a/pic", 9), img("b/pic", 3), chat("c", 2), chat("d", 10), chat("e", 20)}, MemoryMiB: 24 << 10}, 2, "pic 2", "d"},
 		{"nothing", mlx.Info{Models: all[6:]}, 0, "", ""},
 	} {
@@ -37,13 +37,21 @@ func TestChoose(t *testing.T) {
 }
 
 func TestName(t *testing.T) {
-	taken := map[string]config.Preset{"PIC": {}, "qwen-8bit": {}}
+	taken := map[string]config.Preset{"PIC": {}, "Qwen-Image 2.1 Turbo 8-bit": {}}
 	for id, want := range map[string]string{
-		"a/new": "new", "plain": "plain", ImageModel: "qwen-4bit",
+		"a/new": "new", "plain": "plain", ImageModel: "Qwen-Image 2.1 Turbo 4-bit",
 		"a/pic": "pic 2", "pic": "pic 2",
 	} {
 		if got := Name(id, taken); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}
+	}
+}
+
+// A copy keeps the name of the preset as it is, also with a slash.
+func TestFree(t *testing.T) {
+	taken := map[string]config.Preset{"Krea mixed 4/8-bit copy": {}}
+	if got := Free("Krea mixed 4/8-bit copy", taken); got != "Krea mixed 4/8-bit copy 2" {
+		t.Errorf("%q", got)
 	}
 }

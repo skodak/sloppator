@@ -213,8 +213,9 @@ and never keeps it. A new config holds only the usual address of mlx-serve. Whil
 are no model presets, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
 looks for new models only at its start) and makes a preset
 of every model in `setup.go` that is there: the first in that list is the default
-(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. A name made for a model preset is never with its vendor: a short one, or the last part
-of the id, with a number when taken (`setup.Name`). The full id shows in the image details and in the settings of the next images. If nothing answers, the user
+(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. A name made for a model preset is never with its vendor: the name for people, or the last part
+of the id, with a number when taken (`setup.Name`). mlx-serve shows names for people in its window but does not tell them, so `setup.Label` makes them
+from the ids of known families ("Qwen-Image 2.1 Turbo 4-bit"): new models are a line there and one in its test. Drop it when the server tells them. The model id (its word for `ddalcu/LTX-2.5-MLX-Serve-4bit`) shows in the image details and in the settings of the next images. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
 full paths on the machine of mlx-serve, or aliases the server knows them by (anything not starting
 with `/`, one word, `config.LoRAAlias`), so only their form is checked. A proxy such as mpd-llm
@@ -409,7 +410,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
   a list (My AI requests, General settings, LLM API endpoint right above the model presets; About at the bottom of the column, where many presets do not push it out)
   and the page of the chosen one. Dialogs are for short questions. The endpoint page, shown first, has the
-  address of mlx-serve, all its image models under full names, to use them from there, and
+  address of mlx-serve, all its image models under their names for people and model ids, to use them from there, and
   the chat model; "Diagnostics…" beside Connect shows its answer to `/v1/models` as it came,
   the JSON indented, from the saved address with its key. A page never waits for the server: it shows the last answer, and where
   that is old asks from the browser, with a spinner, which replaces only the parts that
@@ -580,7 +581,8 @@ collections, search, chats and a new look of the middle panel are done. Next:
    in view stays in the middle (writing, asking, settings of the next images). One at a time, closed by Esc, × or a click on an image.
    Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate), "Show changes". The side panel (`#side`, `panels.js`) over the right half, for what is
    done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page, "Add to collection…", "Copy to archive…", "Move to folder…", "Add images…" of a collection, the settings of a folder. The answers of Ask AI are on the full page of the text.
-   Next, a page of Settings: a new model preset. What deletes, and log out, stay dialogs, and "Diagnostics…", to stick out.
+   What deletes, and log out, stay dialogs, and "Diagnostics…", to stick out. So does a new model preset
+   for now: if mlx-serve comes to tell more about its models, that will change more than the dialog.
    Then the settings of the next images (seeds, count and the rest) as a
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit
