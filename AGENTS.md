@@ -94,6 +94,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 - **Image**: belongs to one prompt and the version it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
+- **Drip splash**: the slop dripping from the top left corner of a new image, until somebody looks at it.
+- **Slop pit**: the row of new images (nobody has looked at yet) under the history; see Web UI.
 - **Flag**: an image picked into one list of the whole stash (`flags`, with its own order,
   `store/flags.go`), from the flag in a thumbnail's top right corner or F. The Flagged page
   (`?flagged`, `webui/flags.go`) shows them as numbered tiles to drag into order, and acts on
@@ -393,6 +395,14 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   or up, the picture gets bigger or smaller, as with the divider. The white beside it
   does nothing. ↗ beside it opens it in a new window: as the click did that, it was
   easy to close both windows by accident.
+- A new image has a drip splash in its corner (`dripsplash.go`), a quarter of its width, drawn from its uuid: no two are alike, and an
+  image has the same one in the history and in the slop pit.
+- The slop pit (`#sloppit`, `webui/sloppit.go`, `sloppit.js`) is a row under the history with the new images of all prompts, oldest first, fading
+  out before their number; nothing is there when nothing is new. A click shows one big and takes it out of the row, so that the next comes
+  under the pointer. Under the number are "Mark all as seen" (two ticks, Undo) and the chevron for more rows (kept per browser). J goes to the next new one in the order
+  they were made, also in another prompt, and at the end to the oldest left; Shift+J goes back. Big stays big. It goes on from
+  the image chosen last, not from the one that comes to the stage when that is deleted, so that none is passed over. A run of jumps is one
+  step for the browser's Back; so that deletes do not break it, they replace the address instead of adding one.
 - Other adding and rare actions live in ⋮ menus, not in headings. A menu is the
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does

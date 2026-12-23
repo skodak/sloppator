@@ -292,7 +292,7 @@ document.addEventListener('click', function (e) {
   closeAgain();
   // ...so the page of a revision over it closes; the link's URL already leaves it out.
   if (revOpen()) { document.getElementById('diff').innerHTML = ''; syncRev(); }
-  var dot = a.querySelector('.dot');
+  var dot = a.querySelector('.dripsplash');
   if (dot) dot.remove();
 });
 

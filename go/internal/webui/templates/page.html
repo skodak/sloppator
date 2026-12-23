@@ -89,7 +89,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{template "strip" .}}
+  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{template "strip" .}}{{template "sloppit" .}}
   {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Make again"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit

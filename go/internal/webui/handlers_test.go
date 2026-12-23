@@ -139,15 +139,15 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, `title="New images">2<`, "2 img", "/img/"+img2.UUID+".thumb",
 		"&amp;prompt="+itoa(ps[0].ID)+"&amp;image="+itoa(img.ID)+`"`)
 	// The page shows the newest image: only that one is seen.
-	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="dot"`) != 1 || !strings.Contains(body, "seed 78") {
-		t.Errorf("page: want one dot and seed 78:\n%s", body)
+	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="dripsplash"`) != 2 || strings.Count(body, `data-new="`) != 1 || !strings.Contains(body, "seed 78") {
+		t.Errorf("page: want one new image, in the history and in the row under it, and seed 78:\n%s", body)
 	}
 	if n, _ := st.UnseenTotal(); n != 1 {
 		t.Errorf("unseen after page = %d, want 1", n)
 	}
 	// Showing the other on the stage sees it too.
 	must(t, c.get("/col/stage"+q+"&image="+itoa(img.ID)), 200, "seed 77")
-	if body := c.get("/col/strip" + q).Body.String(); strings.Contains(body, `class="dot"`) {
+	if body := c.get("/col/strip" + q).Body.String(); strings.Contains(body, `class="dripsplash"`) {
 		t.Error("still new after showing both")
 	}
 	if _, err := st.DeleteImage(img2.ID); err != nil {
@@ -170,7 +170,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.get("/dlg/images/delete"+iq+"&id="+itoa(img.ID)), 200, "Delete this image?", `name="id" value="`+itoa(img.ID)+`"`)
 	rec = c.act("/images/delete"+iq, url.Values{"id": {itoa(img.ID)}})
 	body = must(t, rec, 200, "Image deleted.", "Undo")
-	if rec.Header().Get("HX-Push-Url") != "/"+q || !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:seldone") {
+	if rec.Header().Get("HX-Replace-Url") != "/"+q || !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:seldone") {
 		t.Errorf("delete headers: %v", rec.Header())
 	}
 	must(t, c.get("/col/stage"+q), 200, "No images yet.")
@@ -386,7 +386,7 @@ func TestDeleteMovesToNextImage(t *testing.T) {
 	c1, b, a, old := add(v2.ID), add(v2.ID), add(v2.ID), add(v1.ID) // History: a b c1 | old
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	del := func(shown string, ids ...string) string {
-		return c.act("/images/delete"+q+"&image="+shown, url.Values{"id": ids}).Header().Get("HX-Push-Url")
+		return c.act("/images/delete"+q+"&image="+shown, url.Values{"id": ids}).Header().Get("HX-Replace-Url")
 	}
 	if u := del(c1, c1, b); !strings.Contains(u, "image="+a) {
 		t.Errorf("the newer one, past another deleted: %q", u)

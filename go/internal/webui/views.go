@@ -131,6 +131,10 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/archive-copy", s.handleArchiveCopyDialog)
 	p("POST /archive-copy", s.handleArchiveCopy)
 
+	p("GET /col/sloppit", s.handleSlopPit)
+	p("GET /new/next", s.handleNewNext)
+	p("POST /new/seen", s.handleNewSeen)
+	p("POST /new/restore", s.handleNewRestore)
 	p("GET /col/status", s.queueSection("status"))
 	p("GET /col/pjobs", s.queueSection("pjobs"))
 	p("GET /col/pjrun", s.queueSection("pjrun"))
@@ -328,6 +332,7 @@ type view struct {
 
 	Archive      *store.Archive // shown instead of a prompt
 	ArchiveFiles []store.ArchiveFile
+	New          []newTile // the row under the history
 
 	Prompt        *store.Prompt
 	Inherited     string            // the config the prompt inherits when it sets none
@@ -707,6 +712,10 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := s.loadNew(&v); err != nil {
+		serverError(w, err)
+		return
+	}
 	s.render(w, http.StatusOK, "page", v)
 }
 
@@ -790,6 +799,7 @@ var funcs = template.FuncMap{
 		return t.Local().Format("2 Jan 15:04")
 	},
 	"trim":        strings.TrimSpace,
+	"dripsplash":  dripSplash,
 	"undoMinutes": func() int { return int(undoTTL / time.Minute) },
 	"kb": func(n int64) string {
 		if n < 1<<20 {

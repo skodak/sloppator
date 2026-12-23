@@ -215,7 +215,8 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, d := range ds {
 		if d.Image.ID == cur.Image {
-			w.Header().Set("HX-Push-Url", cur.WithImage(next).URL())
+			// Replaced, not pushed: there is no way back to a deleted image.
+			w.Header().Set("HX-Replace-Url", cur.WithImage(next).URL())
 			// The images event may have refreshed the page before the URL
 			// changed: once more after it did.
 			w.Header().Set("HX-Trigger-After-Swap", "mig:moved")
