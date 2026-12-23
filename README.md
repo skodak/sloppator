@@ -7,8 +7,6 @@ nothing about local AI, but hating Python enough to refuse to install it on my M
 When I found mlx-serve, which keeps repeating "no Python", it was love at
 first sight.
 
-In practice: a web UI image generator for mlx-serve, written in Go. Contains 0% Python.
-
 ## Install
 
 You need an Apple Silicon Mac; an old M2 MacBook Air with 24 GB is enough to start.
@@ -16,8 +14,8 @@ You need an Apple Silicon Mac; an old M2 MacBook Air with 24 GB is enough to sta
 ### Install mlx-serve on your Mac
 
 1. Install [mlx-serve](https://github.com/ddalcu/mlx-serve#install) and start it
-2. Download a small chat model: `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`
-3. Download a small image model: `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`
+2. Download a small chat model: **Bonsai 2 27B**, ~16GB `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`
+3. Download a small image model: **Qwen-Image 2.1 Turbo 4-bit**, ~11GB `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`
 
 ### Install and start Sloppator
 
@@ -43,7 +41,7 @@ Sloppator from outside: `sloppator --web --listen=0.0.0.0` (it asks for a passwo
 
 It's like English, eh, but with more slime.
 
-**Slop**: everything you will ever make with Sloppator, no offence.
+**Slop**: everything you'll ever make with Sloppator, no offence.
 
 **Stash**: the whole shebang, in `~/.sloppator/`. One is not enough?
 `--stash=~/tax-returns`
@@ -52,21 +50,21 @@ It's like English, eh, but with more slime.
 
 **Ask AI**: tired of begging? Get some cheats. Half an idea in, a sweet as prompt out.
 
-**Drip**: what you got: an image. Sloppator keeps the recipe, so you can cook another batch.
+**LoRA**: a spice for the model. Bit like Marmite, eh: a scrape is choice, the whole jar is
+munted.
 
-**Fresh drip**: one you waited ages for, and still have not had a perv at.
+**Drip**: what you got, an image. Sloppator keeps the recipe, so you can cook another batch.
 
-**Slop pit**: where fresh drips land. Eager for a look? Press J.
+**Fresh drip**: one you waited ages for, and still haven't had a perv at.
 
-**Flagged drip**: finally, a keeper! Press F. Fine tune the lot overnight, or just throw a bigger
+**Slop pit**: where fresh drips land. Keen for a look? Press J.
+
+**Flagged drip**: finally, a keeper! Press F. Fine-tune the lot overnight, or just throw a bigger
 model at it.
 
 **Slot machine**: nearly a keeper? Yeah, nah. Have another go on the pokies.
 
-**Brush**: three hands? She'll be right. Works on own photos too, but ask your mates first.
-
-**LoRA**: a spice for the model. Bit like Marmite, eh: a scrape is choice, the whole jar is
-munted.
+**Brush**: three hands? She'll be right. Works on your own photos too, but ask your mates first.
 
 **Collection**: line up your drips and spin a good yarn.
 
@@ -78,7 +76,7 @@ Hit reload first, sometimes the slop gets stuck in the DOM.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The libraries in it: [NOTICE](NOTICE).
+MIT, see [LICENSE](LICENSE). The libraries in it: [NOTICE](NOTICE). 0% Python, 100% organic.
 
 ## Thanks
 
@@ -87,6 +85,8 @@ all the actual work behind the scenes, for the ideas, and above all for the moti
 prompt box in its app is so bad that you cannot even search in it. One Cmd+F
 would have made me abandon this project while waiting for the first prototype created
 by an AI agent.
+
+Written with AI, with lots of human swearing involved.
 
 ## Note from the author
 

@@ -543,6 +543,8 @@ collections, search, chats and a new look of the middle panel are done. Next:
 2. Edits: more reference images ("the hat from image 2"), making a finished edit
    bigger.
 3. Video, also as items of archives.
+4. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
+   image, several times; what makes them stop and think gets fixed.
 
 Maybe later: captions in collections, two pages of them at once, dragging images from the history onto a
 collection; filter and compare as modes of the history.
