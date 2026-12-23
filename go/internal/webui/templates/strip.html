@@ -13,8 +13,8 @@
     <button type="button" data-seldone title="Stop selecting (Esc)">Done</button>
     <span class="selacts">
       <button type="button" class="hbtn" data-selflag aria-pressed="false" disabled title="Flag them, or take the flags off when all have one" aria-label="Flag the picked images">{{template "ico-flag"}}</button>
-      <button type="button" class="hbtn" data-selact="/dlg/collect" disabled title="Add them to a collection, in the order of the numbers…" aria-label="Add the picked images to a collection">{{template "ico-stack"}}</button>
-      <button type="button" class="hbtn" data-selact="/dlg/archive-copy" disabled title="Copy them to an archive, in the order of the numbers…" aria-label="Copy the picked images to an archive">{{template "ico-archive"}}</button>
+      <button type="button" class="hbtn" data-selact="/collect" disabled title="Add them to a collection, in the order of the numbers…" aria-label="Add the picked images to a collection">{{template "ico-stack"}}</button>
+      <button type="button" class="hbtn" data-selact="/archive-copy" disabled title="Copy them to an archive, in the order of the numbers…" aria-label="Copy the picked images to an archive">{{template "ico-archive"}}</button>
       <button type="button" class="hbtn del" data-seldelete data-selact="/dlg/images/delete" disabled title="Delete them… (Delete key)" aria-label="Delete the picked images">{{template "ico-bin"}}</button>
     </span>
   </div>{{end}}

@@ -52,7 +52,10 @@ function closeDialog() {
   var d = document.getElementById('dlg');
   if (d && d.open) d.close();
 }
-document.addEventListener('mig:dlgclose', closeDialog);
+document.addEventListener('mig:dlgclose', function () {
+  closeDialog();
+  setTimeout(closeSide); // it goes with the form, on which the other events of the answer still fire
+});
 document.addEventListener('click', function (e) { // a LoRA in Settings
   var b = e.target.closest('[data-rowdel]');
   if (b) b.closest('.lorarow').remove();

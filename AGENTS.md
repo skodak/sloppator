@@ -111,7 +111,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   It is the image's slop drip mirrored: an outline while the image is pointed at, filled and dark when flagged. Flagging marks the image as seen, so it never has both. The Flagged page
   (`?flagged`, `webui/flags.go`) shows them as numbered tiles to drag into order, and acts on
   all at once: add to a collection (in that order), "Clear all flags" (Undo; the images stay), or "Regenerate…"
-  with another model preset (a dialog; the preset and "Clear their flags", on by default, are
+  with another model preset (in the side panel, with the tiles still in view; the preset and "Clear their flags", on by default, are
   remembered per browser): `gen.Regenerate` with `preset_name`, the image's text, seed, size and
   LoRAs, the model's model, steps, guidance and negative prompt, all in their order at the
   end of the background lane, to run overnight; unwanted ones are taken out of the queue. Edits are left out of that, as their text does not describe the picture.
@@ -287,7 +287,7 @@ seed under an image in the history, and on the stage down from the line below th
 follow the image shown, also big. A click on an image it was made from shows that.
 "New prompt like this" there (`likeimage.go`) makes a prompt with the text of the image, after the prompt of the image, and fills in
 its seed, size and what is not its model preset's own, so that Generate gives that very image; it says what cannot be kept.
-Not for edits. "rev7" in the line below the picture shows its text; "Copy to clipboard" there is for
+Not for edits. "rev7" in the line below the picture opens the page of that revision with its text ("Read"); "Copy to clipboard" there is for
 pasting it into this or a new prompt.
 
 **Making an image again.** A panel (`#again`, `redrawpanel` in `again.html`) over everything but the history, as the page of a revision: the picture (small: the history has it too),
@@ -505,7 +505,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   "Read" shows only headings, lists and bold (`promptMarkdown`), all else as typed, also HTML tags and `<lora:…>`, as
   it can matter to a LoRA; "Raw" is the exact text.
 - "Show changes" compares the editor with the current revision, whitespace
-  always marked: there is no mode to hide a changed line break.
+  always marked: there is no mode to hide a changed line break. It is a panel like the page of a revision (in `#again`),
+  with "Revert changes", and closes when nothing is unsaved any more.
 - While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,
   a line each, two or three lines high in the narrow column. Silly is right here. General
   settings turns it off (`hide_ads`); × only until tomorrow, in that browser. Shown in
@@ -574,8 +575,11 @@ collections, search, chats and a new look of the middle panel are done. Next:
 
 1. Panels over everything from the left edge to the history, instead of big dialogs; what needs the picture
    in view stays in the middle (writing, asking, settings of the next images). One at a time, closed by Esc, × or a click on an image.
-   Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate). The answers of Ask AI are on the full page of the text.
-   Next: "Regenerate…" of the Flagged page, "Show changes", and the settings of the next images (seeds, count and the rest) as a
+   Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate), "Show changes". The side panel (`#side`, `panels.js`) over the right half, for what is
+   done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page. The answers of Ask AI are on the full page of the text.
+   Next, in the side panel: "Add to collection…", "Copy to archive…", "Move to folder…", the images for a collection, the settings of a folder;
+   in place: the name of an archive item, a new folder; pages of Settings: a new model preset, "Diagnostics…". What deletes, and log out, stay dialogs.
+   Then the settings of the next images (seeds, count and the rest) as a
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit
    bigger.

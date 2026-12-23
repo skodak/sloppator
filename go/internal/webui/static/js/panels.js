@@ -154,19 +154,91 @@ document.addEventListener('click', function (e) {
 }, true);
 // Make an image again (#again): a panel like the page of a revision, for the image it was opened
 // from. It stays open while its images are made, and goes when that image is deleted.
-function againOpen() { return document.querySelector('#again form'); }
+// "Show changes" opens in the same place, and goes when nothing is unsaved any more.
+function againOpen() { return document.querySelector('#again > *'); }
 function closeAgain() { if (againOpen()) document.getElementById('again').replaceChildren(); }
 document.addEventListener('htmx:afterSettle', function (e) {
-  var f = againOpen();
-  if (!f) return;
+  var p = document.getElementById('again'), f = p && p.querySelector('form');
+  if (!againOpen()) return;
   if (e.detail.target && e.detail.target.id === 'again') {
     if (info) closeInfo();
-    var a = f.querySelector('[autofocus]');
+    var a = p.querySelector('[autofocus]');
     if (a) { a.focus(); if (a.select) a.select(); }
+  } else if (!f) {
+    if (!document.querySelector('.edstatus.dirty')) closeAgain();
   } else if (document.getElementById('strip') && !document.querySelector('#strip .thumb[data-image="' + f.dataset.image + '"]')) closeAgain();
 });
 document.addEventListener('htmx:historyRestore', closeAgain);
 document.addEventListener('click', function (e) { if (e.target.closest('[data-againclose]')) closeAgain(); });
+
+// The side panel (#side) lies over the right half of the window, for what is done with things that
+// should stay in view. Its content comes from the server; Esc, × or mig:dlgclose closes it.
+var sideFrom = null; // the button that opened it gets the focus back
+function sideOpen() { return document.querySelector('#side > *'); }
+function closeSide() {
+  if (!sideOpen()) return;
+  var p = document.getElementById('side'), had = p.contains(document.activeElement);
+  p.replaceChildren();
+  if (had && sideFrom && sideFrom.isConnected) sideFrom.focus({ preventScroll: true });
+}
+document.addEventListener('htmx:afterSettle', function (e) {
+  if (document.querySelector('#side [data-visited] .nfcard:empty')) fillVisited();
+  if (!e.detail.target || e.detail.target.id !== 'side') return;
+  sideFrom = e.detail.requestConfig && e.detail.requestConfig.elt;
+  // The flagged images are from anywhere: begin with the folder visited last.
+  var last = document.querySelector('#flagpage') && document.querySelector('#side [data-visited] [data-infolder]');
+  if (last) setInFolder(last);
+  var a = document.querySelector('#side :checked') || document.querySelector('#side [autofocus]') || document.querySelector('#side .nfrow:enabled');
+  if (a) a.focus({ preventScroll: true });
+});
+// The folder of a new collection or archive: its name is a button that shows the folders in the
+// place of the list, and a click on one goes back.
+function setInFolder(row) {
+  document.querySelectorAll('#side [data-infolder]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.value === row.value)); });
+  document.getElementById('addfolder').value = row.value;
+  document.querySelector('#side [data-inpick]').textContent = row.dataset.infolder;
+}
+function pickInFolder(on) {
+  var main = document.querySelector('#side .sidemain'), b = document.querySelector('#side [data-inpick]');
+  Array.prototype.forEach.call(main.children, function (x) { x.hidden = x.matches('[data-infolders]') !== on; });
+  b.setAttribute('aria-expanded', String(on));
+  main.scrollTop = 0;
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('#side [data-inpick]'), row = e.target.closest('#side [data-infolder]');
+  if (b) pickInFolder(b.getAttribute('aria-expanded') !== 'true');
+  if (!row) return;
+  setInFolder(row);
+  pickInFolder(false);
+  document.getElementById('addtitle').focus();
+});
+// The four folders visited last stand above all of them.
+function fillVisited() {
+  var box = document.querySelector('#side [data-visited]'), rows = foldRows(), card = box && box.querySelector('.nfcard');
+  if (!box) return;
+  visitedFolders().forEach(function (id) {
+    var to = box.parentNode.querySelector('.nfrow[value="' + id + '"]:enabled'), r = rows.find(function (r) { return r.dataset.id === id; });
+    if (!to || !r || card.childElementCount > 3) return;
+    var x = to.cloneNode(true), names = folderNames(r);
+    x.className = 'nfrow d0';
+    x.firstElementChild.textContent = names.slice(-2).join(' / ');
+    x.title = names.join(' / ');
+    card.appendChild(x);
+  });
+  box.hidden = !card.childElementCount;
+}
+// While the focus is in the panel, the keys are for it: up and down go through its rows.
+document.addEventListener('keydown', function (e) {
+  if (!e.target.closest || !e.target.closest('#side') || e.key === 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.stopPropagation();
+  var d = { ArrowUp: -1, ArrowDown: 1 }[e.key], row = e.target.closest('.nfrow');
+  if (!d || !row) return;
+  e.preventDefault();
+  var all = Array.prototype.slice.call(document.querySelectorAll('#side .nfrow:enabled')).filter(function (x) { return x.offsetParent; }), to = all[all.indexOf(row) + d];
+  if (to) to.focus();
+}, true);
+document.addEventListener('htmx:historyRestore', closeSide);
+document.addEventListener('click', function (e) { if (e.target.closest('[data-sideclose]')) closeSide(); });
 
 // Redraw or Generate image: the fields of the other one are hidden and not sent.
 document.addEventListener('change', function (e) {

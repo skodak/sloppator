@@ -7,7 +7,7 @@
   <input class="title" id="atitle" name="title" value="{{.Archive.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off"{{if not (or .Archive.Title .ArchiveFiles)}} autofocus{{end}}>
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Archive menu" title="More…">⋮<template>
-    <button type="button" role="menuitem" hx-get="/dlg/archive/{{.Archive.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
+    <button type="button" role="menuitem" hx-get="/archives/{{.Archive.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
     <hr>
     <button type="button" role="menuitem" class="bad" hx-get="/dlg/archive/{{.Archive.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete archive…</button>
   </template></button>
@@ -79,26 +79,6 @@
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     <button class="danger">Delete archive</button>
-  </div>
-</form>
-{{end}}{{end}}
-
-{{/* Copies the images shown or picked. The list starts at the archive changed last. */}}
-{{define "arccopydialog"}}{{with .Dialog}}{{$n := len .Images}}
-<form class="dlgform" hx-post="/archive-copy" hx-swap="none" hx-disabled-elt="find button.go">
-  <h2>Copy {{if eq $n 1}}this image{{else}}{{$n}} images{{end}} to an archive</h2>
-  <p class="hint">The archive keeps a copy of its own: it stays when the prompt is deleted.</p>
-  <div class="collthumbs">{{range $i, $img := .Images}}{{if lt $i 12}}<img src="/img/{{$img.UUID}}.thumb" alt="">{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
-  <input type="hidden" name="folder" value="{{.Folder}}">
-  {{if .Choices}}<label>Archive
-    <select name="archive" data-collchoice autofocus>
-      {{range .Choices}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}} ({{.Images}})</option>{{end}}
-      <option value="0">New archive…</option>
-    </select></label>{{end}}
-  <label{{if .Choices}} hidden{{end}} data-collnew>Name of the new archive{{with .FolderName}}, in folder {{.}}{{end}} <input name="title" maxlength="200" autocomplete="off"{{if not .Choices}} autofocus{{end}}></label>
-  <div class="btns"><span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    <button class="go">Copy</button>
   </div>
 </form>
 {{end}}{{end}}

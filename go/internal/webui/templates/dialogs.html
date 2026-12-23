@@ -35,22 +35,6 @@
 </form>
 {{end}}{{end}}
 
-{{define "movedialog"}}{{with .Dialog}}
-<form class="dlgform" hx-post="{{.Action}}" hx-swap="none">
-  <h2>Move {{.Kind}} {{.Name}}</h2>
-  {{if gt (len .Folders) 1}}<input type="hidden" name="open" value="1">
-  <label>To folder
-    <select name="folder" required autofocus><option value="">Choose…</option>
-      {{range .Folders}}<option value="{{.ID}}" class="d{{depth .Depth}}"{{if .Selected}} disabled{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}{{if .Selected}} (here now){{end}}</option>{{end}}
-    </select></label>
-  {{else}}<p>There is no other folder yet. Add one with "Add folder" under the folders.</p>{{end}}
-  <div class="btns"><span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    {{if gt (len .Folders) 1}}<button class="go">Move {{.Kind}}</button>{{end}}
-  </div>
-</form>
-{{end}}{{end}}
-
 {{define "revisiondialog"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/revisions/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>Delete rev{{.Number}}?</h2>
@@ -106,27 +90,15 @@
 </div>
 {{end}}{{end}}
 
-{{define "promptdialog"}}{{with .Dialog}}
-<div class="dlgform">
-  <h2>Prompt rev{{.Number}}</h2>
-  <div class="rotext" tabindex="0" role="region" aria-label="Prompt rev{{.Number}}">{{.Text}}</div>
-  <div class="btns"><span class="sp"></span>
-    <button type="button" data-dlgclose>Close</button>
-    <button type="button" class="go" data-copytext autofocus title="Copy this text, to paste into this or a new prompt">Copy to clipboard</button>
-  </div>
+{{/* The editor's text against the current revision: a panel (#again in page.html, panels.js). */}}
+{{define "changes"}}{{with .Dialog}}<div class="diffhead">
+  <h2>Unsaved changes <small>since rev{{.Number}}</small></h2>
+  <span class="sp"></span>
+  {{if .HTML}}<button type="button" hx-post="/prompts/{{.PromptID}}/discard?{{$.Sel.Query}}" hx-target="#edstatus" hx-swap="outerHTML"
+    title="Put back rev{{.Number}}'s text (Ctrl/Cmd+Z in the editor brings your changes back)">Revert changes</button>{{end}}
+  <button type="button" class="hbtn close" data-againclose title="Close (Esc, or a click on an image)" aria-label="Close">{{template "ico-close"}}</button>
 </div>
-{{end}}{{end}}
-
-{{define "changesdialog"}}{{with .Dialog}}
-<div class="dlgform">
-  <h2>Changes since rev{{.Number}}</h2>
-  <div class="difftext changes" tabindex="0" role="region" aria-label="Changes since rev{{.Number}}">{{if .HTML}}{{.HTML}}{{else}}<span class="hint">No changes.</span>{{end}}</div>
-  <div class="btns"><span class="sp"></span>
-    {{if .HTML}}<button type="button" hx-post="/prompts/{{.PromptID}}/discard?{{$.Sel.Query}}" hx-target="#edstatus" hx-swap="outerHTML"
-      title="Put back rev{{.Number}}'s text (Ctrl/Cmd+Z in the editor brings your changes back)">Revert changes</button>{{end}}
-    <button type="button" class="go" data-dlgclose autofocus>Close</button>
-  </div>
-</div>
+<div class="difftext" data-unsaved tabindex="0" autofocus role="region" aria-label="Changes since rev{{.Number}}">{{if .HTML}}{{.HTML}}{{else}}<span class="hint">No changes.</span>{{end}}</div>
 {{end}}{{end}}
 
 {{define "reqhelp"}}<p>They show in the ⋮ menu beside the Ask field. Those under "# Prompts" fill that field, to have the AI change your prompt. Those under "# Edits" are for editing images and go straight into the editor. Each is a line with ## and a name, and below it the text. A part in [brackets] is selected, to type over it.</p>

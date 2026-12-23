@@ -119,13 +119,14 @@ document.addEventListener('keydown', function (e) {
   }
 });
 
-// A select or checkbox with data-remember keeps its choice in this browser.
+// A select, a checkbox or a set of radio buttons with data-remember keeps its choice in this browser.
 function rememberSelects() {
   document.querySelectorAll('[data-remember]:not([data-remembered])').forEach(function (s) {
     s.dataset.remembered = '1';
     try {
       var v = localStorage.getItem(s.dataset.remember);
       if (s.type === 'checkbox') { if (v) s.checked = v === '1'; }
+      else if (s.type === 'radio') { if (v === s.value) s.checked = true; }
       else if (v && Array.prototype.some.call(s.options, function (o) { return o.value === v; })) s.value = v;
     } catch (_) {}
   });

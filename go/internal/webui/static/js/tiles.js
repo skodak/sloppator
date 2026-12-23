@@ -84,13 +84,14 @@ function syncSizes() {
   sharpen();
 }
 // Where they are drawn bigger than the 256 px of a thumbnail they become the full images,
-// but only near what is in view: the column is always there and can hold hundreds.
+// but only near what is in view: the column is always there and can hold hundreds. So do the
+// tiles of the Flagged page.
 var sharp = {}, sharpObs = null; // sharp: the addresses made full before, so that a refresh does not blur them
 function sharpen() {
   if (sharpObs) sharpObs.disconnect();
   sharpObs = null;
-  var strip = document.getElementById('strip');
-  if (!strip) return;
+  var box = document.getElementById('strip') || document.getElementById('flagpage');
+  if (!box) return;
   sharpObs = new IntersectionObserver(function (seen) {
     seen.forEach(function (x) {
       var i = x.target, src = i.getAttribute('src');
@@ -98,8 +99,8 @@ function sharpen() {
       sharp[src] = true;
       i.src = src.slice(0, -6);
     });
-  }, { root: strip, rootMargin: '400px 0px' });
-  strip.querySelectorAll('.thumb img[src$=".thumb"]').forEach(function (i) {
+  }, { root: box.id === 'strip' ? box : null, rootMargin: '400px 0px' });
+  box.querySelectorAll(':is(.thumb, .fimg) img[src$=".thumb"]').forEach(function (i) {
     var src = i.getAttribute('src');
     if (sharp[src]) i.src = src.slice(0, -6);
     else sharpObs.observe(i);

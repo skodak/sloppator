@@ -93,14 +93,14 @@ func (s *Server) handleCollectionRename(w http.ResponseWriter, r *http.Request) 
 	s.collectionDone(w, s.st.RenameCollection(id, r.PostFormValue("title")))
 }
 
-func (s *Server) handleCollectionMoveDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleCollectionMovePanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	c, err := s.st.Collection(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	s.moveDialog(w, r, moveDialog{Kind: "collection", Name: collectionName(c), Action: fmt.Sprintf("/collections/%d/move", id)}, c.FolderID)
+	s.movePanel(w, r, moveTo{Kind: "collection", Name: collectionName(c), Action: fmt.Sprintf("/collections/%d/move", id)}, c.FolderID)
 }
 
 // handleCollectionMove is handlePromptMove for a collection.
@@ -210,88 +210,6 @@ func (s *Server) handleCollectionImageRestore(w http.ResponseWriter, r *http.Req
 	}
 	s.settle()
 	w.WriteHeader(http.StatusOK) // empties the notice
-}
-
-// collectDialog adds images to a collection, an existing or a new one.
-type collectDialog struct {
-	Images     []store.Image
-	Choices    []collectChoice // by folder, as in the tree
-	Folder     int64           // of a new one
-	FolderName string
-}
-
-type collectChoice struct {
-	ID       int64
-	Name     string // with the path of its folder
-	Images   int
-	Selected bool // the one changed last
-}
-
-func (s *Server) handleCollectDialog(w http.ResponseWriter, r *http.Request) {
-	ids := imageIDs(r)
-	if len(ids) == 0 || len(ids) > maxDelete {
-		http.Error(w, "Select the images to add first.", http.StatusBadRequest)
-		return
-	}
-	var d collectDialog
-	for _, id := range ids {
-		img, err := s.st.Image(id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue // deleted meanwhile
-		} else if err != nil {
-			serverError(w, err)
-			return
-		}
-		d.Images = append(d.Images, img)
-	}
-	if len(d.Images) == 0 {
-		fail(w, store.ErrNotFound)
-		return
-	}
-	p, err := s.st.Prompt(d.Images[0].PromptID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	d.Folder = p.FolderID
-	all, err := s.st.AllFolders()
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	colls, err := s.st.Collections(0)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	last, newest := -1, ""
-	for _, f := range flattenFolders(all, nil, 0) {
-		path := ""
-		for _, c := range colls {
-			if c.FolderID != f.ID {
-				continue
-			}
-			if path == "" {
-				if path, err = s.st.FolderPath(f.ID); err != nil {
-					serverError(w, err)
-					return
-				}
-			}
-			if c.Updated > newest {
-				last, newest = len(d.Choices), c.Updated
-			}
-			d.Choices = append(d.Choices, collectChoice{ID: c.ID, Name: path + ": " + collectionName(c.Collection), Images: c.Images})
-		}
-		if f.ID == d.Folder {
-			d.FolderName = f.Name
-		}
-	}
-	if last >= 0 {
-		d.Choices[last].Selected = true
-	}
-	v := s.baseView(r)
-	v.Dialog = d
-	s.render(w, http.StatusOK, "collectdialog", v)
 }
 
 func (s *Server) handleCollect(w http.ResponseWriter, r *http.Request) {

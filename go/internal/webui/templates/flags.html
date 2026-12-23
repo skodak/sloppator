@@ -3,8 +3,8 @@
   <h2>Flagged images</h2>
   <p>Flag images in the history with the flag in their top right corner, or F. Drag them into order here: a collection gets them in it.</p>
   {{with .FlaggedImages}}<div class="setline flagacts">
-    <button type="button" hx-get="/dlg/collect?{{range $i, $m := .}}{{if $i}}&amp;{{end}}id={{$m.ID}}{{end}}" hx-target="#dlgbody" hx-swap="innerHTML" title="In this order; they stay flagged">Add to collection…</button>
-    {{if $.Remakeable}}<button type="button" hx-get="/dlg/flags/remake" hx-target="#dlgbody" hx-swap="innerHTML" title="Make them again with another model preset">Regenerate…</button>{{end}}
+    <button type="button" hx-get="/collect?flagged=1" hx-target="#side" hx-swap="innerHTML" title="In this order; they stay flagged">Add to collection…</button>
+    {{if $.Remakeable}}<button type="button" hx-get="/flags/remake" hx-target="#side" hx-swap="innerHTML" title="Make them again with another model preset">Regenerate…</button>{{end}}
     <span class="sp"></span>
     <button type="button" hx-post="/flags/clear" hx-target="#toast" hx-swap="innerHTML" title="Unflag them all; the images stay">Clear all flags</button>
   </div>
@@ -22,13 +22,19 @@
 {{define "unflagged"}}{{with .Dialog}}Cleared {{.N}} flag{{if ne .N 1}}s{{end}}, the images stay.
 <button type="button" hx-post="/flags/restore" hx-vals='{"ids":"{{.IDs}}"}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{end}}
 
-{{define "remakedialog"}}<form class="dlgform" hx-post="/flags/remake" hx-swap="none">
-  <h2>Regenerate {{.Remakeable}} flagged image{{if ne .Remakeable 1}}s{{end}}</h2>
-  <p>Each with its text, seed, size and LoRAs, and the model, steps, guidance and negative prompt of the model preset chosen here. In their order at the end of the background lane, each beside its image in the history. Take out the ones you do not want in the queue.{{if ne .Remakeable (len .FlaggedImages)}} Edits are left out: their text does not describe the picture.{{end}}</p>
-  <label>Model preset <select name="preset" data-remember="mig.remake" autofocus>{{range .Presets}}<option>{{.}}</option>{{end}}</select></label>
-  <label class="chk"><input type="checkbox" name="unflag" value="1" checked data-remember="mig.unflag"> Clear their flags</label>
-  <div class="btns"><span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    <button class="go">Queue {{.Remakeable}} image{{if ne .Remakeable 1}}s{{end}}</button>
-  </div>
-</form>{{end}}
+{{/* In the side panel (#side in page.html). It follows the flags: the tiles beside it can be changed meanwhile. */}}
+{{define "remake"}}<div class="sidebody" hx-get="/flags/remake" hx-trigger="mig:flags from:body" hx-swap="outerHTML">
+  <div class="diffhead"><h2>Regenerate {{.Remakeable}} flagged image{{if ne .Remakeable 1}}s{{end}}</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  {{if .Remakeable}}<form hx-post="/flags/remake" hx-swap="none">
+    <div class="sidemain">
+      <p>Makes each picture once more with another model preset, for example your quick drafts with a big, slow model. The prompt, seed, size and LoRAs stay the same.</p>
+      <p>They wait at the end of the queue, and the new pictures appear next to the old ones in the history.</p>
+      {{if ne .Remakeable (len .FlaggedImages)}}<p>Edited images are skipped, that works only for pictures made from a prompt.</p>{{end}}
+      <h3 id="remakewith">With the model preset</h3>
+      <div class="nfmodels" role="radiogroup" aria-labelledby="remakewith">{{range $i, $p := .Presets}}<label><input type="radio" name="preset" value="{{$p}}"{{if not $i}} checked autofocus{{end}} data-remember="mig.remake" autocomplete="off">{{$p}}</label>{{end}}</div>
+    </div>
+    <div class="nfgo"><div class="btns"><label class="chk"><input type="checkbox" name="unflag" value="1" checked data-remember="mig.unflag" autocomplete="off"> Clear their flags</label>
+      <button class="go">Queue {{.Remakeable}} image{{if ne .Remakeable 1}}s{{end}}</button></div></div>
+  </form>{{else}}<div class="sidemain"><p>Nothing is flagged that can be made again.</p></div>{{end}}
+</div>{{end}}

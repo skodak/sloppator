@@ -83,12 +83,16 @@ func TestFlagged(t *testing.T) {
 	order(x.ID, a.ID, b.ID)
 
 	// The page.
-	body := must(t, c.get("/?flagged"), 200, `id="flagpage"`, `hx-get="/dlg/flags/remake"`,
-		`hx-get="/dlg/collect?id=`+itoa(x.ID)+`&amp;id=`+itoa(a.ID)+`&amp;id=`+itoa(b.ID)+`"`, `href="/?folder=`+itoa(f.ID)+`&amp;image=`)
+	body := must(t, c.get("/?flagged"), 200, `id="flagpage"`, `hx-get="/flags/remake"`,
+		`hx-get="/collect?flagged=1"`, `href="/?folder=`+itoa(f.ID)+`&amp;image=`)
 	if strings.Contains(body, `id="strip"`) {
 		t.Error("history on the Flagged page")
 	}
 	must(t, c.get("/?queue"), 200, `id="qpage"`, "Nothing waiting.")
+
+	// The panel of all flagged images keeps the folder chosen for a new collection.
+	other, _ := st.CreateFolder(0, "Other")
+	must(t, c.get("/collect?flagged=1&folder="+itoa(other.ID)), 200, "Add 3 images", `id="addfolder" value="`+itoa(other.ID)+`"`, ">Other</button>")
 
 	// Clear all flags, and Undo.
 	must(t, c.act("/flags/clear", nil), 200, "Cleared 3 flags, the images stay.", `{"ids":"`+itoa(x.ID)+","+itoa(a.ID)+","+itoa(b.ID)+`"}`)
@@ -98,7 +102,7 @@ func TestFlagged(t *testing.T) {
 	order(x.ID, a.ID, b.ID)
 
 	// Make them again with another model, in their order; the flags stay if asked.
-	must(t, c.get("/dlg/flags/remake"), 200, "Regenerate 3 flagged images", `data-remember="mig.remake"`, `<option>final</option>`, `name="unflag" value="1" checked`, "Queue 3 images")
+	must(t, c.get("/flags/remake"), 200, "Regenerate 3 flagged images", `data-remember="mig.remake"`, `value="final" data-remember="mig.remake"`, `name="unflag" value="1" checked`, "Queue 3 images")
 	if rec := c.act("/flags/remake", url.Values{"preset": {"nope"}}); rec.Code != 400 {
 		t.Errorf("unknown model: %d", rec.Code)
 	}

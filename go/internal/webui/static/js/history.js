@@ -228,7 +228,7 @@ document.addEventListener('click', function (e) {
   } else if (!picking.ids.length) return;
   else if (b.matches('[data-selflag]')) flagPicks(b.getAttribute('aria-pressed') !== 'true');
   else htmx.ajax('GET', b.dataset.selact + (location.search ? location.search + '&' : '?') + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
-    { target: '#dlgbody', swap: 'innerHTML' });
+    { target: b.matches('[data-seldelete]') ? '#dlgbody' : '#side', swap: 'innerHTML' });
 });
 // Flags all picks in their order, or takes the flags off when all have one.
 function flagPicks(on) {
@@ -321,6 +321,7 @@ document.addEventListener('click', function (e) {
   a.classList.add('on');
   setFullPage(false);
   closeAgain();
+  closeSide();
   // ...so the page of a revision over it closes; the link's URL already leaves it out.
   if (revOpen()) { document.getElementById('diff').innerHTML = ''; syncRev(); }
   var dot = a.querySelector('.slopdrip');

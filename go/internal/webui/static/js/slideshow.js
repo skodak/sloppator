@@ -344,10 +344,3 @@ document.addEventListener('keydown', function (e) {
   e.preventDefault();
   if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' }); }
 });
-// The dialog that adds images: a new collection needs a name.
-document.addEventListener('change', function (e) {
-  if (!e.target.matches('[data-collchoice]')) return;
-  var f = e.target.form.querySelector('[data-collnew]');
-  f.hidden = e.target.value !== '0';
-  if (!f.hidden) f.querySelector('input').focus();
-});

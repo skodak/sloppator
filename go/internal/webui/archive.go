@@ -44,14 +44,14 @@ func (s *Server) handleArchiveRename(w http.ResponseWriter, r *http.Request) {
 	s.collectionDone(w, s.st.RenameArchive(id, r.PostFormValue("title")))
 }
 
-func (s *Server) handleArchiveMoveDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleArchiveMovePanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	a, err := s.st.Archive(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	s.moveDialog(w, r, moveDialog{Kind: "archive", Name: archiveName(a), Action: fmt.Sprintf("/archives/%d/move", id)}, a.FolderID)
+	s.movePanel(w, r, moveTo{Kind: "archive", Name: archiveName(a), Action: fmt.Sprintf("/archives/%d/move", id)}, a.FolderID)
 }
 
 // handleArchiveMove is handleCollectionMove for an archive.
@@ -266,75 +266,6 @@ func (s *Server) handleArchiveFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeFile(w, r, file)
-}
-
-// handleArchiveCopyDialog asks where to copy the images shown or picked; it is the
-// dialog of collections, with archives.
-func (s *Server) handleArchiveCopyDialog(w http.ResponseWriter, r *http.Request) {
-	ids := imageIDs(r)
-	if len(ids) == 0 || len(ids) > maxDelete {
-		http.Error(w, "Select the images to copy first.", http.StatusBadRequest)
-		return
-	}
-	var d collectDialog
-	for _, id := range ids {
-		img, err := s.st.Image(id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue // deleted meanwhile
-		} else if err != nil {
-			serverError(w, err)
-			return
-		}
-		d.Images = append(d.Images, img)
-	}
-	if len(d.Images) == 0 {
-		fail(w, store.ErrNotFound)
-		return
-	}
-	p, err := s.st.Prompt(d.Images[0].PromptID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	d.Folder = p.FolderID
-	all, err := s.st.AllFolders()
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	arcs, err := s.st.Archives(0)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	last, newest := -1, ""
-	for _, f := range flattenFolders(all, nil, 0) {
-		path := ""
-		for _, a := range arcs {
-			if a.FolderID != f.ID {
-				continue
-			}
-			if path == "" {
-				if path, err = s.st.FolderPath(f.ID); err != nil {
-					serverError(w, err)
-					return
-				}
-			}
-			if a.Updated > newest {
-				last, newest = len(d.Choices), a.Updated
-			}
-			d.Choices = append(d.Choices, collectChoice{ID: a.ID, Name: path + ": " + archiveName(a.Archive), Images: a.Files})
-		}
-		if f.ID == d.Folder {
-			d.FolderName = f.Name
-		}
-	}
-	if last >= 0 {
-		d.Choices[last].Selected = true
-	}
-	v := s.baseView(r)
-	v.Dialog = d
-	s.render(w, http.StatusOK, "arccopydialog", v)
 }
 
 // handleArchiveCopy copies the images, in their order, as new files of the archive.

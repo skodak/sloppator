@@ -63,8 +63,8 @@
       <div class="edtools actcol">
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
           hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Edits}}Request edit{{else}}Generate{{end}} does it too.">Save changes</button>
-        <button type="button" id="showbtn" hx-post="/dlg/prompt/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
-          hx-target="#dlgbody" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
+        <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
+          hx-target="#again" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <span class="sp"></span>
         <button type="button" data-fullpage aria-pressed="false" title="The text over everything but the history (Esc goes back)">Full page</button>
       </div>
@@ -91,7 +91,7 @@
   {{end}}
   </main>
   {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{template "strip" .}}{{template "sloppit" .}}
-  {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Make again"></div>{{end}}
+  {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Panel"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit
     title="Drag to share the width between prompt and history (double-click: default)"></div>
@@ -104,6 +104,8 @@
     <button type="button" class="hbtn" data-zoom="fit" title="Fit the whole picture (0)" aria-label="Fit the whole picture">{{template "ico-fit"}}</button>
   </div>{{end}}
 </div>
+{{/* The side panel, over the right half of the window (panels.js). */}}
+<aside id="side" class="sidepanel" aria-label="Panel"></aside>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
 {{/* The slideshow (slideshow.js). The inner div goes fullscreen: a dialog may not. */}}
 <dialog id="show" aria-label="Slideshow"><div class="showbox" tabindex="-1">

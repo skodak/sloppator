@@ -43,7 +43,7 @@ func TestArchivePages(t *testing.T) {
 	}
 
 	// Copies of images, from the dialog.
-	must(t, c.get("/dlg/archive-copy?id="+itoa(img.ID)), 200, "Copy this image to an archive", "Trips: Kitchen (2)", "New archive…")
+	must(t, c.get("/archive-copy?id="+itoa(img.ID)), 200, "Copy this image to an archive", "<small>Trips / </small>Kitchen", "Copy to new archive")
 	rec := c.act("/archive-copy", url.Values{"id": {itoa(img.ID)}, "archive": {a}})
 	must(t, rec, 204)
 	if h := rec.Header().Get("HX-Trigger"); !strings.Contains(h, "Copied to Kitchen.") {

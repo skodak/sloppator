@@ -19,7 +19,7 @@
   {{template "chatcompose" .}}
   </section>
   {{/* "New prompt from this" of a code block: filled by chats.js, outside the log, which is replaced at any moment. */}}
-  <aside id="newfrom" class="newfrom" aria-label="New prompt from this" hidden>
+  <aside id="newfrom" class="sidepanel" aria-label="New prompt from this" hidden>
     <div class="diffhead"><h2>New prompt from this</h2><span class="sp"></span>
       <button type="button" class="hbtn close" data-newfromclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
     <div class="nftext" tabindex="0" role="region" aria-label="Text of the prompt"></div>

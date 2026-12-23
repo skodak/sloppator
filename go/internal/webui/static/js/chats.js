@@ -199,7 +199,7 @@ function openNewFrom(b) {
 }
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-newfromclose]')) closeNewFrom();
-  var row = e.target.closest('.nfrow'), chip = e.target.closest('[data-nfpreset]'), go = e.target.closest('[data-nfgo]'), b = e.target.closest('[data-newfrom]');
+  var row = e.target.closest('#newfrom .nfrow'), chip = e.target.closest('[data-nfpreset]'), go = e.target.closest('[data-nfgo]'), b = e.target.closest('[data-newfrom]');
   if (row) { nf.row = row; nf.folder = row.dataset.folder; syncNewFrom(); }
   if (chip) { nf.preset = chip.dataset.nfpreset; syncNewFrom(); }
   var shape = e.target.closest('[data-nfshape]'), big = e.target.closest('[data-nfbig]');

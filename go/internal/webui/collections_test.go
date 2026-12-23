@@ -27,13 +27,13 @@ func TestCollectionPages(t *testing.T) {
 	trig := func(rec interface{ Get(string) string }) string { return rec.Get("HX-Trigger") }
 
 	// The first one is made while adding; the next time it is offered.
-	must(t, c.get("/dlg/collect?id="+ids[0]), 200, "Add this image to a collection", `name="folder" value="`+itoa(f.ID)+`"`, "Name of the new collection, in folder Comic")
+	must(t, c.get("/collect?id="+ids[0]), 200, "Add this image to a collection", `id="addfolder" value="`+itoa(f.ID)+`"`, `title="Choose another folder">Comic</button>`)
 	rec := c.act("/collect", url.Values{"id": {ids[2], ids[0]}, "folder": {itoa(g.ID)}, "title": {"Night — one"}})
 	must(t, rec, 204)
 	if h := trig(rec.Header()); !strings.Contains(h, `Added 2 to Night \u2014 one.`) || !strings.Contains(h, "mig:dlgclose") {
 		t.Errorf("trigger %s", h)
 	}
-	must(t, c.get("/dlg/collect?id="+ids[0]+"&id="+ids[1]), 200, "Add 2 images", `<option value="1" selected>Comic/Story: Night — one (2)</option>`)
+	must(t, c.get("/collect?id="+ids[0]+"&id="+ids[1]), 200, "Add 2 images", `name="collection" value="1" autofocus><span><small>Comic/Story / </small>Night — one</span><small class="count">2</small>`)
 	rec = c.act("/collect", url.Values{"id": {ids[0], ids[1]}, "collection": {"1"}})
 	if h := trig(rec.Header()); !strings.Contains(h, "Added 1 to") || !strings.Contains(h, "1 there already") {
 		t.Errorf("trigger %s", h)
@@ -156,7 +156,7 @@ func TestCollectionPages(t *testing.T) {
 	if strings.Index(body, "Covers") > strings.Index(body, ">Hero<") {
 		t.Error("not moved before the prompt")
 	}
-	must(t, c.get("/dlg/collection/2/move"), 200, "Move collection Covers", "/collections/2/move")
+	must(t, c.get("/collections/2/move"), 200, "Move collection Covers", "/collections/2/move")
 	rec = c.act("/collections/2/move", url.Values{"folder": {itoa(g.ID)}, "open": {"1"}})
 	if to := rec.Header().Get("HX-Redirect"); !strings.Contains(to, "collection=2") || !strings.Contains(to, "folder="+itoa(g.ID)) {
 		t.Errorf("moved to %q", to)

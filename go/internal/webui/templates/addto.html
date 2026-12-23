@@ -1,0 +1,47 @@
+{{/* Where to? In the side panel (#side in page.html, addto.go): rows, a click on one does it. The first
+     has the focus, so that Enter is enough for the next image. */}}
+{{define "addto"}}{{with .Dialog}}{{$n := len .Images}}{{$post := "/collect"}}{{if .Archive}}{{$post = "/archive-copy"}}{{end}}
+<div class="sidebody"{{if .Flagged}} hx-get="{{$post}}?flagged=1" hx-include="#addfolder" hx-trigger="mig:flags from:body" hx-swap="outerHTML"{{end}}>
+  <div class="diffhead"><h2>{{if .Archive}}Copy{{else}}Add{{end}} {{if eq $n 1}}this image{{else}}{{$n}} images{{end}} to {{if .Archive}}an archive{{else}}a collection{{end}}</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <div class="sidemain">
+    <div class="collthumbs">{{range $i, $img := .Images}}{{if lt $i 12}}<img src="/img/{{$img.UUID}}.thumb" alt="">{{end}}{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
+    {{if .Archive}}<p>The archive gets its own copy: it stays when the prompt is deleted.</p>{{end}}
+    {{if and $n .Last}}<form hx-post="{{$post}}" hx-swap="none" hx-disabled-elt="#side button">
+      {{template "addids" .}}
+      <h3>{{if .All}}Changed last{{else if .Archive}}Archives{{else}}Collections{{end}}</h3>
+      <div class="nfcard">{{range .Last}}{{template "addrow" .}}{{end}}</div>
+      {{range .All}}<h3>{{.Path}}</h3>
+      <div class="nfcard">{{range .To}}{{template "addrow" .}}{{end}}</div>{{end}}
+    </form>{{end}}
+    {{/* In the place of all that, while the folder of a new one is chosen (panels.js). */}}
+    <div data-infolders hidden>
+      <div data-visited hidden><h3>Folders visited last</h3><div class="nfcard"></div></div>
+      <h3>All folders</h3>
+      <div class="nfcard">{{range .Folders}}<button type="button" class="nfrow d{{depth .Depth}}" value="{{.ID}}" data-infolder="{{.Name}}" aria-pressed="{{.Selected}}"><span>{{.Name}}</span></button>{{end}}</div>
+    </div>
+  </div>
+  {{/* A form of its own: Enter in the field must not press the first row. */}}
+  {{if $n}}<form class="nfgo addnew" hx-post="{{$post}}" hx-swap="none" hx-disabled-elt="#side button">
+    {{template "addids" .}}<input type="hidden" name="folder" id="addfolder" value="{{.Folder}}">
+    <div class="addwhere"><label for="addtitle">{{if .Last}}Or a{{else}}A{{end}} new {{if .Archive}}archive{{else}}collection{{end}} in the folder</label> <button type="button" data-inpick aria-expanded="false" title="Choose another folder">{{.In}}</button></div>
+    <div class="btns"><input name="title" id="addtitle"{{if .Flagged}} hx-preserve="true"{{end}} maxlength="200" autocomplete="off" placeholder="Its name"{{if not .Last}} autofocus{{end}}>
+      <button class="go">{{if .Archive}}Copy to new archive{{else}}Add to new collection{{end}}</button></div>
+  </form>{{end}}
+</div>{{end}}{{end}}
+
+{{define "addids"}}{{range .Images}}<input type="hidden" name="id" value="{{.ID}}">{{end}}{{end}}
+
+{{define "addrow"}}<button class="nfrow d0" name="{{.Kind}}" value="{{.ID}}"{{if .First}} autofocus{{end}}><span>{{with .Path}}<small>{{.}} / </small>{{end}}{{.Name}}</span><small class="count">{{.Count}}</small></button>{{end}}
+
+{{define "moveto"}}{{with .Dialog}}<div class="sidebody">
+  <div class="diffhead"><h2>Move {{.Kind}} {{.Name}}</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  {{if gt (len .Folders) 1}}<form class="sidemain" hx-post="{{.Action}}" hx-swap="none" hx-disabled-elt="#side button">
+    <input type="hidden" name="open" value="1">
+    {{/* Filled by panels.js: only the browser knows them. */}}
+    <div data-visited hidden><h3>Folders visited last</h3><div class="nfcard"></div></div>
+    <h3>All folders</h3>
+    <div class="nfcard">{{range .Folders}}<button class="nfrow d{{depth .Depth}}" name="folder" value="{{.ID}}"{{if .Selected}} disabled{{end}}><span>{{.Name}}</span>{{if .Selected}}<small class="count">here now</small>{{end}}</button>{{end}}</div>
+  </form>{{else}}<div class="sidemain"><p>There is no other folder yet. Add one with "Add folder" under the folders.</p></div>{{end}}
+</div>{{end}}{{end}}

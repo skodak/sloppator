@@ -200,7 +200,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.act("/prompts/"+itoa(ps[1].ID)+"/move", url.Values{"folder": {itoa(comic.ID)}, "index": {"0"}}), 204)
 	// The same from the dialog, back and forth: last in the folder, and opened there.
 	moved := ps[1].ID
-	must(t, c.get("/dlg/prompt/"+itoa(moved)+"/move"), 200, "Move prompt #"+itoa(moved), "Comic (here now)", `<option value="`+itoa(ch1.ID)+`"`)
+	must(t, c.get("/prompts/"+itoa(moved)+"/move"), 200, "Move prompt #"+itoa(moved), "<span>Comic</span><small class=\"count\">here now", `name="folder" value="`+itoa(ch1.ID)+`">`)
 	for _, to := range []int64{ch1.ID, comic.ID} {
 		rec := c.act("/prompts/"+itoa(moved)+"/move", url.Values{"folder": {itoa(to)}, "open": {"1"}})
 		if in, _ := st.Prompts(to); rec.Code != 204 || in[len(in)-1].ID != moved ||
@@ -349,14 +349,14 @@ func TestDiscardDraft(t *testing.T) {
 	p, _, _ := newPrompt(st, f.ID, "saved text")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/draft"+q, url.Values{"text": {"edited"}}), 200, `class="edstatus dirty"`, "Unsaved changes")
-	// The dialog compares the editor's text, not the draft; whitespace counts.
-	show := "/dlg/prompt/" + itoa(p.ID) + "/changes" + q
-	must(t, c.act(show, url.Values{"text": {"saved text\n"}}), 200, "Changes since rev1", `<ins><span class="ws">↵</span>`, "Revert changes")
+	// The panel compares the editor's text, not the draft; whitespace counts.
+	show := "/prompts/" + itoa(p.ID) + "/changes" + q
+	must(t, c.act(show, url.Values{"text": {"saved text\n"}}), 200, "since rev1</small>", `<ins><span class="ws">↵</span>`, "Revert changes")
 	if b := must(t, c.act(show, url.Values{"text": {"saved text"}}), 200, "No changes."); strings.Contains(b, "Revert changes") {
 		t.Error("revert offered without changes")
 	}
 	empty, _ := st.CreateEmptyPrompt(f.ID)
-	if rec := c.act("/dlg/prompt/"+itoa(empty.ID)+"/changes"+q, url.Values{"text": {"x"}}); rec.Code != 404 {
+	if rec := c.act("/prompts/"+itoa(empty.ID)+"/changes"+q, url.Values{"text": {"x"}}); rec.Code != 404 {
 		t.Errorf("changes of a prompt without revisions: %d", rec.Code)
 	}
 	rec := c.act("/prompts/"+itoa(p.ID)+"/discard"+q, nil)

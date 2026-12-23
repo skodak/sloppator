@@ -163,23 +163,20 @@ func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	// The events fire in the order of their names: the dialog closes first, as
-	// the editor is inert behind it.
 	trigger(w, "mig:settext", map[string]string{"text": text})
-	trigger2(w, "mig:dlgclose")
 	s.section("edstatus")(w, r)
 }
 
-// changesDialog is the editor's text against the current revision.
-type changesDialog struct {
+// changesView is the editor's text against the current revision.
+type changesView struct {
 	PromptID int64
 	Number   int
 	HTML     template.HTML // "" = the same text
 }
 
-// handleChangesDialog compares the text as it is in the editor (the saved
+// handlePromptChanges compares the text as it is in the editor (the saved
 // draft can be a moment behind). Whitespace always shows: it counts.
-func (s *Server) handleChangesDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePromptChanges(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -190,13 +187,13 @@ func (s *Server) handleChangesDialog(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	d := changesDialog{PromptID: id, Number: cur.Number}
+	d := changesView{PromptID: id, Number: cur.Number}
 	if text := formText(r); text != cur.Text {
 		d.HTML = diffHTML(cur.Text, text, true)
 	}
 	v := s.baseView(r)
 	v.Dialog = d
-	s.render(w, http.StatusOK, "changesdialog", v)
+	s.render(w, http.StatusOK, "changes", v)
 }
 
 func (s *Server) handlePromptSave(w http.ResponseWriter, r *http.Request) {
@@ -213,14 +210,7 @@ func (s *Server) handlePromptSave(w http.ResponseWriter, r *http.Request) {
 	s.section("edstatus")(w, r)
 }
 
-// moveDialog chooses another folder for a prompt.
-type moveDialog struct {
-	Kind, Name string
-	Action     string
-	Folders    []folderRow // Selected: where it is now
-}
-
-func (s *Server) handlePromptMoveDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePromptMovePanel(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -231,19 +221,7 @@ func (s *Server) handlePromptMoveDialog(w http.ResponseWriter, r *http.Request) 
 		fail(w, err)
 		return
 	}
-	s.moveDialog(w, r, moveDialog{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/move"}, p.FolderID)
-}
-
-func (s *Server) moveDialog(w http.ResponseWriter, r *http.Request, d moveDialog, folder int64) {
-	all, err := s.st.AllFolders()
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	d.Folders = flattenFolders(all, nil, folder)
-	v := s.baseView(r)
-	v.Dialog = d
-	s.render(w, http.StatusOK, "movedialog", v)
+	s.movePanel(w, r, moveTo{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/move"}, p.FolderID)
 }
 
 // promptName names a prompt in a dialog.
@@ -358,24 +336,6 @@ type revisionDialog struct {
 	Jobs           int // waiting or running
 	Current, Only  bool
 	Draft          bool // the prompt has unsaved text
-}
-
-// handleRevisionPromptDialog shows a revision's text, to read or to copy into
-// the clipboard (editor.js, data-copytext).
-func (s *Server) handleRevisionPromptDialog(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	rev, err := s.st.Revision(id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	v := s.baseView(r)
-	v.Dialog = rev
-	s.render(w, http.StatusOK, "promptdialog", v)
 }
 
 func (s *Server) handleRevisionDeleteDialog(w http.ResponseWriter, r *http.Request) {

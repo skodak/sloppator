@@ -26,6 +26,7 @@ function editor() { return document.querySelector('textarea.ed'); }
 document.addEventListener('mig:settext', function (e) {
   var ed = editor();
   if (!ed) return;
+  closeAgain(); // "Unsaved changes" with its Revert: a hidden field takes no text
   ed.focus();
   ed.select();
   var text = e.detail.text;
@@ -46,8 +47,7 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('click', function (e) { if (e.target.closest('[data-review]')) setFullPage(true); });
 
-// "Copy to clipboard", in the dialog of an image's prompt and over a comparison
-// of revisions. The browser has navigator.clipboard only on https and localhost;
+// "Copy to clipboard", on the page of a revision, in chats and dialogs. The browser has navigator.clipboard only on https and localhost;
 // elsewhere a field inside the dialog, as nothing outside it can be selected.
 function copyText(text, near) {
   if (navigator.clipboard) return navigator.clipboard.writeText(text);
