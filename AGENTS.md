@@ -406,7 +406,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   slideshow the images are numbered by age, 1 is the oldest, so that a number stays when new ones come. Only a mode opens a second row, with
   its options; one mode at a time, its icon looks pressed.
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
-  a list (My AI requests, General settings, LLM API endpoint right above the model presets, About)
+  a list (My AI requests, General settings, LLM API endpoint right above the model presets; About at the bottom of the column, where many presets do not push it out)
   and the page of the chosen one. Dialogs are for short questions. The endpoint page, shown first, has the
   address of mlx-serve, all its image models under full names, to use them from there, and
   the chat model; "Diagnostics…" beside Connect shows its answer to `/v1/models` as it came,
@@ -445,8 +445,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   Big, it has icons in its top left corner to zoom in, out and to fit (`+`, `-`, `0`); zoomed in, dragging or the wheel
   moves it. Zoom and place stay with the next image, to compare the same detail, until the big view closes. Space does both, outside text fields. Dragged down
   or up, the picture gets bigger or smaller, as with the divider. The white beside it
-  does nothing. ↗ beside it opens it in a new window: as the click did that, it was
-  easy to close both windows by accident.
+  does nothing.
 - A new image has a slop drip in its corner (`slopdrip.go`), a quarter of its width, drawn from its uuid: no two are alike, and an
   image has the same one in the history and in the slop pit.
 - The slop pit (`#sloppit`, `webui/sloppit.go`, `sloppit.js`) is a row under the history with the new images of all prompts, oldest first, fading

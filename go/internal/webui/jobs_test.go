@@ -169,7 +169,10 @@ func TestGenerateQueue(t *testing.T) {
 
 	// Redraw: image-to-image from the PNG, bigger size, strength 0.5, the
 	// stored request referencing the source.
-	body = must(t, c.get("/"+q+"&image="+itoa(src.ID)), 200, `data-seed="7"`, "/dlg/image/"+itoa(src.ID)+"/redraw", ">rev1</button>", `download="`+src.UUID+`.png"`)
+	body = must(t, c.get("/"+q+"&image="+itoa(src.ID)), 200, `data-seed="7"`, "/dlg/image/"+itoa(src.ID)+"/redraw", ">rev1</button>", `src="/img/`+src.UUID+`"`)
+	if strings.Contains(body, "download") {
+		t.Error("a download button is back")
+	}
 	must(t, c.get("/dlg/revision/"+itoa(src.RevisionID)+"/prompt"), 200, "<h2>Prompt rev1</h2>", `">a fox</div>`, "data-copytext")
 	if rec := c.get("/dlg/revision/9999/prompt"); rec.Code != 404 {
 		t.Errorf("unknown revision: %d", rec.Code)

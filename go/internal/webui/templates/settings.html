@@ -10,10 +10,11 @@
     {{range .Presets}}<a class="setitem{{if and (eq $at "preset") (eq .Name $.Sel.Preset)}} on{{end}}" href="/?{{.URL}}" hx-boost="true" title="{{.Model}}"><b>{{with .Color}}<i class="mdot mc-{{.}}" aria-hidden="true"></i>{{end}}{{.Name}}{{if .Default}} <span class="isdef" role="img" aria-label="default" title="The default, used where no folder or prompt sets another">✓</span>{{end}}{{if .Missing}} <span class="ismissing" role="img" aria-label="missing" title="The server does not have its model: {{.Model}}">✗</span>{{else if and $.Set.Offline (not $.Set.Checking)}} <span class="ismissing" role="img" aria-label="not available" title="Not available: the server is not connected">✗</span>{{end}}</b>
       {{if .LoRAs}}<small>{{.LoRAs}} LoRA{{if ne .LoRAs 1}}s{{end}}</small>{{end}}</a>
     {{else}}<p class="hint">None yet.</p>{{end}}
-    <hr>
-    <a class="setitem{{if eq $at "about"}} on{{end}}" href="/?settings=about" hx-boost="true"><b>About</b></a>
   </div>{{end}}
 </section>{{end}}
+
+{{/* Below the list and outside what scrolls, however many model presets there are. */}}
+{{define "setfoot"}}<div class="addfoot setfoot"><a class="setitem{{if eq .Sel.Settings "about"}} on{{end}}" href="/?settings=about" hx-boost="true"><b>About</b></a></div>{{end}}
 
 {{/* Plug and socket: together, or apart when there is a reason (.) why. */}}
 {{define "plugicon"}}<svg class="plug{{if .}} off{{end}}" viewBox="0 0 20 12" width="20" height="12" role="img" aria-label="{{if .}}not connected{{else}}connected{{end}}"><title>{{if .}}{{.}}{{else}}Connected{{end}}</title>
@@ -134,7 +135,7 @@
     <li>screen caches of remote desktop clients (RDP, VNC)</li>
     <li>clipboard managers and clipboard sync (as Universal Clipboard), after Copy to clipboard</li>
     <li>Time Machine and other backups or snapshots of the disk</li>
-    <li>files made with <code>sloppator --backup</code>, and downloaded images</li></ul>
+    <li>files made with <code>sloppator --backup</code>, and images saved from the browser</li></ul>
   <h3>License</h3>
   <pre class="license" tabindex="0" aria-label="License">{{.Set.License}}</pre>
   <p>It contains software of others: <a class="link" href="/static/NOTICE.txt" target="_blank" rel="noopener">their licenses</a>.</p>

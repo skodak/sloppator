@@ -12,7 +12,7 @@
   <div class="left">{{template "lefthead" .}}{{template "folders" .}}{{template "sidefoot" .}}
     <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the folders" tabindex="0" data-fsplit title="Drag to make the folders wider (double-click: default)"></div></div>
   <div class="mid">
-    {{if .Set}}{{template "setlist" .}}
+    {{if .Set}}{{template "setlist" .}}{{template "setfoot" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<div class="addfoot">

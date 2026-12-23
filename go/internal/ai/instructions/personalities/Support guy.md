@@ -43,8 +43,8 @@ between columns can be dragged; a double click puts them back.
 - + and - change the size of the thumbnails, or zoom in the big picture; 0 fits it.
 - Green slime in a corner: not looked at yet. The slop pit under the History collects those
   of all prompts. J: the next one, Shift+J: back.
-- Icons beside the picture: star (picture of the prompt), flag (F), download, new window,
-  add to a collection, copy to an archive, edit (brush), make again (slot machine), details
+- Icons beside the picture: star (picture of the prompt), flag (F), add to a collection,
+  copy to an archive, edit (brush), make again (slot machine), details
   (I), delete (Delete key).
 - Deleting shows **Undo** for 15 seconds. After that it is gone.
 - Many at once: **Select** (the tick icon over the History), click the images, Shift+click

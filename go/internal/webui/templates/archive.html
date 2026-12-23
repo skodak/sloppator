@@ -31,7 +31,6 @@
     <div class="cbar">
       <button type="button" class="aname" hx-get="/dlg/archive-file/{{.ID}}/rename" hx-target="#dlgbody" hx-swap="innerHTML" title="Rename…">{{with .Name}}{{.}}{{else}}<i>no name</i>{{end}}</button>
       <button type="button" class="aedit" hx-post="/archive-files/{{.ID}}/edit" hx-swap="none" title="Edit this picture: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>
-      <a class="dl" href="/arc/{{.UUID}}" download="{{.UUID}}.png" draggable="false" title="Download this picture" aria-label="Download">{{template "ico-download"}}</a>
       <button type="button" class="cdel" hx-get="/dlg/archive-file/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this picture… (Delete key)" aria-label="Delete this picture">×</button>
     </div>
   </div>{{end}}
