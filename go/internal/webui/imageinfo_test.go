@@ -58,7 +58,7 @@ func TestImageInfo(t *testing.T) {
 	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, from+", strength 0.5", from+"</span></a>, strength 0.5",
 		`href="/?folder=`+itoa(f.ID)+`&amp;image=`+itoa(imgs[1].ID)+`&amp;prompt=`+itoa(p.ID)+`"`, "/img/"+imgs[1].UUID+".thumb")
 	// An edit of a copy: the link leads to the other prompt, until that image is gone.
-	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit"+q, nil), 204)
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit"+q, url.Values{"folder": {itoa(f.ID)}}), 204)
 	ps, _ := st.Prompts(f.ID)
 	starts, _ := st.Images(ps[len(ps)-1].ID)
 	copied := "/dlg/image/" + itoa(starts[0].ID) + "/info"

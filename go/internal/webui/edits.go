@@ -97,7 +97,23 @@ func (s *Server) handlePromptStart(w http.ResponseWriter, r *http.Request) {
 	navigate(w, sel{Folder: p.FolderID, Prompt: id})
 }
 
-// handleImageEdit makes a new edit of an image, last in its folder and with the same
+// handleImageEditPanel asks for the folder of a new edit of an image.
+func (s *Server) handleImageEditPanel(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	from, err := s.st.Prompt(img.PromptID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.movePanel(w, r, moveTo{Edit: "/img/" + img.UUID + ".thumb", Action: fmt.Sprintf("/images/%d/edit", id)}, from.FolderID)
+}
+
+// handleImageEdit makes a new edit of an image, last in the folder chosen and with the same
 // model preset.
 func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -115,7 +131,7 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.st.CreateEditPrompt(from.FolderID)
+	p, err := s.st.CreateEditPrompt(formID(r, "folder"))
 	if err != nil {
 		fail(w, err)
 		return

@@ -133,8 +133,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   the safety copy) and has Undo, joined as image deletes are (later for videos too), deleting the archive or its folder asks and takes the files.
   An item has a name, only a label, to organise them: the uploaded file's name, or for a copy
   of an image its prompt and revision ("Hero rev3", `Store.ImageLabel`, fixed when copied);
-  a click on it renames it, and search finds it.
-  The brush on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
+  a click on it makes it a field (Enter saves, Esc does not, Tab saves and goes on to the next), and search finds it.
+  The brush on an item makes a new edit of it, in a folder chosen first. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
 - **Chat**: a conversation with the chat model about anything, not tied to images
   (`store/chats.go`, `webui/chats.go`): "Help" under Settings opens a page beside the
@@ -417,7 +417,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   opens. Save shows once something is changed, and leaving asks. The folder one came from
   opens with the prompt that was open in it.
 - "Edit image" opens a page that asks for the image: a file, or one of the 24 images and
-  archive items looked at last (`viewed_at`, not part of `Stamp`). The brush beside an image skips it: a new edit with that image, last in the folder.
+  archive items looked at last (`viewed_at`, not part of `Stamp`). The brush beside an image skips it: a new edit with that image. It asks for the folder first (side panel, the one visited last on top), as a click alone made too many by accident.
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
   The page says in red that real people must have given their permission: keep it visible.
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
@@ -580,7 +580,7 @@ collections, search, chats and a new look of the middle panel are done. Next:
    in view stays in the middle (writing, asking, settings of the next images). One at a time, closed by Esc, × or a click on an image.
    Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate), "Show changes". The side panel (`#side`, `panels.js`) over the right half, for what is
    done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page, "Add to collection…", "Copy to archive…", "Move to folder…", "Add images…" of a collection, the settings of a folder. The answers of Ask AI are on the full page of the text.
-   Next, in place: the name of an archive item; pages of Settings: a new model preset, "Diagnostics…". What deletes, and log out, stay dialogs.
+   Next, a page of Settings: a new model preset. What deletes, and log out, stay dialogs, and "Diagnostics…", to stick out.
    Then the settings of the next images (seeds, count and the rest) as a
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit

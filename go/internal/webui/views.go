@@ -52,6 +52,7 @@ func (s *Server) Handler() http.Handler {
 
 	p("POST /prompts", s.handlePromptNew)
 	p("POST /prompts/{id}/start", s.handlePromptStart)
+	p("GET /images/{id}/edit", s.handleImageEditPanel)
 	p("POST /images/{id}/edit", s.handleImageEdit)
 	p("POST /images/{id}/like", s.handleImageLike)
 	p("POST /images/{id}/base", s.handleImageBase)
@@ -123,9 +124,9 @@ func (s *Server) Handler() http.Handler {
 	p("POST /archives/{id}/files", s.handleArchiveUpload)
 	p("POST /archive-files/{id}/move", s.handleArchiveFileMove)
 	p("GET /dlg/archive-file/{id}/delete", s.handleArchiveFileDeleteDialog)
-	p("GET /dlg/archive-file/{id}/rename", s.handleArchiveFileRenameDialog)
 	p("POST /archive-files/{id}/rename", s.handleArchiveFileRename)
 	p("POST /archive-files/{id}/delete", s.handleArchiveFileDelete)
+	p("GET /archive-files/{id}/edit", s.handleArchiveFileEditPanel)
 	p("POST /archive-files/{id}/edit", s.handleArchiveFileEdit)
 	p("POST /archive-undo/{token}", s.handleArchiveUndo)
 	p("POST /archive-undo/{token}/forget", handleUndoForget(&s.arcUndo))

@@ -162,46 +162,9 @@ func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Re
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
-func (s *Server) handleArchiveFileRenameDialog(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	f, err := s.st.ArchiveFile(id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	v := s.baseView(r)
-	v.Dialog = struct {
-		store.ArchiveFile
-		Error string
-	}{ArchiveFile: f}
-	s.render(w, http.StatusOK, "arcfilerename", v)
-}
-
-// handleArchiveFileRename renames an item; a bad name is told in the dialog.
 func (s *Server) handleArchiveFileRename(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
-	err := s.st.RenameArchiveFile(id, r.PostFormValue("name"))
-	if errors.Is(err, store.ErrNotFound) {
-		fail(w, err)
-		return
-	} else if err != nil {
-		f, ferr := s.st.ArchiveFile(id)
-		if ferr != nil {
-			fail(w, ferr)
-			return
-		}
-		f.Name = r.PostFormValue("name")
-		v := s.baseView(r)
-		v.Dialog = struct {
-			store.ArchiveFile
-			Error string
-		}{f, capitalize(err.Error()) + "."}
-		s.render(w, http.StatusOK, "arcfilerename", v)
-		return
-	}
-	s.settle()
-	trigger2(w, "mig:dlgclose")
-	w.WriteHeader(http.StatusNoContent) // nothing swapped: the dialog closes
+	s.collectionDone(w, s.st.RenameArchiveFile(id, r.PostFormValue("name")))
 }
 
 // handleArchiveFileDelete deletes and answers with the notice and its Undo. A delete
@@ -333,13 +296,9 @@ func (s *Server) startFromArchive(promptID, fileID int64) error {
 	return err
 }
 
-// handleArchiveFileEdit makes a new edit of an archive item, last in the archive's folder.
-func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
+// handleArchiveFileEditPanel asks for the folder of a new edit of an archive item.
+func (s *Server) handleArchiveFileEditPanel(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
 	f, err := s.st.ArchiveFile(id)
 	if err != nil {
 		fail(w, err)
@@ -350,7 +309,21 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, err := s.st.CreateEditPrompt(a.FolderID)
+	s.movePanel(w, r, moveTo{Edit: "/arc/" + f.UUID + ".thumb", Action: fmt.Sprintf("/archive-files/%d/edit", id)}, a.FolderID)
+}
+
+// handleArchiveFileEdit makes a new edit of an archive item, last in the folder chosen.
+func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.st.ArchiveFile(id); err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := s.st.CreateEditPrompt(formID(r, "folder"))
 	if err != nil {
 		fail(w, err)
 		return

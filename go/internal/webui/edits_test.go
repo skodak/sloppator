@@ -165,7 +165,9 @@ func TestEditInNewPrompt(t *testing.T) {
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.get("/"+q), 200, "/images/"+itoa(img.ID)+"/edit")
-	must(t, c.act("/images/"+itoa(img.ID)+"/edit", nil), 204)
+	must(t, c.get("/images/"+itoa(img.ID)+"/edit"), 200, "In which folder?", `value="`+itoa(f.ID)+`"><span>f`, img.UUID)
+	must(t, c.act("/images/"+itoa(img.ID)+"/edit", nil), 404)
+	must(t, c.act("/images/"+itoa(img.ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 204)
 	e := onlyEdit(t, st, f.ID)
 	if e.Position != 2 || e.PresetName.String != "fast" || e.Images != 1 {
 		t.Errorf("%+v", e)

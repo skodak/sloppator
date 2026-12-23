@@ -156,8 +156,10 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 	s.render(w, http.StatusOK, "addto", v)
 }
 
-// moveTo puts a prompt, collection or archive last into another folder.
+// moveTo puts a prompt, collection or archive last into another folder, or a new edit
+// of an image into any.
 type moveTo struct {
+	Edit       string // URL of the image to edit; else it is a move
 	Kind, Name string
 	Action     string
 	Folders    []folderRow // Selected: where it is now

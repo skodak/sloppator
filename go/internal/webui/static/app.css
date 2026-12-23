@@ -182,6 +182,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .arcadd .aifile{flex:1;min-width:0;padding:8px 14px;gap:10px;justify-content:flex-start}.arcadd .aifile .big{flex:none;font-size:20px}
 .arcadd+.cpanes{border-top:1px solid var(--sep)}
 .cbar .aname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;background:none;color:inherit;text-align:left;font:inherit;border-radius:4px}.cbar .aname:hover{background:var(--hov);filter:none}
+.cbar .aname[hidden]{display:none}.cbar .anamef{flex:1;min-width:0;height:26px;padding:0 4px;font:inherit}
 .cbar .aedit .ico{width:16px;height:16px;vertical-align:middle}.cbar .aedit:hover{color:var(--acc)}
 .ctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile,240px),100%),1fr));gap:14px;align-items:end;padding:4px 18px 36px}
 .ctile{position:relative;scroll-margin:8px 0 12px;border-radius:6px;cursor:pointer;background:var(--side)}

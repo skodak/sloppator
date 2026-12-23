@@ -99,8 +99,8 @@ func TestArchivePages(t *testing.T) {
 	if !strings.HasSuffix(files[0].Name, " rev1") {
 		t.Errorf("copy named %q", files[0].Name)
 	}
-	must(t, c.get("/dlg/archive-file/"+itoa(files[1].ID)+"/rename"), 200, "Rename this picture", `value="pan.png"`)
-	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/rename", url.Values{"name": {" "}}), 200, "Type a name.")
+	must(t, c.get("/col/archive?folder="+itoa(f.ID)+"&archive="+a), 200, `data-name="pan.png"`)
+	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/rename", url.Values{"name": {" "}}), 400, "Type a name.")
 	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/rename", url.Values{"name": {"Frying <pan>"}}), 204)
 	must(t, c.get("/col/archive?folder="+itoa(f.ID)+"&archive="+a), 200, "Frying &lt;pan&gt;</button>")
 	must(t, c.get("/?search=frying"), 200, "Archive items", "#arc-"+itoa(files[1].ID))
@@ -117,10 +117,11 @@ func TestArchivePages(t *testing.T) {
 		t.Errorf("start %+v %v", rev, err)
 	}
 
-	// ✎ on its page makes a new edit of it, last in the archive's folder.
+	// ✎ on its page makes a new edit of it, last in the folder chosen.
 	must(t, c.get("/col/archive?folder="+itoa(f.ID)+"&archive="+a), 200, "/archive-files/"+itoa(files[1].ID)+"/edit")
 	before, _ := st.Prompts(arcs[0].FolderID)
-	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/edit", nil), 204)
+	must(t, c.get("/archive-files/"+itoa(files[1].ID)+"/edit"), 200, "In which folder?", files[1].UUID)
+	must(t, c.act("/archive-files/"+itoa(files[1].ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 204)
 	after, _ := st.Prompts(arcs[0].FolderID)
 	if len(after) != len(before)+1 || !after[len(after)-1].Edits() || after[len(after)-1].Images != 1 {
 		t.Errorf("edit of an archive item %+v", after)

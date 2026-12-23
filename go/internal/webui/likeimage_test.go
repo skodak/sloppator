@@ -70,7 +70,7 @@ func TestPromptLikeImage(t *testing.T) {
 	}
 
 	// Not of an edit: its text does not describe the picture.
-	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit", nil), 204)
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 204)
 	ps, _ = st.Prompts(f.ID)
 	start, _ := st.Images(ps[len(ps)-1].ID)
 	must(t, c.act("/images/"+itoa(start[0].ID)+"/like", nil), 400)

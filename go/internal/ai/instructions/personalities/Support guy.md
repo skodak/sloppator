@@ -54,7 +54,7 @@ between columns can be dragged; a double click puts them back.
 - Slot machine: "Redraw this picture" keeps the composition, in another size or with
   another model preset; "Generate image" makes it from scratch with other steps, LoRAs, seed
   or model preset.
-- Brush: a new prompt that edits the image. Write what to change, press **Request edit**.
+- Brush: a new prompt that edits the image, in the folder you choose. Write what to change, press **Request edit**.
   Say exactly which thing, and try a few seeds. **Edit image** under the prompts starts
   from an uploaded file. The model must be able to edit; not all can.
 - Flagged page: **Regenerate…** makes all flagged images again with another model preset,

@@ -29,8 +29,8 @@
     <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false" width="{{.Width}}" height="{{.Height}}">
     <span class="cnum">{{inc $i}}</span>
     <div class="cbar">
-      <button type="button" class="aname" hx-get="/dlg/archive-file/{{.ID}}/rename" hx-target="#dlgbody" hx-swap="innerHTML" title="Rename…">{{with .Name}}{{.}}{{else}}<i>no name</i>{{end}}</button>
-      <button type="button" class="aedit" hx-post="/archive-files/{{.ID}}/edit" hx-swap="none" title="Edit this picture: a new prompt at the end of this folder, with a copy of it" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>
+      <button type="button" class="aname" data-name="{{.Name}}" title="{{with .Name}}{{.}}: {{end}}click to rename. Only a label: the file keeps using its internal name.">{{with .Name}}{{.}}{{else}}<i>no name</i>{{end}}</button>
+      <button type="button" class="aedit" hx-get="/archive-files/{{.ID}}/edit" hx-target="#side" hx-swap="innerHTML" title="Edit this picture in a new prompt…" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>
       <button type="button" class="cdel" hx-get="/dlg/archive-file/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this picture… (Delete key)" aria-label="Delete this picture">×</button>
     </div>
   </div>{{end}}
@@ -42,20 +42,6 @@
 
 {{define "arcdeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Picture deleted.{{else}}{{.Deleted}} pictures deleted.{{end}}{{end}}
 <button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="archive">Undo</button><button type="button" class="tclose" hx-post="/archive-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}
-
-{{define "arcfilerename"}}{{with .Dialog}}
-<form class="dlgform" hx-post="/archive-files/{{.ID}}/rename" hx-target="#dlgbody" hx-swap="innerHTML">
-  <h2>Rename this picture</h2>
-  <div class="delone"><img src="/arc/{{.UUID}}.thumb" alt=""><div>
-    <label>Name <input name="name" value="{{.Name}}" maxlength="200" required autofocus autocomplete="off"></label>
-    <div class="hint">{{.Size}}{{if .SourceImageID.Valid}}, copy of image #{{.SourceImageID.Int64}}{{end}}. Only a label: the file keeps its uuid.</div>
-    {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}</div></div>
-  <div class="btns"><span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    <button class="go">Rename</button>
-  </div>
-</form>
-{{end}}{{end}}
 
 {{define "arcfiledelete"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML">
