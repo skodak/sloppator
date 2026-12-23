@@ -10,7 +10,7 @@ import (
 )
 
 const imageCols = `id, uuid, prompt_id, prompt_revision_id, job_id, origin, source_image_id, created_at, file,
-	config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
+	preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
 	loras, request, duration_ms, favorite, seen`
 
 func scanImage(r interface{ Scan(...any) error }) (Image, error) {
@@ -23,7 +23,7 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 		guidance   sql.NullFloat64
 	)
 	err := r.Scan(&img.ID, &img.UUID, &img.PromptID, &img.RevisionID, &img.JobID, &img.Origin, &img.SourceImageID,
-		&created, &img.File, &img.ConfigName, &img.Endpoint, &img.Model, &img.Prompt, &img.NegativePrompt,
+		&created, &img.File, &img.PresetName, &img.Endpoint, &img.Model, &img.Prompt, &img.NegativePrompt,
 		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &request, &durationMS, &img.Favorite, &img.Seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return img, ErrNotFound
@@ -202,7 +202,7 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	res, err := tx.Exec(`INSERT INTO images (`+imageCols+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sql.NullInt64{Int64: img.ID, Valid: !taken}, img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
-		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.ConfigName, img.Endpoint, img.Model,
+		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.PresetName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
 		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
 	if err != nil {

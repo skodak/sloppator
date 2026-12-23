@@ -112,26 +112,26 @@ func TestPromptsAndRevisions(t *testing.T) {
 	}
 }
 
-func TestInheritedConfig(t *testing.T) {
+func TestInheritedPreset(t *testing.T) {
 	st := openTest(t)
 	a, _ := st.CreateFolder(0, "a")
 	b, _ := st.CreateFolder(a.ID, "b")
 	f, _ := st.CreateFolder(b.ID, "c")
 	p, _, _ := newPrompt(st, f.ID, "t")
-	got, err := st.InheritedConfig(p.ID)
+	got, err := st.InheritedPreset(p.ID)
 	if err != nil || got != "" {
 		t.Fatalf("none set: %q %v", got, err)
 	}
-	st.DB.Exec(`UPDATE folders SET config_name = 'top' WHERE name = 'a'`)
-	if got, _ = st.InheritedConfig(p.ID); got != "top" {
+	st.DB.Exec(`UPDATE folders SET preset_name = 'top' WHERE name = 'a'`)
+	if got, _ = st.InheritedPreset(p.ID); got != "top" {
 		t.Fatalf("from grandparent: %q", got)
 	}
-	st.DB.Exec(`UPDATE folders SET config_name = 'mid' WHERE name = 'b'`)
-	if got, _ = st.InheritedConfig(p.ID); got != "mid" {
+	st.DB.Exec(`UPDATE folders SET preset_name = 'mid' WHERE name = 'b'`)
+	if got, _ = st.InheritedPreset(p.ID); got != "mid" {
 		t.Fatalf("nearest wins: %q", got)
 	}
-	st.DB.Exec(`UPDATE prompts SET config_name = 'own' WHERE id = ?`, p.ID)
-	if got, _ = st.InheritedConfig(p.ID); got != "own" {
+	st.DB.Exec(`UPDATE prompts SET preset_name = 'own' WHERE id = ?`, p.ID)
+	if got, _ = st.InheritedPreset(p.ID); got != "own" {
 		t.Fatalf("prompt's own: %q", got)
 	}
 }
@@ -159,7 +159,7 @@ func TestAddImage(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "a red apple")
 	data := testPNG(t, 640, 320)
 	img := &Image{
-		PromptID: p.ID, RevisionID: v.ID, ConfigName: "default", Endpoint: "http://e",
+		PromptID: p.ID, RevisionID: v.ID, PresetName: "default", Endpoint: "http://e",
 		Model: "m", Prompt: v.Text, Size: "640x320", Seed: 7,
 		Request: []byte(`{"model":"m","prompt":"a red apple","size":"640x320","seed":7}`),
 	}

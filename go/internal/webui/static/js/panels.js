@@ -186,9 +186,9 @@ document.addEventListener('change', function (e) {
   e.target.form.querySelectorAll('[data-vary] input').forEach(function (i) { i.disabled = !!i.closest('[hidden]'); });
 });
 
-// Generate image with another image model: its settings and its LoRAs.
+// Generate image with another model preset: its settings and its LoRAs.
 document.addEventListener('change', function (e) {
-  var sel = e.target.closest && e.target.closest('select.rconfig');
+  var sel = e.target.closest && e.target.closest('select.rpreset');
   if (!sel) return;
   var d = sel.selectedOptions[0].dataset, f = sel.form;
   f.elements.steps.value = d.steps || '';

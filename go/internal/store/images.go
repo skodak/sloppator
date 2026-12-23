@@ -37,7 +37,7 @@ type Image struct {
 	SourceImageID  sql.NullInt64
 	CreatedAt      time.Time
 	File           string // relative to the stash, slash-separated
-	ConfigName     string
+	PresetName     string
 	Endpoint       string
 	Model          string
 	Prompt         string // the text sent
@@ -114,12 +114,12 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	// The source may have been deleted while this one was made from it.
 	res, err := tx.Exec(`INSERT INTO images
 		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_image_id, created_at, file,
-		 config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
+		 preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
 		 loras, request, duration_ms, favorite, seen)
 		VALUES (?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
-		img.ConfigName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
+		img.PresetName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
 		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),
 		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
 	if err != nil {

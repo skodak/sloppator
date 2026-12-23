@@ -44,7 +44,7 @@ type redrawDialog struct {
 	Models   []againModel // for Generate image: the image's own first
 }
 
-// againModel is an image model to make an image again with, and what choosing it
+// againModel is a model preset to make an image again with, and what choosing it
 // puts into the fields of Generate image.
 type againModel struct {
 	Name, Label               string // Name "": the image's own request, as it was
@@ -68,7 +68,7 @@ func imageLoRAs(img store.Image) []config.LoRA {
 	return out
 }
 
-// againLoRAs are the LoRAs of img made again with the image model p: the image's,
+// againLoRAs are the LoRAs of img made again with the model preset p: the image's,
 // with their strengths, when p has the same ones; else p's own.
 func againLoRAs(img store.Image, p config.Preset) []config.LoRA {
 	own := imageLoRAs(img)
@@ -87,16 +87,16 @@ func againLoRAs(img store.Image, p config.Preset) []config.LoRA {
 }
 
 // againModels are the choices of Generate image: the image's own request, then
-// every image model, by name.
+// every model preset, by name.
 func againModels(cfg *config.Config, img store.Image) []againModel {
 	own := imageLoRAs(img)
-	out := []againModel{{Label: img.ConfigName + " (same)", Guidance: numPtr(img.GuidanceScale), Negative: img.NegativePrompt, LoRAs: loraRows(own)}}
+	out := []againModel{{Label: img.PresetName + " (same)", Guidance: numPtr(img.GuidanceScale), Negative: img.NegativePrompt, LoRAs: loraRows(own)}}
 	if img.Steps > 0 {
 		out[0].Steps = strconv.Itoa(img.Steps)
 	}
-	names := slices.Sorted(maps.Keys(cfg.Configs))
+	names := slices.Sorted(maps.Keys(cfg.Presets))
 	for _, name := range names {
-		p := cfg.Configs[name]
+		p := cfg.Presets[name]
 		m := againModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(againLoRAs(img, p))}
 		if p.Steps > 0 {
 			m.Steps = strconv.Itoa(p.Steps)
@@ -145,7 +145,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 }
 
 // redrawSpecs reads the form of the panel "Make again": the images to make from img at
-// the chosen size, one for each config (or a row of variations for each).
+// the chosen size, one for each preset (or a row of variations for each).
 func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]gen.Spec, error) {
 	size, err := sizeFrom(r)
 	if err != nil {
@@ -154,7 +154,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 	if size == "" {
 		size = img.Size
 	}
-	names := r.Form["config"]
+	names := r.Form["preset"]
 	if len(names) == 0 {
 		return nil, errors.New("Tick at least one model.")
 	}
@@ -204,7 +204,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 			}
 		}
 		for _, sp := range specs { // the same seeds for every model, to compare
-			sp.Origin, sp.SourceImageID, sp.ConfigName = gen.Redraw, img.ID, name
+			sp.Origin, sp.SourceImageID, sp.PresetName = gen.Redraw, img.ID, name
 			out = append(out, sp)
 		}
 	}
@@ -213,7 +213,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 
 // generateSpecs reads the other half of the panel "Make again": the request of img from
 // scratch once more, with the same seed or new ones, and other LoRAs or settings, or
-// with another image model.
+// with another model preset.
 func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.Spec, error) {
 	n, err := strconv.Atoi(r.Form.Get("rcount"))
 	if err != nil || n < 1 || n > 50 {
@@ -228,14 +228,14 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 		return nil, err
 	}
 	set.NegativePrompt = strings.ReplaceAll(f("negative"), "\r\n", "\n")
-	own, name := imageLoRAs(img), r.Form.Get("rconfig")
+	own, name := imageLoRAs(img), r.Form.Get("rpreset")
 	if name != "" {
 		if img.Origin == gen.Edit {
 			return nil, errors.New("An edit is made again only with its own model.")
 		}
 		p, err := cfg.Preset(name)
 		if err != nil {
-			return nil, errors.New("There is no image model " + name + " any more.")
+			return nil, errors.New("There is no model preset " + name + " any more.")
 		}
 		own = againLoRAs(img, p)
 	}
@@ -290,7 +290,7 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 	}
 	var out []gen.Spec
 	for _, ls := range loras {
-		sp := gen.Spec{Origin: gen.Regenerate, SourceImageID: img.ID, LoRAs: ls, NoLoRAs: name != "" && len(ls) == 0, Settings: settings, ConfigName: name}
+		sp := gen.Spec{Origin: gen.Regenerate, SourceImageID: img.ID, LoRAs: ls, NoLoRAs: name != "" && len(ls) == 0, Settings: settings, PresetName: name}
 		if !same {
 			seed := gen.RandomSeed()
 			sp.Seed = &seed
@@ -394,24 +394,24 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 		var total time.Duration
 		known := true
 		for _, sp := range specs {
-			ts, ok := earlier[sp.ConfigName]
+			ts, ok := earlier[sp.PresetName]
 			if !ok {
 				model, steps, guidance := img.Model, img.Steps, img.GuidanceScale
-				if p, ok := s.cfg().Configs[sp.ConfigName]; ok && sp.ConfigName != "" {
+				if p, ok := s.cfg().Presets[sp.PresetName]; ok && sp.PresetName != "" {
 					model, steps, guidance = p.Model, p.Steps, p.GuidanceScale
 				}
 				if ts, err = s.st.Timings(model, steps, guidance, true); err == nil && len(ts) == 0 {
-					half[sp.ConfigName] = true
+					half[sp.PresetName] = true
 					ts, err = s.st.Timings(model, steps, guidance, false)
 				}
 				if err != nil {
 					serverError(w, err)
 					return
 				}
-				earlier[sp.ConfigName] = ts
+				earlier[sp.PresetName] = ts
 			}
 			d, ok := gen.Estimate(ts, sp.Size)
-			if half[sp.ConfigName] {
+			if half[sp.PresetName] {
 				strength := gen.DefaultStrength
 				if sp.Strength != nil {
 					strength = *sp.Strength
@@ -435,7 +435,7 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 			if o := specs[0].Settings; o != nil {
 				steps, guidance = o.Steps, o.GuidanceScale
 			}
-			if p, err := s.cfg().Preset(specs[0].ConfigName); err == nil && specs[0].ConfigName != "" {
+			if p, err := s.cfg().Preset(specs[0].PresetName); err == nil && specs[0].PresetName != "" {
 				model = p.Model
 			}
 			ts, err := s.st.Timings(model, steps, guidance, img.Origin == gen.Redraw)

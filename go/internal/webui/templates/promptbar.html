@@ -13,10 +13,10 @@
 
 {{/* Model and size of the next images. */}}
 {{define "runcfg"}}<span id="runcfg" class="runcfg"{{if .RunOOB}} hx-swap-oob="true"{{end}}>
-  <select name="config" class="gconfig" title="Model and its settings (see Settings); kept with this prompt"
-    hx-post="/prompts/{{.Prompt.ID}}/config?{{.Sel.Query}}" hx-include="#runcfg" hx-target="#runcfg" hx-swap="outerHTML">
+  <select name="preset" class="gpreset" title="Model preset: a model and its settings (see Settings); kept with this prompt"
+    hx-post="/prompts/{{.Prompt.ID}}/preset?{{.Sel.Query}}" hx-include="#runcfg" hx-target="#runcfg" hx-swap="outerHTML">
     <option value="">{{.Inherited}} (inherited)</option>
-    {{range .Configs}}<option value="{{.}}"{{if eq . $.Prompt.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}
+    {{range .Presets}}<option value="{{.}}"{{if eq . $.Prompt.PresetName.String}} selected{{end}}>{{.}}</option>{{end}}
   </select>
   <select name="size" class="gsize" title="Size">
     {{if .Prompt.Edits}}<option value="" title="The size of the image it starts from">Like the image</option>{{end}}
@@ -29,7 +29,7 @@
 {{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
 
 {{/* The settings of the next images. The line above Generate says what they will be made
-     with, open or closed, and marks what is not the image model's own (generate.js). Another model replaces
+     with, open or closed, and marks what is not the model preset's own (generate.js). Another model replaces
      all this, so changes are gone then; the grey text is the model's own value. */}}
 {{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
   <div id="advrow" class="advrow">
@@ -38,7 +38,7 @@
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
     {{range .Preset.LoRAs}}<label title="{{.Path}}"><span class="advlora">{{base .Path}}</span> <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA"></label>{{end}}
     <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
-    <button type="button" data-advsave disabled hx-get="/dlg/model/new?copy={{.PresetName}}" hx-include="#advrow, #runcfg" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new image model">Save as image model…</button>
+    <button type="button" data-advsave disabled hx-get="/dlg/preset/new?copy={{.PresetName}}" hx-include="#advrow, #runcfg" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new model preset">Save as model preset…</button>
     <button type="button" data-advreset disabled>Reset changes</button>
   </div>
   <div class="advsum"><button type="button" class="advlist" data-advopen></button>

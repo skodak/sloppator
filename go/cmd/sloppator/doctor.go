@@ -28,7 +28,7 @@ func doctor(out io.Writer) error {
 		if cfgErr != nil {
 			return true // unknown; the config is reported itself
 		}
-		_, ok := cfg.Configs[name]
+		_, ok := cfg.Presets[name]
 		return ok
 	})
 	if err != nil {

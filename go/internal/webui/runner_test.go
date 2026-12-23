@@ -72,7 +72,7 @@ func until(t *testing.T, what string, ok func() bool) {
 func both(t *testing.T, f *busyMLX) (s *Server, st *store.Store, c *client, pid, q string) {
 	s, st = newTestServer(t)
 	s.cfg().Chat.Model = "chat-model"
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
 	f.png, f.running = pngBytes(t), map[string]int{}
 	f.hold = map[string]chan struct{}{"image": make(chan struct{}), "chat": make(chan struct{})}
 	s.SetClient(f)

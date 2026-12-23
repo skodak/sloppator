@@ -13,7 +13,7 @@ CREATE TABLE folders (
     position    INTEGER NOT NULL,           -- order among siblings, renumbered on move
     name        TEXT    NOT NULL            -- any text but '/', see ValidName
                 CHECK (length(name) BETWEEN 1 AND 64),
-    config_name TEXT,                       -- config.json preset; NULL = inherit
+    preset_name TEXT,                       -- config.json preset; NULL = inherit
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
@@ -28,7 +28,7 @@ CREATE TABLE prompts (
     position    INTEGER NOT NULL,
     title       TEXT    NOT NULL DEFAULT '',  -- '' = show the first words of the text
     draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest revision
-    config_name TEXT,                       -- NULL = inherit from folders
+    preset_name TEXT,                       -- NULL = inherit from folders
     -- Pending AI proposal (at most one per prompt), shown as a diff against
     -- proposal_base until accepted (-> new revision) or discarded (-> NULLs).
     proposal_text    TEXT,
@@ -77,7 +77,7 @@ CREATE TABLE images (
     file              TEXT    NOT NULL,     -- images/YYYYMMDD/<uuid>.png; thumb = <uuid>.thumb.jpg beside it
     -- What was actually sent (resolved, so editing config.json never
     -- rewrites history):
-    config_name       TEXT    NOT NULL,
+    preset_name       TEXT    NOT NULL,
     endpoint          TEXT    NOT NULL,
     model             TEXT    NOT NULL,
     prompt            TEXT    NOT NULL,     -- the prompt text

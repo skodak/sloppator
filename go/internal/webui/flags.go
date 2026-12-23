@@ -131,7 +131,7 @@ func (s *Server) handleFlagMove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleFlagsRemakeDialog asks for the image model to make the flagged images again with.
+// handleFlagsRemakeDialog asks for the model preset to make the flagged images again with.
 func (s *Server) handleFlagsRemakeDialog(w http.ResponseWriter, r *http.Request) {
 	v := s.baseView(r)
 	if err := s.flaggedView(&v); err != nil {
@@ -141,12 +141,12 @@ func (s *Server) handleFlagsRemakeDialog(w http.ResponseWriter, r *http.Request)
 	s.render(w, http.StatusOK, "remakedialog", v)
 }
 
-// handleFlagsRemake queues the flagged images again with the chosen image model,
+// handleFlagsRemake queues the flagged images again with the chosen model preset,
 // and takes their flags away if asked.
 func (s *Server) handleFlagsRemake(w http.ResponseWriter, r *http.Request) {
-	name := r.PostFormValue("config")
+	name := r.PostFormValue("preset")
 	if _, err := s.cfg().Preset(name); err != nil || name == "" {
-		http.Error(w, "Choose an image model.", http.StatusBadRequest)
+		http.Error(w, "Choose a model preset.", http.StatusBadRequest)
 		return
 	}
 	n, err := s.st.MakeFlaggedAgain(name, r.PostFormValue("unflag") == "1")

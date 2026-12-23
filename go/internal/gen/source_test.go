@@ -33,7 +33,7 @@ func TestSourceWithoutMetadata(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	png.Encode(&buf, image.NewGray(image.Rect(0, 0, 4, 4)))
-	img := store.Image{PromptID: p.ID, RevisionID: v.ID, Origin: "generate", Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "4x4"}
+	img := store.Image{PromptID: p.ID, RevisionID: v.ID, Origin: "generate", Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "4x4"}
 	if err := st.AddImage(&img, buf.Bytes()); err != nil {
 		t.Fatal(err)
 	}

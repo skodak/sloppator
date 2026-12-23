@@ -89,7 +89,7 @@ func TestGenerateQueue(t *testing.T) {
 	s, st := newTestServer(t)
 	g := 2.5
 	s.cfg().Endpoint = "http://mlx"
-	s.cfg().Configs = map[string]config.Preset{
+	s.cfg().Presets = map[string]config.Preset{
 		"default": {Model: "qwen"},
 		"guided":  {Model: "qwen-g", GuidanceScale: &g, NegativePrompt: "blurry"},
 	}
@@ -144,8 +144,8 @@ func TestGenerateQueue(t *testing.T) {
 		t.Fatalf("images %+v", imgs)
 	}
 
-	// Generate with changed text makes v2 first; a prompt config wins.
-	st.SetPromptConfig(p.ID, "guided")
+	// Generate with changed text makes v2 first; a prompt preset wins.
+	st.SetPromptPreset(p.ID, "guided")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"1"}}), 200, "rev2 saved")
 	drain(s)
 	last := fake.reqs[len(fake.reqs)-1]
@@ -155,7 +155,7 @@ func TestGenerateQueue(t *testing.T) {
 
 	must(t, c.get("/"+q), 200, `title="guided: qwen-g, `)
 
-	// Generate image: the stored request, no matter today's config, with a new seed.
+	// Generate image: the stored request, no matter today's preset, with a new seed.
 	src := imgs[1] // seed 7, v1, default
 	again := func(img store.Image) url.Values {
 		return url.Values{"how": {"regenerate"}, "rcount": {"1"}, "asap": {"1"}, "steps": {strings.TrimPrefix(itoa(int64(img.Steps)), "0")}, "guidance": {numPtr(img.GuidanceScale)}, "negative": {img.NegativePrompt}}
@@ -174,11 +174,11 @@ func TestGenerateQueue(t *testing.T) {
 	if rec := c.get("/dlg/revision/9999/prompt"); rec.Code != 404 {
 		t.Errorf("unknown revision: %d", rec.Code)
 	}
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x900">1600x900 (crops the edges)</option>`, "default (same)", `name="config" value="guided"`, `aria-label="Prompt">a fox</div>`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x900">1600x900 (crops the edges)</option>`, "default (same)", `name="preset" value="guided"`, `aria-label="Prompt">a fox</div>`)
 	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"bad"}}); rec.Code != 400 {
 		t.Errorf("bad redraw size: %d", rec.Code)
 	}
-	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
+	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"1024x1024"}, "preset": {""}}), 204)
 	drain(s)
 	up := fake.reqs[len(fake.reqs)-1]
 	if up.Image != base64.StdEncoding.EncodeToString(pngBytes(t)) || up.Strength == nil || *up.Strength != 0.5 || up.Size != "1024x1024" || up.Seed != 7 {
@@ -189,22 +189,22 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("redrawn image %+v %s", imgs[0].Origin, imgs[0].Request)
 	}
 	// With another model: its settings, the same revision and start image.
-	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"config": {"nope"}}); rec.Code != 400 {
-		t.Errorf("unknown config: %d", rec.Code)
+	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"preset": {"nope"}}); rec.Code != 400 {
+		t.Errorf("unknown preset: %d", rec.Code)
 	}
-	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "config": {"guided"}}), 204)
+	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "preset": {"guided"}}), 204)
 	must(t, c.get("/col/pjobs"+q), 200, "redraw #"+itoa(src.ID)+" at 512x512 with guided", "<b>rev1</b> - ")
 	drain(s)
 	up = fake.reqs[len(fake.reqs)-1]
 	if up.Model != "qwen-g" || up.GuidanceScale == nil || up.NegativePrompt != "blurry" || up.Image == "" || up.Size != "512x512" || up.Seed != 7 {
 		t.Errorf("redraw with another model: %s %s", up.Model, up.Size)
 	}
-	if im, _ := st.Images(p.ID); im[0].ConfigName != "guided" || im[0].Model != "qwen-g" || im[0].RevisionID != src.RevisionID || im[0].SourceImageID.Int64 != src.ID {
+	if im, _ := st.Images(p.ID); im[0].PresetName != "guided" || im[0].Model != "qwen-g" || im[0].RevisionID != src.RevisionID || im[0].SourceImageID.Int64 != src.ID {
 		t.Errorf("redrawn image %+v", im[0])
 	}
 	// Pixel variations: the same seed and start image in growing sizes.
-	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "config": {""}, "vary": {"size"}, "vcount": {"5"}, "vstep": {"32"}}), 204)
-	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"config": {""}, "vary": {"size"}, "vcount": {"5"}, "vstep": {"7"}}); rec.Code != 400 {
+	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "preset": {""}, "vary": {"size"}, "vcount": {"5"}, "vstep": {"32"}}), 204)
+	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"preset": {""}, "vary": {"size"}, "vcount": {"5"}, "vstep": {"7"}}); rec.Code != 400 {
 		t.Errorf("odd step: %d", rec.Code)
 	}
 	first := len(fake.reqs)
@@ -222,7 +222,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("variation sizes %v", got)
 	}
 	// A custom size comes as two fields; ASAP unticked queues in the background.
-	rec = c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"custom"}, "cw": {"640"}, "ch": {"704"}, "config": {""}})
+	rec = c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"custom"}, "cw": {"640"}, "ch": {"704"}, "preset": {""}})
 	if must(t, rec, 204); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 1 image in the background.") {
 		t.Errorf("toast: %v", rec.Header())
 	}
@@ -230,11 +230,11 @@ func TestGenerateQueue(t *testing.T) {
 	if rq := fake.reqs[len(fake.reqs)-1]; rq.Size != "640x704" {
 		t.Errorf("custom size %s", rq.Size)
 	}
-	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"custom"}, "cw": {""}, "ch": {"704"}, "config": {""}}); rec.Code != 400 {
+	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"custom"}, "cw": {""}, "ch": {"704"}, "preset": {""}}); rec.Code != 400 {
 		t.Errorf("half a custom size: %d", rec.Code)
 	}
 	// Random seeds: the same size and start image, the same seeds per model.
-	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "config": {"", "guided"}, "vary": {"seed"}, "vcount": {"3"}}), 204)
+	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "preset": {"", "guided"}, "vary": {"seed"}, "vcount": {"3"}}), 204)
 	first = len(fake.reqs)
 	if n := drain(s); n != 6 {
 		t.Fatalf("%d seed variations", n)
@@ -251,7 +251,7 @@ func TestGenerateQueue(t *testing.T) {
 	}
 	// A single ticket: one redraw, at the strength asked for or the usual one.
 	for typed, want := range map[string]float64{"": gen.DefaultStrength, "0.3": 0.3, "1": 1} {
-		must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "config": {""}, "vary": {""}, "strength": {typed}}), 204)
+		must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "preset": {""}, "vary": {""}, "strength": {typed}}), 204)
 		first = len(fake.reqs)
 		if n := drain(s); n != 1 {
 			t.Fatalf("%d images of a single ticket", n)
@@ -260,9 +260,9 @@ func TestGenerateQueue(t *testing.T) {
 			t.Errorf("strength %q: %s %d %v", typed, rq.Size, rq.Seed, rq.Strength)
 		}
 	}
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?config=&strength=0.3"), 200, `id="est-" hx-swap-oob="true">1 image`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?preset=&strength=0.3"), 200, `id="est-" hx-swap-oob="true">1 image`)
 	for _, bad := range []string{"0", "1.1", "x"} {
-		if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"config": {""}, "strength": {bad}}); rec.Code != 400 {
+		if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"preset": {""}, "strength": {bad}}); rec.Code != 400 {
 			t.Errorf("strength %s: %d", bad, rec.Code)
 		}
 	}
@@ -270,7 +270,7 @@ func TestGenerateQueue(t *testing.T) {
 	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}}); rec.Code != 400 {
 		t.Errorf("no model: %d", rec.Code)
 	}
-	rec = c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "config": {"", "guided", "guided"}, "asap": {"1"}})
+	rec = c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "preset": {"", "guided", "guided"}, "asap": {"1"}})
 	if must(t, rec, 204); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 images.") {
 		t.Errorf("toast: %v", rec.Header())
 	}
@@ -373,7 +373,7 @@ func TestGenerateQueue(t *testing.T) {
 
 func TestManyWaiting(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "moss"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "moss"}}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
 	s.SetClient(fake)
 	c := newClient(t, s.Handler())
@@ -381,9 +381,9 @@ func TestManyWaiting(t *testing.T) {
 	f, _ := st.CreateFolder(0, "A")
 	p1, v1, _ := newPrompt(st, f.ID, "one")
 	p2, v2, _ := newPrompt(st, f.ID, "two")
-	enqueue := func(p store.Prompt, v store.Revision, config string, n int) {
+	enqueue := func(p store.Prompt, v store.Revision, preset string, n int) {
 		for range n {
-			if _, err := st.Enqueue(store.LaneBackground, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, ConfigName: config}}}); err != nil {
+			if _, err := st.Enqueue(store.LaneBackground, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, PresetName: preset}}}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -412,7 +412,7 @@ func TestManyWaiting(t *testing.T) {
 
 func TestGenerateLane(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "F")
@@ -429,7 +429,7 @@ func TestGenerateLane(t *testing.T) {
 
 func TestGenerateOldRevision(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "F")
@@ -465,7 +465,7 @@ func TestStopRunningJob(t *testing.T) {
 	for _, late := range []bool{false, true} {
 		s, st := newTestServer(t)
 		s.cfg().Endpoint = "http://mlx"
-		s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+		s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
 		fake := &fakeMLX{t: t, png: pngBytes(t), late: late}
 		s.SetClient(fake)
 		c := newClient(t, s.Handler())
@@ -508,18 +508,18 @@ func TestDeleteWhileRunning(t *testing.T) {
 		for _, what := range []string{"revisions", "redraw", "prompts", "folders"} {
 			s, st := newTestServer(t)
 			s.cfg().Endpoint = "http://mlx"
-			s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+			s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
 			fake := &fakeMLX{t: t, png: pngBytes(t), late: late}
 			s.SetClient(fake)
 			c := newClient(t, s.Handler())
 			c.login(t)
 			f, _ := st.CreateFolder(0, "f")
 			p, v, _ := newPrompt(st, f.ID, "a cat")
-			job := gen.Spec{RevisionID: v.ID, ConfigName: "default", Size: "512x512"}
+			job := gen.Spec{RevisionID: v.ID, PresetName: "default", Size: "512x512"}
 			url := "/" + what + "/" + itoa(map[string]int64{"revisions": v.ID, "redraw": v.ID, "prompts": p.ID, "folders": f.ID}[what]) + "/delete"
 			if what == "redraw" {
 				url = "/revisions/" + itoa(v.ID) + "/delete"
-				img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "a cat", Request: []byte(`{"model":"qwen","prompt":"a cat","seed":1}`), ConfigName: "default", Model: "qwen", Size: "512x512", Seed: 1}
+				img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "a cat", Request: []byte(`{"model":"qwen","prompt":"a cat","seed":1}`), PresetName: "default", Model: "qwen", Size: "512x512", Seed: 1}
 				if err := st.AddImage(img, pngBytes(t)); err != nil {
 					t.Fatal(err)
 				}
@@ -560,13 +560,13 @@ func TestDeleteWhileRunning(t *testing.T) {
 func TestRedrawEstimate(t *testing.T) {
 	s, st := newTestServer(t)
 	g := 2.5
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8}, "guided": {Model: "qwen", Steps: 8, GuidanceScale: &g}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen", Steps: 8}, "guided": {Model: "qwen", Steps: 8, GuidanceScale: &g}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "one")
 	add := func(origin string, secs int) *store.Image {
-		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Model: "qwen", Steps: 8,
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Model: "qwen", Steps: 8,
 			Size: "1024x1024", Origin: origin, Duration: time.Duration(secs) * time.Second}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
@@ -574,29 +574,29 @@ func TestRedrawEstimate(t *testing.T) {
 		return img
 	}
 	src := add("generate", 60)
-	url := "/dlg/image/" + itoa(src.ID) + "/estimate?size=1024x1024&config="
+	url := "/dlg/image/" + itoa(src.ID) + "/estimate?size=1024x1024&preset="
 	// Only whole images known: a redraw runs half of their steps.
 	must(t, c.get(url), 200, ">1 image in about 30 seconds<", ">5 images in about 3 minutes<")
 	add("redraw", 40)
 	must(t, c.get(url+"&vcount=10"), 200, ">1 image in about 40 seconds<", ">10 images in about 7 minutes<", `id="est-size" hx-swap-oob="true"`)
 	// Guidance doubles the work: other settings say nothing.
-	must(t, c.get(url+"&config=guided"), 200, ">2 images, no idea yet how long<")
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?size=custom&cw=&ch=9&config="), 200, `hx-swap-oob="true"></span>`)
+	must(t, c.get(url+"&preset=guided"), 200, ">2 images, no idea yet how long<")
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?size=custom&cw=&ch=9&preset="), 200, `hx-swap-oob="true"></span>`)
 }
 
-// Generate image: the same request with other LoRAs, seeds or settings, whatever the config says today.
+// Generate image: the same request with other LoRAs, seeds or settings, whatever the preset says today.
 func TestRegenerate(t *testing.T) {
 	s, st := newTestServer(t)
 	fake := &fakeMLX{png: pngBytes(t)}
 	s.runner.client = fake
 	lora := func(path string, scale float64) config.LoRA { return config.LoRA{Path: path, Scale: scale} }
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8, LoRAs: []config.LoRA{lora("/a", 1), lora("/b", 0.8)}}, "plain": {Model: "qwen"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen", Steps: 8, LoRAs: []config.LoRA{lora("/a", 1), lora("/b", 0.8)}}, "plain": {Model: "qwen"}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "a cook")
 	gen := func(cfg string) store.Image {
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"a cook"}, "config": {cfg}, "seeds": {"7"}, "size": {"512x512"}}), 200)
+		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"a cook"}, "preset": {cfg}, "seeds": {"7"}, "size": {"512x512"}}), 200)
 		drain(s)
 		imgs, _ := st.Images(p.ID)
 		return imgs[0]
@@ -638,7 +638,7 @@ func TestRegenerate(t *testing.T) {
 	}
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/estimate?how=regenerate&rcount=4&lstrength=1&lspread=0.1"), 200, `id="est-lora" hx-swap-oob="true">4 images`)
 
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "other"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "other"}}
 	fake.reqs = nil
 	must(t, c.act(to, form("lstrength", "1", "lspread", "0,05")), 204)
 	must(t, c.get("/col/pjobs?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", LoRA ×")
@@ -677,7 +677,7 @@ func TestRegenerate(t *testing.T) {
 		t.Errorf("typed: %+v", fake.reqs)
 	}
 
-	// Other settings: from the image, not today's config; new seeds, or the same one.
+	// Other settings: from the image, not today's preset; new seeds, or the same one.
 	fake.reqs = nil
 	must(t, c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "steps": {"30"}, "guidance": {"4"}, "negative": {"blurry\r\nugly"}}), 204)
 	must(t, c.get("/col/pjobs?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", 30 steps, guidance 4, negative prompt")
@@ -704,14 +704,14 @@ func TestRegenerate(t *testing.T) {
 		t.Errorf("recorded %+v", m)
 	}
 
-	// Another image model: its model and the settings of the form; the image's LoRAs
+	// Another model preset: its model and the settings of the form; the image's LoRAs
 	// where it has the same ones, else its own, also none.
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", Steps: 8, LoRAs: []config.LoRA{lora("/a", 1), lora("/b", 0.8)}}, "plain": {Model: "qwen"},
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen", Steps: 8, LoRAs: []config.LoRA{lora("/a", 1), lora("/b", 0.8)}}, "plain": {Model: "qwen"},
 		"other": {Model: "flux", LoRAs: []config.LoRA{lora("/b", 0.5), lora("/a", 0.5)}}}
 	fake.reqs = nil
 	again := func(img store.Image, name string, more ...string) {
 		t.Helper()
-		u := url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "rconfig": {name}, "steps": {"12"}}
+		u := url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "rpreset": {name}, "steps": {"12"}}
 		for i := 0; i < len(more); i += 2 {
 			u.Set(more[i], more[i+1])
 		}
@@ -720,10 +720,10 @@ func TestRegenerate(t *testing.T) {
 	again(src, "plain")
 	again(src, "other")
 	again(plain, "default")
-	if rec := c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rconfig": {"plain"}, "lstrength": {"1"}, "lspread": {"0.1"}}); rec.Code != 400 {
+	if rec := c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rpreset": {"plain"}, "lstrength": {"1"}, "lspread": {"0.1"}}); rec.Code != 400 {
 		t.Errorf("strengths of no LoRAs: %d", rec.Code)
 	}
-	if rec := c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rconfig": {"gone"}}); rec.Code != 400 {
+	if rec := c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rpreset": {"gone"}}); rec.Code != 400 {
 		t.Errorf("a model that is gone: %d", rec.Code)
 	}
 	drain(s)
@@ -744,14 +744,14 @@ func TestRegenerate(t *testing.T) {
 		t.Errorf("default from plain: %v", sent)
 	}
 	imgs, _ = st.Images(p.ID)
-	byConfig := map[string]store.Image{}
+	byPreset := map[string]store.Image{}
 	for _, m := range imgs[:3] {
-		byConfig[m.ConfigName] = m
+		byPreset[m.PresetName] = m
 	}
-	if m := byConfig["plain"]; len(m.LoRAs) != 0 || m.Steps != 12 || m.Model != "qwen" {
+	if m := byPreset["plain"]; len(m.LoRAs) != 0 || m.Steps != 12 || m.Model != "qwen" {
 		t.Errorf("recorded %+v", m)
 	}
-	if m := byConfig["other"]; len(m.LoRAs) != 2 || m.Model != "flux" {
+	if m := byPreset["other"]; len(m.LoRAs) != 2 || m.Model != "flux" {
 		t.Errorf("recorded %+v", m)
 	}
 }

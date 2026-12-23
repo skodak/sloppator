@@ -27,25 +27,25 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 }
 
-// promptConfig stores the config chosen in the generate bar, if it is not
+// promptPreset stores the preset chosen in the generate bar, if it is not
 // the prompt's already.
-func (s *Server) promptConfig(p *store.Prompt, name string) error {
-	if name == p.ConfigName.String {
+func (s *Server) promptPreset(p *store.Prompt, name string) error {
+	if name == p.PresetName.String {
 		return nil
 	}
-	if _, known := s.cfg().Configs[name]; name != "" && !known {
-		return fmt.Errorf("no image model named %s", name)
+	if _, known := s.cfg().Presets[name]; name != "" && !known {
+		return fmt.Errorf("no model preset named %s", name)
 	}
-	if err := s.st.SetPromptConfig(p.ID, name); err != nil {
+	if err := s.st.SetPromptPreset(p.ID, name); err != nil {
 		return err
 	}
-	p.ConfigName = sql.NullString{String: name, Valid: name != ""}
+	p.PresetName = sql.NullString{String: name, Valid: name != ""}
 	return nil
 }
 
-// handlePromptConfig saves the config and answers with the config and size
+// handlePromptPreset saves the preset and answers with the preset and size
 // fields. The size stays as it is chosen.
-func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -56,7 +56,7 @@ func (s *Server) handlePromptConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err := s.promptConfig(&p, r.PostFormValue("config")); err != nil {
+	if err := s.promptPreset(&p, r.PostFormValue("preset")); err != nil {
 		fail(w, err)
 		return
 	}

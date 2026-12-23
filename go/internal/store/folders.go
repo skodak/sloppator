@@ -16,7 +16,7 @@ type Folder struct {
 	ParentID   sql.NullInt64
 	Position   int
 	Name       string
-	ConfigName sql.NullString
+	PresetName sql.NullString
 }
 
 // ValidName reports whether s is a valid folder name: one line of any text, without
@@ -26,11 +26,11 @@ func ValidName(s string) bool {
 		!strings.Contains(s, "/") && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
-const folderCols = `id, parent_id, position, name, config_name`
+const folderCols = `id, parent_id, position, name, preset_name`
 
 func scanFolder(r interface{ Scan(...any) error }) (Folder, error) {
 	var f Folder
-	err := r.Scan(&f.ID, &f.ParentID, &f.Position, &f.Name, &f.ConfigName)
+	err := r.Scan(&f.ID, &f.ParentID, &f.Position, &f.Name, &f.PresetName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
 	}
@@ -150,8 +150,8 @@ func (s *Store) CreateFolder(parent int64, name string) (Folder, error) {
 	return f, tx.Commit()
 }
 
-// UpdateFolder renames a folder and sets its config name ("" = inherit).
-func (s *Store) UpdateFolder(id int64, name, configName string) error {
+// UpdateFolder renames a folder and sets its preset name ("" = inherit).
+func (s *Store) UpdateFolder(id int64, name, presetName string) error {
 	if !ValidName(name) {
 		return ErrBadName
 	}
@@ -167,8 +167,8 @@ func (s *Store) UpdateFolder(id int64, name, configName string) error {
 	if err := nameFree(tx, f.ParentID, name, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE folders SET name = ?, config_name = ?, updated_at = ? WHERE id = ?`,
-		name, nullString(configName), now(), id); err != nil {
+	if _, err := tx.Exec(`UPDATE folders SET name = ?, preset_name = ?, updated_at = ? WHERE id = ?`,
+		name, nullString(presetName), now(), id); err != nil {
 		return err
 	}
 	if err := reindexSearch(tx, "folder", id, name); err != nil {

@@ -23,7 +23,7 @@ import (
 // Handler is the whole UI: the mux under the guard and security headers.
 //
 // The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V or
-// /?folder=F&collection=C, /?folder=F&archive=A, or /?settings=PAGE&model=NAME,
+// /?folder=F&collection=C, /?folder=F&archive=A, or /?settings=PAGE&preset=NAME,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -56,7 +56,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /images/{id}/like", s.handleImageLike)
 	p("POST /images/{id}/base", s.handleImageBase)
 	p("POST /prompts/{id}", s.handlePromptUpdate)
-	p("POST /prompts/{id}/config", s.handlePromptConfig)
+	p("POST /prompts/{id}/preset", s.handlePromptPreset)
 	p("POST /prompts/{id}/draft", s.handlePromptDraft)
 	p("POST /prompts/{id}/save", s.handlePromptSave)
 	p("POST /dlg/prompt/{id}/changes", s.handleChangesDialog)
@@ -70,12 +70,12 @@ func (s *Server) Handler() http.Handler {
 	p("POST /settings/ads", s.handleSettingsShow(func(c *config.Config, show bool) { c.HideAds = !show }))
 	p("POST /settings/sizes", s.handleSettingsSizes)
 	p("POST /settings/default", s.handleSettingsDefault)
-	p("GET /dlg/model/new", s.handleModelNewDialog)
-	p("POST /settings/model/new", s.handleModelNew)
-	p("POST /settings/model", s.handleModelSave)
-	p("GET /dlg/model/lora", s.handleLoRARow)
-	p("GET /dlg/model/delete", s.handleModelDeleteDialog)
-	p("POST /settings/model/delete", s.handleModelDelete)
+	p("GET /dlg/preset/new", s.handlePresetNewDialog)
+	p("POST /settings/preset/new", s.handlePresetNew)
+	p("POST /settings/preset", s.handlePresetSave)
+	p("GET /dlg/preset/lora", s.handleLoRARow)
+	p("GET /dlg/preset/delete", s.handlePresetDeleteDialog)
+	p("POST /settings/preset/delete", s.handlePresetDelete)
 	p("POST /requests", s.handleRequestsSave)
 	p("GET /asked/{id}", s.handleAskUses)
 	p("POST /asked/{id}/save", s.handleAskSave)
@@ -205,7 +205,7 @@ type sel struct {
 	View                  string // what that page shows: a view… below, "" = what it begins with
 	Spaces                bool   // its changes also show spaces and line breaks
 	Settings              string // a page of Settings (settings.go), shown instead of all that
-	Model                 string // the image model of setModel
+	Preset                string // the one of setPreset
 	Queue, Flagged        bool   // the queue page or the Flagged one (flags.go), shown instead of all that
 	Searching             bool   // the search page (search.go), the same
 	Search                string // what is searched for
@@ -228,7 +228,7 @@ func parseSel(q url.Values) sel {
 		if !slices.Contains(setPages, p) {
 			p = setServer
 		}
-		return sel{Settings: p, Model: q.Get("model")}
+		return sel{Settings: p, Preset: q.Get("preset")}
 	}
 	if q.Has("queue") {
 		return sel{Queue: true}
@@ -280,8 +280,8 @@ func (s sel) Query() template.URL {
 	if s.Settings != "" {
 		q.Set("settings", s.Settings)
 	}
-	if s.Model != "" {
-		q.Set("model", s.Model)
+	if s.Preset != "" {
+		q.Set("preset", s.Preset)
 	}
 	if s.Queue {
 		q.Set("queue", "")
@@ -318,7 +318,7 @@ type view struct {
 	Ads     bool // sloppator advertises itself while the queue works
 	Error   string
 	Sel     sel
-	Configs []string
+	Presets []string
 	Unseen  int
 
 	FolderPath string
@@ -334,11 +334,11 @@ type view struct {
 	New          []newTile // the row under the history
 
 	Prompt        *store.Prompt
-	Inherited     string            // the config the prompt inherits when it sets none
+	Inherited     string            // the preset the prompt inherits when it sets none
 	Flagged       map[int64]bool    // flagged images of the prompt
 	FlaggedImages []flaggedItem     // the Flagged page
 	Remakeable    int               // how many of them can be made again
-	Colors        map[string]string // image model name: its colour
+	Colors        map[string]string // model preset name: its colour
 	Revisions     []revisionItem
 	OOB           bool            // the editor status comes along with another part
 	Current       *store.Revision // nil: no saved text yet
@@ -443,13 +443,13 @@ func (v *view) revisionPage() {
 func (s *Server) baseView(r *http.Request) view {
 	v := view{Version: s.version, Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
 	v.Colors = map[string]string{}
-	for name, p := range s.cfg().Configs {
-		v.Configs = append(v.Configs, name)
+	for name, p := range s.cfg().Presets {
+		v.Presets = append(v.Presets, name)
 		if p.Color != "" {
 			v.Colors[name] = p.Color
 		}
 	}
-	sort.Strings(v.Configs)
+	sort.Strings(v.Presets)
 	return v
 }
 
@@ -544,8 +544,8 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 func (s *Server) promptView(v *view) error {
 	p := v.Prompt
 	var err error
-	if !p.ConfigName.Valid {
-		if v.Inherited, err = s.st.InheritedConfig(p.ID); err != nil {
+	if !p.PresetName.Valid {
+		if v.Inherited, err = s.st.InheritedPreset(p.ID); err != nil {
 			return err
 		}
 		if v.Inherited == "" {
@@ -594,12 +594,12 @@ func (s *Server) promptView(v *view) error {
 		}
 	}
 	v.revisionPage()
-	cfgName, err := s.effectiveConfig(*p)
+	presetName, err := s.effectivePreset(*p)
 	if err != nil {
 		return err
 	}
-	if preset, ok := s.cfg().Configs[cfgName]; ok {
-		v.Preset, v.PresetName = preset, cfgName
+	if preset, ok := s.cfg().Presets[presetName]; ok {
+		v.Preset, v.PresetName = preset, presetName
 	}
 	if !p.Edits() { // an edit begins with "like the image"
 		last, err := s.st.LastSize(p.ID)
@@ -666,7 +666,7 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	// Nothing can be made without a model: choose the first ones, or ask.
-	if r.URL.RawQuery == "" && len(s.cfg().Configs) == 0 {
+	if r.URL.RawQuery == "" && len(s.cfg().Presets) == 0 {
 		http.Redirect(w, r, sel{Settings: setServer}.URL(), http.StatusSeeOther)
 		return
 	}

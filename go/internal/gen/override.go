@@ -9,13 +9,13 @@ import (
 	"github.com/skodak/sloppator/go/internal/config"
 )
 
-// Override is what the settings beside Generate change in a config, for some images only. Zero
-// values leave the config's own.
+// Override is what the settings beside Generate change in a preset, for some images only. Zero
+// values leave the preset's own.
 type Override struct {
 	Steps          int      `json:"steps,omitempty"`
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
-	// LoRAs are other strengths for LoRAs of the config, found by their path.
+	// LoRAs are other strengths for LoRAs of the preset, found by their path.
 	LoRAs []config.LoRA `json:"loras,omitempty"`
 }
 
@@ -42,7 +42,7 @@ func (o *Override) Apply(p config.Preset) (config.Preset, error) {
 	for _, l := range o.LoRAs {
 		i := slices.IndexFunc(p.LoRAs, func(x config.LoRA) bool { return x.Path == l.Path })
 		if i < 0 {
-			return p, fmt.Errorf("the image model has no LoRA %s any more", l.Path)
+			return p, fmt.Errorf("the model preset has no LoRA %s any more", l.Path)
 		}
 		p.LoRAs[i].Scale = l.Scale
 	}

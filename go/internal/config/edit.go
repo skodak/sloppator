@@ -25,7 +25,7 @@ const DefaultEndpoint = "http://127.0.0.1:11234"
 func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if c.path == "" { // tests: nothing on disk
 		n := *c
-		n.Configs = maps.Clone(c.Configs)
+		n.Presets = maps.Clone(c.Presets)
 		if err := edit(&n); err != nil {
 			return nil, err
 		}
@@ -44,11 +44,10 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	}
 	n := &Config{path: c.path}
 	raw := map[string]json.RawMessage{}
-	for _, v := range []any{n, &raw} {
-		if err := json.Unmarshal(data, v); err != nil {
-			return nil, fmt.Errorf("%s: %w", c.path, err)
-		}
+	if err := errors.Join(n.parse(data), json.Unmarshal(data, &raw)); err != nil {
+		return nil, fmt.Errorf("%s: %w", c.path, err)
 	}
+	delete(raw, "configs") // the old name of the presets
 	n.fillEndpoint()
 	was := n.Web
 	if err := edit(n); err != nil {
@@ -77,7 +76,7 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 		set("queue_paused", true, !n.Paused),
 		set("default", n.Default, n.Default == ""),
 		set("sizes", n.Sizes, len(n.Sizes) == 0),
-		set("configs", n.Configs, len(n.Configs) == 0),
+		set("presets", n.Presets, len(n.Presets) == 0),
 	); err != nil {
 		return nil, err
 	}
@@ -116,14 +115,14 @@ func (c *Config) fillEndpoint() {
 	}
 }
 
-// DefaultName is the image model used where nothing else is set: the chosen
+// DefaultName is the model preset used where nothing else is set: the chosen
 // one, else "default", as older files have it, else the first by name.
 func (c *Config) DefaultName() string {
-	if _, ok := c.Configs[c.Default]; ok {
+	if _, ok := c.Presets[c.Default]; ok {
 		return c.Default
 	}
-	if _, ok := c.Configs["default"]; !ok && len(c.Configs) > 0 {
-		return slices.Min(slices.Collect(maps.Keys(c.Configs)))
+	if _, ok := c.Presets["default"]; !ok && len(c.Presets) > 0 {
+		return slices.Min(slices.Collect(maps.Keys(c.Presets)))
 	}
 	return "default"
 }
@@ -180,7 +179,7 @@ func ParseSizes(text string) (Sizes, error) {
 	return out, nil
 }
 
-// CheckName is the rule for names of image models.
+// CheckName is the rule for names of model presets.
 func CheckName(name string) error {
 	if name == "" || len([]rune(name)) > 64 || name != strings.TrimSpace(name) || strings.ContainsFunc(name, unicode.IsControl) {
 		return errors.New("the name must have 1 to 64 characters")

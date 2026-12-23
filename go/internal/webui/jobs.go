@@ -55,8 +55,8 @@ func (j jobItem) What() string {
 	sp := j.Spec
 	switch sp.Origin {
 	case gen.Regenerate:
-		if sp.ConfigName != "" {
-			return fmt.Sprintf("make #%d again with %s", sp.SourceImageID, sp.ConfigName)
+		if sp.PresetName != "" {
+			return fmt.Sprintf("make #%d again with %s", sp.SourceImageID, sp.PresetName)
 		}
 		if len(sp.LoRAs) > 0 || sp.Settings != nil {
 			s := fmt.Sprintf("generate from #%d", sp.SourceImageID)
@@ -83,15 +83,15 @@ func (j jobItem) What() string {
 		return fmt.Sprintf("regenerate #%d", sp.SourceImageID)
 	case gen.Redraw:
 		s := fmt.Sprintf("redraw #%d at %s", sp.SourceImageID, sp.Size)
-		if sp.ConfigName != "" {
-			s += " with " + sp.ConfigName
+		if sp.PresetName != "" {
+			s += " with " + sp.PresetName
 		}
 		if sp.Seed != nil {
 			s += fmt.Sprintf(", seed %d", *sp.Seed)
 		}
 		return s
 	}
-	s := sp.ConfigName
+	s := sp.PresetName
 	if sp.Origin == gen.Edit {
 		s = fmt.Sprintf("edit #%d with %s", sp.SourceImageID, s)
 	}

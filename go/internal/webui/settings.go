@@ -1,7 +1,7 @@
 package webui
 
-// Settings: the mlx-serve address, the chat model and the image models
-// ("configs" in config.json), each a page beside the list of them all.
+// Settings: the mlx-serve address, the chat model and the model presets
+// ("presets" in config.json), each a page beside the list of them all.
 // Everything offered comes from the server's own list of models; every change
 // is written to config.json at once.
 
@@ -39,11 +39,11 @@ const (
 	setServer   = "server"   // mlx-serve, its models, the chat model
 	setRequests = "requests" // the user's own AI requests
 	setGeneral  = "general"
-	setModel    = "model" // one image model, named by ?model=
-	setAbout    = "about" // version and licenses
+	setPreset   = "preset" // one model preset, named by ?preset=
+	setAbout    = "about"  // version and licenses
 )
 
-var setPages = []string{setServer, setRequests, setGeneral, setModel, setAbout}
+var setPages = []string{setServer, setRequests, setGeneral, setPreset, setAbout}
 
 type presetRow struct {
 	Name, Model, Color string
@@ -74,7 +74,7 @@ type settingsView struct {
 	LoRAs        []serverLoRA  // what the server names (mpd-llm), with who uses it
 	Named        bool          // the server lists LoRAs
 	Presets      []presetRow
-	Model        modelForm // of the page setModel
+	Preset       presetForm // of the page setPreset
 	Requests     requestsForm
 	Asked        []store.Asked        // what Ask AI was asked, of the same page
 	Asks         int                  // how many questions are kept, of the page setAbout
@@ -207,7 +207,7 @@ func (s *Server) settingsView(v *view) {
 	for _, m := range info.Of(mlx.KindImage) {
 		sm := serverModel{ID: m.ID, Label: gib(m)}
 		for _, name := range usedBy(c, m.ID) {
-			sm.Used = append(sm.Used, usedLink{name, sel{Settings: setModel, Model: name}.Query()})
+			sm.Used = append(sm.Used, usedLink{name, sel{Settings: setPreset, Preset: name}.Query()})
 		}
 		d.Images = append(d.Images, sm)
 	}
@@ -227,15 +227,15 @@ func (s *Server) settingsView(v *view) {
 			}
 		}
 		for _, name := range loraUsedBy(c, l.ID) {
-			sl.Used = append(sl.Used, usedLink{name, sel{Settings: setModel, Model: name}.Query()})
+			sl.Used = append(sl.Used, usedLink{name, sel{Settings: setPreset, Preset: name}.Query()})
 		}
 		d.LoRAs = append(d.LoRAs, sl)
 	}
-	if v.Sel.Settings == setModel {
-		if p, err := c.Preset(v.Sel.Model); err == nil && v.Sel.Model != "" {
-			d.Model = formOf(p)
-			d.Model.Old, d.Model.Name = v.Sel.Model, v.Sel.Model
-			d.Model.fill(c, info, why == "" && d.Known)
+	if v.Sel.Settings == setPreset {
+		if p, err := c.Preset(v.Sel.Preset); err == nil && v.Sel.Preset != "" {
+			d.Preset = formOf(p)
+			d.Preset.Old, d.Preset.Name = v.Sel.Preset, v.Sel.Preset
+			d.Preset.fill(c, info, why == "" && d.Known)
 		} else { // renamed or deleted in another tab
 			v.Sel = sel{Settings: setServer}
 		}
@@ -256,9 +256,9 @@ func (s *Server) settingsView(v *view) {
 		d.Undoable = s.undo.count() + s.arcUndo.count()
 	}
 	def := c.DefaultName()
-	for name, p := range c.Configs {
+	for name, p := range c.Presets {
 		d.Presets = append(d.Presets, presetRow{Name: name, Model: p.Model, Color: p.Color, LoRAs: len(p.LoRAs), Default: name == def, Missing: d.Known && why == "" && !info.Has(p.Model),
-			URL: sel{Settings: setModel, Model: name}.Query()})
+			URL: sel{Settings: setPreset, Preset: name}.Query()})
 	}
 	sort.Slice(d.Presets, func(i, j int) bool {
 		return strings.ToLower(d.Presets[i].Name) < strings.ToLower(d.Presets[j].Name)
@@ -322,17 +322,17 @@ func (s *Server) handleSettingsCheck(w http.ResponseWriter, r *http.Request) {
 	s.showParts(w, r, note, problem)
 }
 
-// firstModels asks the server. While there is no image model, and the server has
+// firstModels asks the server. While there is no model preset, and the server has
 // some, the first choice is made without any question.
 func (s *Server) firstModels(r *http.Request) (note, problem string) {
 	info, why := s.askInfo(r)
-	if why != "" || len(s.cfg().Configs) > 0 {
+	if why != "" || len(s.cfg().Presets) > 0 {
 		return "", ""
 	}
 	err := s.saveConfig(func(c *config.Config) (*config.Config, error) { return setup.Fill(c, info) })
 	switch {
 	case err == nil:
-		note = "Ready. The image models in the list were chosen from what mlx-serve has; change them now or later."
+		note = "Ready. The model presets in the list were made from what mlx-serve has; change them now or later."
 	case !errors.Is(err, setup.ErrNoModels): // the page says that one at length
 		problem = capitalize(err.Error()) + "."
 	}
@@ -441,7 +441,7 @@ func (s *Server) handleSettingsDefault(w http.ResponseWriter, r *http.Request) {
 	} else {
 		say(w, "This is the default now.")
 	}
-	s.showSettings(w, r, sel{Settings: setModel, Model: name}, "", problem)
+	s.showSettings(w, r, sel{Settings: setPreset, Preset: name}, "", problem)
 }
 
 // handlePurgeHistoryDialog asks before the kept history goes (About).

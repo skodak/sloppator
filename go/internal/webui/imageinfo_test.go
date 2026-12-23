@@ -12,7 +12,7 @@ func TestImageInfo(t *testing.T) {
 	s, st := newTestServer(t)
 	g := 3.5
 	s.cfg().Endpoint = "http://mlx"
-	s.cfg().Configs = map[string]config.Preset{"styled": {Model: "qwen", GuidanceScale: &g, NegativePrompt: "ugly <b>",
+	s.cfg().Presets = map[string]config.Preset{"styled": {Model: "qwen", GuidanceScale: &g, NegativePrompt: "ugly <b>",
 		LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
 	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
 	c := newClient(t, s.Handler())
@@ -20,7 +20,7 @@ func TestImageInfo(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "config": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"7"}, "size": {"512x512"}}), 200)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "preset": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"7"}, "size": {"512x512"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	path := "/dlg/image/" + itoa(imgs[0].ID) + "/info"
@@ -36,7 +36,7 @@ func TestImageInfo(t *testing.T) {
 	}
 
 	// Compared with the image shown.
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "config": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"8"}, "size": {"512x512"}}), 200)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "preset": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"8"}, "size": {"512x512"}}), 200)
 	drain(s)
 	two, _ := st.Images(p.ID)
 	if body := must(t, c.get(path+"?with="+itoa(two[0].ID)), 200, `<dt>Seed</dt><dd class="differs">7 <span class="infoshown">shown: 8</span></dd>`); strings.Count(body, "infoshown") != 1 {
@@ -48,10 +48,10 @@ func TestImageInfo(t *testing.T) {
 	}
 
 	// The model was changed since: the image keeps its own.
-	s.cfg().Configs["styled"] = config.Preset{Model: "qwen", Steps: 40}
+	s.cfg().Presets["styled"] = config.Preset{Model: "qwen", Steps: 40}
 	must(t, c.get(path), 200, `<dd>3.5 <span class="infonow">(styled now: model&#39;s own)`, "(styled now: 40)", "(styled now: none)")
 	// A redraw tells where it is from.
-	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/again", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/again", url.Values{"size": {"1024x1024"}, "preset": {""}}), 204)
 	drain(s)
 	imgs, _ = st.Images(p.ID)
 	from := "image #" + itoa(imgs[1].ID)
@@ -69,7 +69,7 @@ func TestImageInfo(t *testing.T) {
 	if body := must(t, c.get(copied), 200, "copy of image #"+itoa(imgs[0].ID)); strings.Contains(body, "infoimg") {
 		t.Error("links to a deleted image")
 	}
-	delete(s.cfg().Configs, "styled")
+	delete(s.cfg().Presets, "styled")
 	if body := must(t, c.get(path), 200, "styled (not in Settings any more)"); strings.Contains(body, "infonow") {
 		t.Error("compares with a model that is gone")
 	}

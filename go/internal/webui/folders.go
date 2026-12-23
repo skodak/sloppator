@@ -51,7 +51,7 @@ func (s *Server) handleFolderSave(w http.ResponseWriter, r *http.Request) {
 	if id == 0 {
 		f, err = s.st.CreateFolder(formID(r, "parent"), name)
 	} else {
-		err = s.st.UpdateFolder(id, name, r.PostFormValue("config"))
+		err = s.st.UpdateFolder(id, name, r.PostFormValue("preset"))
 		f.ID = id
 	}
 	if err != nil {
@@ -61,7 +61,7 @@ func (s *Server) handleFolderSave(w http.ResponseWriter, r *http.Request) {
 			all, _ := s.st.AllFolders()
 			d.Parents = flattenFolders(all, nil, d.ParentID)
 		} else if old, err := s.st.Folder(id); err == nil {
-			d.Folder.ConfigName = old.ConfigName
+			d.Folder.PresetName = old.PresetName
 		}
 		v.Dialog = d
 		s.render(w, http.StatusOK, "folderdialog", v)

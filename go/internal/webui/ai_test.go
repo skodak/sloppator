@@ -23,7 +23,7 @@ func aiServer(t *testing.T) (*Server, *store.Store, *client, *fakeMLX) {
 	s, st := newTestServer(t)
 	s.cfg().Endpoint = "http://mlx"
 	s.cfg().Chat.Model = "chat-model"
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
 	s.SetClient(fake)
 	c := newClient(t, s.Handler())
@@ -114,7 +114,7 @@ func TestAIDescribe(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "A cat.")
-	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
+	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}

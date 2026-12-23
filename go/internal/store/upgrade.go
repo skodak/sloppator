@@ -76,6 +76,12 @@ CREATE INDEX images_revision ON images(prompt_revision_id);
 UPDATE search SET kind = 'revision' WHERE kind = 'version';
 UPDATE jobs SET params = json_remove(json_set(params, '$.revision_id', json_extract(params, '$.version_id')), '$.version_id')
 	WHERE lane <> 'chat' AND json_type(params, '$.version_id') IS NOT NULL;`,
+	// 16: a model with its settings is a model preset, no longer also a "config".
+	`ALTER TABLE folders RENAME COLUMN config_name TO preset_name;
+ALTER TABLE prompts RENAME COLUMN config_name TO preset_name;
+ALTER TABLE images RENAME COLUMN config_name TO preset_name;
+UPDATE jobs SET params = json_remove(json_set(params, '$.preset_name', json_extract(params, '$.config_name')), '$.config_name')
+	WHERE lane <> 'chat' AND json_type(params, '$.config_name') IS NOT NULL;`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

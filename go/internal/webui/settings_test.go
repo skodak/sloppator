@@ -98,8 +98,8 @@ func TestRescan(t *testing.T) {
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "no image model yet", "Restart mlx-serve")
 	can = true
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "x/new", "Ready.")
-	if len(s.cfg().Configs) != 1 {
-		t.Errorf("%+v", s.cfg().Configs)
+	if len(s.cfg().Presets) != 1 {
+		t.Errorf("%+v", s.cfg().Presets)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestFirstSetup(t *testing.T) {
 	gone := httptest.NewServer(nil)
 	gone.Close()
 	must(t, c.act("/settings/server", url.Values{"endpoint": {gone.URL}}), 200, "Nothing answers there")
-	if len(s.cfg().Configs) != 0 {
+	if len(s.cfg().Presets) != 0 {
 		t.Error("models from nowhere")
 	}
 	must(t, c.act("/settings/server", url.Values{"endpoint": {"ftp://x"}}), 200, "is not an address")
@@ -123,7 +123,7 @@ func TestFirstSetup(t *testing.T) {
 
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.", "Connected: 2 models", `<b>pic <span class="isdef"`, `id="setlist" hx-swap-oob="true"`)
 	must(t, c.get("/?settings=server"), 200, `value="x/chat" selected`)
-	if c := s.cfg(); c.Configs["pic"].Model != "x/pic" || c.Chat.Model != "x/chat" || c.DefaultName() != "pic" || s.mlx().Endpoint != srv.URL {
+	if c := s.cfg(); c.Presets["pic"].Model != "x/pic" || c.Chat.Model != "x/chat" || c.DefaultName() != "pic" || s.mlx().Endpoint != srv.URL {
 		t.Errorf("%+v", c)
 	}
 	if body := must(t, c.get("/?settings=server"), 200, "Connected"); strings.Contains(body, "/settings/setup") {
@@ -131,7 +131,7 @@ func TestFirstSetup(t *testing.T) {
 	}
 	// Anything else in the URL falls back to the first page.
 	must(t, c.get("/?settings=nonsense"), 200, "<h2>LLM API endpoint</h2>")
-	must(t, c.get("/?settings=model&model=gone"), 200, "<h2>LLM API endpoint</h2>")
+	must(t, c.get("/?settings=preset&preset=gone"), 200, "<h2>LLM API endpoint</h2>")
 	must(t, c.get("/?settings=general"), 200, "data-ads", `hx-swap="none" checked`, `class="ad" hidden`)
 	must(t, c.act("/settings/ads", url.Values{}), 204)
 	if !s.cfg().HideAds {
@@ -168,25 +168,25 @@ func TestImageModels(t *testing.T) {
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 
 	// Adding: a model in use needs a name, a copy too, another one does not.
-	must(t, c.get("/?settings=server"), 200, "x/pic (5.0 GB)", `href="/?model=pic&amp;settings=model"`, "+ Use</button>", `value="x/chat" selected`, `href="https://github.com/ddalcu/mlx-serve"`, "Other types of models", "<small>audio, speech</small>")
-	must(t, c.get("/dlg/model/new"), 400)
-	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}}), 200, "in use already", `value="pic 2"`)
-	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}, "name": {"PIC"}}), 200, "named pic already")
+	must(t, c.get("/?settings=server"), 200, "x/pic (5.0 GB)", `href="/?preset=pic&amp;settings=preset"`, "+ Use</button>", `value="x/chat" selected`, `href="https://github.com/ddalcu/mlx-serve"`, "Other types of models", "<small>audio, speech</small>")
+	must(t, c.get("/dlg/preset/new"), 400)
+	must(t, c.act("/settings/preset/new", url.Values{"model": {"x/pic"}}), 200, "in use already", `value="pic 2"`)
+	must(t, c.act("/settings/preset/new", url.Values{"model": {"x/pic"}, "name": {"PIC"}}), 200, "named pic already")
 	to := func(want string, v url.Values) {
 		t.Helper()
-		if rec := c.act("/settings/model/new", v); rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/?model="+want+"&settings=model" {
+		if rec := c.act("/settings/preset/new", v); rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/?preset="+want+"&settings=preset" {
 			t.Errorf("%v: %d %q %s", v, rec.Code, rec.Header().Get("HX-Redirect"), rec.Body)
 		}
 	}
 	to("other", url.Values{"model": {"y/other"}})
 	to("my+pic", url.Values{"model": {"x/pic"}, "name": {"my pic"}})
-	must(t, c.get("/?model=my+pic&settings=model"), 200, "Image model: my pic", `class="ismissing"`)
-	must(t, c.get("/?model=other&settings=model"), 200, "Image model: other", "y/other (not on the server)")
+	must(t, c.get("/?preset=my+pic&settings=preset"), 200, "Model preset: my pic", `class="ismissing"`)
+	must(t, c.get("/?preset=other&settings=preset"), 200, "Model preset: other", "y/other (not on the server)")
 	to("styled", url.Values{"copy": {"other"}, "name": {"styled"}})
-	if g := s.cfg().Configs["styled"]; g.Model != "y/other" {
+	if g := s.cfg().Presets["styled"]; g.Model != "y/other" {
 		t.Errorf("%+v", g)
 	}
-	must(t, c.get("/dlg/model/lora"), 200, `name="lora"`)
+	must(t, c.get("/dlg/preset/lora"), 200, `name="lora"`)
 	form := func(old, name string, more ...string) url.Values {
 		u := url.Values{"old": {old}, "name": {name}, "model": {"x/pic"}, "lora": {"", "/l/a.safetensors"}, "scale": {"1", "0,5"}}
 		for i := 0; i < len(more); i += 2 {
@@ -203,48 +203,48 @@ func TestImageModels(t *testing.T) {
 		"1 to 64 characters":  form("styled", " "),
 		"not there any more":  form("gone", "n"),
 	} {
-		must(t, c.act("/settings/model", u), 200, what)
+		must(t, c.act("/settings/preset", u), 200, what)
 	}
-	must(t, c.act("/settings/model", form("styled", "styled", "guidance", "2,5", "steps", "8")), 200, "Saved.", "<small>1 LoRA</small>", `hx-swap-oob="true"`)
-	got := s.cfg().Configs["styled"]
+	must(t, c.act("/settings/preset", form("styled", "styled", "guidance", "2,5", "steps", "8")), 200, "Saved.", "<small>1 LoRA</small>", `hx-swap-oob="true"`)
+	got := s.cfg().Presets["styled"]
 	if got.Steps != 8 || *got.GuidanceScale != 2.5 || len(got.LoRAs) != 1 || got.LoRAs[0] != (config.LoRA{Path: "/l/a.safetensors", Scale: 0.5}) {
 		t.Errorf("%+v", got)
 	}
 
-	// "Save as image model" under the editor: the list there gets it, nothing else moves.
-	rec := c.act("/settings/model/new"+q, url.Values{"copy": {"styled"}, "name": {"strong"}, "steps": {"12"}, "lora": {"/l/a.safetensors"}, "scale": {"0.9"}})
+	// "Save as model preset" under the editor: the list there gets it, nothing else moves.
+	rec := c.act("/settings/preset/new"+q, url.Values{"copy": {"styled"}, "name": {"strong"}, "steps": {"12"}, "lora": {"/l/a.safetensors"}, "scale": {"0.9"}})
 	must(t, rec, 200, `<option value="strong">`, `hx-swap-oob="true"`, `<div class="advmodel">Model <span>`)
-	if g := s.cfg().Configs["strong"]; g.Steps != 12 || g.LoRAs[0].Scale != 0.9 || *g.GuidanceScale != 2.5 || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
+	if g := s.cfg().Presets["strong"]; g.Steps != 12 || g.LoRAs[0].Scale != 0.9 || *g.GuidanceScale != 2.5 || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
 		t.Errorf("%+v", g)
 	}
-	must(t, c.get("/dlg/model/new?copy=styled&steps=12&lora=/l/a.safetensors&scale=0.9"), 200, `value="styled copy"`, `name="steps" value="12"`, `name="scale" value="0.9"`)
+	must(t, c.get("/dlg/preset/new?copy=styled&steps=12&lora=/l/a.safetensors&scale=0.9"), 200, `value="styled copy"`, `name="steps" value="12"`, `name="scale" value="0.9"`)
 
 	// A rename is followed everywhere.
 	if err := st.UpdateFolder(f.ID, "f", "styled"); err != nil {
 		t.Fatal(err)
 	}
-	_ = st.SetPromptConfig(p.ID, "styled")
-	if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, ConfigName: "styled"}}}); err != nil {
+	_ = st.SetPromptPreset(p.ID, "styled")
+	if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, PresetName: "styled"}}}); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/settings/model"+q, form("styled", "anime")), 200, "Saved.", "Image model: anime")
-	if fo, pr, n, err := st.ConfigUse("anime"); fo != 1 || pr != 1 || n != 1 || err != nil {
+	must(t, c.act("/settings/preset"+q, form("styled", "anime")), 200, "Saved.", "Model preset: anime")
+	if fo, pr, n, err := st.PresetUse("anime"); fo != 1 || pr != 1 || n != 1 || err != nil {
 		t.Errorf("renamed: %d %d %d %v", fo, pr, n, err)
 	}
 	must(t, c.act("/settings/default", url.Values{"name": {"anime"}}), 200, "This is the default now.")
-	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 200, "Images are waiting")
+	must(t, c.act("/settings/preset/delete", url.Values{"name": {"anime"}}), 200, "Images are waiting")
 	if _, err := st.DB.Exec(`UPDATE jobs SET state = 'cancelled'`); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 200, "This is the default")
+	must(t, c.act("/settings/preset/delete", url.Values{"name": {"anime"}}), 200, "This is the default")
 	must(t, c.act("/settings/default", url.Values{"name": {"pic"}}), 200)
-	must(t, c.get("/dlg/model/delete?name=anime"), 200, "1 folder and 1 prompt set it")
-	must(t, c.act("/settings/model/delete", url.Values{"name": {"anime"}}), 204)
-	if name, _ := s.st.InheritedConfig(p.ID); name != "" || s.cfg().Configs["anime"].Model != "" {
-		t.Errorf("after the delete: %q %v", name, s.cfg().Configs)
+	must(t, c.get("/dlg/preset/delete?name=anime"), 200, "1 folder and 1 prompt set it")
+	must(t, c.act("/settings/preset/delete", url.Values{"name": {"anime"}}), 204)
+	if name, _ := s.st.InheritedPreset(p.ID); name != "" || s.cfg().Presets["anime"].Model != "" {
+		t.Errorf("after the delete: %q %v", name, s.cfg().Presets)
 	}
 	// The default can be renamed too.
-	must(t, c.act("/settings/model", form("pic", "main")), 200)
+	must(t, c.act("/settings/preset", form("pic", "main")), 200)
 	if s.cfg().DefaultName() != "main" {
 		t.Error(s.cfg().DefaultName())
 	}
@@ -276,8 +276,8 @@ func TestSettingsDoNotWait(t *testing.T) {
 		t.Error("asks again at once")
 	}
 	s.models.at = s.models.at.Add(-time.Minute)
-	must(t, c.get("/?settings=model&model=pic"), 200, asks, `value="x/pic" selected`)
-	must(t, c.act("/settings/check?settings=model&model=pic", nil), 200, `<select id="setmodels" name="model" required hx-swap-oob="true">`)
+	must(t, c.get("/?settings=preset&preset=pic"), 200, asks, `value="x/pic" selected`)
+	must(t, c.act("/settings/check?settings=preset&preset=pic", nil), 200, `<select id="setmodels" name="model" required hx-swap-oob="true">`)
 	srv.Close()
 	must(t, c.act("/settings/check?settings=requests", nil), 200, "not connected")
 	must(t, c.get("/?settings=server"), 200, asks) // a failure is asked again each time
@@ -375,7 +375,7 @@ func TestModelsRaw(t *testing.T) {
 	must(t, c.get("/dlg/models-raw"), 200, `class="err"`)
 }
 
-// A server that names LoRAs (mpd-llm): its page lists them, an image model's fields
+// A server that names LoRAs (mpd-llm): its page lists them, a model preset's fields
 // suggest them, those that fit it first.
 func TestServerLoRAs(t *testing.T) {
 	s, _, c := settingsServer(t)
@@ -394,9 +394,9 @@ func TestServerLoRAs(t *testing.T) {
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200)
 	if err := s.saveConfig(func(cf *config.Config) (*config.Config, error) {
 		return cf.Update(func(n *config.Config) error {
-			p := n.Configs["pic"]
+			p := n.Presets["pic"]
 			p.LoRAs = []config.LoRA{{Path: "qwen/bright", Scale: 0.7}}
-			n.Configs["pic"] = p
+			n.Presets["pic"] = p
 			return nil
 		})
 	}); err != nil {
@@ -404,7 +404,7 @@ func TestServerLoRAs(t *testing.T) {
 	}
 	must(t, c.get("/?settings=server"), 200, "<h3>LoRAs</h3>", "flux/watercolor", "for x/flux; strength 0.8; works from 0.6 to 1; trigger words: wtrclr",
 		"krea/&lt;grain&gt;", "fits: not said", `title="Open the settings of pic">pic</a>`)
-	body := must(t, c.get("/?settings=model&model=pic"), 200, `list="loranames"`,
+	body := must(t, c.get("/?settings=preset&preset=pic"), 200, `list="loranames"`,
 		`<option value="qwen/bright" data-scale="0.7" data-fit="yes">fits this model</option>`,
 		`<option value="flux/watercolor" data-scale="0.8" data-hint="works from 0.6 to 1; trigger words: wtrclr" data-fit="no">for other models</option>`)
 	if a, b, k := strings.Index(body, `"qwen/bright"`), strings.Index(body, `"flux/watercolor"`), strings.Index(body, `"krea/&lt;grain&gt;"`); !(a < k && k < b) {

@@ -12,7 +12,7 @@ import (
 )
 
 // likeImage is what the browser fills into the bar of a new prompt that starts from an
-// image: the settings of the image where they are not those of its image model.
+// image: the settings of the image where they are not those of its model preset.
 type likeImage struct {
 	Prompt   int64             `json:"prompt"`
 	URL      string            `json:"url"`
@@ -23,7 +23,7 @@ type likeImage struct {
 	Say      string            `json:"say,omitempty"`      // what could not be kept
 }
 
-// settingsOf tells how to get the settings of the image from its image model as it is now.
+// settingsOf tells how to get the settings of the image from its model preset as it is now.
 func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 	l.Seed, l.Size = strconv.FormatInt(img.Seed, 10), img.Size
 	l.Advanced, l.Scales = map[string]string{}, map[string]string{}
@@ -63,7 +63,7 @@ func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 		}
 	}
 	if len(lost) > 0 {
-		l.Say = "Its image model is different now. Not kept: " + strings.Join(lost, ", ") + "."
+		l.Say = "Its model preset is different now. Not kept: " + strings.Join(lost, ", ") + "."
 	}
 	return l
 }
@@ -90,8 +90,8 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The text of an edit does not describe the picture.", http.StatusBadRequest)
 		return
 	}
-	name := img.ConfigName
-	preset, known := s.cfg().Configs[name]
+	name := img.PresetName
+	preset, known := s.cfg().Presets[name]
 	if !known {
 		name = ""
 	}
@@ -104,7 +104,7 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 	if known {
 		out = settingsOf(img, preset)
 	} else {
-		out = likeImage{Seed: strconv.FormatInt(img.Seed, 10), Size: img.Size, Say: "The image model " + img.ConfigName + " is not in Settings any more: another one is used."}
+		out = likeImage{Seed: strconv.FormatInt(img.Seed, 10), Size: img.Size, Say: "The model preset " + img.PresetName + " is not in Settings any more: another one is used."}
 	}
 	out.Prompt, out.URL = p.ID, sel{Folder: p.FolderID, Prompt: p.ID}.URL()
 	s.settle()

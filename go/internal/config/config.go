@@ -45,7 +45,7 @@ func (l LoRA) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]any{l.Path, l.Scale})
 }
 
-// Preset is one named generation configuration ("default" and others).
+// Preset is a model preset: a model with its settings, under a name.
 // Zero values are left out of the request so the model's defaults apply.
 type Preset struct {
 	Model          string   `json:"model"`
@@ -57,7 +57,7 @@ type Preset struct {
 	Color string `json:"color,omitempty"`
 }
 
-// Colors are those an image model can have (app.css has them for light and dark).
+// Colors are those a model preset can have (app.css has them for light and dark).
 var Colors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
 
 // Web configures `sloppator --web`.
@@ -90,10 +90,10 @@ type Config struct {
 	HideAds bool `json:"hide_ads,omitempty"`
 	// Paused: the queue makes no more images until resumed; chat jobs go on.
 	Paused bool `json:"queue_paused,omitempty"`
-	// Default names the config used where neither a folder nor a prompt sets
+	// Default names the model preset used where neither a folder nor a prompt sets
 	// one; see DefaultName.
 	Default string            `json:"default,omitempty"`
-	Configs map[string]Preset `json:"configs"`
+	Presets map[string]Preset `json:"presets"`
 	// Sizes are the image sizes offered for every model, the first one chosen;
 	// see KeepSizes.
 	Sizes Sizes `json:"sizes,omitempty"`
@@ -174,6 +174,17 @@ func Dir() (string, error) {
 	return filepath.Join(home, ".sloppator"), nil
 }
 
+// parse reads the file. Older ones have the presets under "configs"; Update writes the new name.
+func (c *Config) parse(data []byte) error {
+	if err := json.Unmarshal(data, c); err != nil || c.Presets != nil {
+		return err
+	}
+	old := struct{ Configs map[string]Preset }{}
+	err := json.Unmarshal(data, &old)
+	c.Presets = old.Configs
+	return err
+}
+
 // Load reads config.json in dir. A missing one is written first (created), with just
 // the usual address of mlx-serve: package setup chooses the models.
 func Load(dir string) (cfg *Config, created bool, err error) {
@@ -196,7 +207,7 @@ func Load(dir string) (cfg *Config, created bool, err error) {
 		return nil, false, err
 	}
 	cfg = &Config{}
-	if err := json.Unmarshal(data, cfg); err != nil {
+	if err := cfg.parse(data); err != nil {
 		return nil, false, fmt.Errorf("%s: %w", path, err)
 	}
 	cfg.path = path
@@ -224,16 +235,16 @@ func (c *Config) validate() error {
 			return fmt.Errorf("%s: web.hosts: %q is not a host name or *.suffix", c.path, h)
 		}
 	}
-	for name, p := range c.Configs {
+	for name, p := range c.Presets {
 		if p.Model == "" {
-			return fmt.Errorf("%s: config %q has no model", c.path, name)
+			return fmt.Errorf("%s: model preset %q has no model", c.path, name)
 		}
 		if len(p.LoRAs) > 8 {
-			return fmt.Errorf("%s: config %q has more than 8 loras", c.path, name)
+			return fmt.Errorf("%s: model preset %q has more than 8 loras", c.path, name)
 		}
 		for _, l := range p.LoRAs {
 			if !path.IsAbs(l.Path) && !LoRAAlias(l.Path) {
-				return fmt.Errorf("%s: config %q: lora %q needs its full path on the mlx-serve machine, or a name the server knows it by", c.path, name, l.Path)
+				return fmt.Errorf("%s: model preset %q: lora %q needs its full path on the mlx-serve machine, or a name the server knows it by", c.path, name, l.Path)
 			}
 		}
 	}
@@ -318,17 +329,17 @@ func ExpandHome(d string) (string, error) {
 }
 
 func (c *Config) Preset(name string) (Preset, error) {
-	p, ok := c.Configs[name]
-	if !ok && len(c.Configs) == 0 {
-		return Preset{}, errors.New("no image model yet: choose one in Settings")
+	p, ok := c.Presets[name]
+	if !ok && len(c.Presets) == 0 {
+		return Preset{}, errors.New("no model preset yet: choose one in Settings")
 	}
 	if !ok {
-		names := make([]string, 0, len(c.Configs))
-		for n := range c.Configs {
+		names := make([]string, 0, len(c.Presets))
+		for n := range c.Presets {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		return Preset{}, fmt.Errorf("no image model named %q (there are: %s)", name, strings.Join(names, ", "))
+		return Preset{}, fmt.Errorf("no model preset named %q (there are: %s)", name, strings.Join(names, ", "))
 	}
 	return p, nil
 }

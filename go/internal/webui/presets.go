@@ -1,6 +1,6 @@
 package webui
 
-// The image models of Settings ("configs" in config.json): the page of one, adding,
+// The model presets of Settings ("presets" in config.json): the page of one, adding,
 // changing and deleting them.
 
 import (
@@ -23,8 +23,8 @@ const maxLoRAs = 8
 
 type loraRow struct{ Path, Scale string }
 
-// modelForm is an image model as typed.
-type modelForm struct {
+// presetForm is a model preset as typed.
+type presetForm struct {
 	Old                       string // its name before; "" = a new one
 	Name, Model               string
 	Models                    []modelOption
@@ -38,8 +38,8 @@ type modelForm struct {
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
-func formOf(p config.Preset) modelForm {
-	d := modelForm{Model: p.Model, Negative: p.NegativePrompt, Color: p.Color}
+func formOf(p config.Preset) presetForm {
+	d := presetForm{Model: p.Model, Negative: p.NegativePrompt, Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -52,7 +52,7 @@ func formOf(p config.Preset) modelForm {
 	return d
 }
 
-func (d *modelForm) fill(c *config.Config, info mlx.Info, online bool) {
+func (d *presetForm) fill(c *config.Config, info mlx.Info, online bool) {
 	d.Models = modelOptions(info.Of(mlx.KindImage), d.Model, online)
 	d.Default = d.Old != "" && d.Old == c.DefaultName()
 	d.Suggest = loraOptions(info.LoRAs, d.Model)
@@ -91,7 +91,7 @@ func optionOf(l mlx.LoRA, model string) loraOption {
 	return o
 }
 
-// loraOptions are the LoRAs for the fields of an image model: those that fit it
+// loraOptions are the LoRAs for the fields of a model preset: those that fit it
 // first, then those not known to, then the others; by name within each.
 func loraOptions(ls []mlx.LoRA, model string) []loraOption {
 	var out []loraOption
@@ -109,13 +109,13 @@ func loraOptions(ls []mlx.LoRA, model string) []loraOption {
 type serverLoRA struct {
 	loraOption
 	For  string     // the models it fits, in words
-	Used []usedLink // the image models that use it
+	Used []usedLink // the model presets that use it
 }
 
-// loraUsedBy names the image models that use a LoRA.
+// loraUsedBy names the model presets that use a LoRA.
 func loraUsedBy(c *config.Config, id string) []string {
 	var names []string
-	for name, p := range c.Configs {
+	for name, p := range c.Presets {
 		if slices.ContainsFunc(p.LoRAs, func(l config.LoRA) bool { return l.Path == id }) {
 			names = append(names, name)
 		}
@@ -125,7 +125,7 @@ func loraUsedBy(c *config.Config, id string) []string {
 }
 
 // advance puts in what the settings beside Generate change.
-func (d *modelForm) advance(q url.Values) {
+func (d *presetForm) advance(q url.Values) {
 	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			*to = v
@@ -143,7 +143,7 @@ func (d *modelForm) advance(q url.Values) {
 type serverModel struct {
 	ID, Label string
 	Types     string     // what else it is for
-	Used      []usedLink // the image models that use it
+	Used      []usedLink // the model presets that use it
 }
 
 type usedLink struct {
@@ -151,19 +151,19 @@ type usedLink struct {
 	URL  template.URL
 }
 
-// newModelDialog asks for the name of a copy, or of one more for a model in use.
-type newModelDialog struct {
+// newPresetDialog asks for the name of a copy, or of one more for a model in use.
+type newPresetDialog struct {
 	Model, Copy string
 	Name        string
 	Carry       []struct{ Key, Value string } // the settings beside Generate, to be sent along
 	Error       string
 }
 
-func (s *Server) handleModelNewDialog(w http.ResponseWriter, r *http.Request) {
-	s.renderModelNew(w, r, newModelDialog{Copy: r.URL.Query().Get("copy")}, r.URL.Query())
+func (s *Server) handlePresetNewDialog(w http.ResponseWriter, r *http.Request) {
+	s.renderPresetNew(w, r, newPresetDialog{Copy: r.URL.Query().Get("copy")}, r.URL.Query())
 }
 
-func (s *Server) renderModelNew(w http.ResponseWriter, r *http.Request, d newModelDialog, q url.Values) {
+func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPresetDialog, q url.Values) {
 	c := s.cfg()
 	switch {
 	case d.Copy != "":
@@ -172,7 +172,7 @@ func (s *Server) renderModelNew(w http.ResponseWriter, r *http.Request, d newMod
 			return
 		}
 		if d.Name == "" {
-			d.Name = setup.Name(d.Copy+" copy", c.Configs)
+			d.Name = setup.Name(d.Copy+" copy", c.Presets)
 		}
 		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "lora", "scale"} {
 			for _, v := range q[k] {
@@ -181,7 +181,7 @@ func (s *Server) renderModelNew(w http.ResponseWriter, r *http.Request, d newMod
 		}
 	case d.Model != "":
 		if d.Name == "" {
-			d.Name = setup.Name(d.Model, c.Configs)
+			d.Name = setup.Name(d.Model, c.Presets)
 		}
 	default:
 		fail(w, errors.New("which model?"))
@@ -189,12 +189,12 @@ func (s *Server) renderModelNew(w http.ResponseWriter, r *http.Request, d newMod
 	}
 	v := s.baseView(r)
 	v.Dialog = d
-	s.render(w, http.StatusOK, "modelnewdialog", v)
+	s.render(w, http.StatusOK, "presetnewdialog", v)
 }
 
 func usedBy(c *config.Config, model string) []string {
 	var names []string
-	for name, p := range c.Configs {
+	for name, p := range c.Presets {
 		if p.Model == model {
 			names = append(names, name)
 		}
@@ -203,17 +203,17 @@ func usedBy(c *config.Config, model string) []string {
 	return names
 }
 
-// handleModelNew adds one and opens its page; from under the editor it only
+// handlePresetNew adds one and opens its page; from under the editor it only
 // joins the list there. The name is asked only for a copy, or when the
 // model is in use already.
-func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePresetNew(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	c := s.cfg()
-	d := newModelDialog{Model: strings.TrimSpace(r.PostForm.Get("model")), Copy: r.PostForm.Get("copy"), Name: strings.TrimSpace(r.PostForm.Get("name"))}
-	f := modelForm{Model: d.Model}
+	d := newPresetDialog{Model: strings.TrimSpace(r.PostForm.Get("model")), Copy: r.PostForm.Get("copy"), Name: strings.TrimSpace(r.PostForm.Get("name"))}
+	f := presetForm{Model: d.Model}
 	if d.Copy != "" {
 		p, err := c.Preset(d.Copy)
 		if err != nil {
@@ -224,10 +224,10 @@ func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
 		f.advance(r.PostForm)
 	} else if !r.PostForm.Has("name") && d.Model != "" {
 		if len(usedBy(c, d.Model)) > 0 {
-			s.renderModelNew(w, r, d, nil)
+			s.renderPresetNew(w, r, d, nil)
 			return
 		}
-		d.Name = setup.Name(d.Model, c.Configs)
+		d.Name = setup.Name(d.Model, c.Presets)
 	}
 	f.Name = d.Name
 	p, err := f.preset()
@@ -238,7 +238,7 @@ func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		d.Error = capitalize(err.Error()) + "."
-		s.renderModelNew(w, r, d, r.PostForm)
+		s.renderPresetNew(w, r, d, r.PostForm)
 		return
 	}
 	v, err := s.fullView(r)
@@ -247,7 +247,7 @@ func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v.Prompt == nil {
-		navigate(w, sel{Settings: setModel, Model: f.Name})
+		navigate(w, sel{Settings: setPreset, Preset: f.Name})
 		return
 	}
 	if r.PostForm.Has("size") { // as it is chosen there
@@ -255,7 +255,7 @@ func (s *Server) handleModelNew(w http.ResponseWriter, r *http.Request) {
 	}
 	v.RunOOB = true
 	w.Header().Set("HX-Trigger-After-Settle", headerJSON(map[string]any{"mig:dlgclose": nil,
-		"mig:toast": map[string]string{"text": "Saved as " + f.Name + ". Choose it in the list of models."}}))
+		"mig:toast": map[string]string{"text": "Saved as " + f.Name + ". Choose it in the list of model presets."}}))
 	s.render(w, http.StatusOK, "runcfgadv", v)
 }
 
@@ -308,7 +308,7 @@ func parseTemperature(s string) (*float64, error) {
 }
 
 // preset reads the form; rows without a path are dropped.
-func (d modelForm) preset() (config.Preset, error) {
+func (d presetForm) preset() (config.Preset, error) {
 	p := config.Preset{Model: d.Model, NegativePrompt: d.Negative, Color: d.Color}
 	if err := config.CheckName(d.Name); err != nil {
 		return p, err
@@ -345,13 +345,13 @@ func (d modelForm) preset() (config.Preset, error) {
 	return p, nil
 }
 
-func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := modelForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Color: f("color")}
+	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Color: f("color")}
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {
@@ -360,7 +360,7 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := d.preset()
 	if err == nil && d.Old == "" {
-		err = errors.New("which image model?")
+		err = errors.New("which model preset?")
 	}
 	if err == nil {
 		// File first: a rename that fails after it leaves names without a
@@ -368,21 +368,21 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 		err = s.saveConfig(func(c *config.Config) (*config.Config, error) {
 			n, err := c.Update(func(n *config.Config) error { return putPreset(n, d.Old, d.Name, p) })
 			if err == nil && d.Old != "" && d.Old != d.Name {
-				err = s.st.RenameConfig(d.Old, d.Name)
+				err = s.st.RenamePreset(d.Old, d.Name)
 			}
 			return n, err
 		})
 	}
 	if err != nil { // what was typed stays
 		v := s.baseView(r)
-		v.Sel = sel{Settings: setModel, Model: d.Old}
+		v.Sel = sel{Settings: setPreset, Preset: d.Old}
 		s.settingsView(&v)
 		v.Set.Checking = false
-		if v.Sel.Settings == setModel {
+		if v.Sel.Settings == setPreset {
 			d.Error = capitalize(err.Error()) + "."
 			info, why, at := s.lastInfo()
 			d.fill(s.cfg(), info, why == "" && !at.IsZero())
-			v.Set.Model = d
+			v.Set.Preset = d
 		} else {
 			v.Set.Error = capitalize(err.Error()) + "."
 		}
@@ -391,7 +391,7 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settle()
-	at := sel{Settings: setModel, Model: d.Name}
+	at := sel{Settings: setPreset, Preset: d.Name}
 	w.Header().Set("HX-Replace-Url", at.URL())
 	say(w, "Saved.")
 	s.showSettings(w, r, at, "", "")
@@ -399,51 +399,51 @@ func (s *Server) handleModelSave(w http.ResponseWriter, r *http.Request) {
 
 // putPreset adds or replaces one, perhaps under a new name.
 func putPreset(n *config.Config, old, name string, p config.Preset) error {
-	if _, ok := n.Configs[old]; old != "" && !ok {
+	if _, ok := n.Presets[old]; old != "" && !ok {
 		return fmt.Errorf("%s is not there any more", old)
 	}
-	for other := range n.Configs {
+	for other := range n.Presets {
 		if other != old && strings.EqualFold(other, name) {
-			return fmt.Errorf("there is a model named %s already", other)
+			return fmt.Errorf("there is a model preset named %s already", other)
 		}
 	}
 	def := n.DefaultName()
-	if len(n.Configs) == 0 {
-		n.Configs, def = map[string]config.Preset{}, name
+	if len(n.Presets) == 0 {
+		n.Presets, def = map[string]config.Preset{}, name
 	}
 	if old != "" && old == def {
 		def = name
 	}
-	delete(n.Configs, old)
-	n.Configs[name], n.Default = p, def
+	delete(n.Presets, old)
+	n.Presets[name], n.Default = p, def
 	return nil
 }
 
-type modelDeleteDialog struct {
+type presetDeleteDialog struct {
 	Name                     string
 	Folders, Prompts, Queued int
 	Error                    string
 }
 
-func (s *Server) handleModelDeleteDialog(w http.ResponseWriter, r *http.Request) {
-	s.renderModelDelete(w, r, modelDeleteDialog{Name: r.URL.Query().Get("name")})
+func (s *Server) handlePresetDeleteDialog(w http.ResponseWriter, r *http.Request) {
+	s.renderPresetDelete(w, r, presetDeleteDialog{Name: r.URL.Query().Get("name")})
 }
 
-func (s *Server) renderModelDelete(w http.ResponseWriter, r *http.Request, d modelDeleteDialog) {
+func (s *Server) renderPresetDelete(w http.ResponseWriter, r *http.Request, d presetDeleteDialog) {
 	var err error
-	if d.Folders, d.Prompts, d.Queued, err = s.st.ConfigUse(d.Name); err != nil {
+	if d.Folders, d.Prompts, d.Queued, err = s.st.PresetUse(d.Name); err != nil {
 		serverError(w, err)
 		return
 	}
 	v := s.baseView(r)
 	v.Dialog = d
-	s.render(w, http.StatusOK, "modeldeletedialog", v)
+	s.render(w, http.StatusOK, "presetdeletedialog", v)
 }
 
-func (s *Server) handleModelDelete(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handlePresetDelete(w http.ResponseWriter, r *http.Request) {
 	name := r.PostFormValue("name")
 	err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
-		if _, _, queued, err := s.st.ConfigUse(name); err != nil {
+		if _, _, queued, err := s.st.PresetUse(name); err != nil {
 			return nil, err
 		} else if queued > 0 {
 			return nil, fmt.Errorf("images are waiting for %s: let them finish or cancel them first", name)
@@ -453,16 +453,16 @@ func (s *Server) handleModelDelete(w http.ResponseWriter, r *http.Request) {
 				return errors.New("this is the default: make another one the default first")
 			}
 			n.Default = n.DefaultName()
-			delete(n.Configs, name)
+			delete(n.Presets, name)
 			return nil
 		})
 		if err != nil {
 			return nil, err
 		}
-		return n, s.st.RenameConfig(name, "")
+		return n, s.st.RenamePreset(name, "")
 	})
 	if err != nil {
-		s.renderModelDelete(w, r, modelDeleteDialog{Name: name, Error: capitalize(err.Error()) + "."})
+		s.renderPresetDelete(w, r, presetDeleteDialog{Name: name, Error: capitalize(err.Error()) + "."})
 		return
 	}
 	s.settle()

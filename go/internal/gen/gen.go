@@ -1,4 +1,4 @@
-// Package gen turns what the user asks for (a prompt revision with a config,
+// Package gen turns what the user asks for (a prompt revision with a preset,
 // size and seed; an image made again; a redraw) into an mlx-serve request, runs it,
 // and records the image. The queue of the web UI uses it.
 package gen
@@ -34,16 +34,16 @@ const (
 )
 
 // Spec is one image to make. It is also what an image job stores as params.
-//   - generate: RevisionID, ConfigName, Override, Size, Seed;
+//   - generate: RevisionID, PresetName, Override, Size, Seed;
 //   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
 //   - Regenerate: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
-//     ConfigName (none = as in the stored request). The UI calls it "Generate image";
+//     PresetName (none = as in the stored request). The UI calls it "Generate image";
 //   - Redraw: SourceImageID, Size, Strength, Seed (nil = the source's own),
-//     ConfigName ("" = the source's own settings). The size may stay the same.
+//     PresetName ("" = the source's own settings). The size may stay the same.
 type Spec struct {
 	Origin        string    `json:"origin,omitempty"` // "" = generate
 	RevisionID    int64     `json:"revision_id,omitempty"`
-	ConfigName    string    `json:"config_name,omitempty"`
+	PresetName    string    `json:"preset_name,omitempty"`
 	Override      *Override `json:"override,omitempty"`
 	Size          string    `json:"size,omitempty"`
 	Seed          *int64    `json:"seed,omitempty"`
@@ -97,7 +97,7 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	if err != nil {
 		return nil, fmt.Errorf("prompt revision: %w", err)
 	}
-	preset, err := cfg.Preset(sp.ConfigName)
+	preset, err := cfg.Preset(sp.PresetName)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 			return nil, err
 		}
 	}
-	j.usePreset(sp.ConfigName, preset)
+	j.usePreset(sp.PresetName, preset)
 	return j, nil
 }
 
@@ -170,11 +170,11 @@ func SizeLike(size string) string {
 	return fmt.Sprintf("%dx%d", max(1, w/32)*32, max(1, h/32)*32)
 }
 
-// usePreset sets everything a config decides, in the request and the record.
+// usePreset sets everything a preset decides, in the request and the record.
 func (j *Job) usePreset(name string, p config.Preset) {
 	r, img := &j.Req, &j.Image
 	r.Model, r.Steps, r.GuidanceScale, r.NegativePrompt = p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
-	img.ConfigName, img.Model, img.Steps, img.GuidanceScale, img.NegativePrompt = name, p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
+	img.PresetName, img.Model, img.Steps, img.GuidanceScale, img.NegativePrompt = name, p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
 	r.LoRAPaths, r.LoRAScales, img.LoRAs = nil, nil, nil
 	for _, l := range p.LoRAs {
 		r.LoRAPaths = append(r.LoRAPaths, l.Path)
@@ -193,7 +193,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	}
 	// An edit's text does not describe the picture: it is only made again as it was,
 	// the same change of the same image, with its own model.
-	again := src.Origin == Edit && sp.Origin == Regenerate && sp.ConfigName == ""
+	again := src.Origin == Edit && sp.Origin == Regenerate && sp.PresetName == ""
 	if src.Origin == "start" || src.Origin == Edit && !again {
 		return nil, errors.New("only an image made from a description can be redrawn")
 	}
@@ -231,13 +231,13 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 				img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 			}
 		}
-		if sp.ConfigName != "" { // made again with another image model: its model, and its
+		if sp.PresetName != "" { // made again with another model preset: its model, and its
 			// settings unless others are given; the image's text, seed and size
-			p, err := cfg.Preset(sp.ConfigName)
+			p, err := cfg.Preset(sp.PresetName)
 			if err != nil {
 				return nil, err
 			}
-			req.Model, img.Model, img.ConfigName = p.Model, p.Model, sp.ConfigName
+			req.Model, img.Model, img.PresetName = p.Model, p.Model, sp.PresetName
 			if sp.Settings == nil {
 				sp.Settings = &Settings{Steps: p.Steps, GuidanceScale: p.GuidanceScale, NegativePrompt: p.NegativePrompt}
 			}
@@ -266,12 +266,12 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	img.Seed, img.Size = req.Seed, req.Size
 	img.Endpoint = cfg.Endpoint
 	j := &Job{Req: req, Image: img}
-	if sp.Origin == Redraw && sp.ConfigName != "" {
-		preset, err := cfg.Preset(sp.ConfigName)
+	if sp.Origin == Redraw && sp.PresetName != "" {
+		preset, err := cfg.Preset(sp.PresetName)
 		if err != nil {
 			return nil, err
 		}
-		j.usePreset(sp.ConfigName, preset)
+		j.usePreset(sp.PresetName, preset)
 	}
 	return j, nil
 }

@@ -38,12 +38,12 @@ func (s *Server) pausedNote() string {
 	return ""
 }
 
-// effectiveConfig is the config a prompt generates with.
-func (s *Server) effectiveConfig(p store.Prompt) (string, error) {
-	if p.ConfigName.Valid {
-		return p.ConfigName.String, nil
+// effectivePreset is the preset a prompt generates with.
+func (s *Server) effectivePreset(p store.Prompt) (string, error) {
+	if p.PresetName.Valid {
+		return p.PresetName.String, nil
 	}
-	name, err := s.st.InheritedConfig(p.ID)
+	name, err := s.st.InheritedPreset(p.ID)
 	if name == "" {
 		name = s.cfg().DefaultName()
 	}
@@ -153,19 +153,19 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	// The config the page shows, even if its own save is still on the way.
-	if r.PostForm.Has("config") {
-		if err := s.promptConfig(&p, r.PostForm.Get("config")); err != nil {
+	// The preset the page shows, even if its own save is still on the way.
+	if r.PostForm.Has("preset") {
+		if err := s.promptPreset(&p, r.PostForm.Get("preset")); err != nil {
 			fail(w, err)
 			return
 		}
 	}
-	cfgName, err := s.effectiveConfig(p)
+	presetName, err := s.effectivePreset(p)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	preset, err := s.cfg().Preset(cfgName)
+	preset, err := s.cfg().Preset(presetName)
 	if err != nil {
 		fail(w, err)
 		return
@@ -178,7 +178,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Settings: "+err.Error()+".", http.StatusBadRequest)
 		return
 	}
-	spec := gen.Spec{ConfigName: cfgName, Override: over, Size: size}
+	spec := gen.Spec{PresetName: presetName, Override: over, Size: size}
 	if p.Edits() {
 		base, err := s.st.BaseImage(p)
 		if errors.Is(err, store.ErrNotFound) {

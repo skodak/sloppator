@@ -77,7 +77,7 @@ func TestFolderEditing(t *testing.T) {
 		t.Errorf("rename clash: %v", err)
 	}
 	f, _ := st.Folder(a.ID)
-	if f.Name != "a" || f.ConfigName.String != "qwen" {
+	if f.Name != "a" || f.PresetName.String != "qwen" {
 		t.Errorf("updated %+v", f)
 	}
 	// Moving into a folder with a same-named child is refused.
@@ -89,7 +89,7 @@ func TestFolderEditing(t *testing.T) {
 
 func addTestImage(t *testing.T, st *Store, p Prompt, v Revision) Image {
 	t.Helper()
-	img := &Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+	img := &Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "8x8"}
 	if err := st.AddImage(img, testPNG(t, 8, 8)); err != nil {
 		t.Fatal(err)
 	}

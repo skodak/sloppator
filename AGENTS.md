@@ -19,7 +19,7 @@ the plan; keep it true when you change something it describes.
   editor and model: one line break changes the image. The only conversion is
   `\r\n` to `\n` where text enters.
 - **History is immutable.** Revisions are only added (or deleted by the user);
-  an image records everything it was made from, so later edits of config
+  an image records everything it was made from, so later edits of presets
   or prompts never change what an old image says.
 - **Nothing inline in HTML.** The CSP forbids inline script and style. Set CSS
   variables from a script when a value is dynamic.
@@ -56,7 +56,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
     go/internal/mlx/     HTTP client of mlx-serve (images, chat)
-    go/internal/gen/     one image: config + prompt to request, redraw, regenerate
+    go/internal/gen/     one image: preset + prompt to request, redraw, regenerate
     go/internal/ai/      chat tasks and their instruction files
     go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
 
@@ -75,10 +75,10 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   after the port and a mark from the password hash, so that logins do not replace
   each other and the name tells nothing about the stash.
 - **Folder**: nested to any depth, ordered by hand. Its only inherited setting
-  is the config (nearest set one wins). Names are any text
+  is the model preset (nearest set one wins). Names are any text
   without `/`, 64 characters at most, unique among siblings (ignoring the case of a-z). Users name the levels; the app gives them no meaning.
 - **Prompt**: an item in a folder, shown as its image. Has revisions, images, a
-  draft and optionally its own config. Addressed by id; the
+  draft and optionally its own model preset. Addressed by id; the
   title is only for show.
 - **Edit**: a prompt whose text says what to change in an image (`kind` `edit`, set when
   it is made, never changed). It begins with its **start image**, a copy of a file or of an
@@ -106,8 +106,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   It is the image's slop drip mirrored: an outline while the image is pointed at, filled and dark when flagged. Flagging marks the image as seen, so it never has both. The Flagged page
   (`?flagged`, `webui/flags.go`) shows them as numbered tiles to drag into order, and acts on
   all at once: add to a collection (in that order), "Clear all flags" (Undo; the images stay), or "Regenerate…"
-  with another image model (a dialog; the model and "Clear their flags", on by default, are
-  remembered per browser): `gen.Regenerate` with `config_name`, the image's text, seed, size and
+  with another model preset (a dialog; the preset and "Clear their flags", on by default, are
+  remembered per browser): `gen.Regenerate` with `preset_name`, the image's text, seed, size and
   LoRAs, the model's model, steps, guidance and negative prompt, all in their order at the
   end of the background lane, to run overnight; unwanted ones are taken out of the queue. Edits are left out of that, as their text does not describe the picture.
   Deleting an image takes its flag (Undo puts it back in its place). Meant to grow: more
@@ -143,8 +143,9 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   then the whole conversation. Answers show as Markdown (`webui/markdown.go`, a small
   subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
   no Undo. Found by search.
-- **Config** ("image model" in the UI, `Preset` in code): a named entry of
-  `config.json`: model, LoRAs, steps, guidance, negative prompt.
+- **Model preset** (`Preset`): a model with its settings under a name, an entry of `presets` in
+  `config.json` (`configs` in older files, still read): model, LoRAs, steps, guidance, negative prompt. "Image model"
+  means only a model of mlx-serve; image or video will matter in Settings only, elsewhere it is plain which one it is.
   `default` names the one used where no folder or prompt sets one. Optionally a
   colour (`color`, a fixed palette, chosen from swatches), shown as a thin strip at the right
   edge of its images in the history and behind its name under the picture,
@@ -187,20 +188,20 @@ deletes them all, the Undos with their parked files, the jobs as "Clear history"
 database (`Store.Compact`: FTS5 optimize, VACUUM, WAL truncated), as SQLite keeps deleted text in free pages;
 About also shows the free space of the database, and names where copies may remain outside Sloppator). Code reads `s.cfg()` each time
 and never keeps it. A new config holds only the usual address of mlx-serve. While there
-are no image models, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
-looks for new models only at its start) and makes a config
+are no model presets, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
+looks for new models only at its start) and makes a preset
 of every model in `setup.go` that is there: the first in that list is the default
-(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. A name made for an image model is never with its vendor: a short one, or the last part
+(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. A name made for a model preset is never with its vendor: a short one, or the last part
 of the id, with a number when taken (`setup.Name`). The full id shows in the image details and in the settings of the next images. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
 full paths on the machine of mlx-serve, or aliases the server knows them by (anything not starting
 with `/`, one word, `config.LoRAAlias`), so only their form is checked. A proxy such as mpd-llm
 names them and lists them at `GET /v1/loras`, with the models they fit, a recommended strength, its
 range and trigger words (`mlx.LoRAs`, asked with the models; mlx-serve has no list): the page of the
-server lists them, and the LoRA fields of an image model suggest them, those that fit first; choosing
+server lists them, and the LoRA fields of a model preset suggest them, those that fit first; choosing
 one puts in its strength, and its row shows the rest. Trigger words are only shown, never put into a prompt. Their order is kept but
 cannot be changed: it changes the image only slightly (same seed, tested 2026-12-19); newer versions of
-mlx-serve take them only from their own machine (403). Renaming an image model renames
+mlx-serve take them only from their own machine (403). Renaming a model preset renames
 it in folders, prompts and waiting jobs; images keep the old name.
 
 **AI.** Write (empty editor), improve, describe an image. Asking moves the user nowhere and holds
@@ -248,18 +249,18 @@ The settings of the next
 images (steps, guidance, negative prompt, LoRA strengths: `gen.Override`, stored with the job) open upward from the chevron
 beside Generate. They apply also while closed (no checkbox: what shows is what is sent): a line there says what they are,
 with the model's own value in brackets where another is set, and "Reset changes" among the fields puts all back (Undo). They go when another model is chosen, stay with the prompt
-as the seeds do, and can be saved as a new image model.
-Image models have
+as the seeds do, and can be saved as a new model preset.
+Presets have
 no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
 stash without one when it is opened, and never changed by an upgrade. A prompt opens with
 the size used last in it, a new one with the first of the list; another model leaves it.
 
 **Image details.** (`imageinfo.go`, `#imginfo`) They list all an image was made from, what the image shown has where that
-differs, and what its image model has now; lines that tell nothing are left out. They slide out of the bar with the
+differs, and what its model preset has now; lines that tell nothing are left out. They slide out of the bar with the
 seed under an image in the history, and on the stage down from the line below the picture (that line, ⓘ or I), where they
 follow the image shown, also big. A click on an image it was made from shows that.
 "New prompt like this" there (`likeimage.go`) makes a prompt with the text of the image, after the prompt of the image, and fills in
-its seed, size and what is not its image model's own, so that Generate gives that very image; it says what cannot be kept.
+its seed, size and what is not its model preset's own, so that Generate gives that very image; it says what cannot be kept.
 Not for edits. "rev7" in the line below the picture shows its text; "Copy to clipboard" there is for
 pasting it into this or a new prompt.
 
@@ -285,7 +286,7 @@ mlx-serve keeps the middle and cuts off the edges, it never stretches.
 **Generate image** (`gen.Regenerate`, `gen.Settings`, `gen/shuffle.go`; a click on "LoRA ×…", the steps, guidance or "negative" opens
 it, with one try and the same seed; for an edit it is all there is) is the stored request from
 scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away (never in
-another order), and other steps, guidance or negative prompt, or with another image model ("(same)" is the image's
+another order), and other steps, guidance or negative prompt, or with another model preset ("(same)" is the image's
 own request): choosing one puts its steps, guidance and negative prompt into the fields and unticks Same seed ("(same)" ticks it), and its LoRAs
 replace the image's unless they are the same ones (`againLoRAs`). The strengths of the LoRAs used are
 fields of their own; the ± spread is there only when there are LoRAs. It refuses what
@@ -368,7 +369,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   slideshow the images are numbered by age, 1 is the oldest, so that a number stays when new ones come. Only a mode opens a second row, with
   its options; one mode at a time, its icon looks pressed.
 - Settings (`?settings=` in the URL) takes the place of the prompts and of all to the right:
-  a list (My AI requests, General settings, LLM API endpoint right above the configured image models, About)
+  a list (My AI requests, General settings, LLM API endpoint right above the model presets, About)
   and the page of the chosen one. Dialogs are for short questions. The endpoint page, shown first, has the
   address of mlx-serve, all its image models under full names, to use them from there, and
   the chat model; "Diagnostics…" beside Connect shows its answer to `/v1/models` as it came,
@@ -452,7 +453,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   changes, which its top right corner says) and at the bottom Full page (`.fullpage`): text, Ask AI and Generate over everything but the
   history, by CSS only, as the field and its undo stack must stay; Esc or a click on an image goes back.
   Generate is one line of fields (model, size, seed, count, ASAP, revision), its big button always in the corner. The line
-  above says what the next images will be made with, bold what is not the image model's own, with the chevron at its end. That opens the
+  above says what the next images will be made with, bold what is not the model preset's own, with the chevron at its end. That opens the
   settings (`.adv`) above both, so nothing moves under the pointer, as high as they need and no higher:
   the text gives the room, down to five lines, then the picture, down to its smallest.
 - Buttons say what they do ("Delete prompt", "Save changes") and hide when they

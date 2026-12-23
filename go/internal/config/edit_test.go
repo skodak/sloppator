@@ -11,7 +11,7 @@ import (
 func TestUpdate(t *testing.T) {
 	dir := t.TempDir()
 	c, created, err := Load(dir)
-	if err != nil || !created || c.Endpoint != DefaultEndpoint || len(c.Configs) != 0 {
+	if err != nil || !created || c.Endpoint != DefaultEndpoint || len(c.Presets) != 0 {
 		t.Fatalf("new: %+v %v %v", c, created, err)
 	}
 	if _, err := c.Preset("default"); err == nil || !strings.Contains(err.Error(), "Settings") {
@@ -33,31 +33,34 @@ func TestUpdate(t *testing.T) {
 		if n.Endpoint != "http://mac:1" {
 			t.Errorf("edits %s, not the file", n.Endpoint)
 		}
-		n.Configs["b"], n.Default, n.Chat.Model, n.APIKey = Preset{Model: "y"}, "b", "chat", ""
+		n.Presets["b"], n.Default, n.Chat.Model, n.APIKey = Preset{Model: "y"}, "b", "chat", ""
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A running server keeps its address; the old config is untouched.
-	if n.Endpoint != "http://mac:1" || n.Web.Listen != "127.0.0.1:77" || n.DefaultName() != "b" || len(c.Configs) != 1 {
+	if n.Endpoint != "http://mac:1" || n.Web.Listen != "127.0.0.1:77" || n.DefaultName() != "b" || len(c.Presets) != 1 {
 		t.Errorf("%+v", n)
 	}
 	f, _, err := Load(dir)
 	if err != nil || f.Endpoint != "http://mac:1" || f.Web.Listen != "127.0.0.1:9" || f.Sizes[0] != "64x64" ||
-		f.APIKey != "" || f.Chat.Model != "chat" || f.Configs["default"].LoRAs[0].Scale != 0.5 {
+		f.APIKey != "" || f.Chat.Model != "chat" || f.Presets["default"].LoRAs[0].Scale != 0.5 {
 		t.Errorf("file: %+v %v", f, err)
 	}
 	now, _ := os.ReadFile(file)
 	if !strings.Contains(string(now), `"mine"`) {
 		t.Errorf("an unknown setting is gone: %s", now)
 	}
+	if strings.Contains(string(now), `"configs"`) || !strings.Contains(string(now), `"presets"`) {
+		t.Errorf("the old name of the presets stays: %s", now)
+	}
 	if b, _ := os.ReadFile(file + ".bak"); string(b) != before {
 		t.Errorf("backup: %s", b)
 	}
 	for _, edit := range []func(*Config) error{
 		func(*Config) error { return errors.New("no") },
-		func(n *Config) error { n.Configs["bad"] = Preset{}; return nil },
+		func(n *Config) error { n.Presets["bad"] = Preset{}; return nil },
 	} {
 		if _, err := c.Update(edit); err == nil {
 			t.Error("a bad edit passed")
@@ -72,14 +75,14 @@ func TestDefaultName(t *testing.T) {
 	p := Preset{Model: "m"}
 	for want, c := range map[string]*Config{
 		"default": {},
-		"a":       {Configs: map[string]Preset{"b": p, "a": p}, Default: "gone"},
-		"b":       {Configs: map[string]Preset{"b": p, "default": p}, Default: "b"},
+		"a":       {Presets: map[string]Preset{"b": p, "a": p}, Default: "gone"},
+		"b":       {Presets: map[string]Preset{"b": p, "default": p}, Default: "b"},
 	} {
 		if got := c.DefaultName(); got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	}
-	if got := (&Config{Configs: map[string]Preset{"a": p, "default": p}}).DefaultName(); got != "default" {
+	if got := (&Config{Presets: map[string]Preset{"a": p, "default": p}}).DefaultName(); got != "default" {
 		t.Errorf("old file: %s", got)
 	}
 }

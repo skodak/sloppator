@@ -116,9 +116,9 @@ func saveText(tx querier, promptID int64, text, source, note string) (v Revision
 	return v, created, nil
 }
 
-// SetPromptConfig sets a prompt's config name ("" = inherit).
-func (s *Store) SetPromptConfig(id int64, name string) error {
-	res, err := s.DB.Exec(`UPDATE prompts SET config_name = ?, updated_at = ? WHERE id = ?`, nullString(name), now(), id)
+// SetPromptPreset sets a prompt's preset name ("" = inherit).
+func (s *Store) SetPromptPreset(id int64, name string) error {
+	res, err := s.DB.Exec(`UPDATE prompts SET preset_name = ?, updated_at = ? WHERE id = ?`, nullString(name), now(), id)
 	if err != nil {
 		return err
 	}
@@ -180,8 +180,8 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, config_name, kind, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.ConfigName, p.Kind, t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, preset_name, kind, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.PresetName, p.Kind, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -231,8 +231,8 @@ func placeAfter(tx querier, folderID, id, after int64) error {
 }
 
 // PromptFromImage makes a new prompt with the text an image was made from, exactly as it
-// is, right after the prompt of the image. config is its image model, "" the inherited one.
-func (s *Store) PromptFromImage(img Image, config string) (Prompt, error) {
+// is, right after the prompt of the image. preset is its model preset, "" the inherited one.
+func (s *Store) PromptFromImage(img Image, preset string) (Prompt, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Prompt{}, err
@@ -247,8 +247,8 @@ func (s *Store) PromptFromImage(img Image, config string) (Prompt, error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, config_name, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)`, from.FolderID, from.Position, nullString(config), t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, preset_name, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)`, from.FolderID, from.Position, nullString(preset), t, t)
 	if err != nil {
 		return Prompt{}, err
 	}

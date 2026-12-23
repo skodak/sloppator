@@ -55,7 +55,7 @@ func onlyEdit(t *testing.T, st *store.Store, folder int64) store.PromptSummary {
 
 func TestEditAnImage(t *testing.T) {
 	s, st, c, fake := aiServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen", LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen", LoRAs: []config.LoRA{{Path: "/l/a.safetensors", Scale: 0.8}}}}
 	f, _ := st.CreateFolder(0, "f")
 	fid := itoa(f.ID)
 	must(t, c.act("/prompts", url.Values{"folder": {fid}, "kind": {"edit"}}), 204)
@@ -114,10 +114,10 @@ func TestEditAnImage(t *testing.T) {
 	}
 	must(t, c.get("/dlg/image/"+itoa(res.ID)+"/info"), 200, "Edited from", "Remove the hand.")
 	dlg := must(t, c.get("/dlg/image/"+itoa(res.ID)+"/redraw?pick=again"), 200, "Make this edit again", `name="how" value="regenerate"`, "Remove the hand.")
-	if strings.Contains(dlg, "Redraw this picture") || strings.Contains(dlg, `name="config"`) {
+	if strings.Contains(dlg, "Redraw this picture") || strings.Contains(dlg, `name="preset"`) {
 		t.Error("an edit can be redrawn in the panel")
 	}
-	must(t, c.act("/images/"+itoa(res.ID)+"/again", url.Values{"config": {""}}), 400, "cannot be redrawn")
+	must(t, c.act("/images/"+itoa(res.ID)+"/again", url.Values{"preset": {""}}), 400, "cannot be redrawn")
 	must(t, c.get("/dlg/image/"+itoa(start.ID)+"/redraw?pick=again"), 400)
 
 	// The slot machine icon: the same change of the same image, new seeds, under rev1.
@@ -154,11 +154,11 @@ func TestEditAnImage(t *testing.T) {
 
 func TestEditInNewPrompt(t *testing.T) {
 	s, st, c, _ := aiServer(t)
-	s.cfg().Configs["fast"] = config.Preset{Model: "fast"}
+	s.cfg().Presets["fast"] = config.Preset{Model: "fast"}
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "A cook.")
 	newPrompt(st, f.ID, "other")
-	st.SetPromptConfig(p.ID, "fast")
+	st.SetPromptPreset(p.ID, "fast")
 	img := store.Image{PromptID: p.ID, RevisionID: v.ID, Origin: "generate", Size: "16x16", Request: []byte("{}")}
 	if err := st.AddImage(&img, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestEditInNewPrompt(t *testing.T) {
 	must(t, c.get("/"+q), 200, "/images/"+itoa(img.ID)+"/edit")
 	must(t, c.act("/images/"+itoa(img.ID)+"/edit", nil), 204)
 	e := onlyEdit(t, st, f.ID)
-	if e.Position != 2 || e.ConfigName.String != "fast" || e.Images != 1 {
+	if e.Position != 2 || e.PresetName.String != "fast" || e.Images != 1 {
 		t.Errorf("%+v", e)
 	}
 	// A new edit offers what was looked at; the copies are not listed.
@@ -263,8 +263,8 @@ func TestModelThatCannotEdit(t *testing.T) {
 
 func TestSizes(t *testing.T) {
 	s, st, c := settingsServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "other"}}
-	if _, err := s.cfg().Update(func(n *config.Config) error { n.Configs = s.cfg().Configs; return nil }); err != nil {
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}, "other": {Model: "other"}}
+	if _, err := s.cfg().Update(func(n *config.Config) error { n.Presets = s.cfg().Presets; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
@@ -288,8 +288,8 @@ func TestSizes(t *testing.T) {
 	generate("512x768", "")
 	selected("512x768")
 	// Another model leaves the size as it is chosen on the page.
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/config"+q, url.Values{"config": {"other"}, "size": {"640x480"}}), 200, `<option value="640x480" selected>`)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/config"+q, url.Values{"config": {""}, "size": {"custom"}, "custom": {"96x"}}), 200, `<option value="custom" selected>`, `value="96x"`)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/preset"+q, url.Values{"preset": {"other"}, "size": {"640x480"}}), 200, `<option value="640x480" selected>`)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/preset"+q, url.Values{"preset": {""}, "size": {"custom"}, "custom": {"96x"}}), 200, `<option value="custom" selected>`, `value="96x"`)
 	generate("custom", "96x64")
 	must(t, c.get("/"+q), 200, `<option value="custom" selected>`, `value="96x64"`)
 	if r := fake.reqs[1]; r.Size != "96x64" {
@@ -297,7 +297,7 @@ func TestSizes(t *testing.T) {
 	}
 	// A redraw is not what the prompt is drawn at.
 	ims, _ := st.Images(p.ID)
-	must(t, c.act("/images/"+itoa(ims[0].ID)+"/again", url.Values{"size": {"640x480"}, "config": {""}}), 204)
+	must(t, c.act("/images/"+itoa(ims[0].ID)+"/again", url.Values{"size": {"640x480"}, "preset": {""}}), 204)
 	drain(s)
 	must(t, c.get("/"+q), 200, `value="96x64"`)
 	if size, err := st.LastSize(p.ID); err != nil || size != "96x64" {

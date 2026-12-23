@@ -225,13 +225,13 @@ func (r *runner) modelOf(j store.Job) string {
 	if json.Unmarshal(j.Params, &sp) != nil {
 		return ""
 	}
-	if sp.SourceImageID != 0 && sp.ConfigName == "" {
+	if sp.SourceImageID != 0 && sp.PresetName == "" {
 		if img, err := r.s.st.Image(sp.SourceImageID); err == nil {
 			return img.Model
 		}
 		return ""
 	}
-	if p, ok := r.s.cfg().Configs[sp.ConfigName]; ok {
+	if p, ok := r.s.cfg().Presets[sp.PresetName]; ok {
 		return p.Model
 	}
 	return ""

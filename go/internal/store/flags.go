@@ -170,12 +170,12 @@ func (s *Store) FlagAgain(ids []int64) error {
 }
 
 // MakeFlaggedAgain queues the flagged images made from a description, in their
-// order at the end of the background lane, to be made again with the image model
-// config, and with unflag takes their flags away. Flagged edits are left out: their
+// order at the end of the background lane, to be made again with the model preset
+// preset, and with unflag takes their flags away. Flagged edits are left out: their
 // text does not describe the picture.
-func (s *Store) MakeFlaggedAgain(config string, unflag bool) (n int64, err error) {
-	if config == "" {
-		return 0, errors.New("choose an image model")
+func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error) {
+	if preset == "" {
+		return 0, errors.New("choose a model preset")
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -195,8 +195,8 @@ func (s *Store) MakeFlaggedAgain(config string, unflag bool) (n int64, err error
 	var group int64
 	for i, id := range ids {
 		res, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
-			SELECT ?, 'background', 'queued', ?, prompt_id, json_object('origin', 'regenerate', 'source_image_id', id, 'config_name', ?), ?
-			FROM images WHERE id = ?`, group, last+1+float64(i), config, t, id)
+			SELECT ?, 'background', 'queued', ?, prompt_id, json_object('origin', 'regenerate', 'source_image_id', id, 'preset_name', ?), ?
+			FROM images WHERE id = ?`, group, last+1+float64(i), preset, t, id)
 		if err != nil {
 			return 0, fmt.Errorf("make the flagged images again: %w", err)
 		}

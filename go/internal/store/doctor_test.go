@@ -40,9 +40,9 @@ func TestExamine(t *testing.T) {
 	os.Chtimes(stray, old, old)
 	st.Enqueue(LanePriority, []NewJob{
 		{PromptID: p.ID, Params: map[string]any{"source_image_id": 999}},
-		{PromptID: p.ID, Params: map[string]any{"revision_id": 999, "config_name": "lost"}},
+		{PromptID: p.ID, Params: map[string]any{"revision_id": 999, "preset_name": "lost"}},
 	})
-	st.SetPromptConfig(p.ID, "gone")
+	st.SetPromptPreset(p.ID, "gone")
 	c := st.DB
 	c.SetMaxOpenConns(1)
 	for _, q := range []string{`PRAGMA foreign_keys = OFF`,
@@ -59,7 +59,7 @@ func TestExamine(t *testing.T) {
 	for _, want := range []string{imgs[0].File + " is missing", ThumbFile(imgs[1].File) + " is missing",
 		imgs[2].File + " cannot be read", "stray.png belongs to no prompt", "images row 4 points at a missing row of images",
 		"folder #1 A is inside itself", "folder #2 B is inside itself", "job #1: the image", "job #2: its revision",
-		`prompt #1 uses the image model "gone"`, `job #2 uses the image model "lost"`,
+		`prompt #1 uses the model preset "gone"`, `job #2 uses the model preset "lost"`,
 		"search: 1 title rows of deleted things", "search: 1 revisions not in the index"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("not reported: %s", want)
@@ -101,7 +101,7 @@ func TestDeleteImageJobs(t *testing.T) {
 	}
 
 	// The running job saves its image, with no source, under the deleted id.
-	made := Image{PromptID: p.ID, RevisionID: v.ID, Origin: "redraw", Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+	made := Image{PromptID: p.ID, RevisionID: v.ID, Origin: "redraw", Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "8x8"}
 	made.JobID.Int64, made.JobID.Valid = ids[0], true
 	made.SourceImageID.Int64, made.SourceImageID.Valid = src.ID, true
 	if err := st.AddImage(&made, testPNG(t, 8, 8)); err != nil {

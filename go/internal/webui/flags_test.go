@@ -15,7 +15,7 @@ func TestFlagged(t *testing.T) {
 	fake := &fakeMLX{png: pngBytes(t)}
 	s.runner.client = fake
 	g := 4.0
-	s.cfg().Configs = map[string]config.Preset{
+	s.cfg().Presets = map[string]config.Preset{
 		"draft": {Model: "turbo", Steps: 8, LoRAs: []config.LoRA{{Path: "/a", Scale: 0.7}}, Color: "teal"},
 		"final": {Model: "full", Steps: 40, GuidanceScale: &g, NegativePrompt: "blurry", Color: "purple"},
 	}
@@ -25,7 +25,7 @@ func TestFlagged(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "a cook")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cook"}, "config": {"draft"}, "seeds": {"7, 8, 9"}, "size": {"512x384"}}), 200)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cook"}, "preset": {"draft"}, "seeds": {"7, 8, 9"}, "size": {"512x384"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	a, b, x := imgs[2], imgs[1], imgs[0]
@@ -99,14 +99,14 @@ func TestFlagged(t *testing.T) {
 
 	// Make them again with another model, in their order; the flags stay if asked.
 	must(t, c.get("/dlg/flags/remake"), 200, "Regenerate 3 flagged images", `data-remember="mig.remake"`, `<option>final</option>`, `name="unflag" value="1" checked`, "Queue 3 images")
-	if rec := c.act("/flags/remake", url.Values{"config": {"nope"}}); rec.Code != 400 {
+	if rec := c.act("/flags/remake", url.Values{"preset": {"nope"}}); rec.Code != 400 {
 		t.Errorf("unknown model: %d", rec.Code)
 	}
 	must(t, c.act("/queue/clear", nil), 204)
-	must(t, c.act("/flags/remake", url.Values{"config": {"final"}}), 204)
+	must(t, c.act("/flags/remake", url.Values{"preset": {"final"}}), 204)
 	order(x.ID, a.ID, b.ID)
 	must(t, c.act("/queue/clear", nil), 204)
-	if rec := c.act("/flags/remake", url.Values{"config": {"final"}, "unflag": {"1"}}); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 3 images in the background.") {
+	if rec := c.act("/flags/remake", url.Values{"preset": {"final"}, "unflag": {"1"}}); !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 3 images in the background.") {
 		t.Errorf("remake: %d %v", rec.Code, rec.Header())
 	}
 	order()
@@ -121,7 +121,7 @@ func TestFlagged(t *testing.T) {
 		}
 	}
 	imgs, _ = st.Images(p.ID)
-	if m := imgs[0]; m.ConfigName != "final" || m.Model != "full" || m.Origin != "regenerate" || m.RevisionID != a.RevisionID || m.Steps != 40 {
+	if m := imgs[0]; m.PresetName != "final" || m.Model != "full" || m.Origin != "regenerate" || m.RevisionID != a.RevisionID || m.Steps != 40 {
 		t.Errorf("recorded %+v", m)
 	}
 	if body := must(t, c.get("/"+q), 200, `class="mstrip mc-purple"`, `<span class="mpill mc-purple">final</span>`); strings.Contains(body, `class="mname"`) {
@@ -150,7 +150,7 @@ func TestFlagEndsNew(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "one")
 	var ids []string
 	for range 3 {
-		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}

@@ -98,7 +98,7 @@ func (s *Server) handlePromptStart(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleImageEdit makes a new edit of an image, last in its folder and with the same
-// image model.
+// model preset.
 func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -120,8 +120,8 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err = s.startFrom(p.ID, id); err == nil && from.ConfigName.Valid {
-		err = s.st.SetPromptConfig(p.ID, from.ConfigName.String)
+	if err = s.startFrom(p.ID, id); err == nil && from.PresetName.Valid {
+		err = s.st.SetPromptPreset(p.ID, from.PresetName.String)
 	}
 	if err != nil {
 		_ = s.st.DeletePrompt(p.ID) // just made, for nothing

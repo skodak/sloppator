@@ -24,7 +24,7 @@
   <fieldset class="plain again" data-how="regenerate"{{if not $re}} hidden disabled{{end}}>
     <p>{{if .Edit}}The same change of the same image once more, filed under its revision, with what you change here. For a better try, or one without the extra arm.{{else}}Made from scratch once more from the same text and size, with what you change here. For the good one with one hand too many, or to see what more steps do.{{end}}</p>
     {{/* Another model puts in its settings and shows its LoRAs (panels.js). */}}
-    {{if not .Edit}}<label>Image model <select name="rconfig" class="rconfig">{{range .Models}}<option value="{{.Name}}" data-steps="{{.Steps}}" data-guidance="{{.Guidance}}" data-negative="{{.Negative}}">{{.Label}}</option>{{end}}</select></label>{{end}}
+    {{if not .Edit}}<label>Model preset <select name="rpreset" class="rpreset">{{range .Models}}<option value="{{.Name}}" data-steps="{{.Steps}}" data-guidance="{{.Guidance}}" data-negative="{{.Negative}}">{{.Label}}</option>{{end}}</select></label>{{end}}
     <div class="vary"><input type="number" name="rcount" value="1" min="1" max="50" required{{if .Edit}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
     <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1" checked> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
     <div class="setline"><label>Steps <input name="steps" value="{{with .Image.Steps}}{{.}}{{end}}"{{if $set}} autofocus{{end}} size="6" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
@@ -42,12 +42,12 @@
   {{if not .Edit}}<fieldset class="plain" data-how="redraw"{{if $re}} hidden disabled{{end}}>
   {{/* Every model is here as a token with its checkbox; fields.js shows the
        ticked ones, the field adds others. One image for each. */}}
-  <div class="ro"><label for="addmodel">Models</label>
+  <div class="ro"><label for="addmodel">Model presets</label>
     <div class="tokens">
-      <span class="token"><input type="checkbox" name="config" value="" checked hidden><span>{{.Image.ConfigName}} (same)</span><button type="button" aria-label="Remove {{.Image.ConfigName}}">×</button></span>
-      {{range $.Configs}}{{if ne . $d.Image.ConfigName}}<span class="token"><input type="checkbox" name="config" value="{{.}}" hidden><span>{{.}}</span><button type="button" aria-label="Remove {{.}}">×</button></span>{{end}}{{end}}
-      <input type="text" id="addmodel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="modellist" placeholder="Add a model…" autocomplete="off" spellcheck="false"{{if eq .Pick "model"}} autofocus{{end}}>
-      <ul id="modellist" role="listbox" aria-label="Models" hidden></ul>
+      <span class="token"><input type="checkbox" name="preset" value="" checked hidden><span>{{.Image.PresetName}} (same)</span><button type="button" aria-label="Remove {{.Image.PresetName}}">×</button></span>
+      {{range $.Presets}}{{if ne . $d.Image.PresetName}}<span class="token"><input type="checkbox" name="preset" value="{{.}}" hidden><span>{{.}}</span><button type="button" aria-label="Remove {{.}}">×</button></span>{{end}}{{end}}
+      <input type="text" id="addmodel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="modellist" placeholder="Add a model preset…" autocomplete="off" spellcheck="false"{{if eq .Pick "model"}} autofocus{{end}}>
+      <ul id="modellist" role="listbox" aria-label="Model presets" hidden></ul>
     </div></div>
   <div class="ro"><label for="redrawsize">Size</label><div class="sizebox">
     <select name="size" id="redrawsize" class="gsize"{{if eq .Pick ""}} autofocus{{end}}>

@@ -12,7 +12,7 @@ type Prompt struct {
 	Position   int
 	Title      string
 	DraftText  sql.NullString
-	ConfigName sql.NullString
+	PresetName sql.NullString
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
 	// Kind is KindGenerate or KindEdit.
@@ -60,11 +60,11 @@ type PromptSummary struct {
 	Asking bool
 }
 
-const promptCols = `id, folder_id, position, title, draft_text, config_name, proposal_text, kind, base_image_id`
+const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, kind, base_image_id`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.Proposal, &p.Kind, &p.Base)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -140,19 +140,19 @@ func addRevision(tx querier, promptID int64, text, source, note string) (Revisio
 	return Revision{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t}, nil
 }
 
-// InheritedConfig returns the config name that applies to a prompt: its
+// InheritedPreset returns the preset name that applies to a prompt: its
 // own, else the nearest folder's above it, else "".
-func (s *Store) InheritedConfig(promptID int64) (string, error) {
+func (s *Store) InheritedPreset(promptID int64) (string, error) {
 	var name sql.NullString
-	err := s.DB.QueryRow(`WITH RECURSIVE up(id, parent_id, config_name, depth) AS (
-			SELECT f.id, f.parent_id, f.config_name, 1 FROM folders f
+	err := s.DB.QueryRow(`WITH RECURSIVE up(id, parent_id, preset_name, depth) AS (
+			SELECT f.id, f.parent_id, f.preset_name, 1 FROM folders f
 			JOIN prompts p ON p.folder_id = f.id WHERE p.id = ?1
 			UNION ALL
-			SELECT f.id, f.parent_id, f.config_name, up.depth + 1 FROM folders f
+			SELECT f.id, f.parent_id, f.preset_name, up.depth + 1 FROM folders f
 			JOIN up ON f.id = up.parent_id)
 		SELECT coalesce(
-			(SELECT config_name FROM prompts WHERE id = ?1),
-			(SELECT config_name FROM up WHERE config_name IS NOT NULL ORDER BY depth LIMIT 1))`,
+			(SELECT preset_name FROM prompts WHERE id = ?1),
+			(SELECT preset_name FROM up WHERE preset_name IS NOT NULL ORDER BY depth LIMIT 1))`,
 		promptID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
@@ -163,7 +163,7 @@ func (s *Store) InheritedConfig(promptID int64) (string, error) {
 // Prompts lists a folder's prompts in their manual order, each with its
 // current revision (if any), image counts and thumbnail.
 func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.config_name, p.proposal_text, p.kind, p.base_image_id,
+	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
@@ -185,7 +185,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 	for rows.Next() {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
-		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.ConfigName, &p.Proposal, &p.Kind, &p.Base,
+		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base,
 			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}

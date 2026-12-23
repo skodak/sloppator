@@ -3,7 +3,7 @@
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     {{if .Kids}}<button type="button" class="fold" data-fold aria-expanded="true" aria-label="What is in {{.Name}}">{{template "ico-fold"}}</button>{{end}}
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
-    {{with .ConfigName.String}}<span class="tag" title="Model for everything inside">{{.}}</span>{{end}}
+    {{with .PresetName.String}}<span class="tag" title="Model preset for everything inside">{{.}}</span>{{end}}
     {{/* Folded, it also counts what is in it (folders.js). */}}
     {{if .Own}}<span class="own">{{template "splash" .Own}}</span>{{end}}{{if and .Kids .Unseen}}<span class="total">{{template "splash" .Unseen}}</span>{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>

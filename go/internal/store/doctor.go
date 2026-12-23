@@ -27,9 +27,9 @@ func (r *Report) add(format string, args ...any) {
 }
 
 // Examine looks for damage in the stash in dir and changes nothing, so it may
-// run beside the web UI. hasConfig tells whether config.json has an image model
+// run beside the web UI. hasPreset tells whether config.json has a model preset
 // of that name. An error means that it could not look at all.
-func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
+func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	path := filepath.Join(dir, "database.sqlite")
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
 		r.add("database: version %d, this sloppator has %d (an older one is upgraded at the next start); the rest was not checked", version, SchemaVersion)
 		return r, nil
 	}
-	if err := r.rows(db, hasConfig); err != nil {
+	if err := r.rows(db, hasPreset); err != nil {
 		return nil, err
 	}
 	if err := r.images(db, dir, files, "images", "prompt"); err != nil {
@@ -80,7 +80,7 @@ func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
 }
 
 // rows checks what the rows of the database say about each other.
-func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
+func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM folders), (SELECT count(*) FROM prompts),
 		(SELECT count(*) FROM prompt_revisions), (SELECT count(*) FROM images),
 		(SELECT count(*) FROM jobs WHERE state = 'queued')`).
@@ -129,10 +129,10 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 		}
 	}
 
-	rows, err := db.Query(`SELECT 'folder ' || name, config_name FROM folders WHERE config_name <> ''
-		UNION ALL SELECT 'prompt #' || id, config_name FROM prompts WHERE config_name <> ''
-		UNION ALL SELECT 'waiting job #' || id, json_extract(params, '$.config_name') FROM jobs
-			WHERE state = 'queued' AND json_extract(params, '$.config_name') <> ''`)
+	rows, err := db.Query(`SELECT 'folder ' || name, preset_name FROM folders WHERE preset_name <> ''
+		UNION ALL SELECT 'prompt #' || id, preset_name FROM prompts WHERE preset_name <> ''
+		UNION ALL SELECT 'waiting job #' || id, json_extract(params, '$.preset_name') FROM jobs
+			WHERE state = 'queued' AND json_extract(params, '$.preset_name') <> ''`)
 	if err != nil {
 		return err
 	}
@@ -142,8 +142,8 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 		if err := rows.Scan(&what, &name); err != nil {
 			return err
 		}
-		if !hasConfig(name) {
-			r.add("%s uses the image model %q, which is not in Settings", what, name)
+		if !hasPreset(name) {
+			r.add("%s uses the model preset %q, which is not in Settings", what, name)
 		}
 	}
 	return rows.Err()

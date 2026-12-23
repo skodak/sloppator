@@ -13,11 +13,11 @@ import (
 func TestLoRAErrors(t *testing.T) {
 	// An alias, a name mlx-serve knows a LoRA by, is kept as it is.
 	var a Config
-	if err := json.Unmarshal([]byte(`{"endpoint":"x","configs":{"a":{"model":"m","loras":[["anime-v2",1]]}}}`), &a); err != nil || a.validate() != nil {
+	if err := json.Unmarshal([]byte(`{"endpoint":"x","presets":{"a":{"model":"m","loras":[["anime-v2",1]]}}}`), &a); err != nil || a.validate() != nil {
 		t.Errorf("alias: %v %v", err, a.validate())
 	}
-	if a.Configs["a"].LoRAs[0].Path != "anime-v2" {
-		t.Errorf("alias became %q", a.Configs["a"].LoRAs[0].Path)
+	if a.Presets["a"].LoRAs[0].Path != "anime-v2" {
+		t.Errorf("alias became %q", a.Presets["a"].LoRAs[0].Path)
 	}
 	for body, want := range map[string]string{
 		`[["~/a.safetensors",1]]`:   "needs its full path",
@@ -27,7 +27,7 @@ func TestLoRAErrors(t *testing.T) {
 		`[["/a",1,2]]`:              `lora must be ["/full/path", scale]`,
 	} {
 		var c Config
-		err := json.Unmarshal([]byte(`{"endpoint":"x","configs":{"a":{"model":"m","loras":`+body+`}}}`), &c)
+		err := json.Unmarshal([]byte(`{"endpoint":"x","presets":{"a":{"model":"m","loras":`+body+`}}}`), &c)
 		if err == nil {
 			err = c.validate()
 		}

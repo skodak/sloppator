@@ -8,8 +8,8 @@
     </select></label>{{else}}<input type="hidden" name="parent" value="{{.ParentID}}">{{end}}
   <label>Name <input name="name" value="{{.Folder.Name}}" required maxlength="64" autofocus autocomplete="off"></label>
   {{if .Folder.ID}}<label>Model for everything inside
-    <select name="config"><option value="">(inherit)</option>
-      {{range $.Configs}}<option value="{{.}}"{{if eq . $.Dialog.Folder.ConfigName.String}} selected{{end}}>{{.}}</option>{{end}}
+    <select name="preset"><option value="">(inherit)</option>
+      {{range $.Presets}}<option value="{{.}}"{{if eq . $.Dialog.Folder.PresetName.String}} selected{{end}}>{{.}}</option>{{end}}
     </select></label>{{end}}
   {{with .Error}}<p class="err">{{.}}</p>{{end}}
   <div class="btns">
@@ -75,10 +75,10 @@
   {{if eq $n 1}}{{range .Images}}<div class="delone"><img src="/img/{{.UUID}}.thumb" alt=""><div>
     <div class="delseed">seed <b>{{.Seed}}</b></div>
     <div>Prompt #{{.PromptID}} <b>rev{{.Rev}}</b>{{with .Title}} ({{.}}){{end}}</div>
-    <div><b>{{.ConfigName}}</b> <span class="hint">{{.Model}}</span></div>
+    <div><b>{{.PresetName}}</b> <span class="hint">{{.Model}}</span></div>
     <div>{{.Size}}{{if eq .Origin "redraw"}}, redrawn from another image{{end}}</div>
     <input type="hidden" name="id" value="{{.ID}}"></div></div>{{end}}
-  {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Rev}} {{$img.ConfigName}}<br>{{$img.Size}}{{if eq $img.Origin "redraw"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
+  {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Rev}} {{$img.PresetName}}<br>{{$img.Size}}{{if eq $img.Origin "redraw"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
     {{if gt $n 24}}<span class="hint">and {{len (slice .Images 24)}} more</span>{{end}}</div>{{end}}
   {{if .Placed}}<p><b>{{if eq $n 1}}It is in a collection and goes from there too.{{else}}{{.Placed}} of them {{if eq .Placed 1}}is in a collection and goes{{else}}are in collections and go{{end}} from there too.{{end}}</b></p>{{end}}
   {{if .Kept}}<p>The start image stays: it goes only with its whole prompt.</p>{{end}}

@@ -51,7 +51,7 @@ func pngBytes(t *testing.T) []byte {
 
 func TestBrowseAndEdit(t *testing.T) {
 	s, st := newTestServer(t)
-	s.cfg().Configs = map[string]config.Preset{"default": {}, "fast": {}}
+	s.cfg().Presets = map[string]config.Preset{"default": {}, "fast": {}}
 	c := newClient(t, s.Handler())
 	c.login(t)
 
@@ -74,13 +74,13 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.act("/folders", url.Values{"name": {"ch1"}, "parent": {itoa(comic.ID)}}), 204)
 	ch1 := folder("ch1")
 	must(t, c.get("/dlg/folder?parent="+itoa(ch1.ID)), 200, "  ch1")
-	// Rename + config.
-	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "config": {"fast"}}), 204)
-	if f, _ := st.Folder(ch1.ID); f.Name != "Ch1" || f.ConfigName.String != "fast" {
+	// Rename + preset.
+	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "preset": {"fast"}}), 204)
+	if f, _ := st.Folder(ch1.ID); f.Name != "Ch1" || f.PresetName.String != "fast" {
 		t.Errorf("folder update: %+v", f)
 	}
 
-	// Prompt: new, draft, save twice, title/config/needs-work.
+	// Prompt: new, draft, save twice, title/preset/needs-work.
 	rec = c.act("/prompts", url.Values{"folder": {itoa(ch1.ID)}})
 	if rec.Code != 204 {
 		t.Fatalf("new prompt: %d %s", rec.Code, rec.Body)
@@ -101,9 +101,9 @@ func TestBrowseAndEdit(t *testing.T) {
 	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<")
 	_ = body
 	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}}), 200, `value="Cat"`)
-	must(t, c.act("/prompts/"+pid+"/config"+q, url.Values{"config": {"default"}}), 200, `id="runcfg"`, `value="default" selected`)
-	if rec := c.act("/prompts/"+pid+"/config"+q, url.Values{"config": {"nope"}}); rec.Code != 400 {
-		t.Errorf("unknown config: %d", rec.Code)
+	must(t, c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"default"}}), 200, `id="runcfg"`, `value="default" selected`)
+	if rec := c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"nope"}}); rec.Code != 400 {
+		t.Errorf("unknown preset: %d", rec.Code)
 	}
 
 	// The page of a revision: an old one begins with its changes up to the current
@@ -127,11 +127,11 @@ func TestBrowseAndEdit(t *testing.T) {
 
 	// Images: listed new once, then seen; favorite; delete + undo; files.
 	vs, _ := st.Revisions(ps[0].ID)
-	img := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 77}
+	img := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 77}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	img2 := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 78}
+	img2 := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 78}
 	if err := st.AddImage(img2, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestDeleteRevision(t *testing.T) {
 	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "with your unsaved text in the editor")
 	_, _ = st.DiscardDraft(p.ID)
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
-	img := &store.Image{PromptID: p.ID, RevisionID: v2.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
+	img := &store.Image{PromptID: p.ID, RevisionID: v2.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -288,14 +288,14 @@ func TestBulkImageDelete(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "one")
 	var ids []string
 	for i := 0; i < 3; i++ {
-		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: int64(i)}
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: int64(i)}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, itoa(img.ID))
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	lo := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16",
+	lo := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16",
 		LoRAs: []store.LoRA{{Path: "/l/a", Scale: 1}, {Path: "/l/b", Scale: 0.8}}}
 	if err := st.AddImage(lo, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -377,7 +377,7 @@ func TestDeleteMovesToNextImage(t *testing.T) {
 	p, v1, _ := newPrompt(st, f.ID, "one")
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	add := func(v int64) string {
-		img := &store.Image{PromptID: p.ID, RevisionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		img := &store.Image{PromptID: p.ID, RevisionID: v, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +409,7 @@ func TestAutoShownImageStaysNew(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "one")
-	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}

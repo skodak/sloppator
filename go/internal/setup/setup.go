@@ -38,7 +38,7 @@ type Choice struct {
 	Chat    string // "" = the server has none
 }
 
-// Name is what an image model is called without asking: its usual short name or
+// Name is what a model preset is called without asking: its usual short name or
 // the last part of its id (never who made it), with a number when that is taken.
 func Name(id string, taken map[string]config.Preset) string {
 	free := func(name string) bool {
@@ -120,10 +120,10 @@ func chooseChat(info mlx.Info) string {
 // ErrNoModels: the server answers, but cannot make images yet.
 var ErrNoModels = errors.New("mlx-serve has no image model yet")
 
-// Fill gives a config without image models its first ones. One that has some
+// Fill gives a config without model presets its first ones. One that has some
 // is returned as it is.
 func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
-	if len(cfg.Configs) > 0 {
+	if len(cfg.Presets) > 0 {
 		return cfg, nil
 	}
 	c := Choose(info)
@@ -131,10 +131,10 @@ func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
 		return cfg, ErrNoModels
 	}
 	return cfg.Update(func(n *config.Config) error {
-		if len(n.Configs) > 0 {
+		if len(n.Presets) > 0 {
 			return nil // another process was faster
 		}
-		n.Configs, n.Default = c.Presets, c.Default
+		n.Presets, n.Default = c.Presets, c.Default
 		if n.Chat.Model == "" {
 			n.Chat.Model = c.Chat
 		}

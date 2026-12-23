@@ -100,7 +100,7 @@ function syncAdv() {
     list.append(t);
     if (other && !neg) list.append(' (' + own + ')');
   });
-  if (!list.childNodes.length) list.textContent = "The image model's own settings";
+  if (!list.childNodes.length) list.textContent = "The model preset's own settings";
   list.title = list.textContent;
   document.querySelectorAll('[data-advsave], #advrow [data-advreset]').forEach(function (b) { b.disabled = !any.length; });
   document.querySelectorAll('.chev[data-advopen]').forEach(function (b) { b.setAttribute('aria-expanded', String(advOpen())); });
@@ -124,7 +124,7 @@ document.addEventListener('click', function (e) {
   }
 });
 document.addEventListener('change', function (e) {
-  if (e.target.matches('.gconfig')) { // at once: a quick Generate must not send them with the other model
+  if (e.target.matches('.gpreset')) { // at once: a quick Generate must not send them with the other model
     advFields().forEach(function (i) { i.value = ''; });
     keepAdv();
     syncAdv();

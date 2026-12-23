@@ -280,3 +280,29 @@ func TestUpgradeRevisions(t *testing.T) {
 		t.Error("the image of a deleted revision stayed")
 	}
 }
+
+// Step 16 renames configs to presets.
+func TestUpgradePresets(t *testing.T) {
+	db, path := oldest(t)
+	for _, q := range []string{
+		`UPDATE folders SET config_name = 'draft'`,
+		`UPDATE prompts SET config_name = 'final'`,
+		`INSERT INTO jobs (id, group_id, lane, position, prompt_id, params, created_at) VALUES
+			(1, 1, 'priority', 1, 7, '{"version_id":1,"config_name":"final"}', 'x'), (2, 2, 'priority', 2, 7, '{"origin":"replay"}', 'x')`,
+		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, created_at, file, config_name, endpoint, model, prompt, size, seed, request)
+			VALUES (1, 'a', 7, 1, 'x', 'f', 'old one', 'e', 'm', 'p', '8x8', 5, '{}')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := initSchema(db, path, schema, upgrades); err != nil {
+		t.Fatal(err)
+	}
+	if s := scan[string](t, db, `SELECT f.preset_name || ',' || p.preset_name || ',' || i.preset_name FROM folders f, prompts p, images i`); s != "draft,final,old one" {
+		t.Error(s)
+	}
+	if s := scan[string](t, db, `SELECT group_concat(params, ' ') FROM (SELECT params FROM jobs ORDER BY id)`); s != `{"revision_id":1,"preset_name":"final"} {"origin":"regenerate"}` {
+		t.Error(s)
+	}
+}

@@ -15,7 +15,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// infoRow is one line about an image. Now is what its image model has today, and
+// infoRow is one line about an image. Now is what its model preset has today, and
 // Shown what the image on the stage has, when that is something else.
 type infoRow struct {
 	Label, Value, Now, Shown string
@@ -55,7 +55,7 @@ func (s *Server) sourceRow(label string, id int64, rest string) (infoRow, error)
 
 type infoDialog struct {
 	Image store.Image
-	Name  string // of the image model
+	Name  string // of the model preset
 	Rows  []infoRow
 	Like  bool // its text describes it: a new prompt can start from it
 }
@@ -103,7 +103,7 @@ func orNone(s string) string {
 
 // imageInfo tells what the image was made from, as recorded with it.
 func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
-	d := infoDialog{Image: img, Name: img.ConfigName}
+	d := infoDialog{Image: img, Name: img.PresetName}
 	p, err := s.st.Prompt(img.PromptID)
 	if err != nil {
 		return d, err
@@ -132,7 +132,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	for _, l := range img.LoRAs {
 		loras = append(loras, config.LoRA{Path: l.Path, Scale: l.Scale})
 	}
-	now, known := s.cfg().Configs[img.ConfigName]
+	now, known := s.cfg().Presets[img.PresetName]
 	add := func(label, value string) { d.Rows = append(d.Rows, infoRow{Label: label, Value: value}) }
 	compare := func(label, value, today string) {
 		if !known || today == value {
@@ -140,11 +140,11 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		}
 		d.Rows = append(d.Rows, infoRow{Label: label, Value: value, Now: today})
 	}
-	name := img.ConfigName
+	name := img.PresetName
 	if !known {
 		name += " (not in Settings any more)"
 	}
-	add("Image model", name)
+	add("Model preset", name)
 	compare("Model", img.Model, now.Model)
 	add("Size", orModels(img.Size))
 	add("Seed", strconv.FormatInt(img.Seed, 10))
@@ -189,7 +189,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 }
 
 // infoCompared are the lines worth comparing between two images.
-var infoCompared = []string{"Image model", "Model", "Size", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
+var infoCompared = []string{"Model preset", "Model", "Size", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
 
 // compareInfo fills in Shown: what the image on the stage has where it differs.
 func compareInfo(d, shown *infoDialog) {
