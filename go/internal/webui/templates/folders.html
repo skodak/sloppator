@@ -3,7 +3,7 @@
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
     {{with .ConfigName.String}}<span class="tag" title="Model for everything inside">{{.}}</span>{{end}}
-    {{if .Unseen}}<span class="badge new" title="new images">{{.Unseen}}</span>{{end}}
+    {{if .Unseen}}{{template "splash" .Unseen}}{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>
 {{template "foldermenu" .ID}}    </template></button>
   </div>{{else}}<p class="hint">No folders yet.</p>{{end}}

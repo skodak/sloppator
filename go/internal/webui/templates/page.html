@@ -15,7 +15,7 @@
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<div class="addfoot">
-    <button type="button" class="addmain" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-plus"}} Add image prompt</button>
+    <button type="button" class="addmain" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} Add image prompt</button>
     <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">{{template "ico-plus"}} Edit image</button>
     <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">{{template "ico-plus"}} Add collection</button>
     <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-plus"}} Add archive</button>

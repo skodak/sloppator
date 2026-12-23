@@ -14,9 +14,9 @@
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
   </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}{{with $p.FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true"
       draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
-    <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{if $p.Edits}}<span class="editmark" title="Edits an image">{{template "ico-brush"}}</span>{{end}}{{if or $p.Unseen $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
+    <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Edits $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
       {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}
-      {{- if $p.Unseen}}<span class="badge new" title="New images">{{$p.Unseen}}</span>{{end}}</span>{{end}}
+      {{- if $p.Edits}}<span class="editmark" title="Edits an image">{{template "ico-brush"}}</span>{{end}}</span>{{end}}
       {{- if or $p.Making $p.Waiting}}<span class="cband">{{if $p.Making}}<span class="spinner" role="img" aria-label="Making an image"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</div>
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.Latest.Number}} rev{{$p.Latest.Number}}{{end}}{{if $p.DraftText.Valid}} ✎{{end}}</span>

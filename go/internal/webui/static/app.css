@@ -71,7 +71,11 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .menu .bad:not(:hover,:focus){color:var(--err)}
 .menu hr{border:0;border-top:1px solid var(--sep);margin:5px 8px}
 .badge{font-size:11px;font-variant-numeric:tabular-nums;border-radius:999px;padding:0 6px;line-height:16px}
-.badge.new{background:var(--acc);color:var(--onacc)}
+/* The colours of the slop drip of a new image, in light and dark. */
+.splash{position:relative;display:grid;place-items:center;flex:none;min-width:24px;height:24px;padding:0 6px;color:#12280a}
+.splash svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:#7dff1f;filter:drop-shadow(0 0 1px #0b2a00)}
+.splash b{position:relative;font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.ptile .splash{position:absolute;top:-6px;left:-8px;z-index:1;min-width:40px;height:40px;padding:0 10px}.ptile .splash b{font-size:14px}.ptile .splash svg{filter:drop-shadow(0 0 1px #0b2a00) drop-shadow(0 0 3px #8dff2e)}
 .badge.ask{background:var(--aimark);color:var(--onaimark)}
 .colhead button{padding:0 7px;background:none;color:var(--ink2);font-size:15px}
 .app-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-name:hover{color:var(--acc)}
@@ -95,8 +99,8 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .addmain{width:calc(100% - 16px);margin:0 8px 6px;padding:7px 8px;background:var(--win);border:1px solid var(--sep);border-radius:8px;font-weight:600;text-align:left}
 .left>.addfoot{padding:6px 0}.left>.addfoot~.sidefoot{margin-top:0}
 .addmain:hover{border-color:var(--acc);filter:none}
-.addfoot .addmain .ico{width:22px;height:22px;margin-left:-3px}
-.addmain circle{fill:var(--acc);stroke:var(--acc)}.addmain path{stroke:var(--onacc);stroke-width:2.4}
+.addfoot .addmain .ico{width:30px;height:30px;margin:-4px -2px -4px -6px;overflow:visible;stroke:#12280a;stroke-width:3.4}
+.addmain .slop{fill:#7dff1f;stroke:none;filter:drop-shadow(0 0 1px #0b2a00)}
 a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
 .verlabel{display:block;padding:4px 14px;color:var(--ink3);font-size:11px}.verlabel:hover{color:var(--acc);text-decoration:underline}
@@ -235,6 +239,7 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .ptile{position:relative}
 .tilemarks{position:absolute;top:4px;right:4px;display:flex;gap:4px}
 .ptile .badge{min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
+.tilemarks .editmark{position:static}
 .editmark,.thumb .basemark{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-style:normal;line-height:20px;text-align:center}
 .ver.start{cursor:default}.ver.start:hover{background:none}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
@@ -262,7 +267,7 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .stagetools .del:hover{color:var(--err)}
 .stagetools .sflag.on{color:var(--acc)}
 .ico{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.stagetools .fav[aria-pressed=true] .ico,.stagetools .sflag.on .ico path:not(.pole){fill:currentColor}
+.stagetools .fav[aria-pressed=true] .ico,.stagetools .sflag.on .ico path{fill:currentColor}
 /* as wide as the icons at the left (--toolw, stage.js), so that the picture stays in the middle */
 .stagearea::before,.stagearea::after{content:"";flex:none;width:var(--toolw,44px)} /* the room of the icons, which are taken out of the flow: their rows need a definite height */
 .stagearea::after{flex-shrink:1} /* not where the picture needs the room */
@@ -385,7 +390,7 @@ del{background:var(--del);border-radius:3px}
 .hbtn.del:hover:not(:disabled){color:var(--err)}
 .hbtn[aria-pressed=true]{color:var(--acc)}
 .hbtn[data-select][aria-pressed=true]{background:var(--sel)}
-.hbtn[aria-pressed=true] .ico :is(.box,path:not(.pole,.tick)){fill:currentColor}.hbtn[aria-pressed=true] .tick{stroke:var(--side);stroke-width:2.6}
+.hbtn[aria-pressed=true] .ico :is(.box,path:not(.tick)){fill:currentColor}.hbtn[aria-pressed=true] .tick{stroke:var(--side);stroke-width:2.6}
 .histname{padding:0 6px 0 8px}
 .strip .tilesize{flex:0 1 140px;width:0;min-width:50px;padding:0;accent-color:var(--acc)}
 .selbar{display:none}
@@ -492,7 +497,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 
 /* status indicator */
 .status{flex:none}.status .statusbtn{width:calc(100% - 12px);margin:2px 6px 4px}
-.qflags{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}.left .ad{margin:12px 8px 10px}
+.qflags{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:14px;height:14px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2.5 20 20'%3E%3Cpath d='M2 3.5H22V14a2 2 0 0 1-4 0V12.5a1.4 1.4 0 0 0-2.8 0V19a2.1 2.1 0 0 1-4.2 0V11a1.4 1.4 0 0 0-2.8 0V11.6a1.7 1.7 0 0 1-3.4 0V8.5Q2.4 7.5 2 3.5Z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2.5 20 20'%3E%3Cpath d='M2 3.5H22V14a2 2 0 0 1-4 0V12.5a1.4 1.4 0 0 0-2.8 0V19a2.1 2.1 0 0 1-4.2 0V11a1.4 1.4 0 0 0-2.8 0V11.6a1.7 1.7 0 0 1-3.4 0V8.5Q2.4 7.5 2 3.5Z'/%3E%3C/svg%3E") center/contain no-repeat}.left .ad{margin:12px 8px 10px}
 .statusbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--win);border:1px solid var(--sep);padding:5px 8px}
 /* Two links: the running job opens where it shows, the slopglass the queue. */
 .statusbtn a{color:inherit;text-decoration:none}

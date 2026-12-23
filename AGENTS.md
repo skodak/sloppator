@@ -99,6 +99,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   buttons, menus, Settings and the code say "image", as they must be clear at once.
 - **Slop drip**: the shape of the slop in the corner of a drip, its own for each (`slopdrip.go`): green at the top left of a fresh one,
   dark at the top right of a flagged one, an outline there while one is pointed at.
+- **Splash**: thrown slop, one shape for all (`splash` in `icons.html`): with the number of fresh drips at the top left of a prompt's tile
+  and, small, on the folders, and with a + on "Add image prompt".
 - **Slop pit**: the row under the history where the fresh drips of all prompts collect; see Web UI.
 - **Flag**: an image picked into one list of the whole stash (`flags`, with its own order,
   `store/flags.go`), from the flag in a thumbnail's top right corner or F.
@@ -329,7 +331,7 @@ what is to the right, and the selection is in the URL. The prompts column is
 headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …").
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
-and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works; a click on the image opens its prompt or chat, on the slopglass the queue) and "Flagged" (a flag and their number, only while there
+and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works; a click on the image opens its prompt or chat, on the slopglass the queue) and "Flagged" (dripping slop and their number, only while there
 are some) stand above Chats and Settings in the folder column; the ads stand right above them.
 They open a page beside the folders, in place of all to their right (`?flagged`, `?queue`, `?chats`).
 
@@ -462,6 +464,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   a line each, two or three lines high in the narrow column. Silly is right here. General
   settings turns it off (`hide_ads`); × only until tomorrow, in that browser. Shown in
   random order; the file is in the order they were written.
+- Glowing green (`#7dff1f`) means a fresh, hot, new drip and nothing else: slop drips, splashes. The one exception is the + of
+  "Add image prompt", where the next one begins. Used for more, it would stop catching the eye.
 - Colours are the tokens at the top of `app.css`: swamp greens, what the user asks the AI on
   blue (`--ai`), what the AI says on slop green (`--slop`), in Ask AI and in Chats, so that neither passes for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.

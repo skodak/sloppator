@@ -136,7 +136,7 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The prompt opens at its oldest new image.
-	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, `title="New images">2<`, "2 img", "/img/"+img2.UUID+".thumb",
+	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, `title="New images"><svg`, "<b>2</b>", "2 img", "/img/"+img2.UUID+".thumb",
 		"&amp;prompt="+itoa(ps[0].ID)+"&amp;image="+itoa(img.ID)+`"`)
 	// The page shows the newest image: only that one is seen.
 	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="slopdrip"`) != 2 || strings.Count(body, `data-new="`) != 1 || !strings.Contains(body, "seed 78") {
