@@ -33,6 +33,7 @@
      all this, so changes are gone then; the grey text is the model's own value. */}}
 {{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
   <div id="advrow" class="advrow">
+    {{with .Preset.Model}}<div class="advmodel">Model <span>{{.}}</span></div>{{end}}
     <label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
     {{range .Preset.LoRAs}}<label title="{{.Path}}"><span class="advlora">{{base .Path}}</span> <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA"></label>{{end}}

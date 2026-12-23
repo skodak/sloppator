@@ -596,6 +596,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .advlist b{color:var(--ink)}
 .advsum .chev{height:30px}
 .advlora{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.advmodel{flex:1 0 100%;overflow-wrap:anywhere}.advmodel span{color:var(--ink);user-select:text;margin-left:6px}
 .advneg{flex:1 1 16em;white-space:nowrap}.advneg input{flex:1;min-width:0}
 /* One line; what tells about it goes above, so that the line and Generate stay in the corner. */
 .runrow{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}

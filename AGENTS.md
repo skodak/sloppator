@@ -187,7 +187,8 @@ and never keeps it. A new config holds only the usual address of mlx-serve. Whil
 are no image models, `/` opens Settings, which asks `/v1/models` (and for a rescan, as mlx-serve
 looks for new models only at its start) and makes a config
 of every model in `setup.go` that is there: the first in that list is the default
-(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. If nothing answers, the user
+(the recommended Qwen-Image 2.1 Turbo 4-bit, then the 8-bit one, then others), however much memory there is. A name made for an image model is never with its vendor: a short one, or the last part
+of the id, with a number when taken (`setup.Name`). The full id shows in the image details and in the settings of the next images. If nothing answers, the user
 types the address. An API key is never sent to another address than its own. LoRAs are
 full paths on the machine of mlx-serve, or aliases the server knows them by (anything not starting
 with `/`, one word, `config.LoRAAlias`), so only their form is checked. A proxy such as mpd-llm

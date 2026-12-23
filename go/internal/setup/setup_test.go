@@ -23,7 +23,7 @@ func TestChoose(t *testing.T) {
 		{"memory not said", mlx.Info{Models: all}, 3, "qwen-4bit", ChatModel},
 		{"only the bigger Qwen", mlx.Info{Models: all[:3], MemoryMiB: 24 << 10}, 2, "qwen-8bit", bigChat},
 		{"no Qwen", mlx.Info{Models: all[1:3], MemoryMiB: 128 << 10}, 1, "flux-klein-4b", bigChat},
-		{"unknown ones", mlx.Info{Models: []mlx.Model{img("a/pic", 9), img("b/pic", 3), chat("c", 2), chat("d", 10), chat("e", 20)}, MemoryMiB: 24 << 10}, 2, "b-pic", "d"},
+		{"unknown ones", mlx.Info{Models: []mlx.Model{img("a/pic", 9), img("b/pic", 3), chat("c", 2), chat("d", 10), chat("e", 20)}, MemoryMiB: 24 << 10}, 2, "pic 2", "d"},
 		{"nothing", mlx.Info{Models: all[6:]}, 0, "", ""},
 	} {
 		got := Choose(c.info)
@@ -37,10 +37,10 @@ func TestChoose(t *testing.T) {
 }
 
 func TestName(t *testing.T) {
-	taken := map[string]config.Preset{"PIC": {}, "b-pic": {}, "qwen-8bit": {}}
+	taken := map[string]config.Preset{"PIC": {}, "qwen-8bit": {}}
 	for id, want := range map[string]string{
 		"a/new": "new", "plain": "plain", ImageModel: "qwen-4bit",
-		"a/pic": "a-pic", "b/pic": "b-pic 2", "pic": "pic 2",
+		"a/pic": "pic 2", "pic": "pic 2",
 	} {
 		if got := Name(id, taken); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)

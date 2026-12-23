@@ -170,7 +170,7 @@ func TestImageModels(t *testing.T) {
 	// Adding: a model in use needs a name, a copy too, another one does not.
 	must(t, c.get("/?settings=server"), 200, "x/pic (5.0 GB)", `href="/?model=pic&amp;settings=model"`, "+ Use</button>", `value="x/chat" selected`, `href="https://github.com/ddalcu/mlx-serve"`, "Other types of models", "<small>audio, speech</small>")
 	must(t, c.get("/dlg/model/new"), 400)
-	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}}), 200, "in use already", `value="x-pic"`)
+	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}}), 200, "in use already", `value="pic 2"`)
 	must(t, c.act("/settings/model/new", url.Values{"model": {"x/pic"}, "name": {"PIC"}}), 200, "named pic already")
 	to := func(want string, v url.Values) {
 		t.Helper()
@@ -213,7 +213,7 @@ func TestImageModels(t *testing.T) {
 
 	// "Save as image model" under the editor: the list there gets it, nothing else moves.
 	rec := c.act("/settings/model/new"+q, url.Values{"copy": {"styled"}, "name": {"strong"}, "steps": {"12"}, "lora": {"/l/a.safetensors"}, "scale": {"0.9"}})
-	must(t, rec, 200, `<option value="strong">`, `hx-swap-oob="true"`)
+	must(t, rec, 200, `<option value="strong">`, `hx-swap-oob="true"`, `<div class="advmodel">Model <span>`)
 	if g := s.cfg().Configs["strong"]; g.Steps != 12 || g.LoRAs[0].Scale != 0.9 || *g.GuidanceScale != 2.5 || !strings.Contains(rec.Header().Get("HX-Trigger-After-Settle"), "mig:dlgclose") {
 		t.Errorf("%+v", g)
 	}

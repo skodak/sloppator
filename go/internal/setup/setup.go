@@ -39,7 +39,7 @@ type Choice struct {
 }
 
 // Name is what an image model is called without asking: its usual short name or
-// the last part of its id, made different from those in taken.
+// the last part of its id (never who made it), with a number when that is taken.
 func Name(id string, taken map[string]config.Preset) string {
 	free := func(name string) bool {
 		for other := range taken {
@@ -54,9 +54,6 @@ func Name(id string, taken map[string]config.Preset) string {
 		if k.id == id {
 			name = k.name
 		}
-	}
-	if !free(name) && strings.Contains(id, "/") {
-		name = strings.ReplaceAll(id, "/", "-")
 	}
 	if r := []rune(name); len(r) > 60 { // 64 at most, with a number
 		name = string(r[:60])
