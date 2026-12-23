@@ -125,6 +125,26 @@ document.addEventListener('htmx:afterSwap', function () {
   });
   paneWas = {};
 });
+// A column fades out at the ends where it goes on (app.css): fully once a fade's height is hidden there.
+var COLS = '.col.folders, .col.prompts, .col.strip';
+function fadeCol(c) {
+  var part = function (px) { return String(Math.max(0, Math.min(1, px / 44)).toFixed(2)); };
+  c.style.setProperty('--up', part(c.scrollTop));
+  c.style.setProperty('--down', part(c.scrollHeight - c.clientHeight - c.scrollTop - 1));
+}
+// Also when what is in it grows, folds or is replaced: told before that is drawn.
+function fadeCols() { document.querySelectorAll(COLS).forEach(fadeCol); }
+var colSize = new ResizeObserver(fadeCols);
+function watchCols() {
+  colSize.disconnect();
+  document.querySelectorAll(COLS).forEach(function (c) {
+    colSize.observe(c);
+    Array.prototype.forEach.call(c.children, function (x) { colSize.observe(x); });
+  });
+}
+['DOMContentLoaded', 'htmx:afterSwap', 'htmx:oobAfterSwap', 'htmx:historyRestore'].forEach(function (t) { document.addEventListener(t, watchCols); });
+document.addEventListener('htmx:afterSettle', fadeCols); // which has just put back the style as it came
+document.addEventListener('scroll', function (e) { if (e.target.matches && e.target.matches(COLS)) fadeCol(e.target); }, { capture: true, passive: true });
 // The height of the strip's heading: what sticks below it needs to know.
 var headSize = new ResizeObserver(function (es) {
   document.documentElement.style.setProperty('--striph', es[es.length - 1].target.offsetHeight + 'px');

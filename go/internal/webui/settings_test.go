@@ -211,6 +211,25 @@ func TestImageModels(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 
+	// Optional ones and notes; as many as wanted, but not used at once, and none twice.
+	many := form("styled", "styled", "guidance", "2,5", "steps", "8")
+	many["lora"], many["scale"], many["luse"], many["note"] = nil, nil, nil, nil
+	for i := range 10 {
+		many.Add("lora", "/l/"+itoa(int64(i))+".safetensors")
+		many.Add("scale", "1")
+		many.Add("luse", "on")
+		many.Add("note", " trigger: xyz ")
+	}
+	must(t, c.act("/settings/preset", many), 200, "At most 8 LoRAs can be on")
+	many["luse"][3], many["luse"][4] = "optional", "optional"
+	must(t, c.act("/settings/preset", many), 200, "Saved.", `<option value="optional" selected>`, `name="note" value="trigger: xyz"`)
+	if got := s.cfg().Presets["styled"]; len(got.LoRAs) != 10 || len(got.Used()) != 8 || got.LoRAs[3] != (config.LoRA{Path: "/l/3.safetensors", Scale: 1, Optional: true, Note: "trigger: xyz"}) {
+		t.Errorf("%+v", got)
+	}
+	many["lora"][3] = many["lora"][4]
+	must(t, c.act("/settings/preset", many), 200, "is there twice")
+	must(t, c.act("/settings/preset", form("styled", "styled", "guidance", "2,5", "steps", "8")), 200, "Saved.")
+
 	// "Save as model preset" under the editor: the list there gets it, nothing else moves.
 	rec := c.act("/settings/preset/new"+q, url.Values{"copy": {"styled"}, "name": {"strong"}, "steps": {"12"}, "lora": {"/l/a.safetensors"}, "scale": {"0.9"}})
 	must(t, rec, 200, `<option value="strong">`, `hx-swap-oob="true"`, `<div class="advmodel">Model <span>`)
@@ -277,7 +296,7 @@ func TestSettingsDoNotWait(t *testing.T) {
 	}
 	s.models.at = s.models.at.Add(-time.Minute)
 	must(t, c.get("/?settings=preset&preset=pic"), 200, asks, `value="x/pic" selected`)
-	must(t, c.act("/settings/check?settings=preset&preset=pic", nil), 200, `<select id="setmodels" name="model" required hx-swap-oob="true">`)
+	must(t, c.act("/settings/check?settings=preset&preset=pic", nil), 200, `hx-swap-oob="true"><option`)
 	srv.Close()
 	must(t, c.act("/settings/check?settings=requests", nil), 200, "not connected")
 	must(t, c.get("/?settings=server"), 200, asks) // a failure is asked again each time
@@ -406,9 +425,23 @@ func TestServerLoRAs(t *testing.T) {
 		"krea/&lt;grain&gt;", "fits: not said", `title="Open the settings of pic">pic</a>`)
 	body := must(t, c.get("/?settings=preset&preset=pic"), 200, `list="loranames"`,
 		`<option value="qwen/bright" data-scale="0.7" data-fit="yes">fits this model</option>`,
-		`<option value="flux/watercolor" data-scale="0.8" data-hint="works from 0.6 to 1; trigger words: wtrclr" data-fit="no">for other models</option>`)
-	if a, b, k := strings.Index(body, `"qwen/bright"`), strings.Index(body, `"flux/watercolor"`), strings.Index(body, `"krea/&lt;grain&gt;"`); !(a < k && k < b) {
-		t.Errorf("order: fits %d, not known %d, others %d", a, k, b)
+		`<option value="flux/watercolor" data-scale="0.8" data-note="Trigger words: wtrclr" data-hint="works from 0.6 to 1; trigger words: wtrclr" data-fit="no"></option>`)
+	if a, b, k, o := strings.Index(body, `"qwen/bright"`), strings.Index(body, `"flux/watercolor"`), strings.Index(body, `"krea/&lt;grain&gt;"`), strings.Index(body, `id="loraothers"`); !(a < k && k < o && o < b) {
+		t.Errorf("order: fits %d, not known %d, list of others %d, others %d", a, k, o, b)
+	}
+	// Another model preset of the same model has what this one has already, with its strength and note.
+	if err := s.saveConfig(func(cf *config.Config) (*config.Config, error) {
+		return cf.Update(func(n *config.Config) error {
+			n.Presets["pic 2"] = config.Preset{Model: "x/pic", LoRAs: []config.LoRA{{Path: "/l/mine.safetensors", Scale: 0.4, Optional: true, Note: "softer <skin>"}, {Path: "qwen/bright", Scale: 0.5}}}
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/?settings=preset&preset=pic"), 200, `<option value="/l/mine.safetensors" data-use="0.4" data-note="softer &lt;skin&gt;">in pic 2</option>`,
+		`<option value="qwen/bright" data-use="0.5" data-scale="0.7" data-fit="yes">in pic 2</option>`)
+	if body := must(t, c.get("/dlg/preset/loranames?old=pic&model=x/flux"), 200, `<option value="flux/watercolor" data-scale="0.8"`); strings.Contains(body, "mine.safetensors") {
+		t.Error("suggests the LoRAs of another model")
 	}
 	// Plain mlx-serve: nothing of it.
 	must(t, c.act("/settings/server", url.Values{"endpoint": {models.URL}}), 200)

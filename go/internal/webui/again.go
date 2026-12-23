@@ -55,7 +55,7 @@ type againModel struct {
 func loraRows(ls []config.LoRA) []loraRow {
 	var out []loraRow
 	for _, l := range ls {
-		out = append(out, loraRow{l.Path, num(l.Scale)})
+		out = append(out, loraRow{l.Path, num(l.Scale), l.Note, l.Optional})
 	}
 	return out
 }
@@ -68,10 +68,18 @@ func imageLoRAs(img store.Image) []config.LoRA {
 	return out
 }
 
-// againLoRAs are the LoRAs of img made again with the model preset p: the image's,
-// with their strengths, when p has the same ones; else p's own.
-func againLoRAs(img store.Image, p config.Preset) []config.LoRA {
+// againLoRAs are the LoRAs to choose from when img is made again with the model preset
+// name, "" for its own request; Optional ones are not ticked. The image's are, with their
+// strengths, for its own request or when the preset uses the same ones; else the preset's own.
+func againLoRAs(cfg *config.Config, img store.Image, name string) []config.LoRA {
 	own := imageLoRAs(img)
+	p := cfg.Presets[name]
+	if name == "" {
+		if p = cfg.Presets[img.PresetName]; p.Model != img.Model {
+			return own // nothing known to fit
+		}
+		return withOthers(own, p.LoRAs)
+	}
 	paths := func(ls []config.LoRA) []string {
 		var out []string
 		for _, l := range ls {
@@ -80,24 +88,62 @@ func againLoRAs(img store.Image, p config.Preset) []config.LoRA {
 		slices.Sort(out)
 		return out
 	}
-	if slices.Equal(paths(own), paths(p.LoRAs)) {
-		return own
+	if slices.Equal(paths(own), paths(p.Used())) {
+		return withOthers(own, p.LoRAs)
 	}
-	return p.LoRAs
+	return slices.Clone(p.LoRAs)
+}
+
+// inOrder finds the LoRAs used in a preset's list: for each of the list the index of the
+// one used, or -1. ok is false when they are not all there in that order.
+func inOrder(used, list []config.LoRA) (at []int, ok bool) {
+	k := 0
+	for _, l := range list {
+		if k < len(used) && used[k].Path == l.Path {
+			at = append(at, k)
+			k++
+		} else {
+			at = append(at, -1)
+		}
+	}
+	return at, k == len(used)
+}
+
+// withOthers are the LoRAs used and, as optional, the others of a preset's list; in the
+// order of the list where that keeps the order of those used.
+func withOthers(used, list []config.LoRA) []config.LoRA {
+	out := slices.Clone(list)
+	if at, ok := inOrder(used, list); ok {
+		for i, k := range at {
+			if out[i].Optional = k < 0; k >= 0 {
+				out[i].Scale = used[k].Scale
+			}
+		}
+		return out
+	}
+	out = slices.Clone(used)
+	for _, l := range list {
+		if i := slices.IndexFunc(used, func(x config.LoRA) bool { return x.Path == l.Path }); i >= 0 {
+			out[i].Note = l.Note
+		} else {
+			l.Optional = true
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // againModels are the choices of Generate image: the image's own request, then
 // every model preset, by name.
 func againModels(cfg *config.Config, img store.Image) []againModel {
-	own := imageLoRAs(img)
-	out := []againModel{{Label: img.PresetName + " (same)", Guidance: numPtr(img.GuidanceScale), Negative: img.NegativePrompt, LoRAs: loraRows(own)}}
+	out := []againModel{{Label: img.PresetName + " (same)", Guidance: numPtr(img.GuidanceScale), Negative: img.NegativePrompt, LoRAs: loraRows(againLoRAs(cfg, img, ""))}}
 	if img.Steps > 0 {
 		out[0].Steps = strconv.Itoa(img.Steps)
 	}
 	names := slices.Sorted(maps.Keys(cfg.Presets))
 	for _, name := range names {
 		p := cfg.Presets[name]
-		m := againModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(againLoRAs(img, p))}
+		m := againModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(againLoRAs(cfg, img, name))}
 		if p.Steps > 0 {
 			m.Steps = strconv.Itoa(p.Steps)
 		}
@@ -228,35 +274,43 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 		return nil, err
 	}
 	set.NegativePrompt = strings.ReplaceAll(f("negative"), "\r\n", "\n")
-	own, name := imageLoRAs(img), r.Form.Get("rpreset")
+	name := r.Form.Get("rpreset")
 	if name != "" {
 		if img.Origin == gen.Edit {
 			return nil, errors.New("An edit is made again only with its own model.")
 		}
-		p, err := cfg.Preset(name)
-		if err != nil {
+		if _, err := cfg.Preset(name); err != nil {
 			return nil, errors.New("There is no model preset " + name + " any more.")
 		}
-		own = againLoRAs(img, p)
 	}
 	settings := &set
 	if name == "" && set.Steps == img.Steps && set.NegativePrompt == img.NegativePrompt && sameGuidance(set.GuidanceScale, img.GuidanceScale) {
 		settings = nil
 	}
-	// The strengths as typed, for the LoRAs of the model chosen; none sent: as they are.
-	ls := own
+	// The LoRAs ticked ("ron", by their place) with the strengths typed; none sent: as they are.
+	rows := againLoRAs(cfg, img, name)
 	if paths, scales := r.Form["rlora"], r.Form["rscale"]; len(paths) > 0 {
-		if len(paths) != len(scales) || len(paths) != len(own) {
+		if len(paths) != len(scales) || len(paths) != len(rows) {
 			return nil, errors.New("The LoRAs changed meanwhile: open this again.")
 		}
-		ls = nil
 		for i, p := range paths {
-			sc, err := number(scales[i])
-			if err != nil || p != own[i].Path {
+			if p != rows[i].Path {
+				return nil, errors.New("The LoRAs changed meanwhile: open this again.")
+			}
+			if r.Form.Has("ronset") {
+				rows[i].Optional = !slices.Contains(r.Form["ron"], strconv.Itoa(i))
+			}
+			if rows[i].Optional {
+				continue
+			}
+			if rows[i].Scale, err = number(scales[i]); err != nil {
 				return nil, errors.New("A LoRA strength must be a number, such as 0.8.")
 			}
-			ls = append(ls, config.LoRA{Path: p, Scale: sc})
 		}
+	}
+	ls := config.Preset{LoRAs: rows}.Used()
+	if len(ls) > config.MaxLoRAs {
+		return nil, fmt.Errorf("At most %d LoRAs at once.", config.MaxLoRAs)
 	}
 	same := r.Form.Get("sameseed") != ""
 	spread := 0.0
@@ -275,7 +329,8 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 	case same && !shuffle && n > 1:
 		return nil, errors.New("With the same seed and LoRAs, every try gives the same picture: make one, or untick Same seed.")
 	}
-	if name == "" && slices.Equal(ls, imageLoRAs(img)) {
+	asIs := name == "" && slices.Equal(ls, imageLoRAs(img))
+	if asIs {
 		ls = nil // the image's own
 	}
 	loras := make([][]config.LoRA, n)
@@ -290,7 +345,7 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 	}
 	var out []gen.Spec
 	for _, ls := range loras {
-		sp := gen.Spec{Origin: gen.Regenerate, SourceImageID: img.ID, LoRAs: ls, NoLoRAs: name != "" && len(ls) == 0, Settings: settings, PresetName: name}
+		sp := gen.Spec{Origin: gen.Regenerate, SourceImageID: img.ID, LoRAs: ls, NoLoRAs: !asIs && len(ls) == 0, Settings: settings, PresetName: name}
 		if !same {
 			seed := gen.RandomSeed()
 			sp.Seed = &seed

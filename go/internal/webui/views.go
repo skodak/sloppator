@@ -74,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /settings/preset/new", s.handlePresetNew)
 	p("POST /settings/preset", s.handlePresetSave)
 	p("GET /dlg/preset/lora", s.handleLoRARow)
+	p("GET /dlg/preset/loranames", s.handleLoRANames)
 	p("GET /dlg/preset/delete", s.handlePresetDeleteDialog)
 	p("POST /settings/preset/delete", s.handlePresetDelete)
 	p("POST /requests", s.handleRequestsSave)

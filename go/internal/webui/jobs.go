@@ -58,13 +58,15 @@ func (j jobItem) What() string {
 		if sp.PresetName != "" {
 			return fmt.Sprintf("make #%d again with %s", sp.SourceImageID, sp.PresetName)
 		}
-		if len(sp.LoRAs) > 0 || sp.Settings != nil {
+		if len(sp.LoRAs) > 0 || sp.NoLoRAs || sp.Settings != nil {
 			s := fmt.Sprintf("generate from #%d", sp.SourceImageID)
 			if sp.Seed != nil {
 				s += fmt.Sprintf(", seed %d", *sp.Seed)
 			}
 			if len(sp.LoRAs) > 0 {
 				s += ", LoRA"
+			} else if sp.NoLoRAs {
+				s += ", no LoRAs"
 			}
 			for _, l := range sp.LoRAs {
 				s += " ×" + num(l.Scale)

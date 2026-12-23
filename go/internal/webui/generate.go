@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -81,8 +82,9 @@ func sizeFrom(r *http.Request) (string, error) {
 	return size, nil
 }
 
-// overrideFrom reads the settings of the next images; nil when all are empty.
-func overrideFrom(form url.Values) (*gen.Override, error) {
+// overrideFrom reads the settings of the next images; nil when they change nothing in
+// the preset.
+func overrideFrom(form url.Values, preset config.Preset) (*gen.Override, error) {
 	f := func(k string) string { return strings.TrimSpace(form.Get(k)) }
 	o := &gen.Override{NegativePrompt: f("negative")}
 	var err error
@@ -93,9 +95,19 @@ func overrideFrom(form url.Values) (*gen.Override, error) {
 		return nil, err
 	}
 	paths, scales := form["lora"], form["scale"]
-	for i, p := range paths {
-		if i >= len(scales) || strings.TrimSpace(scales[i]) == "" {
+	has := form.Has("lonset") // the checkboxes were there; "lon" are the ticked ones
+	for _, l := range preset.LoRAs {
+		if on := slices.Contains(form["lon"], l.Path); !has || !slices.Contains(paths, l.Path) || on == !l.Optional {
 			continue
+		} else if on {
+			o.On = append(o.On, l.Path)
+		} else {
+			o.Off = append(o.Off, l.Path)
+		}
+	}
+	for i, p := range paths {
+		if i >= len(scales) || strings.TrimSpace(scales[i]) == "" || has && !slices.Contains(form["lon"], p) {
+			continue // the model's own, or not used
 		}
 		scale, err := number(scales[i])
 		if err != nil {
@@ -170,7 +182,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	over, err := overrideFrom(r.PostForm)
+	over, err := overrideFrom(r.PostForm, preset)
 	if err == nil {
 		_, err = over.Apply(preset)
 	}

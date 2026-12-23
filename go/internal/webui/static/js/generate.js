@@ -83,22 +83,30 @@ document.addEventListener('DOMContentLoaded', refillAdv);
 // The settings of the next images. They apply whether the fields are open (.adv on <html>)
 // or not; one line says what they are, bold where they are not the model's own.
 function advFields() { return Array.prototype.slice.call(document.querySelectorAll('#advrow input:not([type=hidden])')); }
+// What a field changes, "" for nothing: the text, or "on" or "off" for a LoRA that the model has otherwise.
+function advGet(i) { return i.type !== 'checkbox' ? i.value : i.checked === i.defaultChecked ? '' : i.checked ? 'on' : 'off'; }
+function advPut(i, v) {
+  if (i.type === 'checkbox') i.checked = v ? v === 'on' : i.defaultChecked;
+  else i.value = v || '';
+}
 function advOpen() { return document.documentElement.classList.contains('adv'); }
 function syncAdv() {
   var sum = document.querySelector('.advsum'), list = document.querySelector('.advlist');
   if (!sum) return;
-  var any = advFields().filter(function (i) { return i.value.trim(); });
+  var any = advFields().filter(function (i) { return advGet(i).trim(); });
   list.textContent = '';
   advFields().forEach(function (i) {
+    if (i.type === 'checkbox') return; // told with its strength
     var v = i.value.trim(), neg = i.name === 'negative', own = neg ? i.dataset.own : i.placeholder;
-    var lora = i.parentNode.querySelector('.advlora'), other = v && v !== own;
-    var now = v || own;
+    var row = i.closest('.advlr'), lora = row && row.querySelector('.advlora'), use = row && row.querySelector('[name=lon]');
+    if (use && !use.checked && !use.defaultChecked) return;
+    var other = v && v !== own, now = v || own;
     if (!now || now === 'auto') return;
     if (list.childNodes.length) list.append(' · ');
-    var t = document.createElement(other ? 'b' : 'span');
-    t.textContent = lora ? lora.textContent + ' ×' + now : neg ? 'negative: ' + (now.length > 40 ? now.slice(0, 40) + '…' : now) : i.name === 'steps' ? now + ' steps' : i.name + ' ' + now;
+    var t = document.createElement(other || use && advGet(use) ? 'b' : 'span');
+    t.textContent = lora ? (use.checked ? lora.textContent + ' ×' + now : 'without ' + lora.textContent) : neg ? 'negative: ' + (now.length > 40 ? now.slice(0, 40) + '…' : now) : i.name === 'steps' ? now + ' steps' : i.name + ' ' + now;
     list.append(t);
-    if (other && !neg) list.append(' (' + own + ')');
+    if (other && !neg && !(use && !use.checked)) list.append(' (' + own + ')');
   });
   if (!list.childNodes.length) list.textContent = "The model preset's own settings";
   list.title = list.textContent;
@@ -113,7 +121,7 @@ document.addEventListener('click', function (e) {
     syncAdv();
   } else if (e.target.closest('[data-advreset]')) {
     var id = seedPrompt(), was = advs[id];
-    advFields().forEach(function (i) { i.value = ''; });
+    advFields().forEach(function (i) { advPut(i, ''); });
     keepAdv();
     syncAdv();
     toastUndo('Changes reset.', function () {
@@ -125,7 +133,7 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('change', function (e) {
   if (e.target.matches('.gpreset')) { // at once: a quick Generate must not send them with the other model
-    advFields().forEach(function (i) { i.value = ''; });
+    advFields().forEach(function (i) { advPut(i, ''); });
     keepAdv();
     syncAdv();
   }
@@ -141,24 +149,24 @@ function advKey() {
 function keepAdv(id) {
   if (id === undefined) id = seedPrompt();
   if (!id) return;
-  var values = id === seedPrompt() ? advFields().map(function (i) { return i.value; }) : [];
+  var values = id === seedPrompt() ? advFields().map(advGet) : [];
   if (values.some(function (v) { return v.trim(); })) advs[id] = { fields: advKey(), values: values };
   else delete advs[id];
   try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
 }
 function refillAdv() {
   var id = seedPrompt(), a = id && advs[id], f = advFields();
-  if (!a || !f.length || f.some(function (i) { return i.value; })) return;
+  if (!a || !f.length || f.some(advGet)) return;
   if (a.set) { // from an image: by the names of the fields
     f.forEach(function (i) {
-      i.value = (i.name === 'scale' ? a.set.scales[i.parentNode.querySelector('[name=lora]').value] : a.set[i.name]) || '';
+      advPut(i, i.name === 'scale' ? a.set.scales[i.closest('.advlr').querySelector('[name=lora]').value] : i.name === 'lon' ? (a.set.lons || {})[i.value] : a.set[i.name]);
     });
     keepAdv();
     syncAdv();
     return;
   }
   if (a.fields !== advKey()) { keepAdv(id); return; } // another model now: they are gone
-  f.forEach(function (i, n) { i.value = a.values[n] || ''; });
+  f.forEach(function (i, n) { advPut(i, a.values[n]); });
   syncAdv();
 }
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillAdv); });
@@ -179,8 +187,8 @@ document.addEventListener('click', function (e) {
     return r.json().then(function (l) {
       keepSeeds(l.prompt, l.seed);
       if (l.size) keepSize(l.prompt, l.size);
-      if (l.advanced || l.scales) {
-        advs[l.prompt] = { set: Object.assign({ scales: l.scales || {} }, l.advanced) };
+      if (l.advanced || l.scales || l.switch) {
+        advs[l.prompt] = { set: Object.assign({ scales: l.scales || {}, lons: l.switch || {} }, l.advanced) };
         try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
       }
       if (l.say) try { sessionStorage.setItem('mig.say', l.say); } catch (_) {}

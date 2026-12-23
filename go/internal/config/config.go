@@ -18,31 +18,54 @@ import (
 
 // LoRA is one .safetensors file on the mlx-serve machine and its scale.
 // In config.json it is a two-item array: ["/full/path.safetensors", scale];
-// the scale may be left off and defaults to 1.
+// the scale may be left off and defaults to 1. A third item has the rest, where there
+// is any: {"optional": true, "note": "…"}.
 type LoRA struct {
-	Path  string
-	Scale float64
+	Path     string
+	Scale    float64
+	Optional bool   // used only where it is switched on for a prompt
+	Note     string // for the user only: trigger words, what it does
 }
+
+// loraMore is the third item of a LoRA in config.json.
+type loraMore struct {
+	Optional bool   `json:"optional,omitempty"`
+	Note     string `json:"note,omitempty"`
+}
+
+// MaxLoRAs is how many can be used for one image; a preset may list more.
+const MaxLoRAs = 8
 
 func (l *LoRA) UnmarshalJSON(b []byte) error {
 	var raw []json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil || len(raw) < 1 || len(raw) > 2 {
+	if err := json.Unmarshal(b, &raw); err != nil || len(raw) < 1 || len(raw) > 3 {
 		return fmt.Errorf(`lora must be ["/full/path", scale], got %s`, b)
 	}
 	if err := json.Unmarshal(raw[0], &l.Path); err != nil || strings.TrimSpace(l.Path) == "" {
 		return fmt.Errorf(`lora path must be a non-empty string, got %s`, raw[0])
 	}
 	l.Scale = 1
-	if len(raw) == 2 {
+	if len(raw) > 1 {
 		if err := json.Unmarshal(raw[1], &l.Scale); err != nil {
 			return fmt.Errorf(`lora scale must be a number, got %s`, raw[1])
 		}
+	}
+	if len(raw) > 2 {
+		var m loraMore
+		if err := json.Unmarshal(raw[2], &m); err != nil {
+			return fmt.Errorf(`lora must be ["/full/path", scale] or ["/full/path", scale, {"optional": true, "note": "text"}], got %s`, b)
+		}
+		l.Optional, l.Note = m.Optional, m.Note
 	}
 	return nil
 }
 
 func (l LoRA) MarshalJSON() ([]byte, error) {
-	return json.Marshal([]any{l.Path, l.Scale})
+	out := []any{l.Path, l.Scale}
+	if m := (loraMore{l.Optional, l.Note}); m != (loraMore{}) {
+		out = append(out, m)
+	}
+	return json.Marshal(out)
 }
 
 // Preset is a model preset: a model with its settings, under a name.
@@ -55,6 +78,18 @@ type Preset struct {
 	LoRAs          []LoRA   `json:"loras,omitempty"`
 	// Color marks its images in the history; "" = none. One of Colors.
 	Color string `json:"color,omitempty"`
+}
+
+// Used are the LoRAs an image is made with: those not optional, without what is only
+// for the user.
+func (p Preset) Used() []LoRA {
+	var out []LoRA
+	for _, l := range p.LoRAs {
+		if !l.Optional {
+			out = append(out, LoRA{Path: l.Path, Scale: l.Scale})
+		}
+	}
+	return out
 }
 
 // Colors are those a model preset can have (app.css has them for light and dark).
@@ -239,8 +274,8 @@ func (c *Config) validate() error {
 		if p.Model == "" {
 			return fmt.Errorf("%s: model preset %q has no model", c.path, name)
 		}
-		if len(p.LoRAs) > 8 {
-			return fmt.Errorf("%s: model preset %q has more than 8 loras", c.path, name)
+		if len(p.Used()) > MaxLoRAs {
+			return fmt.Errorf("%s: model preset %q uses more than %d loras", c.path, name, MaxLoRAs)
 		}
 		for _, l := range p.LoRAs {
 			if !path.IsAbs(l.Path) && !LoRAAlias(l.Path) {

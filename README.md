@@ -46,9 +46,9 @@ It's like English, eh, but with more slime.
 **Slop**: everything you will ever make with Sloppator, no offence.
 
 **Stash**: the whole shebang, in `~/.sloppator/`. One is not enough?
-`sloppator --stash=~/tax-returns --web`
+`--stash=~/tax-returns`
 
-**Prompt**: what you begged for. Forgot an old one? Sloppator remembers, unless you beat it senseless.
+**Prompt**: what you begged for. Already forgot? Sloppator never forgets.
 
 **Ask AI**: tired of begging? Get some cheats. Half an idea in, a sweet as prompt out.
 
@@ -58,13 +58,15 @@ It's like English, eh, but with more slime.
 
 **Slop pit**: where fresh drips land. Eager for a look? Press J.
 
-**Flagged drip**: finally, a keeper! Press F. Then "finetune" the lot overnight, or just throw
-a bigger model at it.
+**Flagged drip**: finally, a keeper! Press F. Fine tune the lot overnight, or just throw a bigger
+model at it.
 
 **Slot machine**: nearly a keeper? Yeah, nah. Have another go on the pokies.
 
-**Brush**: three hands? Ask it to remove one. She'll be right. Works on own photos too, but ask
-your mates first.
+**Brush**: three hands? She'll be right. Works on own photos too, but ask your mates first.
+
+**LoRA**: a spice for the model. Bit like Marmite, eh: a scrape is choice, the whole jar is
+munted.
 
 **Collection**: line up your drips and spin a good yarn.
 

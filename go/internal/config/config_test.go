@@ -19,6 +19,16 @@ func TestLoRAErrors(t *testing.T) {
 	if a.Presets["a"].LoRAs[0].Path != "anime-v2" {
 		t.Errorf("alias became %q", a.Presets["a"].LoRAs[0].Path)
 	}
+	// What is not usual goes into a third item, and comes back; the rest stays as it was.
+	for _, body := range []string{`["/a",1]`, `["/a",0.5,{"optional":true}]`, `["/a",1,{"optional":true,"note":"trigger: x"}]`} {
+		var l LoRA
+		if err := json.Unmarshal([]byte(body), &l); err != nil {
+			t.Error(err)
+		}
+		if out, _ := json.Marshal(l); string(out) != body {
+			t.Errorf("%s became %s", body, out)
+		}
+	}
 	for body, want := range map[string]string{
 		`[["~/a.safetensors",1]]`:   "needs its full path",
 		`[["a.safetensors",1]]`:     "needs its full path",

@@ -151,9 +151,9 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	compare("Steps", infoSteps(img.Steps), infoSteps(now.Steps))
 	compare("Guidance", infoGuidance(img.GuidanceScale), infoGuidance(now.GuidanceScale))
 	compare("Negative prompt", orNone(img.NegativePrompt), orNone(now.NegativePrompt))
-	compare("LoRAs", infoLoRAs(loras), infoLoRAs(now.LoRAs))
+	compare("LoRAs", infoLoRAs(loras), infoLoRAs(now.Used()))
 	// The same names and strengths, but other files.
-	if i := len(d.Rows) - 1; known && d.Rows[i].Now == "" && !slices.Equal(loras, now.LoRAs) {
+	if i := len(d.Rows) - 1; known && d.Rows[i].Now == "" && !slices.Equal(loras, now.Used()) {
 		d.Rows[i].Now = "files in another folder"
 	}
 	if source != 0 {

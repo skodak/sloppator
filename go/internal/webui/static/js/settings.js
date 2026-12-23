@@ -15,12 +15,12 @@ document.addEventListener('htmx:beforeSwap', function (e) {
 document.addEventListener('htmx:oobBeforeSwap', function (e) {
   if (e.detail.target && e.detail.target.id === 'setmodels' && unsaved()) e.detail.shouldSwap = false;
 });
-// LoRAs the server names (#loranames, from mpd-llm): choosing one puts in the
-// strength its author recommends, once, and its row tells what else is known of it.
+// LoRAs suggested in their fields (#loranames): choosing one puts in the strength it has in
+// another model preset, else the one its author recommends, and its note, once; its row tells what
+// else the server knows of it.
 function loraOption(input) {
-  var list = document.getElementById('loranames');
-  if (!list || !input.value) return null;
-  return Array.prototype.find.call(list.options, function (o) { return o.value === input.value; }) || null;
+  if (!input.value) return null;
+  return Array.prototype.find.call(document.querySelectorAll('#loralists option'), function (o) { return o.value === input.value; }) || null;
 }
 function loraHint(row) {
   var input = row.querySelector('input[name=lora]'), hint = row.querySelector('.lorahint');
@@ -39,7 +39,11 @@ document.addEventListener('input', function (e) {
   var row = input.closest('.lorarow');
   loraHint(row);
   var o = loraOption(input);
-  if (o && o.dataset.scale && input.dataset.picked !== o.value) row.querySelector('input[name=scale]').value = o.dataset.scale;
+  if (o && input.dataset.picked !== o.value) {
+    var scale = o.dataset.use || o.dataset.scale, note = row.querySelector('input[name=note]');
+    if (scale) row.querySelector('input[name=scale]').value = scale;
+    if (!note.value || note.value === note.dataset.filled) note.value = note.dataset.filled = o.dataset.note || ''; // never over what was typed
+  }
   input.dataset.picked = o ? o.value : input.dataset.picked;
 });
 // Also when the list comes later than the rows.

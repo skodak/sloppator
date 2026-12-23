@@ -144,7 +144,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
   no Undo. Found by search.
 - **Model preset** (`Preset`): a model with its settings under a name, an entry of `presets` in
-  `config.json` (`configs` in older files, still read): model, LoRAs, steps, guidance, negative prompt. "Image model"
+  `config.json` (`configs` in older files, still read): model, LoRAs, steps, guidance, negative prompt.
+  A LoRA in it is on (used for every image) or **optional** (only listed, to be switched on for a prompt), and can have a note. "Image model"
   means only a model of mlx-serve; image or video will matter in Settings only, elsewhere it is plain which one it is.
   `default` names the one used where no folder or prompt sets one. Optionally a
   colour (`color`, a fixed palette, chosen from swatches), shown as a thin strip at the right
@@ -198,8 +199,10 @@ full paths on the machine of mlx-serve, or aliases the server knows them by (any
 with `/`, one word, `config.LoRAAlias`), so only their form is checked. A proxy such as mpd-llm
 names them and lists them at `GET /v1/loras`, with the models they fit, a recommended strength, its
 range and trigger words (`mlx.LoRAs`, asked with the models; mlx-serve has no list): the page of the
-server lists them, and the LoRA fields of a model preset suggest them, those that fit first; choosing
-one puts in its strength, and its row shows the rest. Trigger words are only shown, never put into a prompt. Their order is kept but
+server lists them. The LoRA fields of a model preset suggest first what other presets of the same model have, so that
+a path is typed only once, then what the server says fits the model or says nothing about, never what it says does not fit; choosing
+one puts in its strength and its note (of the other preset, else the trigger words), and its row shows the rest. A preset can list any number, but
+use 8 at once. Notes are a text for the user, copied and not shared between presets; they and trigger words are only shown, never put into a prompt. Their order is kept but
 cannot be changed: it changes the image only slightly (same seed, tested 2026-12-19); newer versions of
 mlx-serve take them only from their own machine (403). Renaming a model preset renames
 it in folders, prompts and waiting jobs; images keep the old name.
@@ -246,7 +249,7 @@ browser tab closes (`sessionStorage`, as the Ask field), to compare revisions. S
 The selector beside Generate draws an older revision as it is and leaves
 the editor alone; the button then names it, and typing goes back to "latest".
 The settings of the next
-images (steps, guidance, negative prompt, LoRA strengths: `gen.Override`, stored with the job) open upward from the chevron
+images (steps, guidance, negative prompt, a checkbox and a strength for each LoRA of the preset: `gen.Override`, stored with the job) open upward from the chevron
 beside Generate. They apply also while closed (no checkbox: what shows is what is sent): a line there says what they are,
 with the model's own value in brackets where another is set, and "Reset changes" among the fields puts all back (Undo). They go when another model is chosen, stay with the prompt
 as the seeds do, and can be saved as a new model preset.
@@ -292,6 +295,7 @@ replace the image's unless they are the same ones (`againLoRAs`). The strengths 
 fields of their own; the ± spread is there only when there are LoRAs. It refuses what
 would only repeat the picture. LoRAs, tested 2026-12-20: the composition holds even
 at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02.
+The image's LoRAs are ticked and the others of its preset are there to add (`againLoRAs`): the same seed with and without one shows what it does.
 
 **Showing the result.** The image of Generate or "Request edit" comes to the stage by
 itself and is not new, but only if it was the one image in the queue, before and after,
@@ -362,6 +366,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   also elsewhere in those columns, left and right go through the images and up and down
   to the image at the same place in the newer or older revision. An item opens
   when the keys rest on it, so that the new images of those passed stay new.
+- A column that goes on fades out at that end, at the bottom and under its heading, as the slop pit does at its right: it tells
+  in which direction there is more (`fadeCol` in `history.js`).
 - A heading opens its thing, icons beside it act on it.
 - The heading of the history has the actions on all of it as big icons, like those beside the picture: the
   slideshow both ways and Select after the title, where no width moves them, and the size at the right. ◀ and ▶ play

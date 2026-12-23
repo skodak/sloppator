@@ -3,7 +3,6 @@ package webui
 import (
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -20,13 +19,14 @@ type likeImage struct {
 	Size     string            `json:"size,omitempty"`
 	Advanced map[string]string `json:"advanced,omitempty"` // by name of the field
 	Scales   map[string]string `json:"scales,omitempty"`   // of LoRAs, by path
+	Switch   map[string]string `json:"switch,omitempty"`   // LoRAs "on" or "off" where the preset has it otherwise, by path
 	Say      string            `json:"say,omitempty"`      // what could not be kept
 }
 
 // settingsOf tells how to get the settings of the image from its model preset as it is now.
 func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 	l.Seed, l.Size = strconv.FormatInt(img.Seed, 10), img.Size
-	l.Advanced, l.Scales = map[string]string{}, map[string]string{}
+	l.Advanced, l.Scales, l.Switch = map[string]string{}, map[string]string{}, map[string]string{}
 	var lost []string
 	if p.Model != img.Model {
 		lost = append(lost, "the model")
@@ -52,13 +52,21 @@ func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 		}
 	}
 	own := imageLoRAs(img)
-	path := func(x config.LoRA) string { return x.Path }
-	if !slices.EqualFunc(own, p.LoRAs, func(a, b config.LoRA) bool { return path(a) == path(b) }) {
+	if at, ok := inOrder(own, p.LoRAs); !ok {
 		lost = append(lost, "the LoRAs")
 	} else {
-		for i, x := range own {
-			if x.Scale != p.LoRAs[i].Scale {
-				l.Scales[x.Path] = num(x.Scale)
+		for i, x := range p.LoRAs {
+			if k := at[i]; k < 0 {
+				if !x.Optional {
+					l.Switch[x.Path] = "off"
+				}
+			} else {
+				if x.Optional {
+					l.Switch[x.Path] = "on"
+				}
+				if own[k].Scale != x.Scale {
+					l.Scales[x.Path] = num(own[k].Scale)
+				}
 			}
 		}
 	}

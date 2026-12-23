@@ -2,6 +2,7 @@ package gen
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,11 +18,14 @@ type Override struct {
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
 	// LoRAs are other strengths for LoRAs of the preset, found by their path.
 	LoRAs []config.LoRA `json:"loras,omitempty"`
+	// On are optional LoRAs of the preset to use, Off others to leave out, by their paths.
+	On  []string `json:"loras_on,omitempty"`
+	Off []string `json:"loras_off,omitempty"`
 }
 
 // Empty tells that it changes nothing.
 func (o *Override) Empty() bool {
-	return o == nil || o.Steps == 0 && o.GuidanceScale == nil && o.NegativePrompt == "" && len(o.LoRAs) == 0
+	return o == nil || o.Steps == 0 && o.GuidanceScale == nil && o.NegativePrompt == "" && len(o.LoRAs) == 0 && len(o.On) == 0 && len(o.Off) == 0
 }
 
 // Apply returns p with the changes; p itself stays as it is.
@@ -46,6 +50,18 @@ func (o *Override) Apply(p config.Preset) (config.Preset, error) {
 		}
 		p.LoRAs[i].Scale = l.Scale
 	}
+	for _, on := range o.On {
+		if !slices.ContainsFunc(p.LoRAs, func(x config.LoRA) bool { return x.Path == on }) {
+			return p, fmt.Errorf("the model preset has no LoRA %s any more", on)
+		}
+	}
+	for i := range p.LoRAs { // one to leave out may be gone from the preset: just as well
+		l := &p.LoRAs[i]
+		l.Optional = (l.Optional || slices.Contains(o.Off, l.Path)) && !slices.Contains(o.On, l.Path)
+	}
+	if len(p.Used()) > config.MaxLoRAs {
+		return p, fmt.Errorf("at most %d LoRAs at once", config.MaxLoRAs)
+	}
 	return p, nil
 }
 
@@ -67,5 +83,13 @@ func (o *Override) String() string {
 	for _, l := range o.LoRAs {
 		out = append(out, "LoRA ×"+num(l.Scale))
 	}
+	for _, p := range o.On {
+		out = append(out, "with "+loraName(p))
+	}
+	for _, p := range o.Off {
+		out = append(out, "without "+loraName(p))
+	}
 	return strings.Join(out, ", ")
 }
+
+func loraName(p string) string { return strings.TrimSuffix(path.Base(p), ".safetensors") }

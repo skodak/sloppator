@@ -30,6 +30,13 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .app{position:relative;display:grid;--fw:clamp(200px,var(--foldw,200px),max(200px,100% - 796px));grid-template-columns:var(--fw) 200px minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 560px - var(--fw));grid-template-rows:minmax(0,1fr) auto;height:100%}
 .app>:is(.left,.mid,main){grid-row:1/-1}.app>.strip{grid-area:1/-2/2/-1}.app>.sloppit{grid-area:2/-2/3/-1}
 .col{border-right:1px solid var(--sep);overflow:auto;background:var(--side)}
+/* What a column has more of fades out at that end, as in the slop pit: at the bottom, and below what
+   sticks to the top. How far it is there is --up and --down, from 0 at the end (history.js). */
+.col::after,.folders::before{content:"";display:block;position:sticky;z-index:1;height:var(--fade);pointer-events:none}
+.col{--fade:44px}
+.col::after{bottom:0;margin-top:calc(-1*var(--fade));background:linear-gradient(to top,var(--side),transparent);opacity:var(--down,0)}
+.folders::before{top:0;margin-bottom:calc(-1*var(--fade));background:linear-gradient(var(--side),transparent);opacity:var(--up,0)}
+.col>:is(.colhead,.striphead,.pjtop)::after{content:"";position:absolute;top:100%;left:0;right:0;height:var(--fade);pointer-events:none;background:linear-gradient(var(--side),transparent);opacity:var(--up,0)}
 .colhead{position:sticky;top:0;z-index:1;background:inherit;padding:10px 12px 6px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
 .row{display:flex;align-items:center;gap:6px;height:28px;margin:0 6px;padding:0 8px;border-radius:6px;white-space:nowrap}
 .row:hover{background:var(--hov)}.row.on{background:var(--sel)}
@@ -89,7 +96,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .app-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-name:hover{color:var(--acc)}
 .left,.mid{position:relative;display:flex;flex-direction:column;border-right:1px solid var(--sep);background:var(--side);min-height:0}
 /* As high as the content, so that the Add button follows the last row; a long list scrolls. */
-.left .folders,.mid .prompts{flex:0 1 auto;border-right:0;scroll-padding:44px 0 8px}
+.left .folders,.mid .prompts{flex:0 1 auto;border-right:0;scroll-padding:44px 0 36px}.mid .prompts{scroll-padding-top:72px}
 .fpath{flex:1;color:var(--ink);overflow-wrap:anywhere}
 /* The sidebar button toggles the folder column: .nofold is on <html>. The button sits in the
    heading of whichever column is first. */
@@ -452,7 +459,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .link{color:var(--acc);text-decoration:underline}
 .pill{padding:1px 10px;border-radius:999px;background:var(--sel);color:var(--ink);font-size:12px;line-height:18px}.pill:hover{background:var(--acc);color:var(--onacc)}
 .loras{border:1px solid var(--sep);border-radius:8px;padding:8px 12px 12px;margin:0;display:grid;gap:8px;min-width:0}.loras legend{color:var(--ink2);font-size:12px;padding:0 4px}
-.lorarow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.lorahint{flex-basis:100%;color:var(--ink2);font-size:12px}.lorarow [name=lora]{flex:1;min-width:0}
+.lorarow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.lorahint{flex-basis:100%;color:var(--ink2);font-size:12px}.lorarow [name=lora]{flex:1;min-width:0}.lorarow [name=note]{flex:1 0 calc(100% - 40px)}#loras .lorarow+.lorarow{border-top:1px solid var(--sep);padding-top:8px}
 .cmds{margin:0;overflow:auto;font-size:12px;background:var(--side);border-radius:8px;padding:8px 12px}
 .requests textarea{width:100%;resize:vertical;line-height:1.5;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--input)}
 .requests summary{cursor:pointer;color:var(--ink2)}
@@ -598,7 +605,10 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .advlist{flex:0 1 auto;min-width:0;padding:0;background:none;color:var(--ink2);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.advlist:hover{color:var(--acc);filter:none}
 .advlist b{color:var(--ink)}
 .advsum .chev{height:30px}
-.advlora{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A LoRA has a line of its own, with its note. */
+.advlr{flex:1 0 100%;display:flex;gap:6px 10px;align-items:center;min-width:0}.advlora{max-width:18em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loranote{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text;color:var(--ink2);font-size:12px}
+:is(.advlr,.rlr):not(:has(:checked)) input:not([type=checkbox]){opacity:.6}
 .advmodel{flex:1 0 100%;overflow-wrap:anywhere}.advmodel span{color:var(--ink);user-select:text;margin-left:6px}
 .advneg{flex:1 1 16em;white-space:nowrap}.advneg input{flex:1;min-width:0}
 /* One line; what tells about it goes above, so that the line and Generate stay in the corner. */
@@ -618,7 +628,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .pjacts{display:flex;gap:4px}.pjacts:not(:empty){padding-bottom:4px}
 .pjacts>button{flex:1 1 0;padding:9px 8px}
 .pjacts>button:hover{background:var(--err);color:var(--onerr);filter:none}
-.strip{scroll-padding-top:calc(var(--striph,40px) + var(--pjtoph,0px))}
+.strip{scroll-padding:calc(var(--striph,40px) + var(--pjtoph,0px)) 0 28px}
 .pjob{position:relative;min-height:48px;display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;background:var(--win);border:1px solid var(--sep);font-size:12px}
 .pjob img,.pjob .noprev{width:64px;height:64px;border-radius:4px;object-fit:cover;background:var(--ctl);flex:none}
 .pjinfo b{font-weight:500}
@@ -661,8 +671,8 @@ dialog:has(.rotext,.changes){width:min(860px,94vw)}
 .againset .btns{flex:none;gap:14px;padding:12px 24px 16px;border-top:1px solid var(--sep)}.againset .go{padding:12px 28px;font-size:15px}
 .rotext.json{max-height:60vh;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:pre;overflow-wrap:normal}
 .vary input:not([type=checkbox]){width:60px;padding:3px 6px}.rloras{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.rloras label{display:flex;gap:6px;align-items:center}.rloras .lspread{flex-basis:100%;display:flex;gap:4px;align-items:center}
-.againset .rloras{gap:8px}.againset .rloras>:is(span,label){flex:0 0 100%}
-.againset .rloras>label{justify-content:space-between;overflow-wrap:anywhere}.againset .rloras>label input{flex:none;width:90px}
+.againset .rloras{gap:8px}.againset .rloras>:is(span,div){flex:0 0 100%}
+.rlr{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.rlr>label{flex:1;min-width:0;overflow-wrap:anywhere}.rlr>[name=rscale]{flex:none;width:90px}.rlr>.loranote{flex:0 0 100%;padding-left:22px}
 .againset .lspread{flex-wrap:wrap}.againset .lspread .chk{white-space:nowrap}.againset .lspread .hint{flex-basis:100%}.againset .chk input{flex:none}
 .dlgform .chk{display:flex;gap:6px;color:var(--ink);font-size:13px}
 .ro{display:grid;gap:4px;color:var(--ink2);font-size:12px;min-width:0}

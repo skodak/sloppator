@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -72,5 +73,85 @@ func TestAdvanced(t *testing.T) {
 	}
 	if g := s.cfg().Presets["bold"]; g.Steps != 20 || *g.GuidanceScale != 3.5 || g.NegativePrompt != "ugly" || g.LoRAs[0].Scale != 1 || g.LoRAs[1].Scale != 0 {
 		t.Errorf("%+v", g)
+	}
+}
+
+// The LoRAs of a preset, switched on and off beside Generate and in "Make again".
+func TestOptionalLoRAs(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen", LoRAs: []config.LoRA{
+		{Path: "/l/a.safetensors", Scale: 1}, {Path: "/l/b.safetensors", Scale: 0.5, Optional: true, Note: "trigger: bbb"}, {Path: "/l/c.safetensors", Scale: 0.7}}}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.get("/"+q), 200, `name="lon" value="/l/a.safetensors" checked`, `name="lon" value="/l/b.safetensors" autocomplete`, `<span class="loranote">trigger: bbb</span>`)
+	sent := func() string {
+		t.Helper()
+		fake.reqs = nil
+		drain(s)
+		if len(fake.reqs) != 1 {
+			t.Fatalf("%d requests", len(fake.reqs))
+		}
+		return strings.ReplaceAll(fmt.Sprint(fake.reqs[0].LoRAPaths, fake.reqs[0].LoRAScales), ".safetensors", "")
+	}
+	all := []string{"/l/a.safetensors", "/l/b.safetensors", "/l/c.safetensors"}
+	generate := func(scales []string, on ...string) {
+		t.Helper()
+		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a fox"}, "seeds": {"7"}, "lora": all, "scale": scales, "lonset": {"1"}, "lon": on}), 200)
+	}
+	none := []string{"", "", ""}
+	generate(none, all[0], all[2])
+	if got := sent(); got != "[/l/a /l/c] [1 0.7]" {
+		t.Error(got)
+	}
+	generate([]string{"9", "0.6", ""}, all[1], all[2])
+	must(t, c.get("/col/pjobs"+q), 200, "LoRA ×0.6, with b, without a")
+	if got := sent(); got != "[/l/b /l/c] [0.6 0.7]" {
+		t.Error(got)
+	}
+	generate(none)
+	if got := sent(); got != "[] []" {
+		t.Error(got)
+	}
+	// "New prompt like this" switches them as they were.
+	imgs, _ := st.Images(p.ID)
+	l := settingsOf(imgs[1], s.cfg().Presets["default"])
+	if l.Say != "" || fmt.Sprint(l.Switch, l.Scales) != "map[/l/a.safetensors:off /l/b.safetensors:on] map[/l/b.safetensors:0.6]" {
+		t.Errorf("%+v", l)
+	}
+	// A copy as a new preset has them like that too.
+	must(t, c.act("/settings/preset/new", url.Values{"copy": {"default"}, "name": {"bold"}, "lora": all, "scale": none, "lonset": {"1"}, "lon": {all[1]}}), 204)
+	s.cfg().Web.Listen = "" // filled in by the save: it names the cookie
+	if g := s.cfg().Presets["bold"].LoRAs; !g[0].Optional || g[1].Optional || g[1].Note != "trigger: bbb" || !g[2].Optional {
+		t.Errorf("%+v", g)
+	}
+
+	// Made again: the image's are ticked, the others of its preset are there to add.
+	img := imgs[1]
+	must(t, c.get("/dlg/image/"+itoa(img.ID)+"/redraw?pick=lora"), 200, `name="ron" value="0" autocomplete`, `name="ron" value="1" checked`, `name="ron" value="2" checked`, `name="rscale" value="0.6"`)
+	again := func(code int, scales []string, on ...string) {
+		t.Helper()
+		must(t, c.act("/images/"+itoa(img.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "rlora": all, "rscale": scales, "ronset": {"1"}, "ron": on}), code)
+	}
+	as := []string{"1", "0.6", "0.7"}
+	again(400, as, "1", "2") // the same picture
+	again(204, as, "0", "1", "2")
+	if got := sent(); got != "[/l/a /l/b /l/c] [1 0.6 0.7]" {
+		t.Error(got)
+	}
+	again(204, []string{"bad", "0.6", ""}, "1")
+	if got := sent(); got != "[/l/b] [0.6]" {
+		t.Error(got)
+	}
+	again(204, as)
+	if got := sent(); got != "[] []" {
+		t.Error(got)
+	}
+	if s.cfg().Presets["default"].LoRAs[0].Optional || s.cfg().Presets["default"].LoRAs[1].Scale != 0.5 {
+		t.Error("the preset itself changed")
 	}
 }

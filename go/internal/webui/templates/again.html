@@ -33,8 +33,8 @@
 {{.Image.NegativePrompt}}</textarea></label>
     {{/* The LoRAs of each model, those of the one chosen on. */}}
     {{range $i, $m := .Models}}<fieldset class="plain rloras" data-for="{{.Name}}"{{if $i}} hidden disabled{{end}}>
-      {{- if .LoRAs}}<span>LoRAs</span>{{range $j, $l := .LoRAs}}<label title="{{.Path}}"><input type="hidden" name="rlora" value="{{.Path}}">{{base .Path}}
-        <input name="rscale" value="{{.Scale}}" size="5" inputmode="decimal" autocomplete="off" aria-label="Strength of {{base .Path}}"{{if and (eq $d.Pick "lora") (not $i) (not $j)}} autofocus{{end}}></label>{{end}}
+      {{- if .LoRAs}}<span>LoRAs</span><input type="hidden" name="ronset" value="1">{{range $j, $l := .LoRAs}}<div class="rlr"><label class="chk" title="{{.Path}}"><input type="checkbox" name="ron" value="{{$j}}"{{if not .Optional}} checked{{end}} autocomplete="off"> {{base .Path}}</label>
+        <input type="hidden" name="rlora" value="{{.Path}}"><input name="rscale" value="{{.Scale}}" size="5" inputmode="decimal" autocomplete="off" aria-label="Strength of {{base .Path}}"{{if and (eq $d.Pick "lora") (not $i) (not $j)}} autofocus{{end}}>{{with .Note}}<span class="loranote">{{.}}</span>{{end}}</div>{{end}}
         <span class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1"{{if and (eq $d.Pick "lora") (not $i)}} checked{{end}}> Change LoRA strengths by up to ±</label>
           <input name="lspread" value="0.4" size="5" inputmode="decimal" autocomplete="off" aria-label="Biggest change of a strength"> <span class="hint">0.1: another smile. 0.4: another person, similar pose.</span></span>
       {{- else}}<span class="hint">No LoRAs.</span>{{end}}</fieldset>{{end}}

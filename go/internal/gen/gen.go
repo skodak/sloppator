@@ -176,7 +176,7 @@ func (j *Job) usePreset(name string, p config.Preset) {
 	r.Model, r.Steps, r.GuidanceScale, r.NegativePrompt = p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
 	img.PresetName, img.Model, img.Steps, img.GuidanceScale, img.NegativePrompt = name, p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
 	r.LoRAPaths, r.LoRAScales, img.LoRAs = nil, nil, nil
-	for _, l := range p.LoRAs {
+	for _, l := range p.Used() {
 		r.LoRAPaths = append(r.LoRAPaths, l.Path)
 		r.LoRAScales = append(r.LoRAScales, l.Scale)
 		img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})

@@ -7,21 +7,26 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/setup"
 )
 
-const maxLoRAs = 8
+const maxNote = 500 // characters
 
-type loraRow struct{ Path, Scale string }
+type loraRow struct {
+	Path, Scale, Note string
+	Optional          bool
+}
 
 // presetForm is a model preset as typed.
 type presetForm struct {
@@ -31,7 +36,8 @@ type presetForm struct {
 	Steps, Guidance, Negative string
 	Color                     string
 	LoRAs                     []loraRow
-	Suggest                   []loraOption // what the server names
+	Suggest                   []loraOption // for the fields of its LoRAs
+	Others                    []loraOption // those the server says are not for its model: not suggested
 	Default                   bool
 	Error                     string
 }
@@ -47,7 +53,7 @@ func formOf(p config.Preset) presetForm {
 		d.Guidance = num(*p.GuidanceScale)
 	}
 	for _, l := range p.LoRAs {
-		d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale)})
+		d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale), l.Note, l.Optional})
 	}
 	return d
 }
@@ -55,13 +61,16 @@ func formOf(p config.Preset) presetForm {
 func (d *presetForm) fill(c *config.Config, info mlx.Info, online bool) {
 	d.Models = modelOptions(info.Of(mlx.KindImage), d.Model, online)
 	d.Default = d.Old != "" && d.Old == c.DefaultName()
-	d.Suggest = loraOptions(info.LoRAs, d.Model)
+	d.Suggest, d.Others = loraOptions(c, info.LoRAs, d.Model, d.Old)
 }
 
-// loraOption is a LoRA the server names, as suggested for a field, with what it
-// tells about it.
+// loraOption is a LoRA the server names or another model preset has, as suggested for a
+// field, with what is known about it.
 type loraOption struct {
 	ID       string
+	In       string // the other model presets of this model that have it
+	Use      string // the strength it has there
+	Note     string // its note there, else the trigger words the server tells
 	Scale    string // recommended strength; "" = not said
 	Hint     string // its range and trigger words, in words
 	Fit      string // "yes", "no" or "" for not known
@@ -79,6 +88,7 @@ func optionOf(l mlx.LoRA, model string) loraOption {
 	}
 	if o.Triggers != "" {
 		hint = append(hint, "trigger words: "+o.Triggers)
+		o.Note = "Trigger words: " + o.Triggers
 	}
 	o.Hint = strings.Join(hint, "; ")
 	if model != "" {
@@ -91,18 +101,52 @@ func optionOf(l mlx.LoRA, model string) loraOption {
 	return o
 }
 
-// loraOptions are the LoRAs for the fields of a model preset: those that fit it
-// first, then those not known to, then the others; by name within each.
-func loraOptions(ls []mlx.LoRA, model string) []loraOption {
-	var out []loraOption
-	for _, fit := range []string{"yes", "", "no"} {
-		for _, l := range ls {
-			if o := optionOf(l, model); o.Fit == fit {
-				out = append(out, o)
+// loraOptions are the LoRAs to suggest in the model preset old: first those that other
+// presets of the same model have, so that a path is typed only once, then those the server
+// says fit it, then those it says nothing about; by name within each. The others do not fit.
+func loraOptions(c *config.Config, ls []mlx.LoRA, model, old string) (out, others []loraOption) {
+	mine := map[string]loraOption{}
+	for _, name := range usedBy(c, model) {
+		if name == old {
+			continue
+		}
+		for _, l := range c.Presets[name].LoRAs {
+			o, ok := mine[l.Path]
+			if !ok {
+				o = loraOption{ID: l.Path, In: name, Use: num(l.Scale)}
+			} else if !slices.Contains(strings.Split(o.In, ", "), name) {
+				o.In += ", " + name
 			}
+			if o.Note == "" {
+				o.Note = l.Note
+			}
+			mine[l.Path] = o
 		}
 	}
-	return out
+	var fit, open []loraOption
+	for _, l := range ls {
+		o := optionOf(l, model)
+		if m, ok := mine[l.ID]; ok {
+			o.In, o.Use = m.In, m.Use
+			if m.Note != "" {
+				o.Note = m.Note
+			}
+			mine[l.ID] = o
+			continue
+		}
+		switch o.Fit {
+		case "yes":
+			fit = append(fit, o)
+		case "no":
+			others = append(others, o)
+		default:
+			open = append(open, o)
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(mine)) {
+		out = append(out, mine[path])
+	}
+	return append(append(out, fit...), open...), others
 }
 
 // serverLoRA is a LoRA of the server's list on its page.
@@ -135,6 +179,9 @@ func (d *presetForm) advance(q url.Values) {
 		for j := range d.LoRAs {
 			if d.LoRAs[j].Path == path && i < len(q["scale"]) && strings.TrimSpace(q["scale"][i]) != "" {
 				d.LoRAs[j].Scale = q["scale"][i]
+			}
+			if d.LoRAs[j].Path == path && q.Has("lonset") {
+				d.LoRAs[j].Optional = !slices.Contains(q["lon"], path)
 			}
 		}
 	}
@@ -174,7 +221,7 @@ func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPr
 		if d.Name == "" {
 			d.Name = setup.Name(d.Copy+" copy", c.Presets)
 		}
-		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "lora", "scale"} {
+		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "lora", "scale", "lonset", "lon"} {
 			for _, v := range q[k] {
 				d.Carry = append(d.Carry, struct{ Key, Value string }{k, strings.TrimSpace(v)})
 			}
@@ -265,6 +312,16 @@ func (s *Server) handleLoRARow(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "lorarow", v)
 }
 
+// handleLoRANames suggests LoRAs for the model just chosen in the form of a preset.
+func (s *Server) handleLoRANames(w http.ResponseWriter, r *http.Request) {
+	v := s.baseView(r)
+	info, _, _ := s.lastInfo()
+	d := presetForm{Model: r.FormValue("model"), Old: r.FormValue("old")}
+	d.Suggest, d.Others = loraOptions(s.cfg(), info.LoRAs, d.Model, d.Old)
+	v.Set = &settingsView{Preset: d}
+	s.render(w, http.StatusOK, "setloranames", v)
+}
+
 // number reads a decimal typed with a point or a comma.
 func number(s string) (float64, error) {
 	f, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(s), ",", ".", 1), 64)
@@ -337,10 +394,17 @@ func (d presetForm) preset() (config.Preset, error) {
 				return p, fmt.Errorf("strength of the LoRA: %w", err)
 			}
 		}
-		p.LoRAs = append(p.LoRAs, config.LoRA{Path: path, Scale: scale})
+		note := strings.TrimSpace(l.Note)
+		if utf8.RuneCountInString(note) > maxNote {
+			return p, fmt.Errorf("the note of a LoRA can have at most %d characters", maxNote)
+		}
+		if slices.ContainsFunc(p.LoRAs, func(x config.LoRA) bool { return x.Path == path }) {
+			return p, fmt.Errorf("the LoRA %s is there twice", path)
+		}
+		p.LoRAs = append(p.LoRAs, config.LoRA{Path: path, Scale: scale, Optional: l.Optional, Note: note})
 	}
-	if len(p.LoRAs) > maxLoRAs {
-		return p, fmt.Errorf("at most %d LoRAs", maxLoRAs)
+	if len(p.Used()) > config.MaxLoRAs {
+		return p, fmt.Errorf("at most %d LoRAs can be on, make the others optional", config.MaxLoRAs)
 	}
 	return p, nil
 }
@@ -355,7 +419,11 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {
-			d.LoRAs = append(d.LoRAs, loraRow{p, scales[i]})
+			l := loraRow{Path: p, Scale: scales[i]}
+			if use, notes := r.PostForm["luse"], r.PostForm["note"]; i < len(use) && i < len(notes) {
+				l.Optional, l.Note = use[i] == "optional", notes[i]
+			}
+			d.LoRAs = append(d.LoRAs, l)
 		}
 	}
 	p, err := d.preset()

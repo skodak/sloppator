@@ -185,11 +185,15 @@
   {{if not .Unreadable}}<div class="btns whenchanged"><button class="go">Save changes</button></div>{{end}}
 </form>{{end}}
 
-{{/* Names the server gives LoRAs (mpd-llm), suggested in their fields; settings.js fills in
-     the strength and shows the hint of the one chosen. */}}
-{{define "setloranames"}}{{with .Set}}<datalist id="loranames"{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Preset.Suggest}}<option value="{{.ID}}"{{with .Scale}} data-scale="{{.}}"{{end}}{{with .Hint}} data-hint="{{.}}"{{end}}{{with .Fit}} data-fit="{{.}}"{{end}}>{{if eq .Fit "yes"}}fits this model{{else if eq .Fit "no"}}for other models{{end}}</option>{{end}}</datalist>{{end}}{{end}}
+{{/* The LoRAs suggested in their fields: those of other presets of the model and those the server
+     names (mpd-llm); settings.js fills in the strength and the note, and shows the hint of the one
+     chosen. #loraothers is only for that: they do not fit the model. */}}
+{{define "setloranames"}}{{with .Set}}<div id="loralists" hidden{{if .Parts}} hx-swap-oob="true"{{end}}>
+  <datalist id="loranames">{{range .Preset.Suggest}}{{template "loraoption" .}}{{end}}</datalist>
+  <datalist id="loraothers">{{range .Preset.Others}}{{template "loraoption" .}}{{end}}</datalist></div>{{end}}{{end}}
+{{define "loraoption"}}<option value="{{.ID}}"{{with .Use}} data-use="{{.}}"{{end}}{{with .Scale}} data-scale="{{.}}"{{end}}{{with .Note}} data-note="{{.}}"{{end}}{{with .Hint}} data-hint="{{.}}"{{end}}{{with .Fit}} data-fit="{{.}}"{{end}}>{{if .In}}in {{.In}}{{else if eq .Fit "yes"}}fits this model{{end}}</option>{{end}}
 
-{{define "setmodels"}}{{with .Set}}<select id="setmodels" name="model" required{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Preset.Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
+{{define "setmodels"}}{{with .Set}}<select id="setmodels" name="model" required hx-get="/dlg/preset/loranames" hx-trigger="change" hx-include="closest form" hx-target="#loralists" hx-swap="outerHTML"{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Preset.Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
 
 {{/* Save shows once something is changed, the other buttons until then (.changed, settings.js). */}}
 {{define "setpreset"}}{{with .Set.Preset}}
@@ -211,7 +215,9 @@
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
   </fieldset>
   <fieldset class="loras"><legend>LoRAs</legend>
-    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname).</p>
+    <p class="hint">A LoRA is a small add-on for a model: it teaches it one more thing, such as a style, a face or better hands. Each is made for one kind of model, so get those made for yours. The strength says how much of it you get, 1 is the full dose.</p>
+    <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname).
+      “On” is used for every image. “Optional” only waits in the settings of the next images, where any of them is switched on or off for a prompt.</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
     {{template "setloranames" $}}
     <div><button type="button" hx-get="/dlg/preset/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
@@ -245,7 +251,9 @@
 {{define "lorafields"}}<div class="lorarow">
   <input name="lora" value="{{.Path}}" list="loranames" autocomplete="off" spellcheck="false" aria-label="Full path or name of the LoRA" placeholder="/Users/you/loras/style.safetensors">
   <input name="scale" value="{{.Scale}}" size="4" inputmode="decimal" autocomplete="off" aria-label="Strength" title="Strength">
+  <select name="luse" autocomplete="off" aria-label="When it is used"><option value="on">On</option><option value="optional"{{if .Optional}} selected{{end}}>Optional</option></select>
   <button type="button" data-rowdel title="Remove this LoRA" aria-label="Remove this LoRA">×</button>
+  <input name="note" value="{{.Note}}" maxlength="500" autocomplete="off" aria-label="Note" placeholder="Note for yourself: trigger words, what it does">
   <small class="lorahint" hidden></small>
 </div>{{end}}
 
