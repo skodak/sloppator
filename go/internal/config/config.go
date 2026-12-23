@@ -176,8 +176,9 @@ func (s *Sizes) UnmarshalJSON(b []byte) error {
 }
 
 // DefaultSizes are what a stash begins with. The first one is where every new prompt
-// starts: small, so quick to try things.
-var DefaultSizes = Sizes{"512x512", "1024x1024", "1600x1200", "1200x1600", "1600x900"}
+// starts: small, so quick to try things. Squares, landscapes, portraits, small ones first:
+// those of "New prompt from this" in a chat (quickSizes in webui), and a wide one.
+var DefaultSizes = Sizes{"512x512", "1024x1024", "800x608", "1600x1200", "1600x900", "608x800", "1200x1600"}
 
 // KeepSizes writes DefaultSizes into a config without sizes, when its stash is opened.
 // From then on they are the user's: another list in a later version changes

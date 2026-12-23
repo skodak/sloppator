@@ -144,7 +144,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   seconds and Stop below, and is stored as the next message only when it is complete: stopped, it is gone. Any code block of an answer can be a prompt, whatever its label:
   "New prompt from this" under it (`mdCode`, `openNewFrom`) opens a panel over the right half of the window: the text, the
   four folders visited last (`mig.visited`, per browser) and then all of them as rows, the model presets as chips; no dropdown (the user finds those fiddly) and no
-  settings but the shape (portrait, landscape, square) and small or big (`quickSizes`, made of the list of sizes; kept per browser), only quick actions. The folder
+  settings but the shape (square, landscape, portrait) and small or big (`quickSizes`, made of the list of sizes; kept per browser), only quick actions. The folder
   visited last and its model preset are chosen already. "Generate now" makes the prompt and one image and stays in the chat; "Open prompt" goes there, to change things first. The text is exactly the prompt's first revision.
   The block then shows the prompts made from it (`chat_prompts`, `madeprompts`), each with its tile picture (starred, else newest), folder and state, kept up to date;
   a click on the picture shows it big, on the text opens the prompt. Deleting either side only takes the link. The instructions

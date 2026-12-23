@@ -7,7 +7,7 @@ import (
 
 // quickSize is a shape of images in two sizes, for "Generate now" of a chat.
 type quickSize struct {
-	Shape      string // portrait, landscape or square
+	Shape      string // square, landscape or portrait
 	Small, Big string // WxH
 }
 
@@ -17,17 +17,17 @@ type quickSize struct {
 func quickSizes(list []string) []quickSize {
 	type wh struct{ w, h int }
 	area := func(s wh) int { return s.w * s.h }
-	var small, big [3]wh // portrait, landscape, square
+	var small, big [3]wh // square, landscape, portrait
 	for _, s := range list {
 		var x wh
 		if n, _ := fmt.Sscanf(s, "%dx%d", &x.w, &x.h); n != 2 {
 			continue
 		}
-		i := 2
-		if x.w < x.h {
-			i = 0
-		} else if x.w > x.h {
+		i := 0
+		if x.w > x.h {
 			i = 1
+		} else if x.w < x.h {
+			i = 2
 		}
 		if area(x) > area(big[i]) {
 			big[i] = x
@@ -36,19 +36,19 @@ func quickSizes(list []string) []quickSize {
 			small[i] = x
 		}
 	}
-	for i := range 2 {
-		if o := 1 - i; big[i].w == 0 && big[o].w != 0 {
+	for i := 1; i <= 2; i++ {
+		if o := 3 - i; big[i].w == 0 && big[o].w != 0 {
 			big[i], small[i] = wh{big[o].h, big[o].w}, wh{small[o].h, small[o].w}
 		}
 	}
-	for i, x := range []wh{{768, 1024}, {1024, 768}, {1024, 1024}} {
+	for i, x := range []wh{{1024, 1024}, {1024, 768}, {768, 1024}} {
 		if big[i].w == 0 {
 			big[i], small[i] = x, x
 		}
 	}
 	half := func(n int) int { return max(256, (n/2+16)/32*32) } // the step of Qwen-Image
 	var out []quickSize
-	for i, name := range strings.Fields("portrait landscape square") {
+	for i, name := range strings.Fields("square landscape portrait") {
 		if area(small[i])*2 > area(big[i]) {
 			small[i] = wh{half(big[i].w), half(big[i].h)}
 		}
