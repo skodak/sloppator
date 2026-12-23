@@ -253,7 +253,9 @@ document.addEventListener('click', function (e) {
   if (selecting() || !wasShown || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   e.stopPropagation();
-  if (e.detail === 1) setBig(!big());
+  if (e.detail !== 1) return;
+  seeShown();
+  setBig(!big());
 }, true);
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');

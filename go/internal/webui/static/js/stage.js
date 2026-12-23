@@ -125,6 +125,13 @@ function setBig(on) {
   document.documentElement.classList.toggle('big', on);
   syncStripw();
   setZoom(1, 0, 0);
+  if (on) seeShown();
+}
+// An image that came to the stage only as the newest is still new. Who makes it big, or
+// clicks on it in the history, looks at it: then it is shown as by a click on another one.
+function seeShown() {
+  var dot = document.querySelector('#strip .thumb.on .dot');
+  if (dot) dot.closest('.thumb').click();
 }
 window.addEventListener('resize', function () {
   syncStripw();
