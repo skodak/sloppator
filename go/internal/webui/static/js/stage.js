@@ -68,7 +68,7 @@ function setHistw(px) {
     root.style.removeProperty('--histw');
     try { localStorage.removeItem('mig.histw'); } catch (_) {}
   } else {
-    var most = all - (root.classList.contains('nofold') ? 560 : 760); // as in the CSS
+    var most = all - 560 - document.querySelector('.left').offsetWidth; // as in the CSS; hidden it is 0
     var pct = Math.max(236, Math.min(most, px)) / all * 100;
     root.style.setProperty('--histw', pct.toFixed(2) + '%');
     try { localStorage.setItem('mig.histw', pct.toFixed(2)); } catch (_) {}

@@ -376,6 +376,8 @@ type folderRow struct {
 	Index    int // among its siblings
 	Selected bool
 	Unseen   int // in it and below
+	Own      int // in it alone
+	Kids     bool
 }
 
 // versionItem is one version in the film strip with its images.
@@ -653,6 +655,7 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 			at := len(out)
 			c := counts[f.ID]
 			out = append(out, folderRow{Folder: f, Depth: depth, Index: i, Selected: f.ID == selected})
+			out[at].Own, out[at].Kids = c.Unseen, len(kids[f.ID]) > 0
 			out[at].Unseen = c.Unseen + walk(f.ID, depth+1)
 			unseen += out[at].Unseen
 		}

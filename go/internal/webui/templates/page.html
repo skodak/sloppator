@@ -9,7 +9,8 @@
        same corner. Outside the regions, so that a refresh cannot take it
        away under a click. */}}
   <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
-  <div class="left">{{template "lefthead" .}}{{template "folders" .}}{{template "sidefoot" .}}</div>
+  <div class="left">{{template "lefthead" .}}{{template "folders" .}}{{template "sidefoot" .}}
+    <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the folders" tabindex="0" data-fsplit title="Drag to make the folders wider (double-click: default)"></div></div>
   <div class="mid">
     {{if .Set}}{{template "setlist" .}}
     {{else}}{{template "prompts" .}}

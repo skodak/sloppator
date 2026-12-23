@@ -27,7 +27,7 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 /* columns */
 /* The history is a quarter of the window, or the share its divider was dragged to
    (--histw, stage.js); the prompt has the rest, and never less than 360px. */
-.app{position:relative;display:grid;grid-template-columns:200px 200px minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 760px);grid-template-rows:minmax(0,1fr) auto;height:100%}
+.app{position:relative;display:grid;--fw:clamp(200px,var(--foldw,200px),max(200px,100% - 796px));grid-template-columns:var(--fw) 200px minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 560px - var(--fw));grid-template-rows:minmax(0,1fr) auto;height:100%}
 .app>:is(.left,.mid,main){grid-row:1/-1}.app>.strip{grid-area:1/-2/2/-1}.app>.sloppit{grid-area:2/-2/3/-1}
 .col{border-right:1px solid var(--sep);overflow:auto;background:var(--side)}
 .colhead{position:sticky;top:0;z-index:1;background:inherit;padding:10px 12px 6px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
@@ -60,6 +60,14 @@ body.login{display:grid;place-items:center;background:var(--side)}
 
 /* folders */
 .row .n{display:block;line-height:28px}
+/* The tree: a chevron before the folders with others inside, and its room before the rest. */
+.row[hidden]{display:none}
+.fold{flex:none;width:18px;height:22px;margin:0 -4px;padding:0;background:none;color:var(--ink2)}.fold:hover{background:var(--ctl)}
+.fold .ico{width:14px;height:14px;margin:auto;stroke-width:2.6}.fold[aria-expanded=true] .ico{rotate:90deg}
+.folders:has(.fold) .row:not(:has(.fold)) .n{margin-left:16px}
+.row.folded .own,.row:not(.folded) .total{display:none}
+.foldalls{flex:none;display:none;margin-right:-6px}.left:has(.fold) .foldalls{display:flex}
+.colhead .foldalls button{padding:3px 4px}.foldalls button:hover{background:var(--ctl)}.foldalls .ico{width:16px;height:16px;stroke-width:2.2}
 /* ⋮ menus: on a folder row shown on hover, focus and for the selected one. */
 .kebab{background:none;padding:0 7px;color:var(--ink2);font-size:15px;line-height:22px;flex:none}
 .kebab:hover,.kebab[aria-expanded=true]{background:var(--ctl)}
@@ -301,6 +309,7 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .hsplit::after{content:"";position:absolute;left:3px;top:calc(50% - 22px);width:4px;height:44px;border-radius:2px;background:var(--ink3)}
 .hsplit:hover::before,.hsplit.dragging::before,.hsplit:focus-visible::before,.hsplit:is(:hover,.dragging,:focus-visible)::after{background:var(--acc)}
 .hsplit:focus-visible{outline:none}
+.left>.hsplit{left:auto;right:-5px;z-index:2}
 /* While the image is dragged bigger or smaller (stage.js). */
 .sizing,.sizing *{cursor:ns-resize!important;user-select:none}
 /* Never so tall that the image gets less than 160px. */
@@ -484,9 +493,11 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* A frame and a shadow lift them off the green. */
 .newtile{border:2px solid var(--win);box-shadow:0 1px 4px rgb(0 0 0/.45)}
 .newtile:hover{border-color:var(--acc)}.newtile:hover img{filter:brightness(1.08)}
-.newend{display:grid;grid-template-columns:auto auto;align-content:end;justify-items:center;padding-left:4px}
-.newn{grid-column:1/-1;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;color:var(--ink)}
-.newend .chev{height:36px;padding:0 5px;background:none;color:var(--ink)}.newend .chev:hover{background:var(--hov)}
+.newend{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:48px;padding-left:4px}
+.allseen{display:none;margin-bottom:auto;padding:5px;background:none;color:var(--ink)}.allseen:hover{background:var(--hov)}.newopen .allseen{display:block}.newopen .newend .chev{margin-top:32px}
+.newn{font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;color:var(--ink)}
+/* The number and the chevron are one button. */
+.newend .chev{display:flex;flex-direction:column;align-items:center;min-width:48px;padding:0 5px 5px;background:none;color:var(--ink)}.newend .chev:hover{background:var(--hov)}
 .newopen .newtiles{flex-wrap:wrap;align-content:flex-start;height:auto;max-height:45vh;padding:2px;margin:-2px;overflow-y:auto;-webkit-mask:none;mask:none}
 
 /* the long strip: one width for all, nothing between the images */

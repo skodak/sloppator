@@ -5,9 +5,9 @@
     {{range .New}}<a class="newtile" href="{{.URL}}" data-new="{{.ID}}" draggable="false" title="{{with .Prompt}}{{.}}{{else}}(untitled){{end}}"><img src="/img/{{.UUID}}.thumb" alt="New image {{.ID}}" loading="lazy" draggable="false">{{template "slopdrip" .UUID}}</a>
     {{end}}
   </div>
-  <div class="newend"><b class="newn" title="{{.Unseen}} fresh drip{{if ne .Unseen 1}}s{{end}}: new images of all prompts. J: the next one, Shift+J: back">{{.Unseen}}</b>
-    <button type="button" class="chev" hx-post="/new/seen" hx-target="#toast" hx-swap="innerHTML" title="Mark all as seen" aria-label="Mark all as seen">{{template "ico-allseen"}}</button>
-    <button type="button" class="chev" data-newmore aria-expanded="false">{{template "ico-up"}}</button></div>{{end}}
+  <div class="newend">{{/* Only when expanded, far from the chevron: it empties the pit. */}}
+    <button type="button" class="allseen" hx-post="/new/seen" hx-target="#toast" hx-swap="innerHTML" title="Mark all as seen" aria-label="Mark all as seen">{{template "ico-allseen"}}</button>
+    <button type="button" class="chev" data-newmore aria-expanded="false"><b class="newn" title="{{.Unseen}} fresh drip{{if ne .Unseen 1}}s{{end}}: new images of all prompts. J: the next one, Shift+J: back">{{.Unseen}}</b>{{template "ico-up"}}</button></div>{{end}}
 </div>{{end}}
 
 {{/* On a new image; drawn from its name (slopdrip.go). */}}

@@ -1,9 +1,11 @@
 {{define "folders"}}<nav class="col folders" id="folders" hx-get="/col/folders" hx-trigger="mig:prompts from:body, mig:seen from:body" hx-swap="outerHTML">
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
+    {{if .Kids}}<button type="button" class="fold" data-fold aria-expanded="true" aria-label="What is in {{.Name}}">{{template "ico-fold"}}</button>{{end}}
     <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
     {{with .ConfigName.String}}<span class="tag" title="Model for everything inside">{{.}}</span>{{end}}
-    {{if .Unseen}}{{template "splash" .Unseen}}{{end}}
+    {{/* Folded, it also counts what is in it (folders.js). */}}
+    {{if .Own}}<span class="own">{{template "splash" .Own}}</span>{{end}}{{if and .Kids .Unseen}}<span class="total">{{template "splash" .Unseen}}</span>{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>
 {{template "foldermenu" .ID}}    </template></button>
   </div>{{else}}<p class="hint">No folders yet.</p>{{end}}
@@ -11,7 +13,8 @@
 
 {{/* Above the folders, outside their region: a refresh would take away what is being
      typed into the search field. The field asks for the whole page (search.go). */}}
-{{define "lefthead"}}<div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><a class="app-name" href="/?settings=about" hx-boost="true" draggable="false" title="About Sloppator">Sloppator</a></div>
+{{define "lefthead"}}<div class="colhead" data-drop="top" title="Drop a folder here to move it to the top level"><a class="app-name" href="/?settings=about" hx-boost="true" draggable="false" title="About Sloppator">Sloppator</a>
+  <span class="foldalls"><button type="button" data-foldall="1" title="Collapse all folders" aria-label="Collapse all folders">{{template "ico-foldall"}}</button><button type="button" data-foldall="0" title="Expand all folders" aria-label="Expand all folders">{{template "ico-unfoldall"}}</button></span></div>
 <div class="searchbar"><input id="searchq" type="search" name="search" value="{{.Sel.Search}}" placeholder="Search" autocomplete="off" spellcheck="false"
   aria-label="Search prompts, folders, collections and archives" title="Words of any revision, titles, names; an image file name goes to its image. / to come here"
   hx-get="/" hx-trigger="input changed delay:300ms, search" hx-target="body" hx-preserve="true"></div>{{end}}

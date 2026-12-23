@@ -335,6 +335,11 @@ and the slopglass, an hourglass of slime that sticks before it flows, counting d
 are some) stand above Chats and Settings in the folder column; the ads stand right above them.
 They open a page beside the folders, in place of all to their right (`?flagged`, `?queue`, `?chats`).
 
+- The tree of folders (`folders.js`): the chevron of a folder with others inside folds it, its name only opens it; ← and → fold too when the
+  keys are the column's. What is folded is kept per browser (`mig.folded`, by id). A folded folder counts the fresh drips of all in it, an open one
+  only its own, so that the splash is on the folder to go to. Opening a folder unfolds what it is in. The two icons at the top expand or
+  collapse all, also what the open folder is in: it is for going somewhere else. A drop on a folded one goes into it.
+  The divider at its right makes the column wider (`mig.foldw`), 200 px is the least and the default (double click); the middle gives the room.
 - The divider at the left of the history sets its width: a share of the window, kept per browser
   (`mig.histw`), so that it fits another monitor; a quarter by default (double click), and both sides
   keep a least width (the CSS of `.app`, `setHistw`). The slider in the heading sets the size of the
@@ -349,7 +354,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   wait, and a spinner on the one being made. With new images it opens at the oldest new one, as reruns of an
   older revision are not the newest images.
 - After a click (or Tab) on an item of the folders, the prompts or the list of Settings, arrow
-  up and down go through that column and left and right do nothing; after any other click,
+  up and down go through that column and left and right fold and unfold a folder, else do nothing; after any other click,
   also elsewhere in those columns, left and right go through the images and up and down
   to the image at the same place in the newer or older revision. An item opens
   when the keys rest on it, so that the new images of those passed stay new.
@@ -406,7 +411,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   image has the same one in the history and in the slop pit.
 - The slop pit (`#sloppit`, `webui/sloppit.go`, `sloppit.js`) is a row under the history with the new images of all prompts, oldest first, fading
   out before their number; nothing is there when nothing is new. A click shows one big and takes it out of the row, so that the next comes
-  under the pointer. Under the number are "Mark all as seen" (two ticks, Undo) and the chevron for more rows (kept per browser). J goes to the next new one in the order
+  under the pointer. The number, with a chevron under it, is the button for more rows (kept per browser). Only then, at the top and far from
+  it, against accidents, is "Mark all as seen" (an eye, Undo). J goes to the next new one in the order
   they were made, also in another prompt, and at the end to the oldest left; Shift+J goes back. Big stays big. It goes on from
   the image chosen last, not from the one that comes to the stage when that is deleted, so that none is passed over. A run of jumps is one
   step for the browser's Back; so that deletes do not break it, they replace the address instead of adding one.

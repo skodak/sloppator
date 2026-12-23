@@ -1,0 +1,110 @@
+// The tree of folders: folding, and the width of its column.
+
+// Folded folders (.folded on their rows) are kept per browser, by id; all others are open.
+// The server sends all rows, so folding needs no request, and is put back after each refresh.
+var folded = {}, foldPath = '';
+try { (localStorage.getItem('mig.folded') || '').split(',').forEach(function (id) { if (id) folded[id] = true; }); } catch (_) {}
+function foldRows() { return Array.prototype.slice.call(document.querySelectorAll('#folders .row')); }
+function canFold(row) { return !!row && !!row.querySelector('[data-fold]'); }
+// The folders above the open one, from the inside out.
+function foldParents() {
+  var rows = foldRows(), at = rows.find(function (r) { return r.classList.contains('on'); }), out = [];
+  while (at) {
+    var up = at.dataset.parent;
+    at = rows.find(function (r) { return r.dataset.id === up; });
+    if (at) out.push(at.dataset.id);
+  }
+  return out;
+}
+function syncFolded() {
+  var rows = foldRows(), shut = {};
+  if (!rows.length) return;
+  // Opening a folder, or moving the open one, unfolds what it is in; after that the user may
+  // fold it again.
+  var on = rows.find(function (r) { return r.classList.contains('on'); }), up = foldParents();
+  var path = on ? [on.dataset.id].concat(up).join() : '';
+  if (path && path !== foldPath && up.some(function (id) { return folded[id]; })) {
+    up.forEach(function (id) { delete folded[id]; });
+    keepFolded();
+  }
+  if (path) foldPath = path;
+  rows.forEach(function (r) { // parents come before what is in them
+    var id = r.dataset.id, b = r.querySelector('[data-fold]'), f = !!b && !!folded[id];
+    r.hidden = !!shut[r.dataset.parent];
+    if (f || r.hidden) shut[id] = true;
+    r.classList.toggle('folded', f);
+    if (!b) return;
+    b.setAttribute('aria-expanded', String(!f));
+    b.title = f ? 'Expand (→)' : 'Collapse (←)';
+  });
+}
+function keepFolded() {
+  var ids = foldRows().filter(canFold).map(function (r) { return r.dataset.id; }).filter(function (id) { return folded[id]; });
+  folded = {};
+  ids.forEach(function (id) { folded[id] = true; });
+  try { localStorage.setItem('mig.folded', ids.join()); } catch (_) {}
+}
+function setFolded(row, on) {
+  if (!canFold(row)) return;
+  if (on) folded[row.dataset.id] = true; else delete folded[row.dataset.id];
+  keepFolded();
+  syncFolded();
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-fold]'), all = e.target.closest('[data-foldall]');
+  if (b) setFolded(b.closest('.row'), b.getAttribute('aria-expanded') === 'true');
+  if (!all) return;
+  folded = {};
+  // All of them, also what the open one is in: who does this wants to go somewhere else.
+  if (all.dataset.foldall === '1') foldRows().filter(canFold).forEach(function (r) { folded[r.dataset.id] = true; });
+  keepFolded();
+  syncFolded();
+  showSelected();
+});
+['DOMContentLoaded', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncFolded); });
+// A name that is cut off shows whole when pointed at.
+document.addEventListener('mouseover', function (e) {
+  var n = e.target.closest && e.target.closest('#folders .n');
+  if (n) n.title = n.scrollWidth > n.clientWidth ? n.textContent : '';
+});
+
+// The divider at the right of the column (--foldw on <html>, kept per browser). The CSS of
+// .app keeps the least widths.
+function setFoldw(px) {
+  var root = document.documentElement, most = document.querySelector('.app').clientWidth - 796; // as in the CSS
+  px = px == null ? 200 : Math.round(Math.max(200, Math.min(most, px)));
+  if (px === 200) root.style.removeProperty('--foldw');
+  else root.style.setProperty('--foldw', px + 'px');
+  try { if (px === 200) localStorage.removeItem('mig.foldw'); else localStorage.setItem('mig.foldw', String(px)); } catch (_) {}
+  syncStripw();
+  widthChanged();
+}
+try { var foldw0 = +localStorage.getItem('mig.foldw'); if (foldw0) document.documentElement.style.setProperty('--foldw', foldw0 + 'px'); } catch (_) {}
+document.addEventListener('pointerdown', function (e) {
+  var sp = e.target.closest && e.target.closest('[data-fsplit]');
+  if (!sp || e.button !== 0) return;
+  e.preventDefault();
+  var off = document.querySelector('.left').offsetWidth - e.clientX, from = e.clientX, moved = false;
+  sp.classList.add('dragging');
+  sp.setPointerCapture(e.pointerId);
+  function move(ev) {
+    if (!moved && Math.abs(ev.clientX - from) < 3) return; // a click, or half of a double one
+    moved = true;
+    setFoldw(ev.clientX + off);
+  }
+  function up() {
+    sp.classList.remove('dragging');
+    sp.removeEventListener('pointermove', move);
+    sp.removeEventListener('pointerup', up);
+    sp.removeEventListener('pointercancel', up);
+  }
+  sp.addEventListener('pointermove', move);
+  sp.addEventListener('pointerup', up);
+  sp.addEventListener('pointercancel', up);
+});
+document.addEventListener('dblclick', function (e) { if (e.target.closest && e.target.closest('[data-fsplit]')) setFoldw(null); });
+document.addEventListener('keydown', function (e) {
+  if (!e.target.matches || !e.target.matches('[data-fsplit]') || e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  setFoldw(document.querySelector('.left').offsetWidth + (e.key === 'ArrowRight' ? 40 : -40));
+});

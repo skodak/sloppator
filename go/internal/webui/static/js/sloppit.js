@@ -123,7 +123,6 @@ function syncNew() {
   if (!b) return;
   b.setAttribute('aria-expanded', String(on));
   b.title = on ? 'One row' : 'Show more rows';
-  b.setAttribute('aria-label', b.title);
 }
 try { document.documentElement.classList.toggle('newopen', localStorage.getItem('mig.newopen') === '1'); } catch (_) {}
 document.addEventListener('click', function (e) {

@@ -53,7 +53,7 @@ function stepRevision(delta) {
 document.addEventListener('keydown', function (e) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   var t = e.target;
-  if (t.closest && t.closest('input, textarea, select, [contenteditable], [data-split], [data-hsplit]')) return;
+  if (t.closest && t.closest('input, textarea, select, [contenteditable], [data-split], [data-hsplit], [data-fsplit]')) return;
   var d = document.getElementById('dlg');
   if (d && d.open) return;
   var delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key], rev = { ArrowUp: -1, ArrowDown: 1 }[e.key];
@@ -90,10 +90,15 @@ document.addEventListener('keyup', function (e) { if (e.key === 'Tab') keyArea(e
 document.addEventListener('keydown', function (e) {
   if (!keyCol || !/^Arrow/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   if (big() || covered() || dialogOpen()) return;
-  if (e.target.closest('input, textarea, select, [contenteditable], [data-split], [data-hsplit]')) return;
-  // Left and right do not go through the images either: the keys are the column's.
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopImmediatePropagation(); return; }
-  var all = Array.prototype.slice.call(document.querySelectorAll(keyCol + ' :is(.row, .pitem, .setitem)'));
+  if (e.target.closest('input, textarea, select, [contenteditable], [data-split], [data-hsplit], [data-fsplit]')) return;
+  var all = Array.prototype.slice.call(document.querySelectorAll(keyCol + ' :is(.row, .pitem, .setitem)')).filter(function (n) { return !n.hidden; });
+  // Left and right fold and unfold a folder, and do not go through the images either: the
+  // keys are the column's.
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.stopImmediatePropagation();
+    if (keyCol === '.left') setFolded(all.find(function (n) { return n.classList.contains(keyTo ? 'keyat' : 'on'); }), e.key === 'ArrowLeft');
+    return;
+  }
   if (!all.length || !all[0].offsetWidth) return; // nothing there, or a hidden column
   e.preventDefault();
   e.stopImmediatePropagation();
