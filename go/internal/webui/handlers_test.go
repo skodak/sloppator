@@ -55,8 +55,8 @@ func TestBrowseAndEdit(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 
-	// Folders: dialog, create (bad name re-renders), nested create.
-	must(t, c.get("/dlg/folder?parent=0"), 200, "New folder", `name="name"`)
+	// Folders: the field, create (a bad name gives a message), nested create.
+	must(t, c.get("/"), 200, `id="newfolder"`)
 	must(t, c.act("/folders", url.Values{"name": {"bad/name"}, "parent": {"0"}}), 200, "no slash")
 	rec := c.act("/folders", url.Values{"name": {"Comic"}, "parent": {"0"}})
 	if rec.Code != 204 || !strings.HasPrefix(rec.Header().Get("HX-Redirect"), "/?folder=") {
@@ -73,8 +73,15 @@ func TestBrowseAndEdit(t *testing.T) {
 	comic := folder("Comic")
 	must(t, c.act("/folders", url.Values{"name": {"ch1"}, "parent": {itoa(comic.ID)}}), 204)
 	ch1 := folder("ch1")
-	must(t, c.get("/dlg/folder?parent="+itoa(ch1.ID)), 200, "  ch1")
-	// Rename + preset.
+	must(t, c.get("/?folder="+itoa(comic.ID)), 200, `data-addfolder="`+itoa(ch1.ID)+`"`)
+	// Rename + preset, in the side panel.
+	set := "/folders/" + itoa(ch1.ID) + "/settings"
+	must(t, c.get(set), 200, "Settings of folder ch1", `value="" checked`, "The default one (default)")
+	must(t, c.act("/folders", url.Values{"id": {itoa(comic.ID)}, "name": {"Comic"}, "preset": {"fast"}}), 204)
+	must(t, c.get(set), 200, "Same as folder Comic (fast)")
+	must(t, c.act("/folders", url.Values{"id": {itoa(comic.ID)}, "name": {"Comic"}, "preset": {""}}), 204)
+	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"a/b"}, "preset": {"fast"}}), 200, "of folder ch1", `value="a/b"`, "no slash", `value="fast" checked`)
+	must(t, c.get("/folders/999/settings"), 404)
 	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "preset": {"fast"}}), 204)
 	if f, _ := st.Folder(ch1.ID); f.Name != "Ch1" || f.PresetName.String != "fast" {
 		t.Errorf("folder update: %+v", f)
@@ -98,7 +105,7 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Errorf("stored %q", v.Text)
 	}
 	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
-	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<")
+	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<", "2 revisions</span>")
 	_ = body
 	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}}), 200, `value="Cat"`)
 	must(t, c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"default"}}), 200, `id="runcfg"`, `value="default" selected`)

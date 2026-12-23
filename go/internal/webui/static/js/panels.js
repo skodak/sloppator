@@ -188,8 +188,10 @@ document.addEventListener('htmx:afterSettle', function (e) {
   // The flagged images are from anywhere: begin with the folder visited last.
   var last = document.querySelector('#flagpage') && document.querySelector('#side [data-visited] [data-infolder]');
   if (last) setInFolder(last);
-  var a = document.querySelector('#side :checked') || document.querySelector('#side [autofocus]') || document.querySelector('#side .nfrow:enabled');
-  if (a) a.focus({ preventScroll: true });
+  var a = document.querySelector('#side .sidename') || document.querySelector('#side :checked') || document.querySelector('#side [autofocus]') || document.querySelector('#side .nfrow:not(:disabled)');
+  if (!a) return;
+  a.focus({ preventScroll: true });
+  a.scrollIntoView({ block: 'nearest' });
 });
 // The folder of a new collection or archive: its name is a button that shows the folders in the
 // place of the list, and a click on one goes back.
@@ -234,7 +236,7 @@ document.addEventListener('keydown', function (e) {
   var d = { ArrowUp: -1, ArrowDown: 1 }[e.key], row = e.target.closest('.nfrow');
   if (!d || !row) return;
   e.preventDefault();
-  var all = Array.prototype.slice.call(document.querySelectorAll('#side .nfrow:enabled')).filter(function (x) { return x.offsetParent; }), to = all[all.indexOf(row) + d];
+  var all = Array.prototype.slice.call(document.querySelectorAll('#side .nfrow:not(:disabled)')).filter(function (x) { return x.offsetParent; }), to = all[all.indexOf(row) + d];
   if (to) to.focus();
 }, true);
 document.addEventListener('htmx:historyRestore', closeSide);

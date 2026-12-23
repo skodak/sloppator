@@ -113,6 +113,8 @@ body.login{display:grid;place-items:center;background:var(--side)}
    added most, is a button; the others are rows. */
 .addfoot{flex:none;margin-top:auto;padding:8px 0;border-top:1px solid var(--sep)}
 .addfoot button{display:flex;align-items:center;gap:8px}.addfoot .ico{flex:none;width:16px;height:16px;stroke-width:2}
+.addfoot [hidden]{display:none}
+#newfolder:not([hidden]){display:grid}#newfolder{gap:6px;margin:0;padding:4px 14px 6px}#newfolder label{font-weight:600;overflow-wrap:anywhere}#newfolder .err{color:var(--err);font-size:12px}#newfolder .err:empty{display:none}#newfolder .btns{display:flex;justify-content:flex-end;gap:8px;margin:0}
 .addmain{width:calc(100% - 16px);margin:0 8px 6px;padding:7px 8px;background:var(--win);border:1px solid var(--sep);border-radius:8px;font-weight:600;text-align:left}
 .left>.addfoot{padding:6px 0}.left>.addfoot~.sidefoot{margin-top:0}
 .addmain:hover{border-color:var(--acc);filter:none}
@@ -204,14 +206,10 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .stile .cbar{cursor:inherit;padding:3px 8px}.stile .star{color:var(--warn)}
 .stile.in{cursor:default}.stile.in>img{opacity:.3}
 #collection.drop-into,#archive.drop-into{box-shadow:inset 0 0 0 3px var(--acc)}
-dialog:has(.srcdlg){width:min(560px,94vw)}
-.srctree{height:60vh;overflow:auto;padding:3px}
-.srctree details details{margin-left:18px}.srctree summary{padding:4px 0;font-weight:600;cursor:pointer}
-.srcrow{display:flex;gap:10px;align-items:center;margin-left:18px;padding:4px 8px;border-radius:6px;color:var(--ink)}
-.srcrow:hover{background:var(--hov)}.srcrow.on{background:var(--sel)}
-.srcrow img{width:48px;height:48px;border-radius:4px;object-fit:cover;flex:none}
-.srccount{font-variant-numeric:tabular-nums;color:var(--ink2)}.srccount.all{color:var(--acc);font-weight:600}
-.srctext{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.srctree details details{margin-left:18px}.srctree summary{padding:10px 0 6px;font-weight:600;cursor:pointer}
+.sidemain .srcrow{align-items:center;padding:6px 14px 6px 8px;color:var(--ink)}.srcrow.on{background:var(--sel)}
+.srcrow img{width:48px;height:48px;border-radius:4px;object-fit:cover;flex:none}.srcrow .all{color:var(--acc);font-weight:600}
+.srctree .nfrow>.srctext{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .collthumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.collthumbs img{height:72px;border-radius:4px}
 
 /* drag and drop */
@@ -255,12 +253,12 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .ptile{position:relative}
 .tilemarks{position:absolute;top:4px;right:4px;display:flex;gap:4px}
 .ptile .badge{min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
-.tilemarks .editmark{position:static}
-.editmark,.thumb .basemark{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-style:normal;line-height:20px;text-align:center}
+/* The brush in the bottom left corner, as in the band of a tile (.cband). */
+.editmark,.thumb .basemark{position:absolute;bottom:0;left:0;padding:4px 6px;border-radius:0 6px 0 0;background:rgb(16 20 10/.72);color:#fff}.thumb .basemark{bottom:28px}
 .rev.start{cursor:default}.rev.start:hover{background:none}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
 .isbase{color:var(--acc);font-weight:500}
-.editmark .ico,.thumb .basemark .ico{width:14px;height:14px;margin:3px;stroke-width:2.2}.isbase .ico{display:inline-block;width:15px;height:15px;vertical-align:-2px}
+.editmark .ico,.thumb .basemark .ico,.cband .ico{display:block;flex:none;width:16px;height:16px;stroke-width:2.1}.isbase .ico{display:inline-block;width:15px;height:15px;vertical-align:-2px}
 /* Big: over everything but the history. */
 .big :is(.left,.mid,main,.foldbtn){visibility:hidden}
 .big .stage{visibility:visible;position:fixed;inset:0 var(--stripw,236px) 0 0;z-index:3;background:var(--win)}
@@ -425,7 +423,7 @@ del{background:var(--del);border-radius:3px}
 .selecting #strip .thumb.picked::after{background:var(--err)}
 .selecting #strip .thumb.picked{outline:3px solid var(--err);outline-offset:1px}
 .selecting #strip .thumb.picked.on{box-shadow:0 0 0 6px var(--acc);overflow:visible}
-.selecting .vdel,.selecting #strip .thumb .slopdrip{display:none}.selecting #strip .thumb .basemark{top:34px}
+.selecting .vdel,.selecting #strip .thumb .slopdrip{display:none}
 html:not(.selecting) .strip .thumb.on{cursor:zoom-in}html.big:not(.selecting) .strip .thumb.on{cursor:zoom-out}
 .bigthumbs .thumb{background:var(--ctl)}
 .bigthumbs .thumb img{object-fit:contain}
@@ -803,7 +801,7 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .mseed:hover,.mseed[aria-expanded=true]{background:var(--sel);color:var(--ink)}
 .mseed::after{content:"";position:absolute;right:6px;top:12px;width:7px;height:7px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg)}
 .mseed[aria-expanded=true]::after{top:8px;transform:rotate(225deg)}
-.thumb:has(.mseed) .star{bottom:30px}
+.thumb:has(.mseed) .star{bottom:30px}.thumb:has(.basemark) .star{left:33px}
 .mstrip,.mdot,.swatch:not(.none){background:var(--mc)}
 .mpill{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--mc) 28%,transparent)}
 .mc-purple{--mc:light-dark(#8a4fd6,#d2a8ff)}.mc-pink{--mc:light-dark(#d4458a,#ff9bce)}
@@ -895,6 +893,8 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .sidemain{flex:1;min-height:0;overflow:auto;padding:6px 24px 18px}.sidemain h3{margin:20px 0 10px;font-size:12px;font-weight:600;color:var(--ink2)}.sidemain p{line-height:1.5;color:var(--ink2)}
 /* What it acts on stays in view beside it. */
 .app:has(#flagpage):has(~#side:not(:empty)) #flagpage{margin-right:50vw}
+.app:has(#collection):not(:has(#source)):has(~#side:not(:empty)) :is(#collhead,.cpanes){margin-right:50vw}
+.app:has(#collection):not(:has(#source)):has(~#side:not(:empty)) .chead{flex-wrap:wrap}.app:has(#collection):not(:has(#source)):has(~#side:not(:empty)) .chead .hint{display:none}
 .app:has(#flagpage):has(~#side:not(:empty)) #flagged{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .nftext{flex:none;max-height:40%;overflow:auto;margin:14px 18px 0;padding:12px 14px;border-radius:8px;background:var(--slop);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .nffolders{flex:1;min-height:0;overflow:auto;padding:0 18px 18px}
@@ -903,6 +903,7 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .nfrow{display:block;width:100%;padding-top:8px;padding-bottom:8px;border-radius:0;background:none;text-align:left;font-size:14px}.nfrow+.nfrow{border-top:1px solid var(--sep)}
 .nfrow:has(>span){display:flex;gap:12px;align-items:baseline}.nfrow>span{flex:1;min-width:0;overflow-wrap:anywhere}.nfrow small{color:var(--ink3);font-weight:400}.nfrow .count{font-variant-numeric:tabular-nums}
 .sidemain .nfrow{padding-right:14px}.sidebody .sidemain{display:block}.sidebody h2{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.sidename{width:100%;padding:10px 12px;font-size:15px}.sidemain p.err{margin:8px 0 0;color:var(--err)}
 .sidebody .addnew{flex:none;gap:8px}.addwhere{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.addwhere label{font-weight:600;color:var(--ink2)}.addwhere button{padding:5px 12px;font-weight:600}.addwhere button::after{content:"";display:inline-block;margin:0 0 3px 8px;border:solid;border-width:0 1.5px 1.5px 0;padding:2.5px;rotate:45deg}.addwhere [aria-expanded=true]::after{margin-bottom:-1px;rotate:225deg}.sidemain>[hidden]{display:none}.addnew .btns input{flex:1;min-width:0;padding:10px 12px;font-size:15px}
 .nfrow.d0{padding-left:14px}.nfrow.d1{padding-left:34px}.nfrow.d2{padding-left:54px}.nfrow.d3{padding-left:74px}.nfrow.d4{padding-left:94px}.nfrow:is(.d5,.d6,.d7,.d8){padding-left:114px}
 .nfrow:hover{background:var(--hov);filter:none}

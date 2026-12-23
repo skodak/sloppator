@@ -21,7 +21,15 @@
 
 {{/* Under the folders. Outside their region, so that a refresh cannot take a
      button away under a click. */}}
-{{define "sidefoot"}}<div class="addfoot"><button type="button" class="siderow" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">{{template "ico-plus"}} Add folder</button></div>
+{{define "sidefoot"}}<div class="addfoot"><button type="button" class="siderow" data-addfolder="0">{{template "ico-plus"}} Add folder</button>
+  {{/* In its place, also for a folder in another one (folders.js). */}}
+  <form id="newfolder" hx-post="/folders" hx-target="#newfoldererr" hx-swap="innerHTML" hidden>
+    <input type="hidden" name="parent" value="0">
+    <label for="newfoldername">New folder<span data-newin></span></label>
+    <input id="newfoldername" name="name" required maxlength="64" autocomplete="off">
+    <div id="newfoldererr" class="err" role="alert"></div>
+    <div class="btns"><button type="button" data-newcancel>Cancel</button><button class="go">Add</button></div>
+  </form></div>
 {{/* Filled by queue.js while the queue works, over it; outside its region, which
      is redrawn with every step. */}}
 <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><a href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Sloppator on GitHub"><span></span></a><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
@@ -38,12 +46,34 @@
 {{define "foldermenu"}}
       <button type="button" role="menuitem" hx-post="/prompts" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add prompt</button>
       <button type="button" role="menuitem" hx-post="/collections" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add collection</button>
-      <button type="button" role="menuitem" hx-get="/dlg/folder?parent={{.}}" hx-target="#dlgbody" hx-swap="innerHTML">Add folder…</button>
+      <button type="button" role="menuitem" data-addfolder="{{.}}">Add folder…</button>
       <hr>
 {{template "folderedit" .}}{{end}}
 
 {{define "folderedit"}}
-      <button type="button" role="menuitem" hx-get="/dlg/folder?id={{.}}" hx-target="#dlgbody" hx-swap="innerHTML">Settings…</button>
+      <button type="button" role="menuitem" hx-get="/folders/{{.}}/settings" hx-target="#side" hx-swap="innerHTML">Settings…</button>
       <hr>
       <button type="button" role="menuitem" class="bad" hx-get="/dlg/folder/{{.}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete folder…</button>
 {{end}}
+
+{{/* In the side panel (#side in page.html). */}}
+{{define "folderpanel"}}{{with .Dialog}}<div class="sidebody">
+  <div class="diffhead"><h2>Settings of folder {{.Title}}</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <form hx-post="/folders" hx-target="#side" hx-swap="innerHTML">
+    <input type="hidden" name="id" value="{{.ID}}">
+    <div class="sidemain">
+      <h3><label for="fname">Name</label></h3>
+      <input id="fname" class="sidename" name="name" value="{{.Name}}" required maxlength="64" autofocus autocomplete="off">
+      {{with .Error}}<p class="err">{{.}}</p>{{end}}
+      <h3 id="fpreset">Model preset for everything inside</h3>
+      <div class="nfmodels" role="radiogroup" aria-labelledby="fpreset">
+        <label><input type="radio" name="preset" value=""{{if not .Preset}} checked{{end}} autocomplete="off">{{with .From}}Same as folder {{.}}{{else}}The default one{{end}} ({{.Inherited}})</label>
+        {{range $.Presets}}<label><input type="radio" name="preset" value="{{.}}"{{if eq . $.Dialog.Preset}} checked{{end}} autocomplete="off">{{.}}</label>{{end}}</div>
+      <p>Folders and prompts inside that have a model preset of their own keep it.</p>
+    </div>
+    <div class="nfgo"><div class="btns"><button class="go">Save</button></div></div>
+  </form>
+</div>{{end}}{{end}}
+
+{{define "newfoldererr"}}{{.Dialog}}{{end}}

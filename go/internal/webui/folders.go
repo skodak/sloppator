@@ -8,72 +8,80 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-type folderDialog struct {
-	Folder   store.Folder // ID 0: a new one
-	ParentID int64
-	Parents  []folderRow
-	Error    string
+// folderPanel is the settings of a folder, in the side panel.
+type folderPanel struct {
+	ID           int64
+	Title        string // its name as saved
+	Name, Preset string // the fields
+	Inherited    string // the model preset without one of its own
+	From         string // the folder that has it, "" for the default one
+	Error        string
 }
 
-// handleFolderDialog renders the new-folder (?parent=) or edit-folder (?id=)
-// dialog.
-func (s *Server) handleFolderDialog(w http.ResponseWriter, r *http.Request) {
-	v := s.baseView(r)
-	d := folderDialog{}
-	q := r.URL.Query()
-	if id, _ := strconv.ParseInt(q.Get("id"), 10, 64); id > 0 {
-		f, err := s.st.Folder(id)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		d.Folder, d.ParentID = f, f.ParentID.Int64
-	} else {
-		d.ParentID, _ = strconv.ParseInt(q.Get("parent"), 10, 64)
-		all, err := s.st.AllFolders()
-		if err != nil {
-			serverError(w, err)
-			return
-		}
-		d.Parents = flattenFolders(all, nil, d.ParentID)
-	}
-	v.Dialog = d
-	s.render(w, http.StatusOK, "folderdialog", v)
-}
-
-// handleFolderSave creates (no id) or updates a folder from the dialog. A
-// rejected name re-renders the dialog with the message.
-func (s *Server) handleFolderSave(w http.ResponseWriter, r *http.Request) {
-	id := formID(r, "id")
-	name := strings.TrimSpace(r.PostFormValue("name"))
-	var err error
-	var f store.Folder
-	if id == 0 {
-		f, err = s.st.CreateFolder(formID(r, "parent"), name)
-	} else {
-		err = s.st.UpdateFolder(id, name, r.PostFormValue("preset"))
-		f.ID = id
-	}
-	if err != nil {
-		v := s.baseView(r)
-		d := folderDialog{Folder: store.Folder{ID: id, Name: name}, ParentID: formID(r, "parent"), Error: capitalize(err.Error()) + "."}
-		if id == 0 {
-			all, _ := s.st.AllFolders()
-			d.Parents = flattenFolders(all, nil, d.ParentID)
-		} else if old, err := s.st.Folder(id); err == nil {
-			d.Folder.PresetName = old.PresetName
-		}
-		v.Dialog = d
-		s.render(w, http.StatusOK, "folderdialog", v)
+func (s *Server) handleFolderPanel(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
 		return
 	}
-	s.settle()
+	f, err := s.st.Folder(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.folderSettings(w, r, folderPanel{ID: id, Name: f.Name, Preset: f.PresetName.String})
+}
+
+func (s *Server) folderSettings(w http.ResponseWriter, r *http.Request, d folderPanel) {
+	all, err := s.st.AllFolders()
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	byID := map[int64]store.Folder{}
+	for _, f := range all {
+		byID[f.ID] = f
+	}
+	f, ok := byID[d.ID]
+	if !ok {
+		fail(w, store.ErrNotFound)
+		return
+	}
+	d.Title = f.Name
+	for f, ok = byID[f.ParentID.Int64]; ok && d.Inherited == ""; f, ok = byID[f.ParentID.Int64] {
+		d.Inherited, d.From = f.PresetName.String, f.Name
+	}
+	if d.Inherited == "" {
+		d.Inherited, d.From = s.cfg().DefaultName(), ""
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "folderpanel", v)
+}
+
+// handleFolderSave creates (no id) or updates a folder. A rejected name shows a
+// message in its form.
+func (s *Server) handleFolderSave(w http.ResponseWriter, r *http.Request) {
+	id, name := formID(r, "id"), strings.TrimSpace(r.PostFormValue("name"))
 	if id == 0 {
+		f, err := s.st.CreateFolder(formID(r, "parent"), name)
+		if err != nil {
+			v := s.baseView(r)
+			v.Dialog = capitalize(err.Error()) + "."
+			s.render(w, http.StatusOK, "newfoldererr", v)
+			return
+		}
+		s.settle()
 		navigate(w, sel{Folder: f.ID})
 		return
 	}
+	preset := r.PostFormValue("preset")
+	if err := s.st.UpdateFolder(id, name, preset); err != nil {
+		s.folderSettings(w, r, folderPanel{ID: id, Name: name, Preset: preset, Error: capitalize(err.Error()) + "."})
+		return
+	}
+	s.settle()
 	trigger(w, "mig:dlgclose", nil)
-	w.Header().Set("HX-Reswap", "none")
 	w.WriteHeader(http.StatusNoContent)
 }
 

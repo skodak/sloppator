@@ -79,7 +79,7 @@ func TestEditAnImage(t *testing.T) {
 	if start.Size != "2048x512" {
 		t.Errorf("stored at %s", start.Size)
 	}
-	body = must(t, c.get("/"+q), 200, "Start image", "my photo.png", `data-go="Request edit"`, "No text yet", "Like the image", "Edits start here", `class="basemark"`)
+	body = must(t, c.get("/"+q), 200, "Start image", "my photo.png", `data-go="Request edit"`, "No text yet", "Like the image", "Edits start here", `class="basemark"`, "0 edits</span>")
 	for _, no := range []string{`class="vdel"`, `class="del"`, `id="grev"`, "/redraw", "rev0", "describe", "seed 0"} {
 		if strings.Contains(body, no) {
 			t.Errorf("the page has %q", no)

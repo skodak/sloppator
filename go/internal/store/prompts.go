@@ -47,8 +47,10 @@ type Revision struct {
 type PromptSummary struct {
 	Prompt
 	Latest Revision
-	Images int
-	Unseen int
+	// Revisions counts those with a text: not the start image of an edit.
+	Revisions int
+	Images    int
+	Unseen    int
 	// FirstNew is the oldest new image (0 = none): where a click on the prompt goes.
 	FirstNew int64
 	// Thumb is the starred image, else the newest image ("" = none).
@@ -169,6 +171,7 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
+			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id AND r.number > 0),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
 			ifnull((SELECT min(id) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
@@ -190,7 +193,7 @@ func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
 		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base,
-			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
+			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Revisions, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}
 		v.PromptID = p.ID

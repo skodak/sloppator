@@ -17,12 +17,12 @@
 {{define "collhead"}}<div id="collhead" hx-get="/col/collhead" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML">{{if or .Pages .Source}}
   <div class="chead">{{if .Source}}<button type="button" class="go" data-endedit hx-get="/?folder={{.Sel.Folder}}&amp;collection={{.Sel.Collection}}" hx-target="body" hx-swap="innerHTML" hx-push-url="true">End editing</button>
     <span class="srclabel">Images from</span>
-    <button type="button" class="srcpick" hx-get="/dlg/collection/{{.Sel.Collection}}/source?from={{.Source.Prompt.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Choose another prompt…"><span class="srcname">{{.Source.Name}}</span> ▾</button>
+    <button type="button" class="srcpick" hx-get="/collections/{{.Sel.Collection}}/source?from={{.Source.Prompt.ID}}" hx-target="#side" hx-swap="innerHTML" title="Choose another prompt…"><span class="srcname">{{.Source.Name}}</span> ▾</button>
     {{with .Source.ToAdd}}<button type="button" hx-post="/collections/{{$.Sel.Collection}}/images/addall" hx-vals='{"from":"{{$.Source.Prompt.ID}}"}' hx-swap="none" hx-disabled-elt="this" title="Add the images not in the collection yet at its end, oldest first">Add all {{.}}</button>{{end}}
     <span class="hint">Drag them from the right into the collection.</span>
     {{else}}<button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
     <button type="button" class="go" data-scroll title="All images in one long strip; pull it with the mouse, Space goes on, + and - change the width, Esc ends">Scroll</button>
-    <button type="button" hx-get="/dlg/collection/{{.Collection.ID}}/source" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button>
+    <button type="button" hx-get="/collections/{{.Collection.ID}}/source" hx-target="#side" hx-swap="innerHTML">Add images…</button>
     <span class="hint">{{len .Pages}} image{{if ne (len .Pages) 1}}s{{end}}. Drag them into order; click one to read from there.</span>{{end}}<span class="sp"></span>
     <input type="range" class="tilesize" data-tiles="#collection .ctiles" data-size="tile" data-least="140" aria-label="Image size" title="Image size (+ and -)"></div>
 {{end}}</div>{{end}}
@@ -43,7 +43,7 @@
   </div>
 {{else if .Collection}}
   <div class="empty"><div>No images yet.<br>
-    <button type="button" class="go" hx-get="/dlg/collection/{{.Collection.ID}}/source" hx-target="#dlgbody" hx-swap="innerHTML">Add images…</button><br>
+    <button type="button" class="go" hx-get="/collections/{{.Collection.ID}}/source" hx-target="#side" hx-swap="innerHTML">Add images…</button><br>
     Or add them while you look at a prompt, with {{template "stackicon"}} under its image.</div></div>
 {{else}}<div class="empty">This collection is gone.</div>{{end}}
 </div>{{end}}
@@ -61,15 +61,14 @@
 {{else}}<div class="empty">This prompt is gone.</div>{{end}}
 </div>{{end}}
 
-{{define "sourcedialog"}}
-<div class="dlgform srcdlg">
-  <h2>Add images from which prompt?</h2>
-  <div class="srctree">{{range .Dialog}}{{template "sourcenode" .}}{{else}}<p class="hint">No prompt has images yet.</p>{{end}}</div>
-  <div class="btns"><span class="sp"></span><button type="button" data-dlgclose>Cancel</button></div>
-</div>
-{{end}}
+{{/* Which prompt? In the side panel, the collection stays in view beside it. A click shows its images there. */}}
+{{define "sourcepanel"}}<div class="sidebody">
+  <div class="diffhead"><h2>Add images from which prompt?</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <div class="sidemain srctree">{{range .Dialog}}{{template "sourcenode" .}}{{else}}<p>No prompt has images yet.</p>{{end}}</div>
+</div>{{end}}
 {{define "sourcenode"}}<details{{if .Open}} open{{end}}><summary>{{.Name}}</summary>
-  {{range .Prompts}}<a class="srcrow{{if .Selected}} on{{end}}" href="{{.URL}}" hx-boost="true"{{if .Selected}} autofocus{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="" loading="lazy">{{end}}<span class="srctext">{{label .PromptSummary}}</span><span class="srccount{{if eq .In .Images}} all{{end}}" title="{{.In}} of {{.Images}} images are in the collection">{{.In}}/{{.Images}}</span></a>{{end}}
+  {{if .Prompts}}<div class="nfcard">{{range .Prompts}}<a class="nfrow srcrow{{if .Selected}} on{{end}}" href="{{.URL}}" hx-boost="true"{{if .Selected}} autofocus{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="" loading="lazy">{{end}}<span class="srctext">{{label .PromptSummary}}</span><small class="count{{if eq .In .Images}} all{{end}}" title="{{.In}} of {{.Images}} images are in the collection">{{.In}} of {{.Images}}</small></a>{{end}}</div>{{end}}
   {{range .Kids}}{{template "sourcenode" .}}{{end}}
 </details>{{end}}
 

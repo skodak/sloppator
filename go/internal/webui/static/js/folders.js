@@ -125,3 +125,32 @@ document.addEventListener('keydown', function (e) {
   e.preventDefault();
   setFoldw(document.querySelector('.left').offsetWidth + (e.key === 'ArrowRight' ? 40 : -40));
 });
+
+// "Add folder" becomes a field in its place, outside the region of the folders, so that a refresh
+// does not take what is typed. The ⋮ menu of a folder opens the same field, for one inside it.
+function newFolder() { return document.getElementById('newfolder'); }
+function closeNewFolder() {
+  var f = newFolder(), had = f.contains(document.activeElement), b = f.parentNode.querySelector('[data-addfolder]');
+  f.hidden = true;
+  b.hidden = false;
+  f.reset();
+  document.getElementById('newfoldererr').textContent = '';
+  if (had) b.focus({ preventScroll: true });
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-addfolder]');
+  if (e.target.closest('[data-newcancel]')) closeNewFolder();
+  if (!b) return;
+  var f = newFolder(), id = b.dataset.addfolder, row = foldRows().find(function (r) { return r.dataset.id === id; });
+  f.elements.parent.value = id;
+  f.querySelector('[data-newin]').textContent = row ? ' in ' + row.querySelector('.n').textContent : '';
+  f.parentNode.querySelector('[data-addfolder]').hidden = true;
+  f.hidden = false;
+  setTimeout(function () { f.elements.name.focus(); }); // the menu gives the focus back first
+});
+// Nothing typed and gone elsewhere: the button is back.
+document.addEventListener('focusout', function (e) {
+  var f = e.target.closest && e.target.closest('#newfolder');
+  if (f && e.relatedTarget && !f.contains(e.relatedTarget) && !f.elements.name.value) closeNewFolder();
+});
+document.addEventListener('input', function (e) { if (e.target.id === 'newfoldername') document.getElementById('newfoldererr').textContent = ''; });

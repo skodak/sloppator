@@ -44,7 +44,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /img/{uuid}", s.handleImageFile)
 	p("GET /arc/{uuid}", s.handleArchiveFile)
 
-	p("GET /dlg/folder", s.handleFolderDialog)
+	p("GET /folders/{id}/settings", s.handleFolderPanel)
 	p("POST /folders", s.handleFolderSave)
 	p("POST /folders/{id}/move", s.handleFolderMove)
 	p("GET /dlg/folder/{id}/delete", s.handleFolderDeleteDialog)
@@ -108,7 +108,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /collections/{id}/images/cover", s.handleCollectionCover)
 	p("POST /collections/{id}/images/remove", s.handleCollectionImageRemove)
 	p("POST /collections/{id}/images/restore", s.handleCollectionImageRestore)
-	p("GET /dlg/collection/{id}/source", s.handleSourceDialog)
+	p("GET /collections/{id}/source", s.handleSourcePanel)
 	p("POST /collections/{id}/images/put", s.handleCollectionImagePut)
 	p("POST /collections/{id}/images/addall", s.handleCollectionAddAll)
 	p("GET /collect", s.handleCollectPanel)

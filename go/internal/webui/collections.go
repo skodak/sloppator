@@ -333,7 +333,7 @@ type sourceChoice struct {
 // openAll is up to how many prompts the whole tree starts open.
 const openAll = 30
 
-func (s *Server) handleSourceDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSourcePanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	c, err := s.st.Collection(id)
 	if err != nil {
@@ -347,7 +347,7 @@ func (s *Server) handleSourceDialog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Dialog = tree
-	s.render(w, http.StatusOK, "sourcedialog", v)
+	s.render(w, http.StatusOK, "sourcepanel", v)
 }
 
 func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error) {

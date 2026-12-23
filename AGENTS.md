@@ -389,8 +389,9 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - Every slider for the size of tiles is the same control (`.tilesize`, described in `tiles.js`): `data-` attributes
   name its grid, its remembered size and the smallest tile. It has one stop for each number of columns, as
   nothing between shows; + and - step it too. Use it for new grids.
-- The picture of a prompt in the list has a band while its images are in the queue: how many
-  wait, and a spinner on the one being made. With new images it opens at the oldest new one, as reruns of an
+- Every tile among the prompts has a band at the bottom of its picture that tells by icon and word what it is and how much is in it:
+  revisions, edits (a brush), images of a collection, items of an archive. While images of a prompt are in the queue, the band says how many
+  wait instead, with a spinner on the one being made. With new images it opens at the oldest new one, as reruns of an
   older revision are not the newest images.
 - After a click (or Tab) on an item of the folders, the prompts or the list of Settings, arrow
   up and down go through that column and left and right fold and unfold a folder, else do nothing; after any other click,
@@ -420,8 +421,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
   The page says in red that real people must have given their permission: keep it visible.
   It stands there alone for 4 seconds before the upload area comes, so that people stop to think.
-  "Edit this one next" under a result goes on from there; a brush marks that image in
-  the history, and edits among the prompts.
+  "Edit this one next" under a result goes on from there; a brush in the bottom left corner marks that image in
+  the history, as it does edits among the prompts.
 - Search: a field under "Sloppator" at the top of the folder column, outside the refreshed
   region and `hx-preserve`d, as it is typed into while the page is replaced. It asks for the whole
   page after a pause; the results are a page beside the folders (`?search=`, `webui/search.go`,
@@ -435,6 +436,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - "Add folder" and "Add image prompt" (a button, as it is used most) are at the bottom of their columns, however long the list
   above is; only the ad and the running image push "Add folder" up. "Edit image", "Add collection" and "Add archive" are muted rows under the latter, as "Add folder" is. What belongs to the whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
+  "Add folder" becomes a field in its place (`#newfolder`), also from that menu ("New folder in Comic"); outside the region of the folders, as it is typed into.
 - `--web` gives a new stash the folder "Experiments" (`store/example.go`) with one prompt to
   generate, a sloppator (a brushtail possum), and no more: who wants it gone deletes it without thinking. `/` opens the first prompt while the stash has no images, so a
   new user's first click can be Generate. Deleted, they stay deleted.
@@ -472,7 +474,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   slideshow, Esc comes back. "Add to collection" (`addto.go`, also "Copy to archive…" and "Move to folder…") is
   the side panel with a row for each, those changed last first: a click on one does it, and the first has the focus, so
   that Enter is enough. A new one goes into the folder of the prompt (of flagged images, which are from anywhere: the one visited last), unless another is chosen there. "Add images…" on its page splits it:
-  the images of one prompt, chosen from a tree, come to the right (`from` in the URL), to be
+  the images of one prompt, chosen from a tree in the side panel, come to the right (`from` in the URL), to be
   dragged to their place, or all at once ("Add all N": those not in it yet, at its end, oldest
   first). One tile size for both, each half scrolls by itself;
   "End editing" closes it. History is newest first, a collection reads forward.
@@ -577,9 +579,8 @@ collections, search, chats and a new look of the middle panel are done. Next:
 1. Panels over everything from the left edge to the history, instead of big dialogs; what needs the picture
    in view stays in the middle (writing, asking, settings of the next images). One at a time, closed by Esc, × or a click on an image.
    Done: the page of a revision (more actions there: generate it, a new prompt from it, delete), making an image again (redraw, generate), "Show changes". The side panel (`#side`, `panels.js`) over the right half, for what is
-   done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page, "Add to collection…", "Copy to archive…", "Move to folder…". The answers of Ask AI are on the full page of the text.
-   Next, in the side panel: the images for a collection, the settings of a folder;
-   in place: the name of an archive item, a new folder; pages of Settings: a new model preset, "Diagnostics…". What deletes, and log out, stay dialogs.
+   done with things that should stay in view, with chips and rows to click: "Regenerate…" of the Flagged page, "Add to collection…", "Copy to archive…", "Move to folder…", "Add images…" of a collection, the settings of a folder. The answers of Ask AI are on the full page of the text.
+   Next, in place: the name of an archive item; pages of Settings: a new model preset, "Diagnostics…". What deletes, and log out, stay dialogs.
    Then the settings of the next images (seeds, count and the rest) as a
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit

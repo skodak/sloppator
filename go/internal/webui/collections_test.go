@@ -73,11 +73,11 @@ func TestCollectionPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	none, _ := st.CreateEmptyPrompt(g.ID)
-	body = must(t, c.get("/dlg/collection/1/source"), 200, "<details open><summary>Comic</summary>", `class="srcrow on"`, "collection=1", "from="+itoa(p.ID), ">Hero</span>", ">3/4</span>")
+	body = must(t, c.get("/collections/1/source"), 200, "<details open><summary>Comic</summary>", `class="nfrow srcrow on"`, "collection=1", "from="+itoa(p.ID), ">Hero</span>", ">3 of 4</small>")
 	if strings.Contains(body, "from="+itoa(none.ID)+"&") || strings.Contains(body, "Story") {
 		t.Error("offers what has no images")
 	}
-	must(t, c.get("/dlg/collection/9/source"), 404)
+	must(t, c.get("/collections/9/source"), 404)
 	body = must(t, c.get("/?collection=1&from="+itoa(p.ID)), 200, `id="collection"`, `data-from="`+itoa(p.ID)+`"`, "End editing", `<span class="srcname">Hero</span>`, `data-kind="simage" data-id="`+itoa(img.ID)+`"`)
 	if strings.Count(body, "stile in") != 3 || strings.Count(body, `data-kind="simage"`) != 1 {
 		t.Error("does not mark the three it has")

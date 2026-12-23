@@ -1,25 +1,3 @@
-{{define "folderdialog"}}{{with .Dialog}}
-<form class="dlgform" hx-post="/folders" hx-target="#dlgbody" hx-swap="innerHTML">
-  <h2>{{if .Folder.ID}}Settings of folder {{.Folder.Name}}{{else}}New folder{{end}}</h2>
-  <input type="hidden" name="id" value="{{.Folder.ID}}">
-  {{if not .Folder.ID}}<label>Inside
-    <select name="parent"><option value="0">(top level)</option>
-      {{range .Parents}}<option value="{{.ID}}" class="d{{depth .Depth}}"{{if .Selected}} selected{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}</option>{{end}}
-    </select></label>{{else}}<input type="hidden" name="parent" value="{{.ParentID}}">{{end}}
-  <label>Name <input name="name" value="{{.Folder.Name}}" required maxlength="64" autofocus autocomplete="off"></label>
-  {{if .Folder.ID}}<label>Model for everything inside
-    <select name="preset"><option value="">(inherit)</option>
-      {{range $.Presets}}<option value="{{.}}"{{if eq . $.Dialog.Folder.PresetName.String}} selected{{end}}>{{.}}</option>{{end}}
-    </select></label>{{end}}
-  {{with .Error}}<p class="err">{{.}}</p>{{end}}
-  <div class="btns">
-    <span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    <button class="go">{{if .Folder.ID}}Save{{else}}Create{{end}}</button>
-  </div>
-</form>
-{{end}}{{end}}
-
 {{define "deletedialog"}}{{with .Dialog}}
 <form class="dlgform" hx-post="{{.Action}}" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>Delete {{.Kind}} {{.Name}}?</h2>
