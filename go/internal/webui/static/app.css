@@ -87,9 +87,15 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .left .colhead,.nofold .mid .colhead{padding-left:38px}
 .siderow{display:block;flex:none;width:calc(100% - 12px);margin:0 6px;padding:4px 8px;background:none;color:var(--ink2);text-align:left}
 .siderow:hover{background:var(--hov);color:var(--ink);filter:none}
-/* A line between a list and the buttons that add to it. */
-.left>.folders+.siderow,.mid>.prompts+.siderow{position:relative;margin-top:9px}
-.left>.folders+.siderow::before,.mid>.prompts+.siderow::before{content:"";position:absolute;left:-6px;right:-6px;top:-5px;border-top:1px solid var(--sep)}
+/* What can be added to a list: always at the bottom, however long the list is. The prompt,
+   added most, is a button; the others are rows. */
+.addfoot{flex:none;margin-top:auto;padding:8px 0;border-top:1px solid var(--sep)}
+.addfoot button{display:flex;align-items:center;gap:8px}.addfoot .ico{flex:none;width:16px;height:16px;stroke-width:2}
+.addmain{width:calc(100% - 16px);margin:0 8px 6px;padding:7px 8px;background:var(--win);border:1px solid var(--sep);border-radius:8px;font-weight:600;text-align:left}
+.left>.addfoot{padding:6px 0}.left>.addfoot~.sidefoot{margin-top:0}
+.addmain:hover{border-color:var(--acc);filter:none}
+.addfoot .addmain .ico{width:22px;height:22px;margin-left:-3px}
+.addmain circle{fill:var(--acc);stroke:var(--acc)}.addmain path{stroke:var(--onacc);stroke-width:2.4}
 a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
 .verlabel{display:block;padding:4px 14px;color:var(--ink3);font-size:11px}.verlabel:hover{color:var(--acc);text-decoration:underline}
@@ -469,7 +475,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 
 /* status indicator */
 .status{flex:none}.status .statusbtn{width:calc(100% - 12px);margin:2px 6px 4px}
-.qflags{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}.left .ad{margin:auto 8px 10px}.left .ad:not([hidden])+.sidefoot{margin-top:0}.mid>.siderow:last-of-type{margin-bottom:12px}
+.qflags{float:right;display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}.flagi{display:inline-block;width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 15V1.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M4.4 2h9l-2.4 3.6 2.4 3.6h-9z'/%3E%3C/svg%3E") center/contain no-repeat}.left .ad{margin:12px 8px 10px}
 .statusbtn{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:var(--win);border:1px solid var(--sep);padding:5px 8px}
 /* Two links: the running job opens where it shows, the slopglass the queue. */
 .statusbtn a{color:inherit;text-decoration:none}
@@ -478,10 +484,8 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* the ad under it: always as high as three lines, so that nothing jumps */
 .ad{position:relative;flex:none;height:68px;margin:5px 8px 8px;border-radius:6px;background:linear-gradient(120deg,var(--ad1),var(--ad2));color:var(--ad3);
   font-size:13px;font-weight:700;line-height:17px;text-align:center;text-wrap:balance}
-/* A line above it, and room for its label, which sticks out at the top: with many
-   folders it comes right under "+ Add folder". */
-.left>.siderow:has(+.ad:not([hidden])){position:relative;margin-bottom:21px}
-.left>.siderow:has(+.ad:not([hidden]))::after{content:"";position:absolute;left:-6px;right:-6px;bottom:-9px;border-top:1px solid var(--sep)}
+/* A line above it; its margin has room for its label, which sticks out at the top. */
+.left>.addfoot:has(+.ad:not([hidden])){border-bottom:1px solid var(--sep)}
 /* loud on purpose, the same in light and dark; text at least 4.5:1 on both ends */
 .ad{--ad1:#a80019;--ad2:#d42a00;--ad3:#fff}
 .ad.long{font-size:11px;line-height:14px}

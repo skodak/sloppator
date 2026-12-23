@@ -250,7 +250,7 @@ its seed, size and what is not its image model's own, so that Generate gives tha
 Not for edits. "rev7" in the line below the picture shows its text; "Copy to clipboard" there is for
 pasting it into this or a new prompt.
 
-**Making an image again.** A panel (`#again`, `redrawpanel` in `dialogs.html`) over everything but the history, as the page of a revision: the picture (small: the history has it too),
+**Making an image again.** A panel (`#again`, `redrawpanel` in `again.html`) over everything but the history, as the page of a revision: the picture (small: the history has it too),
 all its details and its text at the left, the settings at the right, in two halves, Redraw and Generate image. It stays open after its button, for the image it was opened from, so that the
 results come in beside it and the next try is one change away; Esc, × or a click on an image closes it. No jokes in it: it is for work.
 The new images belong to the image's revision, so they pile up beside it in the history, however old it is.
@@ -360,7 +360,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   depend on it. A name is asked only when a model is in use already; then its page
   opens. Save shows once something is changed, and leaving asks. The folder one came from
   opens with the prompt that was open in it.
-- "+ Edit image" opens a page that asks for the image: a file, or one of the 24 images and
+- "Edit image" opens a page that asks for the image: a file, or one of the 24 images and
   archive items looked at last (`viewed_at`, not part of `Stamp`). The brush beside an image skips it: a new edit with that image, last in the folder.
   Deleting an edit goes back to the image of the stash it was made from, if that is still there.
   The page says in red that real people must have given their permission: keep it visible.
@@ -377,8 +377,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   syntax. A click opens the newest image of that revision, or its text. The first search of a
   row is a new history entry, the next replace it. An image or archive file name (its uuid) goes
   there. `/` goes to the field, Esc goes back, arrows go into and through the results.
-- "+ Add folder" and "+ Add image prompt" stand under their lists. What belongs to the
-  whole stash (Settings, log out) is at the bottom of the folder column:
+- "Add folder" and "Add image prompt" (a button, as it is used most) are at the bottom of their columns, however long the list
+  above is; only the ad and the running image push "Add folder" up. "Edit image", "Add collection" and "Add archive" are muted rows under the latter, as "Add folder" is. What belongs to the whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
 - `--web` gives a new stash the folder "Experiments" (`store/example.go`): a
   prompt to generate, one with contradictions for the AI to fix, and an empty one

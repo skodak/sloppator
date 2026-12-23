@@ -43,7 +43,7 @@
     <select name="folder" required autofocus><option value="">Choose…</option>
       {{range .Folders}}<option value="{{.ID}}" class="d{{depth .Depth}}"{{if .Selected}} disabled{{end}}>{{range $i := .Depth}}  {{end}}{{.Name}}{{if .Selected}} (here now){{end}}</option>{{end}}
     </select></label>
-  {{else}}<p>There is no other folder yet. Add one with "+ Add folder" under the folders.</p>{{end}}
+  {{else}}<p>There is no other folder yet. Add one with "Add folder" under the folders.</p>{{end}}
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
     {{if gt (len .Folders) 1}}<button class="go">Move {{.Kind}}</button>{{end}}

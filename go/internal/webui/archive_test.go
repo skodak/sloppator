@@ -27,7 +27,7 @@ func TestArchivePages(t *testing.T) {
 	}
 	a := itoa(arcs[0].ID)
 	must(t, c.act("/archives/"+a, url.Values{"title": {"Kitchen"}}), 204)
-	must(t, c.get("/?folder="+itoa(f.ID)), 200, `data-kind="archive"`, "Kitchen", "0 items", "+ Add archive")
+	must(t, c.get("/?folder="+itoa(f.ID)), 200, `data-kind="archive"`, "Kitchen", "0 items", "Add archive")
 	must(t, c.get("/?folder="+itoa(f.ID)+"&archive="+a), 200, `data-upload="/archives/`+a+`/files" data-multi`, "No pictures yet")
 
 	// Uploads, one per request; not an image is refused.

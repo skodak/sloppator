@@ -56,20 +56,20 @@ revision, and an image's file name takes you straight to the image.
 
 ### Collections
 
-Got a hero, a villain and 400 pictures of both? "+ Add collection" makes a list of
+Got a hero, a villain and 400 pictures of both? "Add collection" makes a list of
 images from any prompts. Drag them into order, star the front page, press Read,
 and Space turns the pages. Or press Scroll, for one long strip.
 
 ### Archives
 
-Afraid you will delete the one good picture with its prompt? "+ Add archive" keeps copies
+Afraid you will delete the one good picture with its prompt? "Add archive" keeps copies
 of its own: drop your photos there, or copy images in. It forgets only what you tell it to.
 
 ### Editing
 
 One good picture in twenty, and it has three hands? Click the brush beside it,
 then "Remove the extra hand on the left. Keep everything else." Sometimes it takes the
-right hand. "+ Edit image" does the same with your own pictures.
+right hand. "Edit image" does the same with your own pictures.
 
 **Upload images of real people only with their permission!!!** Raccoons do not mind.
 
