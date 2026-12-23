@@ -47,7 +47,7 @@ function showImage(t) {
     var next = thumbs()[showAt() + show.dir];
     if (next) new Image().src = fullSrc(next);
     // Looked at: no longer new. Asking for the stage is what marks it.
-    var dot = t.querySelector('.dripsplash');
+    var dot = t.querySelector('.slopdrip');
     if (dot) { dot.remove(); fetch(t.getAttribute('hx-get'), { credentials: 'same-origin', headers: { 'HX-Request': 'true' } }).catch(function () {}); }
   };
   load.src = src;

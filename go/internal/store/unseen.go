@@ -71,7 +71,7 @@ func (s *Store) MarkAllSeen() ([]int64, error) {
 	return ids, rows.Err()
 }
 
-// MarkNew makes images new again; those deleted since are left out.
+// MarkNew makes images new again; those deleted or flagged since are left out.
 func (s *Store) MarkNew(ids []int64) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -79,7 +79,7 @@ func (s *Store) MarkNew(ids []int64) error {
 	}
 	defer tx.Rollback()
 	for _, id := range ids {
-		if _, err := tx.Exec(`UPDATE images SET seen = 0 WHERE id = ?`, id); err != nil {
+		if _, err := tx.Exec(`UPDATE images SET seen = 0 WHERE id = ? AND id NOT IN (SELECT image_id FROM flags)`, id); err != nil {
 			return err
 		}
 	}

@@ -84,6 +84,7 @@ func (s *Server) handleImageFlag(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.settle() // it is no longer new
 	s.hub.notify(event{Topic: evFlags})
 	if on {
 		w.Write([]byte("1"))
@@ -103,6 +104,7 @@ func (s *Server) handleFlagsSet(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.settle()
 	s.hub.notify(event{Topic: evFlags})
 	what := "flagged."
 	if !on {

@@ -2,16 +2,16 @@
      more when expanded. A click shows one big. */}}
 {{define "sloppit"}}<div id="sloppit" class="sloppit" role="region" aria-label="New images" hx-get="/col/sloppit" hx-trigger="mig:images from:body, mig:seen from:body" hx-swap="outerHTML"{{if not .New}} hidden{{end}}>
   {{if .New}}<div class="newtiles">
-    {{range .New}}<a class="newtile" href="{{.URL}}" data-new="{{.ID}}" draggable="false" title="{{with .Prompt}}{{.}}{{else}}(untitled){{end}}"><img src="/img/{{.UUID}}.thumb" alt="New image {{.ID}}" loading="lazy" draggable="false">{{template "dripsplash" .UUID}}</a>
+    {{range .New}}<a class="newtile" href="{{.URL}}" data-new="{{.ID}}" draggable="false" title="{{with .Prompt}}{{.}}{{else}}(untitled){{end}}"><img src="/img/{{.UUID}}.thumb" alt="New image {{.ID}}" loading="lazy" draggable="false">{{template "slopdrip" .UUID}}</a>
     {{end}}
   </div>
-  <div class="newend"><b class="newn" title="{{.Unseen}} new image{{if ne .Unseen 1}}s{{end}}. J: the next one, Shift+J: back">{{.Unseen}}</b>
+  <div class="newend"><b class="newn" title="{{.Unseen}} fresh drip{{if ne .Unseen 1}}s{{end}}: new images of all prompts. J: the next one, Shift+J: back">{{.Unseen}}</b>
     <button type="button" class="chev" hx-post="/new/seen" hx-target="#toast" hx-swap="innerHTML" title="Mark all as seen" aria-label="Mark all as seen">{{template "ico-allseen"}}</button>
     <button type="button" class="chev" data-newmore aria-expanded="false">{{template "ico-up"}}</button></div>{{end}}
 </div>{{end}}
 
-{{/* On a new image; drawn from its name (dripsplash.go). */}}
-{{define "dripsplash"}}<svg class="dripsplash" viewBox="0 0 32 32" role="img" aria-label="new"><path d="{{dripsplash .}}"/></svg>{{end}}
+{{/* On a new image; drawn from its name (slopdrip.go). */}}
+{{define "slopdrip"}}<svg class="slopdrip" viewBox="0 0 32 32" role="img" aria-label="new"><path d="{{slopdrip .}}"/></svg>{{end}}
 
-{{define "allseen"}}{{with .Dialog}}Marked {{.N}} image{{if ne .N 1}}s{{end}} as seen.
+{{define "allseen"}}{{with .Dialog}}Marked {{.N}} drip{{if ne .N 1}}s{{end}} as seen.
 <button type="button" hx-post="/new/restore" hx-vals='{"ids":"{{.IDs}}"}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{end}}

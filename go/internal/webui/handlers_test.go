@@ -139,7 +139,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.get("/col/prompts?folder="+itoa(ch1.ID)), 200, `title="New images">2<`, "2 img", "/img/"+img2.UUID+".thumb",
 		"&amp;prompt="+itoa(ps[0].ID)+"&amp;image="+itoa(img.ID)+`"`)
 	// The page shows the newest image: only that one is seen.
-	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="dripsplash"`) != 2 || strings.Count(body, `data-new="`) != 1 || !strings.Contains(body, "seed 78") {
+	if body := c.get("/" + q).Body.String(); strings.Count(body, `class="slopdrip"`) != 2 || strings.Count(body, `data-new="`) != 1 || !strings.Contains(body, "seed 78") {
 		t.Errorf("page: want one new image, in the history and in the row under it, and seed 78:\n%s", body)
 	}
 	if n, _ := st.UnseenTotal(); n != 1 {
@@ -147,7 +147,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	}
 	// Showing the other on the stage sees it too.
 	must(t, c.get("/col/stage"+q+"&image="+itoa(img.ID)), 200, "seed 77")
-	if body := c.get("/col/strip" + q).Body.String(); strings.Contains(body, `class="dripsplash"`) {
+	if body := c.get("/col/strip" + q).Body.String(); strings.Contains(body, `class="slopdrip"`) {
 		t.Error("still new after showing both")
 	}
 	if _, err := st.DeleteImage(img2.ID); err != nil {

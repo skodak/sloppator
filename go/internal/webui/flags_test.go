@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/skodak/sloppator/go/internal/config"
+
+	"github.com/skodak/sloppator/go/internal/store"
 )
 
 func TestFlagged(t *testing.T) {
@@ -137,4 +139,37 @@ func eqInts(a, b []int64) bool {
 		}
 	}
 	return true
+}
+
+// Who flags an image has looked at it.
+func TestFlagEndsNew(t *testing.T) {
+	s, st := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v, _ := newPrompt(st, f.ID, "one")
+	var ids []string
+	for range 3 {
+		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		if err := st.AddImage(img, pngBytes(t)); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, itoa(img.ID))
+	}
+	left := func(want int) {
+		t.Helper()
+		if n, _ := st.UnseenTotal(); n != want {
+			t.Errorf("%d new, want %d", n, want)
+		}
+	}
+	must(t, c.act("/images/"+ids[0]+"/flag", nil), 200, "1")
+	left(2)
+	must(t, c.act("/images/"+ids[0]+"/flag", nil), 200, "0")
+	left(2)
+	must(t, c.act("/flags/set", url.Values{"id": ids[1:2], "on": {"1"}}), 200)
+	left(1)
+	must(t, c.act("/flags/set", url.Values{"id": ids[2:], "on": {"0"}}), 200)
+	left(1)
+	must(t, c.act("/new/restore", url.Values{"ids": {ids[0] + "," + ids[1]}}), 200) // the second is flagged
+	left(2)
 }

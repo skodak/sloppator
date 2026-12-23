@@ -10,6 +10,7 @@ import (
 // for the Flagged page to act on all at once.
 
 // ToggleFlag flags an image, last in the list, or takes the flag away.
+// Who flags an image has looked at it: it is no longer new.
 func (s *Store) ToggleFlag(imageID int64) (flagged bool, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -25,6 +26,9 @@ func (s *Store) ToggleFlag(imageID int64) (flagged bool, err error) {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		if _, err := tx.Exec(`INSERT INTO flags (image_id, position) SELECT ?, ifnull(max(position), 0) + 1 FROM flags`, imageID); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(`UPDATE images SET seen = 1 WHERE id = ?`, imageID); err != nil {
 			return false, err
 		}
 		flagged = true
@@ -43,6 +47,9 @@ func (s *Store) SetFlags(ids []int64, on bool) error {
 		if on {
 			_, err = tx.Exec(`INSERT OR IGNORE INTO flags (image_id, position)
 				SELECT id, (SELECT ifnull(max(position), 0) + 1 FROM flags) FROM images WHERE id = ?`, id)
+			if err == nil {
+				_, err = tx.Exec(`UPDATE images SET seen = 1 WHERE id = ?`, id)
+			}
 		} else {
 			_, err = tx.Exec(`DELETE FROM flags WHERE image_id = ?`, id)
 		}

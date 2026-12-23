@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// dripSplash is the slop on a new image, an SVG path in a box of 32 by 32, drawn from the name
+// slopDrip is the slop on a new image, an SVG path in a box of 32 by 32, drawn from the name
 // of the image: each has its own, the same wherever and whenever it shows. Slop in the top
 // left corner, two to four drips from its lower edge, and drops beside and below them.
-func dripSplash(uuid string) string {
+func slopDrip(uuid string) string {
 	h := fnv.New64a()
 	h.Write([]byte(uuid))
 	r := rand.New(rand.NewPCG(h.Sum64(), 0))

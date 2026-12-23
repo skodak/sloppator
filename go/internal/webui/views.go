@@ -799,7 +799,7 @@ var funcs = template.FuncMap{
 		return t.Local().Format("2 Jan 15:04")
 	},
 	"trim":        strings.TrimSpace,
-	"dripsplash":  dripSplash,
+	"slopdrip":    slopDrip,
 	"undoMinutes": func() int { return int(undoTTL / time.Minute) },
 	"kb": func(n int64) string {
 		if n < 1<<20 {

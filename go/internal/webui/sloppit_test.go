@@ -43,7 +43,7 @@ func TestSlopPit(t *testing.T) {
 			t.Errorf("%s: %s, not %s", x.q, got, want)
 		}
 	}
-	body := must(t, c.get("/col/sloppit"), 200, `title="3 new images.`, "/img/"+a.UUID+".thumb")
+	body := must(t, c.get("/col/sloppit"), 200, `title="3 fresh drips:`, "/img/"+a.UUID+".thumb")
 	if strings.Index(body, a.UUID) > strings.Index(body, b.UUID) || strings.Index(body, b.UUID) > strings.Index(body, d.UUID) {
 		t.Error("not oldest first")
 	}
@@ -55,12 +55,12 @@ func TestSlopPit(t *testing.T) {
 		t.Errorf("after a deleted one: %s", u)
 	}
 	ids := itoa(b.ID) + "," + itoa(d.ID)
-	must(t, c.act("/new/seen", nil), 200, "Marked 2 images as seen.", ids)
+	must(t, c.act("/new/seen", nil), 200, "Marked 2 drips as seen.", ids)
 	if r := c.get("/new/next?after=0"); r.Code != 204 {
 		t.Errorf("nothing is new: %d", r.Code)
 	}
 	must(t, c.get("/col/sloppit"), 200, " hidden>")
-	must(t, c.act("/new/restore", url.Values{"ids": {ids + ",999"}}), 200, "New again.")
+	must(t, c.act("/new/restore", url.Values{"ids": {ids + ",999"}}), 200, "Fresh again.")
 	if n, _ := st.UnseenTotal(); n != 2 {
 		t.Errorf("%d new after Undo", n)
 	}

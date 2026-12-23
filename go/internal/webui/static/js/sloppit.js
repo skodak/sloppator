@@ -86,7 +86,7 @@ function jumpAsk(query) {
 function jumpNext() {
   return jumpAsk('after=' + jumpFrom()).then(function (url) {
     if (url) jumpTo(url);
-    else toast('No new images.', 3000);
+    else toast('No fresh drips.', 3000);
   });
 }
 function jumpBack() {

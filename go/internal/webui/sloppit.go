@@ -103,5 +103,5 @@ func (s *Server) handleNewRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	s.hub.notify(event{Topic: evImages})
-	w.Write([]byte("New again."))
+	w.Write([]byte("Fresh again."))
 }
