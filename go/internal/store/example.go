@@ -5,52 +5,30 @@ import (
 	"errors"
 )
 
-// exampleText is what a new user's first Generate draws. The creature is
-// described because the image models do not know the word.
-const exampleText = `A sloppator swimming in slop: a chubby, scruffy creature, half squirrel and half dog, with wet reddish-brown fur, round ears, big happy eyes and a bushy tail sticking up out of the water behind it.
+// exampleText is what a new user's first Generate draws. A sloppator is a possum, the
+// brushtail one, a pest in New Zealand. It is described because the image models do not
+// know the word, and take a possum for the American one with a bald tail.
+const exampleText = `A sloppator swimming in slop: a chubby, scruffy brushtail possum with thick, wet grey-brown fur, a pale cream throat and chest, tall rounded ears, a pink nose, big happy dark eyes and a thick, bushy black tail sticking up out of the water behind it.
 
 It paddles toward the camera through a swamp of thick, bright green, slimy water, only its head, front paws and tail above the surface. Green slime drips from its whiskers and a piece of duckweed sits on its head. Bubbles and slow ripples around it.
 
 Low camera at water level, close up, soft morning light, misty trees blurred in the background. Funny, detailed, photorealistic.`
 
-// contradictionText is for the ready-made request "Fix contradictions". It has
-// just one, night and noon sun: of several, the chat models fix one or none.
-const contradictionText = `A sloppator relaxing on a wooden jetty in a green swamp at midnight: a chubby, scruffy creature, half squirrel and half dog, with reddish-brown fur, round ears, big happy eyes and a bushy tail. It holds a glass of green slime in its front paws, and two frogs sit beside it.
-
-A black sky full of stars and a big full moon. Bright noon sun, blue sky, hard shadows.
-
-Funny, detailed, photorealistic.`
-
-// examples are the prompts of a new stash. The titles say what to try; one
-// without text is for the AI to write.
-var examples = []struct{ title, text string }{
-	{"Sloppator bathing", exampleText},
-	{"Sloppator in contradiction: ask AI to fix it", contradictionText},
-	{"Ask AI to describe sloppator", ""},
-}
-
-// AddExamples gives a new stash its first folder, with prompts to generate
-// and to try the AI on.
-func (s *Store) AddExamples() error {
+// AddExample gives a new stash its first folder with one prompt to generate: enough for a
+// first click, and deleted without a thought.
+func (s *Store) AddExample() error {
 	f, err := s.CreateFolder(0, "Experiments")
 	if err != nil {
 		return err
 	}
-	for _, e := range examples {
-		p, err := s.CreateEmptyPrompt(f.ID)
-		if err != nil {
-			return err
-		}
-		if e.text != "" {
-			if _, err := s.AddRevision(p.ID, e.text, "edit", ""); err != nil {
-				return err
-			}
-		}
-		if err := s.UpdatePrompt(p.ID, e.title); err != nil {
-			return err
-		}
+	p, err := s.CreateEmptyPrompt(f.ID)
+	if err != nil {
+		return err
 	}
-	return nil
+	if _, err := s.AddRevision(p.ID, exampleText, "edit", ""); err != nil {
+		return err
+	}
+	return s.UpdatePrompt(p.ID, "Sloppator bathing")
 }
 
 // StartPrompt is the prompt to open in a stash without images: the first one

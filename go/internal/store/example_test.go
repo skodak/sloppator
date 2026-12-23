@@ -2,7 +2,7 @@ package store
 
 import "testing"
 
-func TestExamples(t *testing.T) {
+func TestExample(t *testing.T) {
 	dir := t.TempDir()
 	st, err := Open(dir)
 	if err != nil {
@@ -14,7 +14,7 @@ func TestExamples(t *testing.T) {
 	if _, ok, err := st.StartPrompt(); ok || err != nil {
 		t.Errorf("empty stash: %v %v", ok, err)
 	}
-	if err := st.AddExamples(); err != nil {
+	if err := st.AddExample(); err != nil {
 		t.Fatal(err)
 	}
 	p, ok, err := st.StartPrompt()
@@ -28,7 +28,7 @@ func TestExamples(t *testing.T) {
 		t.Errorf("%+v %v", v, err)
 	}
 	all, err := st.Prompts(p.FolderID)
-	if err != nil || len(all) != 3 || all[1].Latest.Text != contradictionText || all[2].Latest.Number != 0 {
+	if err != nil || len(all) != 1 {
 		t.Errorf("%+v %v", all, err)
 	}
 	st.Close()

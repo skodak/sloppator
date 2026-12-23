@@ -57,7 +57,7 @@ munted.
 
 **Fresh drip**: one you waited ages for, and still haven't had a perv at.
 
-**Slop pit**: where fresh drips land. Keen for a look? Press J.
+**Slop pit**: where fresh drips land. Keen for a look? Press J (anywhere).
 
 **Flagged drip**: finally, a keeper! Press F. Fine-tune the lot overnight, or just throw a bigger
 model at it.
@@ -83,7 +83,7 @@ MIT, see [LICENSE](LICENSE). The libraries in it: [NOTICE](NOTICE). 0% Python, 1
 To David Dalcu for [mlx-serve](https://github.com/ddalcu/mlx-serve), which does
 all the actual work behind the scenes, for the ideas, and above all for the motivation: the
 prompt box in its app is so bad that you cannot even search in it. One Cmd+F
-would have made me abandon this project while waiting for the first prototype created
+would have made me abandon this project while waiting for the first prototype to be created
 by an AI agent.
 
 Written with AI, with lots of human swearing involved.

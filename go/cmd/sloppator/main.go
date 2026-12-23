@@ -107,7 +107,7 @@ func examples(st *store.Store) error {
 	if !st.New {
 		return nil
 	}
-	return st.AddExamples()
+	return st.AddExample()
 }
 
 // settings are the options that are saved in the stash: nil = not given, "" = to be

@@ -422,9 +422,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - "Add folder" and "Add image prompt" (a button, as it is used most) are at the bottom of their columns, however long the list
   above is; only the ad and the running image push "Add folder" up. "Edit image", "Add collection" and "Add archive" are muted rows under the latter, as "Add folder" is. What belongs to the whole stash (Settings, log out) is at the bottom of the folder column:
   visible, not in a menu. A folder inside a folder is added in its row's ⋮ menu.
-- `--web` gives a new stash the folder "Experiments" (`store/example.go`): a
-  prompt to generate, one with contradictions for the AI to fix, and an empty one
-  for it to write. `/` opens the first prompt while the stash has no images, so a
+- `--web` gives a new stash the folder "Experiments" (`store/example.go`) with one prompt to
+  generate, a sloppator (a brushtail possum), and no more: who wants it gone deletes it without thinking. `/` opens the first prompt while the stash has no images, so a
   new user's first click can be Generate. Deleted, they stay deleted.
 - A click on an image in the history shows it; one more on the same spot, slow or fast, or a click on the
   picture on the stage, lays the stage over everything but the history, until another click on either, or Esc.
