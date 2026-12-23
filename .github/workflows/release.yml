@@ -1,0 +1,78 @@
+# A release from one button: Actions > Release > Run workflow. It tests, tags main, builds
+# and publishes. The files are built here and not on somebody's laptop, so that anybody can
+# see which commit they came from: gh attestation verify <file> -R skodak/sloppator
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, such as v1.2.0. Empty: the date, such as v26.12.31"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: make fmt-check vet test
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag and the release
+      id-token: write # the signature that says where the files were built
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags too
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache: false # what is published is built from nothing but the source
+      - name: Choose the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          taken() { git rev-parse -q --verify "refs/tags/$1" >/dev/null; }
+          if [ -z "$VERSION" ]; then
+            day=$(date -u +v%y.%-m.%-d) VERSION=$day n=2
+            while taken "$VERSION"; do VERSION=$day.$n n=$((n+1)); done
+          fi
+          if ! [[ "$VERSION" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Not a version: write it as v1.2.0"; exit 1
+          fi
+          if taken "$VERSION"; then
+            echo "::error::$VERSION exists already"; exit 1
+          fi
+          git tag "$VERSION" # only here, for the build; the release makes the real one
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          make build-static
+          ./dist/sloppator-linux-amd64 --version | grep -Fx "sloppator $VERSION"
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Sign
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/sloppator-*
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

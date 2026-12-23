@@ -44,6 +44,10 @@ the plan; keep it true when you change something it describes.
     make test vet fmt-check
     make build-static   # dist/: Linux amd64/arm64, macOS arm64, with LICENSE and NOTICE
 
+A release is one button on GitHub: Actions, Release, Run workflow (`.github/workflows/release.yml`). It tests on Linux and
+macOS, makes the tag (the date, unless a version is typed), builds and publishes with checksums and a signed note of the commit.
+Never upload files built elsewhere.
+
 A new or updated Go module, or htmx: update `NOTICE` with its license. `LICENSE` and `NOTICE`
 are copied to `go/internal/webui/static/*.txt`, so that a program passed around alone has them
 (Settings, About); a test compares them.
