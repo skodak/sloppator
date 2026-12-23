@@ -40,7 +40,7 @@ func TestExamine(t *testing.T) {
 	os.Chtimes(stray, old, old)
 	st.Enqueue(LanePriority, []NewJob{
 		{PromptID: p.ID, Params: map[string]any{"source_image_id": 999}},
-		{PromptID: p.ID, Params: map[string]any{"version_id": 999, "config_name": "lost"}},
+		{PromptID: p.ID, Params: map[string]any{"revision_id": 999, "config_name": "lost"}},
 	})
 	st.SetPromptConfig(p.ID, "gone")
 	c := st.DB
@@ -48,7 +48,7 @@ func TestExamine(t *testing.T) {
 	for _, q := range []string{`PRAGMA foreign_keys = OFF`,
 		`UPDATE images SET source_image_id = 777 WHERE id = 4`,
 		`UPDATE folders SET parent_id = 2 WHERE id = 1`,
-		`DELETE FROM search WHERE kind = 'version'`,
+		`DELETE FROM search WHERE kind = 'revision'`,
 		`INSERT INTO search (kind, ref_id, text) VALUES ('title', 999, 'gone')`} {
 		if _, err := c.Exec(q); err != nil {
 			t.Fatal(err)
@@ -101,7 +101,7 @@ func TestDeleteImageJobs(t *testing.T) {
 	}
 
 	// The running job saves its image, with no source, under the deleted id.
-	made := Image{PromptID: p.ID, VersionID: v.ID, Origin: "redraw", Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+	made := Image{PromptID: p.ID, RevisionID: v.ID, Origin: "redraw", Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
 	made.JobID.Int64, made.JobID.Valid = ids[0], true
 	made.SourceImageID.Int64, made.SourceImageID.Valid = src.ID, true
 	if err := st.AddImage(&made, testPNG(t, 8, 8)); err != nil {

@@ -44,7 +44,7 @@ type Spec struct {
 	Edit    bool   `json:"edit,omitempty"`
 	ImageID int64  `json:"image_id,omitempty"`
 	Upload  string `json:"upload,omitempty"` // file name in <data>/uploads
-	// UploadName is the uploaded file's own name, for the version note.
+	// UploadName is the uploaded file's own name, for the revision note.
 	UploadName string `json:"upload_name,omitempty"`
 	ChatID     int64  `json:"chat_id,omitempty"` // Chat: the chat to answer
 }

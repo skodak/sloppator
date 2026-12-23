@@ -1,4 +1,4 @@
-// Package gen turns what the user asks for (a prompt version with a config,
+// Package gen turns what the user asks for (a prompt revision with a config,
 // size and seed; an image made again; a redraw) into an mlx-serve request, runs it,
 // and records the image. The queue of the web UI uses it.
 package gen
@@ -34,7 +34,7 @@ const (
 )
 
 // Spec is one image to make. It is also what an image job stores as params.
-//   - generate: VersionID, ConfigName, Override, Size, Seed;
+//   - generate: RevisionID, ConfigName, Override, Size, Seed;
 //   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
 //   - Regenerate: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
 //     ConfigName (none = as in the stored request). The UI calls it "Generate image";
@@ -42,7 +42,7 @@ const (
 //     ConfigName ("" = the source's own settings). The size may stay the same.
 type Spec struct {
 	Origin        string    `json:"origin,omitempty"` // "" = generate
-	VersionID     int64     `json:"version_id,omitempty"`
+	RevisionID    int64     `json:"revision_id,omitempty"`
 	ConfigName    string    `json:"config_name,omitempty"`
 	Override      *Override `json:"override,omitempty"`
 	Size          string    `json:"size,omitempty"`
@@ -93,7 +93,7 @@ func Prepare(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
 }
 
 func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
-	v, err := st.Version(sp.VersionID)
+	v, err := st.Revision(sp.RevisionID)
 	if err != nil {
 		return nil, fmt.Errorf("prompt revision: %w", err)
 	}
@@ -138,13 +138,13 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		seed = *sp.Seed
 	}
 	j := &Job{Req: mlx.ImageRequest{Prompt: v.Text, Size: size, Seed: seed}, Image: store.Image{
-		PromptID:  v.PromptID,
-		VersionID: v.ID,
-		Origin:    Generate,
-		Endpoint:  cfg.Endpoint,
-		Prompt:    v.Text,
-		Size:      size,
-		Seed:      seed,
+		PromptID:   v.PromptID,
+		RevisionID: v.ID,
+		Origin:     Generate,
+		Endpoint:   cfg.Endpoint,
+		Prompt:     v.Text,
+		Size:       size,
+		Seed:       seed,
 	}}
 	if sp.Origin == Edit {
 		j.Req.Mode, j.Image.Origin = mlx.ModeEdit, Edit

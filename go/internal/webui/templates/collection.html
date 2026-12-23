@@ -36,7 +36,7 @@
     <span class="cnum">{{inc $i}}</span>
     <div class="cbar">
       <button type="button" class="cstar" aria-pressed="{{.Cover}}" hx-post="/collections/{{$.Collection.ID}}/images/cover" hx-vals='{"image":"{{.ID}}","on":"{{if .Cover}}0{{else}}1{{end}}"}' hx-swap="none" title="{{if .Cover}}This is the front page: click to go back to the first image{{else}}Use this image as the front page{{end}}" aria-label="Front page">{{if .Cover}}★{{else}}☆{{end}}</button>
-      <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID}}&amp;image={{.ID}}" hx-boost="true" draggable="false" title="Go to the image in its prompt">{{with .PromptTitle}}{{.}}{{else}}#{{$p.PromptID}}{{end}} rev{{.Ver}}</a>
+      <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID}}&amp;image={{.ID}}" hx-boost="true" draggable="false" title="Go to the image in its prompt">{{with .PromptTitle}}{{.}}{{else}}#{{$p.PromptID}}{{end}} rev{{.Rev}}</a>
       <button type="button" class="cdel" hx-post="/collections/{{$.Collection.ID}}/images/remove" hx-vals='{"image":"{{.ID}}"}' hx-target="#toast" hx-swap="innerHTML" title="Take it out of this collection; the image stays in its prompt (Delete key)" aria-label="Take out of the collection">×</button>
     </div>
   </div>{{end}}
@@ -55,7 +55,7 @@
   {{if .Images}}<div class="ctiles">
   {{range .Images}}<div class="stile{{if .In}} in{{end}}"{{if .In}} title="In the collection already"{{else}} draggable="true" data-kind="simage" data-id="{{.ID}}" title="Drag it into the collection"{{end}}>
     <img src="/img/{{.UUID}}.thumb" alt="image {{.ID}}" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>
-    <div class="cbar">{{if .Favorite}}<span class="star">★</span>{{end}}<span>rev{{.Ver}}</span><span class="sp"></span>{{if .In}}<span>added</span>{{end}}</div>
+    <div class="cbar">{{if .Favorite}}<span class="star">★</span>{{end}}<span>rev{{.Rev}}</span><span class="sp"></span>{{if .In}}<span>added</span>{{end}}</div>
   </div>{{end}}
   </div>{{else}}<div class="empty">This prompt has no images.</div>{{end}}
 {{else}}<div class="empty">This prompt is gone.</div>{{end}}

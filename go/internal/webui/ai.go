@@ -246,7 +246,7 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 }
 
 // deliverAI stores an answer as the prompt's proposal: the AI bar shows it
-// against the editor text, Accept makes it the next version.
+// against the editor text, Accept makes it the next revision.
 func (s *Server) deliverAI(job store.Job, sp ai.Spec, text string) (aiNote, error) {
 	promptID := job.PromptID.Int64
 	note := aiNote{Prompt: promptID}
@@ -270,13 +270,13 @@ func (s *Server) deliverAI(job store.Job, sp ai.Spec, text string) (aiNote, erro
 	return note, s.st.SetProposal(promptID, text, meta)
 }
 
-// blankPrompt tells whether a prompt is new: no version, no draft text
+// blankPrompt tells whether a prompt is new: no revision, no draft text
 // and no images. Only such a prompt takes an image file to describe.
 func (s *Server) blankPrompt(p store.Prompt) (bool, error) {
 	if strings.TrimSpace(p.DraftText.String) != "" {
 		return false, nil
 	}
-	if _, err := s.st.LatestVersion(p.ID); err == nil {
+	if _, err := s.st.LatestRevision(p.ID); err == nil {
 		return false, nil
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return false, err
@@ -385,8 +385,8 @@ func (s *Server) aiView(v *view) error {
 		return err
 	}
 	a.Blank = blank
-	if v.Prompt.Edits() { // with its start image (version 0), not yet an instruction
-		lv, err := s.st.LatestVersion(v.Prompt.ID)
+	if v.Prompt.Edits() { // with its start image (revision 0), not yet an instruction
+		lv, err := s.st.LatestRevision(v.Prompt.ID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
@@ -419,7 +419,7 @@ func (s *Server) aiView(v *view) error {
 		// Against the text as it is now, also when that changed since.
 		text := v.Prompt.DraftText.String
 		if !v.Prompt.DraftText.Valid {
-			if lv, err := s.st.LatestVersion(v.Prompt.ID); err == nil {
+			if lv, err := s.st.LatestRevision(v.Prompt.ID); err == nil {
 				text = lv.Text
 			} else if !errors.Is(err, store.ErrNotFound) {
 				return err
@@ -589,8 +589,8 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 	s.renderAI(w, r, "")
 }
 
-// handleAIAccept makes the proposal the prompt's new version and puts it into
-// the editor (an undoable edit). Edits not saved yet become a version before
+// handleAIAccept makes the proposal the prompt's new revision and puts it into
+// the editor (an undoable edit). Edits not saved yet become a revision before
 // it.
 func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)

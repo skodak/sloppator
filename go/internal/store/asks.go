@@ -8,7 +8,7 @@ import (
 // What became of an AI answer (asks.outcome).
 const (
 	AskWaiting   = "waiting"   // not decided yet
-	AskAccepted  = "accepted"  // became a version
+	AskAccepted  = "accepted"  // became a revision
 	AskDiscarded = "discarded" // also when another answer took its place
 	AskRetried   = "retried"   // the same was asked again
 	AskOwn       = "own"       // the user generated their own text instead
@@ -33,7 +33,7 @@ type Ask struct {
 	// Read only:
 	FolderID int64
 	Title    string // the prompt's
-	Rev      int    // the version made by Accept; 0 = none, or deleted
+	Rev      int    // the revision made by Accept; 0 = none, or deleted
 }
 
 // AddAsk records an answered (or failed) question.
@@ -58,8 +58,8 @@ func (s *Store) SetAskOutcome(id int64, outcome string) error {
 	return setAskOutcome(s.DB, id, outcome, sql.NullInt64{})
 }
 
-func setAskOutcome(db querier, id int64, outcome string, version sql.NullInt64) error {
-	_, err := db.Exec(`UPDATE asks SET outcome = ?, version_id = ? WHERE id = ?`, outcome, version, id)
+func setAskOutcome(db querier, id int64, outcome string, revision sql.NullInt64) error {
+	_, err := db.Exec(`UPDATE asks SET outcome = ?, revision_id = ? WHERE id = ?`, outcome, revision, id)
 	return err
 }
 
@@ -98,7 +98,7 @@ const sameAsk = `(kind, request) = (SELECT kind, request FROM asks WHERE id = ?)
 func (s *Store) AskUses(id int64, limit int) ([]Ask, error) {
 	rows, err := s.DB.Query(`SELECT a.id, a.prompt_id, a.kind = 'edit', a.task, a.request, a.base_text, a.answer, a.error,
 		ifnull(a.image_id, 0), a.model, a.outcome, a.asked_at, a.answered_at, ifnull(p.folder_id, 0), ifnull(p.title, ''), ifnull(v.number, 0)
-		FROM asks a LEFT JOIN prompts p ON p.id = a.prompt_id LEFT JOIN prompt_versions v ON v.id = a.version_id
+		FROM asks a LEFT JOIN prompts p ON p.id = a.prompt_id LEFT JOIN prompt_revisions v ON v.id = a.revision_id
 		WHERE (a.kind, a.request) = (SELECT kind, request FROM asks WHERE id = ?) ORDER BY a.id DESC LIMIT ?`, id, limit)
 	if err != nil {
 		return nil, err

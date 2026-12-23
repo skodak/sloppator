@@ -38,7 +38,7 @@ func doctor(out io.Writer) error {
 		r.Problems = append([]string{cfgErr.Error()}, r.Problems...)
 	}
 	fmt.Fprintf(out, "%s: %d folders, %d prompts, %d revisions, %d images, %d waiting jobs\n",
-		dir, r.Folders, r.Prompts, r.Versions, r.Images, r.Waiting)
+		dir, r.Folders, r.Prompts, r.Revisions, r.Images, r.Waiting)
 	for _, p := range r.Problems {
 		fmt.Fprintln(out, "-", p)
 	}

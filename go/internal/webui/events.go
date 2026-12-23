@@ -31,7 +31,7 @@ const (
 	evQueue   = "queue"   // jobs added, reordered, finished, cancelled
 	evImages  = "images"  // images saved, deleted or favorited
 	evSeen    = "seen"    // new-image counts changed
-	evPrompts = "prompts" // folders, prompts or versions changed
+	evPrompts = "prompts" // folders, prompts or revisions changed
 	evAI      = "ai"      // an AI answer is ready, or failed: aiNote JSON
 	evFlags   = "flags"   // images flagged, unflagged or reordered
 )
@@ -142,7 +142,7 @@ func (w *watcher) tick() {
 	if cur.Unseen != prev.Unseen {
 		evs = append(evs, event{Topic: evSeen})
 	}
-	if cur.Versions != prev.Versions || cur.Prompts != prev.Prompts || cur.Folders != prev.Folders ||
+	if cur.Revisions != prev.Revisions || cur.Prompts != prev.Prompts || cur.Folders != prev.Folders ||
 		cur.PromptsEdited != prev.PromptsEdited || cur.FoldersEdited != prev.FoldersEdited ||
 		cur.Collections != prev.Collections || cur.CollectionsEdited != prev.CollectionsEdited ||
 		cur.Archives != prev.Archives || cur.ArchivesEdited != prev.ArchivesEdited {

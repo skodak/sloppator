@@ -67,6 +67,15 @@ CREATE INDEX images_version ON images(prompt_version_id);
 CREATE INDEX images_unseen  ON images(prompt_id) WHERE seen = 0;
 UPDATE jobs SET params = json_set(params, '$.origin', 'redraw') WHERE lane <> 'chat' AND json_extract(params, '$.origin') = 'upscale';
 UPDATE jobs SET params = json_set(params, '$.origin', 'regenerate') WHERE lane <> 'chat' AND json_extract(params, '$.origin') = 'replay';`,
+	// 15: the texts of a prompt are its revisions, as in the UI; "version" is that of the database.
+	`ALTER TABLE prompt_versions RENAME TO prompt_revisions;
+ALTER TABLE images RENAME COLUMN prompt_version_id TO prompt_revision_id;
+ALTER TABLE asks RENAME COLUMN version_id TO revision_id;
+DROP INDEX images_version;
+CREATE INDEX images_revision ON images(prompt_revision_id);
+UPDATE search SET kind = 'revision' WHERE kind = 'version';
+UPDATE jobs SET params = json_remove(json_set(params, '$.revision_id', json_extract(params, '$.version_id')), '$.version_id')
+	WHERE lane <> 'chat' AND json_type(params, '$.version_id') IS NOT NULL;`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

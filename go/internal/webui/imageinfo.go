@@ -109,12 +109,12 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		return d, err
 	}
 	d.Like = !p.Edits() && img.Prompt != ""
-	ver, err := s.st.Version(img.VersionID)
+	rev, err := s.st.Revision(img.RevisionID)
 	if err != nil {
 		return d, err
 	}
 	if img.Origin == "start" {
-		from := infoRow{Label: "From", Value: orNone(ver.Note)}
+		from := infoRow{Label: "From", Value: orNone(rev.Note)}
 		if img.SourceImageID.Valid {
 			if from, err = s.sourceRow("Copy of", img.SourceImageID.Int64, ""); err != nil {
 				return d, err
@@ -182,7 +182,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if p.Title != "" {
 		title = p.Title + " (" + title + ")"
 	}
-	add("Made from", fmt.Sprintf("rev%d of %s", ver.Number, title))
+	add("Made from", fmt.Sprintf("rev%d of %s", rev.Number, title))
 	add("Made", fmt.Sprintf("%s, in %.1f s", img.CreatedAt.Local().Format("2 Jan 2006 15:04"), img.Duration.Seconds()))
 	add("File", img.File)
 	return d, nil

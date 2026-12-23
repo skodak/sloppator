@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// CreateEmptyPrompt appends a prompt with no text yet (no versions).
+// CreateEmptyPrompt appends a prompt with no text yet (no revisions).
 func (s *Store) CreateEmptyPrompt(folderID int64) (Prompt, error) {
 	if _, err := s.Folder(folderID); err != nil {
 		return Prompt{}, err
@@ -26,9 +26,9 @@ func (s *Store) CreateEmptyPrompt(folderID int64) (Prompt, error) {
 	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate}, err
 }
 
-// latestText is the prompt's current version text ("" with no version).
+// latestText is the prompt's current revision text ("" with no revision).
 func latestText(q querier, promptID int64) (string, bool, error) {
-	v, err := latestVersion(q, promptID)
+	v, err := latestRevision(q, promptID)
 	if errors.Is(err, ErrNotFound) {
 		return "", false, nil
 	}
@@ -36,7 +36,7 @@ func latestText(q querier, promptID int64) (string, bool, error) {
 }
 
 // SaveDraft stores the editor text as the prompt's draft; text equal to the
-// current version clears the draft. dirty reports whether a draft remains.
+// current revision clears the draft. dirty reports whether a draft remains.
 func (s *Store) SaveDraft(promptID int64, text string) (dirty bool, err error) {
 	latest, _, err := latestText(s.DB, promptID)
 	if err != nil {
@@ -53,7 +53,7 @@ func (s *Store) SaveDraft(promptID int64, text string) (dirty bool, err error) {
 	return dirty, nil
 }
 
-// DiscardDraft drops a prompt's draft and returns the current version's
+// DiscardDraft drops a prompt's draft and returns the current revision's
 // text, which the editor goes back to.
 func (s *Store) DiscardDraft(promptID int64) (string, error) {
 	latest, _, err := latestText(s.DB, promptID)
@@ -77,41 +77,41 @@ func nullStringIf(s string, valid bool) any {
 	return s
 }
 
-// SaveText makes text the prompt's new version (unless it is the current one
-// already) and clears the draft. created reports whether a version was added.
-func (s *Store) SaveText(promptID int64, text, source, note string) (v Version, created bool, err error) {
+// SaveText makes text the prompt's new revision (unless it is the current one
+// already) and clears the draft. created reports whether a revision was added.
+func (s *Store) SaveText(promptID int64, text, source, note string) (v Revision, created bool, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
-		return Version{}, false, err
+		return Revision{}, false, err
 	}
 	defer tx.Rollback()
 	if v, created, err = saveText(tx, promptID, text, source, note); err != nil {
-		return Version{}, false, err
+		return Revision{}, false, err
 	}
 	return v, created, tx.Commit()
 }
 
-func saveText(tx querier, promptID int64, text, source, note string) (v Version, created bool, err error) {
+func saveText(tx querier, promptID int64, text, source, note string) (v Revision, created bool, err error) {
 	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID))
 	if err != nil {
-		return Version{}, false, err
+		return Revision{}, false, err
 	}
-	cur, err := latestVersion(tx, promptID)
+	cur, err := latestRevision(tx, promptID)
 	switch {
 	case p.Edits() && errors.Is(err, ErrNotFound):
-		return Version{}, false, errors.New("choose the image to edit first")
+		return Revision{}, false, errors.New("choose the image to edit first")
 	case err == nil && cur.Text == text:
 		v = cur
 	case err == nil || errors.Is(err, ErrNotFound):
-		if v, err = addVersion(tx, promptID, text, source, note); err != nil {
-			return Version{}, false, err
+		if v, err = addRevision(tx, promptID, text, source, note); err != nil {
+			return Revision{}, false, err
 		}
 		created = true
 	default:
-		return Version{}, false, err
+		return Revision{}, false, err
 	}
 	if _, err := tx.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?`, promptID); err != nil {
-		return Version{}, false, err
+		return Revision{}, false, err
 	}
 	return v, created, nil
 }
@@ -203,9 +203,9 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 			}
 		}()
 	}
-	cur, err := latestVersion(tx, id)
+	cur, err := latestRevision(tx, id)
 	if err == nil && cur.Number > 0 {
-		if _, err := addVersion(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number))); err != nil {
+		if _, err := addRevision(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number))); err != nil {
 			return Prompt{}, err
 		}
 	} else if err != nil && !errors.Is(err, ErrNotFound) {
@@ -243,7 +243,7 @@ func (s *Store) PromptFromImage(img Image, config string) (Prompt, error) {
 		return Prompt{}, err
 	}
 	var number int64
-	if err := tx.QueryRow(`SELECT number FROM prompt_versions WHERE id = ?`, img.VersionID).Scan(&number); err != nil {
+	if err := tx.QueryRow(`SELECT number FROM prompt_revisions WHERE id = ?`, img.RevisionID).Scan(&number); err != nil {
 		return Prompt{}, err
 	}
 	t := now()
@@ -256,7 +256,7 @@ func (s *Store) PromptFromImage(img Image, config string) (Prompt, error) {
 	if err != nil {
 		return Prompt{}, err
 	}
-	if _, err := addVersion(tx, id, img.Prompt, "copy", "from an image of #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
+	if _, err := addRevision(tx, id, img.Prompt, "copy", "from an image of #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
 		return Prompt{}, err
 	}
 	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
@@ -270,13 +270,13 @@ func (s *Store) PromptFromImage(img Image, config string) (Prompt, error) {
 }
 
 // PromptContents counts what deleting a prompt takes with it.
-func (s *Store) PromptContents(id int64) (versions, images int, err error) {
-	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM prompt_versions WHERE prompt_id = ?1),
-		(SELECT count(*) FROM images WHERE prompt_id = ?1)`, id).Scan(&versions, &images)
+func (s *Store) PromptContents(id int64) (revisions, images int, err error) {
+	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM prompt_revisions WHERE prompt_id = ?1),
+		(SELECT count(*) FROM images WHERE prompt_id = ?1)`, id).Scan(&revisions, &images)
 	return
 }
 
-// DeletePrompt deletes a prompt with its versions and images.
+// DeletePrompt deletes a prompt with its revisions and images.
 func (s *Store) DeletePrompt(id int64) error {
 	if _, err := s.Prompt(id); err != nil {
 		return err
@@ -284,7 +284,7 @@ func (s *Store) DeletePrompt(id int64) error {
 	return s.deleteWithImages(`SELECT file FROM images WHERE prompt_id = ?`, id, func(tx querier) error {
 		for _, q := range []string{
 			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_id = ?1)`,
-			`DELETE FROM search WHERE kind IN ('version', 'note') AND ref_id IN (SELECT id FROM prompt_versions WHERE prompt_id = ?1)`,
+			`DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN (SELECT id FROM prompt_revisions WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind = 'title' AND ref_id = ?1`,
 			`DELETE FROM prompts WHERE id = ?1`,
 		} {
@@ -296,16 +296,16 @@ func (s *Store) DeletePrompt(id int64) error {
 	})
 }
 
-// Versions lists a prompt's versions, newest first.
-func (s *Store) Versions(promptID int64) ([]Version, error) {
-	rows, err := s.DB.Query(`SELECT `+versionCols+` FROM prompt_versions WHERE prompt_id = ? ORDER BY number DESC`, promptID)
+// Revisions lists a prompt's revisions, newest first.
+func (s *Store) Revisions(promptID int64) ([]Revision, error) {
+	rows, err := s.DB.Query(`SELECT `+revisionCols+` FROM prompt_revisions WHERE prompt_id = ? ORDER BY number DESC`, promptID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Version
+	var out []Revision
 	for rows.Next() {
-		v, err := scanVersion(rows)
+		v, err := scanRevision(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -314,8 +314,8 @@ func (s *Store) Versions(promptID int64) ([]Version, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) Version(id int64) (Version, error) {
-	return scanVersion(s.DB.QueryRow(`SELECT `+versionCols+` FROM prompt_versions WHERE id = ?`, id))
+func (s *Store) Revision(id int64) (Revision, error) {
+	return scanRevision(s.DB.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions WHERE id = ?`, id))
 }
 
 // MarkImageSeen marks one image as seen; n is 1 if it was new.
@@ -335,54 +335,54 @@ func (s *Store) UnseenTotal() (n int, err error) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// versionJobs matches the image jobs of version ?1: those that draw its text
+// revisionJobs matches the image jobs of revision ?1: those that draw its text
 // and those that start from one of its images.
-const versionJobs = `(json_extract(params, '$.version_id') = ?1
-	OR json_extract(params, '$.source_image_id') IN (SELECT id FROM images WHERE prompt_version_id = ?1))`
+const revisionJobs = `(json_extract(params, '$.revision_id') = ?1
+	OR json_extract(params, '$.source_image_id') IN (SELECT id FROM images WHERE prompt_revision_id = ?1))`
 
-// VersionContents counts what deleting a version takes with it: its images
+// RevisionContents counts what deleting a revision takes with it: its images
 // and its jobs that wait or run.
-func (s *Store) VersionContents(id int64) (images, jobs int, err error) {
-	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM images WHERE prompt_version_id = ?1),
-		(SELECT count(*) FROM jobs WHERE state IN ('queued', 'running') AND `+versionJobs+`)`, id).
+func (s *Store) RevisionContents(id int64) (images, jobs int, err error) {
+	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM images WHERE prompt_revision_id = ?1),
+		(SELECT count(*) FROM jobs WHERE state IN ('queued', 'running') AND `+revisionJobs+`)`, id).
 		Scan(&images, &jobs)
 	return
 }
 
-// DeleteVersion deletes one version of a prompt's text with its images
+// DeleteRevision deletes one revision of a prompt's text with its images
 // (the files too) and its jobs, so waiting ones never run. The
-// other versions keep their numbers; the newest left becomes the current
-// one. Without its only version a prompt is empty, like a new one. Unsaved text
+// other revisions keep their numbers; the newest left becomes the current
+// one. Without its only revision a prompt is empty, like a new one. Unsaved text
 // stays a draft.
-func (s *Store) DeleteVersion(id int64) (Version, error) {
-	v, err := s.Version(id)
+func (s *Store) DeleteRevision(id int64) (Revision, error) {
+	v, err := s.Revision(id)
 	if err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
 	if v.Number == 0 {
-		return Version{}, ErrStart
+		return Revision{}, ErrStart
 	}
-	return v, s.deleteWithImages(`SELECT file FROM images WHERE prompt_version_id = ?`, id, func(tx querier) error {
-		// Its jobs go too, whatever their state: SQLite may give the version's
+	return v, s.deleteWithImages(`SELECT file FROM images WHERE prompt_revision_id = ?`, id, func(tx querier) error {
+		// Its jobs go too, whatever their state: SQLite may give the revision's
 		// id to the next one saved, and an old job would then belong to that
 		// text. Without its row a running one cannot save its image; the
 		// caller stops it.
-		if _, err := tx.Exec(`DELETE FROM jobs WHERE `+versionJobs, id); err != nil {
+		if _, err := tx.Exec(`DELETE FROM jobs WHERE `+revisionJobs, id); err != nil {
 			return err
 		}
 		for _, q := range []string{
-			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_version_id = ?1)`,
-			`DELETE FROM search WHERE kind IN ('version', 'note') AND ref_id = ?1`,
-			`DELETE FROM images WHERE prompt_version_id = ?1`,
-			`DELETE FROM prompt_versions WHERE id = ?1`,
+			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_revision_id = ?1)`,
+			`DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id = ?1`,
+			`DELETE FROM images WHERE prompt_revision_id = ?1`,
+			`DELETE FROM prompt_revisions WHERE id = ?1`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {
 				return err
 			}
 		}
-		// A draft that matches the new current version is no draft.
+		// A draft that matches the new current revision is no draft.
 		_, err := tx.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?1 AND draft_text =
-			ifnull((SELECT text FROM prompt_versions WHERE prompt_id = ?1 ORDER BY number DESC LIMIT 1), '')`, v.PromptID)
+			ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = ?1 ORDER BY number DESC LIMIT 1), '')`, v.PromptID)
 		return err
 	})
 }

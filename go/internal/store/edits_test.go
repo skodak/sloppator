@@ -31,7 +31,7 @@ func TestEditPrompt(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	a, av, _ := newPrompt(st, f.ID, "A cook.")
 	newPrompt(st, f.ID, "last")
-	src := Image{PromptID: a.ID, VersionID: av.ID, Origin: "generate", Size: "64x32", Request: []byte("{}")}
+	src := Image{PromptID: a.ID, RevisionID: av.ID, Origin: "generate", Size: "64x32", Request: []byte("{}")}
 	if err := st.AddImage(&src, grayPNG(t, 64, 32, 9)); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestEditPrompt(t *testing.T) {
 	if res, err := st.Search("copy of image", 10); err != nil || len(res.Prompts) != 1 || res.Prompts[0].ID != p.ID || !res.Prompts[0].InNote {
 		t.Errorf("start note not found: %+v %v", res.Prompts, err)
 	}
-	if v, _ := st.LatestVersion(p.ID); v.Number != 0 || v.Text != "" || v.Note != "copy of image #1" {
+	if v, _ := st.LatestRevision(p.ID); v.Number != 0 || v.Text != "" || v.Note != "copy of image #1" {
 		t.Fatalf("%+v", v)
 	}
 
@@ -72,7 +72,7 @@ func TestEditPrompt(t *testing.T) {
 	if _, err := st.DeleteImage(start.ID); !errors.Is(err, ErrStart) {
 		t.Fatal(err)
 	}
-	if _, err := st.DeleteVersion(start.VersionID); !errors.Is(err, ErrStart) {
+	if _, err := st.DeleteRevision(start.RevisionID); !errors.Is(err, ErrStart) {
 		t.Fatal(err)
 	}
 	// Its original may go.
@@ -87,7 +87,7 @@ func TestEditPrompt(t *testing.T) {
 	if err != nil || v.Number != 1 {
 		t.Fatalf("%+v %v", v, err)
 	}
-	res := Image{PromptID: p.ID, VersionID: v.ID, Origin: "edit", Size: "64x32", Request: []byte("{}")}
+	res := Image{PromptID: p.ID, RevisionID: v.ID, Origin: "edit", Size: "64x32", Request: []byte("{}")}
 	if err := st.AddImage(&res, data); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestEditPrompt(t *testing.T) {
 	if p, _ := st.Prompt(p.ID); p.Base.Valid {
 		t.Error("the start image is stored as base")
 	}
-	other := Image{PromptID: a.ID, VersionID: av.ID, Origin: "generate", Size: "64x32", Request: []byte("{}")}
+	other := Image{PromptID: a.ID, RevisionID: av.ID, Origin: "generate", Size: "64x32", Request: []byte("{}")}
 	if err := st.AddImage(&other, data); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestEditPrompt(t *testing.T) {
 	if err != nil || !cp.Edits() {
 		t.Fatal(cp, err)
 	}
-	if v, _ := st.LatestVersion(cp.ID); v.Number != 1 || v.Text != "Remove the spoon." {
+	if v, _ := st.LatestRevision(cp.ID); v.Number != 1 || v.Text != "Remove the spoon." {
 		t.Fatalf("%+v", v)
 	}
 	ci, err := st.BaseImage(cp)
@@ -174,7 +174,7 @@ func TestLastViewed(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "x")
 	var ids []int64
 	for range 4 {
-		img := Image{PromptID: p.ID, VersionID: v.ID, Origin: "generate", Size: "8x8", Request: []byte("{}")}
+		img := Image{PromptID: p.ID, RevisionID: v.ID, Origin: "generate", Size: "8x8", Request: []byte("{}")}
 		if err := st.AddImage(&img, grayPNG(t, 8, 8, 1)); err != nil {
 			t.Fatal(err)
 		}

@@ -93,9 +93,9 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/copy", s.handlePromptCopy)
 	p("GET /dlg/prompt/{id}/delete", s.handlePromptDeleteDialog)
 	p("POST /prompts/{id}/delete", s.handlePromptDelete)
-	p("GET /dlg/version/{id}/prompt", s.handleVersionPromptDialog)
-	p("GET /dlg/version/{id}/delete", s.handleVersionDeleteDialog)
-	p("POST /versions/{id}/delete", s.handleVersionDelete)
+	p("GET /dlg/revision/{id}/prompt", s.handleRevisionPromptDialog)
+	p("GET /dlg/revision/{id}/delete", s.handleRevisionDeleteDialog)
+	p("POST /revisions/{id}/delete", s.handleRevisionDelete)
 
 	p("POST /collections", s.handleCollectionNew)
 	p("POST /collections/{id}", s.handleCollectionRename)
@@ -339,15 +339,15 @@ type view struct {
 	FlaggedImages []flaggedItem     // the Flagged page
 	Remakeable    int               // how many of them can be made again
 	Colors        map[string]string // image model name: its colour
-	Versions      []versionItem
-	OOB           bool           // the editor status comes along with another part
-	Current       *store.Version // nil: no saved text yet
+	Revisions     []revisionItem
+	OOB           bool            // the editor status comes along with another part
+	Current       *store.Revision // nil: no saved text yet
 	EditorText    string
 	Dirty         bool
 	Image         *store.Image    // the one on the stage
 	Base          *store.Image    // of an edit: what the next ones start from; nil: none chosen yet
 	Recent        []store.Picture // offered to a new edit
-	ImageVer      int             // the number of its version
+	ImageRev      int             // the number of its revision
 	Diff          *diffView
 
 	Set *settingsView // a page of Settings
@@ -379,22 +379,22 @@ type folderRow struct {
 	Kids     bool
 }
 
-// versionItem is one version in the film strip with its images.
-type versionItem struct {
-	store.Version
+// revisionItem is one revision in the film strip with its images.
+type revisionItem struct {
+	store.Revision
 	Current        bool
-	WhitespaceOnly bool // differs from the version before only in whitespace
+	WhitespaceOnly bool // differs from the revision before only in whitespace
 	Images         []store.Image
 }
 
 // diffView is the page of a revision.
 type diffView struct {
-	versionItem
-	To         *store.Version // compared with; nil when it is the only one
-	View       string         // viewRead, viewRaw or viewChanges
-	HTML       template.HTML  // of viewRead and viewChanges
-	Same       bool           // viewChanges: the texts are equal
-	OnlySpaces bool           // viewChanges: only whitespace differs, so it is marked anyway
+	revisionItem
+	To         *store.Revision // compared with; nil when it is the only one
+	View       string          // viewRead, viewRaw or viewChanges
+	HTML       template.HTML   // of viewRead and viewChanges
+	Same       bool            // viewChanges: the texts are equal
+	OnlySpaces bool            // viewChanges: only whitespace differs, so it is marked anyway
 }
 
 // revisionPage fills the page of the revision v.Sel.Diff. An older one begins with its
@@ -402,13 +402,13 @@ type diffView struct {
 // since the one before, unless another is chosen. They always read from old to new.
 func (v *view) revisionPage() {
 	revs := v.Texts()
-	at := func(id int64) int { return slices.IndexFunc(revs, func(it versionItem) bool { return it.ID == id }) }
+	at := func(id int64) int { return slices.IndexFunc(revs, func(it revisionItem) bool { return it.ID == id }) }
 	i := at(v.Sel.Diff)
 	if i < 0 {
 		v.Sel = v.Sel.WithDiff(0)
 		return
 	}
-	d := &diffView{versionItem: revs[i], View: v.Sel.View}
+	d := &diffView{revisionItem: revs[i], View: v.Sel.View}
 	to := at(v.Sel.To)
 	if to < 0 || to == i {
 		v.Sel.To, to = 0, 0
@@ -417,7 +417,7 @@ func (v *view) revisionPage() {
 		}
 	}
 	if to < len(revs) {
-		d.To = &revs[to].Version
+		d.To = &revs[to].Revision
 	}
 	if d.View == "" && !d.Current {
 		d.View = viewChanges
@@ -539,7 +539,7 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 	return v, nil
 }
 
-// promptView fills the prompt columns: versions with images, the editor
+// promptView fills the prompt columns: revisions with images, the editor
 // text, the stage image and the diff.
 func (s *Server) promptView(v *view) error {
 	p := v.Prompt
@@ -552,7 +552,7 @@ func (s *Server) promptView(v *view) error {
 			v.Inherited = s.cfg().DefaultName()
 		}
 	}
-	versions, err := s.st.Versions(p.ID)
+	revisions, err := s.st.Revisions(p.ID)
 	if err != nil {
 		return err
 	}
@@ -563,21 +563,21 @@ func (s *Server) promptView(v *view) error {
 	if v.Flagged, err = s.st.FlaggedIn(p.ID); err != nil {
 		return err
 	}
-	byVersion := map[int64][]store.Image{}
+	byRevision := map[int64][]store.Image{}
 	for _, img := range images {
-		byVersion[img.VersionID] = append(byVersion[img.VersionID], img)
+		byRevision[img.RevisionID] = append(byRevision[img.RevisionID], img)
 	}
-	for i, ver := range versions {
-		it := versionItem{Version: ver, Current: i == 0, Images: byVersion[ver.ID]}
-		if i+1 < len(versions) {
-			prev := versions[i+1].Text
-			it.WhitespaceOnly = prev != ver.Text && sameWords(prev, ver.Text)
+	for i, rev := range revisions {
+		it := revisionItem{Revision: rev, Current: i == 0, Images: byRevision[rev.ID]}
+		if i+1 < len(revisions) {
+			prev := revisions[i+1].Text
+			it.WhitespaceOnly = prev != rev.Text && sameWords(prev, rev.Text)
 		}
-		v.Versions = append(v.Versions, it)
+		v.Revisions = append(v.Revisions, it)
 	}
-	if len(versions) > 0 {
-		v.Current = &versions[0]
-		v.EditorText = versions[0].Text
+	if len(revisions) > 0 {
+		v.Current = &revisions[0]
+		v.EditorText = revisions[0].Text
 	}
 	if p.DraftText.Valid {
 		v.EditorText, v.Dirty = p.DraftText.String, true
@@ -617,11 +617,11 @@ func (s *Server) promptView(v *view) error {
 		}
 	}
 	if v.Image != nil {
-		ver, err := s.st.Version(v.Image.VersionID)
+		rev, err := s.st.Revision(v.Image.RevisionID)
 		if err != nil {
 			return err
 		}
-		v.ImageVer = ver.Number
+		v.ImageRev = rev.Number
 	}
 	return s.aiView(v)
 }

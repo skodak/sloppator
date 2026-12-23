@@ -83,7 +83,7 @@ func TestFolders(t *testing.T) {
 	}
 }
 
-func TestPromptsAndVersions(t *testing.T) {
+func TestPromptsAndRevisions(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "x")
 	text := "A lighthouse.\n\n## Style\n- photo "
@@ -92,19 +92,19 @@ func TestPromptsAndVersions(t *testing.T) {
 		t.Fatalf("create: %v %v %v", p, v, err)
 	}
 	// One trailing space less is another text: formatting counts.
-	if got, err := st.Version(v.ID); err != nil || got.Text != text {
+	if got, err := st.Revision(v.ID); err != nil || got.Text != text {
 		t.Fatalf("whitespace must stay: %q %v", got.Text, err)
 	}
 	if _, _, err := newPrompt(st, f.ID, strings.TrimSpace(text)); err != nil {
 		t.Fatal(err)
 	}
-	v2, err := st.AddVersion(p.ID, "A lighthouse at dusk.", "edit", "")
+	v2, err := st.AddRevision(p.ID, "A lighthouse at dusk.", "edit", "")
 	if err != nil || v2.Number != 2 {
-		t.Fatalf("AddVersion: %v %v", v2, err)
+		t.Fatalf("AddRevision: %v %v", v2, err)
 	}
-	latest, err := st.LatestVersion(p.ID)
+	latest, err := st.LatestRevision(p.ID)
 	if err != nil || latest.ID != v2.ID {
-		t.Fatalf("LatestVersion: %v %v", latest, err)
+		t.Fatalf("LatestRevision: %v %v", latest, err)
 	}
 	list, err := st.Prompts(f.ID)
 	if err != nil || len(list) != 2 || list[0].ID != p.ID || list[0].Latest.Number != 2 {
@@ -159,7 +159,7 @@ func TestAddImage(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "a red apple")
 	data := testPNG(t, 640, 320)
 	img := &Image{
-		PromptID: p.ID, VersionID: v.ID, ConfigName: "default", Endpoint: "http://e",
+		PromptID: p.ID, RevisionID: v.ID, ConfigName: "default", Endpoint: "http://e",
 		Model: "m", Prompt: v.Text, Size: "640x320", Seed: 7,
 		Request: []byte(`{"model":"m","prompt":"a red apple","size":"640x320","seed":7}`),
 	}
@@ -195,7 +195,7 @@ func TestAddImage(t *testing.T) {
 	}
 
 	// A failed insert leaves no files behind.
-	bad := &Image{PromptID: 9999, VersionID: v.ID, Request: []byte(`{}`)}
+	bad := &Image{PromptID: 9999, RevisionID: v.ID, Request: []byte(`{}`)}
 	if err := st.AddImage(bad, data); err == nil {
 		t.Fatal("insert with a missing prompt succeeded")
 	}
@@ -203,7 +203,7 @@ func TestAddImage(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("leftover files: %d entries", len(entries))
 	}
-	if err := st.AddImage(&Image{PromptID: p.ID, VersionID: v.ID, Request: []byte(`{}`)}, []byte("not a png")); err == nil {
+	if err := st.AddImage(&Image{PromptID: p.ID, RevisionID: v.ID, Request: []byte(`{}`)}, []byte("not a png")); err == nil {
 		t.Fatal("accepted a non-PNG")
 	}
 }
@@ -214,8 +214,8 @@ func TestSearchIndex(t *testing.T) {
 	_ = f
 	f, _ = st.CreateFolder(0, "x")
 	p, v, _ := newPrompt(st, f.ID, "Žena v pláštěnce u majáku")
-	st.AddImage(&Image{PromptID: p.ID, VersionID: v.ID, Prompt: "rendered lighthouse keeper", Request: []byte(`{}`)}, testPNG(t, 8, 8))
-	for q, want := range map[string]string{"zena": "version", "lighthouse": "image"} {
+	st.AddImage(&Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "rendered lighthouse keeper", Request: []byte(`{}`)}, testPNG(t, 8, 8))
+	for q, want := range map[string]string{"zena": "revision", "lighthouse": "image"} {
 		var kind string
 		var ref sql.NullInt64
 		if err := st.DB.QueryRow(`SELECT kind, ref_id FROM search WHERE search MATCH ?`, q).Scan(&kind, &ref); err != nil || kind != want {
@@ -225,11 +225,11 @@ func TestSearchIndex(t *testing.T) {
 }
 
 // newPrompt makes a prompt with text as its rev1.
-func newPrompt(st *Store, folderID int64, text string) (Prompt, Version, error) {
+func newPrompt(st *Store, folderID int64, text string) (Prompt, Revision, error) {
 	p, err := st.CreateEmptyPrompt(folderID)
 	if err != nil {
-		return p, Version{}, err
+		return p, Revision{}, err
 	}
-	v, err := st.AddVersion(p.ID, text, "edit", "")
+	v, err := st.AddRevision(p.ID, text, "edit", "")
 	return p, v, err
 }

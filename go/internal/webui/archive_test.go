@@ -14,7 +14,7 @@ func TestArchivePages(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "Trips")
 	p, v, _ := newPrompt(st, f.ID, "a raccoon chef")
-	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "32x16"}
+	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "32x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -113,8 +113,8 @@ func TestArchivePages(t *testing.T) {
 	if base, err := st.BaseImage(e); err != nil || base.Origin != "start" || base.Size != "2048x682" {
 		t.Errorf("start image %+v %v", base, err)
 	}
-	if ver, err := st.Versions(e.ID); err != nil || len(ver) != 1 || ver[0].Note != "Frying <pan>" {
-		t.Errorf("start %+v %v", ver, err)
+	if rev, err := st.Revisions(e.ID); err != nil || len(rev) != 1 || rev[0].Note != "Frying <pan>" {
+		t.Errorf("start %+v %v", rev, err)
 	}
 
 	// ✎ on its page makes a new edit of it, last in the archive's folder.

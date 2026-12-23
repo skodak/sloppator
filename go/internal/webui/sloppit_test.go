@@ -17,7 +17,7 @@ func TestSlopPit(t *testing.T) {
 	p2, v2, _ := newPrompt(st, f.ID, "two")
 	add := func(p, v int64) *store.Image {
 		t.Helper()
-		img := &store.Image{PromptID: p, VersionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		img := &store.Image{PromptID: p, RevisionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}

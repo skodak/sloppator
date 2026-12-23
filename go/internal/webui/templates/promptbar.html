@@ -49,7 +49,7 @@
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.
      generate.js keeps the choice when this is replaced. */}}
 {{define "genrev"}}<span id="genrev" hx-get="/col/genrev" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">{{if gt (len .Texts) 1}}
-  <select name="version" id="grev" aria-label="Revision to generate" title="The text to generate from: what is in the editor (latest), or an older revision, which leaves the editor alone. Typing goes back to latest.">
+  <select name="revision" id="grev" aria-label="Revision to generate" title="The text to generate from: what is in the editor (latest), or an older revision, which leaves the editor alone. Typing goes back to latest.">
     <option value="">latest</option>
     {{range .Texts}}<option value="{{.ID}}">rev{{.Number}}</option>{{end}}
   </select>{{end}}</span>{{end}}

@@ -94,7 +94,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	}
 	must(t, c.act("/prompts/"+pid+"/draft"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "Unsaved changes")
 	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "rev1 saved")
-	if v, _ := st.LatestVersion(ps[0].ID); v.Text != "\nA cat\n on a roof" {
+	if v, _ := st.LatestRevision(ps[0].ID); v.Text != "\nA cat\n on a roof" {
 		t.Errorf("stored %q", v.Text)
 	}
 	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
@@ -108,7 +108,7 @@ func TestBrowseAndEdit(t *testing.T) {
 
 	// The page of a revision: an old one begins with its changes up to the current
 	// one, the current one with its text. Nothing of that is remembered.
-	v1, _ := st.Versions(ps[0].ID)
+	v1, _ := st.Revisions(ps[0].ID)
 	v1id, v2id := itoa(v1[1].ID), itoa(v1[0].ID)
 	old, raw := "/col/diff"+q+"&diff="+v1id, "\nA cat\n on a roof</div>"
 	must(t, c.get(old), 200, "<h2>rev1</h2>", "selected>rev2 (current)", "<ins>black </ins>", `value="changes" checked`, "data-copytext", `<div class="copytext" hidden>`+raw)
@@ -126,12 +126,12 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.get("/col/diff"+q+"&diff="+v2id+"&view=changes"), 200, "since <select", "<ins>black </ins>")
 
 	// Images: listed new once, then seen; favorite; delete + undo; files.
-	vs, _ := st.Versions(ps[0].ID)
-	img := &store.Image{PromptID: ps[0].ID, VersionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 77}
+	vs, _ := st.Revisions(ps[0].ID)
+	img := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 77}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	img2 := &store.Image{PromptID: ps[0].ID, VersionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 78}
+	img2 := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 78}
 	if err := st.AddImage(img2, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -244,34 +244,34 @@ func TestSelectionURLsNotEscaped(t *testing.T) {
 	}
 }
 
-func TestDeleteVersion(t *testing.T) {
+func TestDeleteRevision(t *testing.T) {
 	s, st := newTestServer(t)
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v1, _ := newPrompt(st, f.ID, "one")
-	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "The prompt stays and is empty then.")
-	if rec := c.act("/versions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 204 {
-		t.Errorf("deleting the only version: %d", rec.Code)
+	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "The prompt stays and is empty then.")
+	if rec := c.act("/revisions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 204 {
+		t.Errorf("deleting the only revision: %d", rec.Code)
 	}
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "No revisions yet")
 	v1, _, _ = st.SaveText(p.ID, "one", "edit", "")
 	_, _ = st.SaveDraft(p.ID, "unsaved")
-	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "with your unsaved text in the editor")
+	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "with your unsaved text in the editor")
 	_, _ = st.DiscardDraft(p.ID)
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
-	img := &store.Image{PromptID: p.ID, VersionID: v2.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
+	img := &store.Image{PromptID: p.ID, RevisionID: v2.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.get("/"+q), 200, "/dlg/version/"+itoa(v2.ID)+"/delete", "/dlg/version/"+itoa(v1.ID)+"/delete")
-	must(t, c.get("/dlg/version/"+itoa(v2.ID)+"/delete"), 200, "Delete rev2?", "the current revision", "1 image made")
-	rec := c.act("/versions/"+itoa(v2.ID)+"/delete", nil)
+	must(t, c.get("/"+q), 200, "/dlg/revision/"+itoa(v2.ID)+"/delete", "/dlg/revision/"+itoa(v1.ID)+"/delete")
+	must(t, c.get("/dlg/revision/"+itoa(v2.ID)+"/delete"), 200, "Delete rev2?", "the current revision", "1 image made")
+	rec := c.act("/revisions/"+itoa(v2.ID)+"/delete", nil)
 	if rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/"+q {
 		t.Fatalf("delete: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
-	if cur, _ := st.LatestVersion(p.ID); cur.ID != v1.ID {
+	if cur, _ := st.LatestRevision(p.ID); cur.ID != v1.ID {
 		t.Errorf("current is v%d", cur.Number)
 	}
 	if _, err := st.Image(img.ID); !errors.Is(err, store.ErrNotFound) {
@@ -288,14 +288,14 @@ func TestBulkImageDelete(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "one")
 	var ids []string
 	for i := 0; i < 3; i++ {
-		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: int64(i)}
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: int64(i)}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, itoa(img.ID))
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	lo := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16",
+	lo := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16",
 		LoRAs: []store.LoRA{{Path: "/l/a", Scale: 1}, {Path: "/l/b", Scale: 0.8}}}
 	if err := st.AddImage(lo, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -357,7 +357,7 @@ func TestDiscardDraft(t *testing.T) {
 	}
 	empty, _ := st.CreateEmptyPrompt(f.ID)
 	if rec := c.act("/dlg/prompt/"+itoa(empty.ID)+"/changes"+q, url.Values{"text": {"x"}}); rec.Code != 404 {
-		t.Errorf("changes of a prompt without versions: %d", rec.Code)
+		t.Errorf("changes of a prompt without revisions: %d", rec.Code)
 	}
 	rec := c.act("/prompts/"+itoa(p.ID)+"/discard"+q, nil)
 	body := must(t, rec, 200, `class="edstatus"`, "rev1 saved")
@@ -377,7 +377,7 @@ func TestDeleteMovesToNextImage(t *testing.T) {
 	p, v1, _ := newPrompt(st, f.ID, "one")
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	add := func(v int64) string {
-		img := &store.Image{PromptID: p.ID, VersionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		img := &store.Image{PromptID: p.ID, RevisionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +409,7 @@ func TestAutoShownImageStaysNew(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "one")
-	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}

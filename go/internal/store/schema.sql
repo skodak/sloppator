@@ -27,13 +27,13 @@ CREATE TABLE prompts (
     folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
     position    INTEGER NOT NULL,
     title       TEXT    NOT NULL DEFAULT '',  -- '' = show the first words of the text
-    draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest version
+    draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest revision
     config_name TEXT,                       -- NULL = inherit from folders
     -- Pending AI proposal (at most one per prompt), shown as a diff against
-    -- proposal_base until accepted (-> new version) or discarded (-> NULLs).
+    -- proposal_base until accepted (-> new revision) or discarded (-> NULLs).
     proposal_text    TEXT,
     proposal_request TEXT,                  -- JSON: task, request, base text (store.ProposalMeta)
-    proposal_base    INTEGER REFERENCES prompt_versions(id) ON DELETE SET NULL,
+    proposal_base    INTEGER REFERENCES prompt_revisions(id) ON DELETE SET NULL,
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL,
     -- 'generate' draws the text; 'edit' changes an image as the text says. Set when
@@ -44,9 +44,9 @@ CREATE TABLE prompts (
 );
 CREATE INDEX prompts_folder ON prompts(folder_id, position);
 
--- Versions: immutable. The current version is the highest number. Save
--- and Accept append a new version; nothing is ever rewritten.
-CREATE TABLE prompt_versions (
+-- Revisions: immutable. The current revision is the highest number. Save
+-- and Accept append a new revision; nothing is ever rewritten.
+CREATE TABLE prompt_revisions (
     id          INTEGER PRIMARY KEY,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
     number      INTEGER NOT NULL,           -- v1, v2, … per prompt; 0 = the start of an edit: no text, its start image
@@ -57,19 +57,19 @@ CREATE TABLE prompt_versions (
     UNIQUE (prompt_id, number)
 );
 
--- Images: always belong to one prompt and the version they were made from.
+-- Images: always belong to one prompt and the revision they were made from.
 -- uuid (UUIDv7, time-ordered) names the file and is the image's public
 -- identity: paste a file name into search to find where it came from.
 CREATE TABLE images (
     id                INTEGER PRIMARY KEY,
     uuid              TEXT    NOT NULL UNIQUE,  -- UUIDv7, lowercase canonical form
     prompt_id         INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
-    prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
+    prompt_revision_id INTEGER NOT NULL REFERENCES prompt_revisions(id) ON DELETE CASCADE,
     job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
-    -- How it was made: 'generate' sends the version's text;
+    -- How it was made: 'generate' sends the revision's text;
     -- 'regenerate' ("Generate image") sends source_image's stored request again, with
     -- the changes in the job; 'redraw' is image-to-image from
-    -- source_image's PNG. 'edit' changes source_image as the version's text says; 'start'
+    -- source_image's PNG. 'edit' changes source_image as the revision's text says; 'start'
     -- is the image an edit prompt began with, a copy of source_image or of a file.
     origin            TEXT    NOT NULL DEFAULT 'generate',  -- no CHECK: a new word needs no upgrade
     source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
@@ -98,7 +98,7 @@ CREATE TABLE images (
     viewed_at         TEXT                  -- when it was last shown on the stage
 );
 CREATE INDEX images_prompt  ON images(prompt_id, id);
-CREATE INDEX images_version ON images(prompt_version_id);
+CREATE INDEX images_revision ON images(prompt_revision_id);
 CREATE INDEX images_unseen  ON images(prompt_id) WHERE seen = 0;
 
 -- Flagged images, in an order of the user's: the Flagged page, to act on all at once.
@@ -190,7 +190,7 @@ CREATE TABLE asks (
     image_id    INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- the image it looked at
     model       TEXT    NOT NULL,           -- the chat model
     outcome     TEXT    NOT NULL,           -- waiting | accepted | discarded | retried | own | failed (asks.go)
-    version_id  INTEGER REFERENCES prompt_versions(id) ON DELETE SET NULL,  -- made by Accept
+    revision_id  INTEGER REFERENCES prompt_revisions(id) ON DELETE SET NULL,  -- made by Accept
     asked_at    TEXT    NOT NULL,
     answered_at TEXT    NOT NULL
 );
@@ -224,12 +224,12 @@ CREATE TABLE sessions (
     expires_at  TEXT    NOT NULL
 ) WITHOUT ROWID;
 
--- Full-text search: text and note of every version, titles, names, chat messages.
--- Maintained by the app: versions are immutable, so they are only ever inserted;
+-- Full-text search: text and note of every revision, titles, names, chat messages.
+-- Maintained by the app: revisions are immutable, so they are only ever inserted;
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'chat' (a message) | 'chattitle'
+    kind   UNINDEXED,   -- 'revision' | 'note' (of a revision) | 'image' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'chat' (a message) | 'chattitle'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

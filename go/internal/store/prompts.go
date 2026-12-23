@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-// Prompt is an ordered item in a folder; its text lives in versions.
+// Prompt is an ordered item in a folder; its text lives in revisions.
 type Prompt struct {
 	ID         int64
 	FolderID   int64
@@ -30,9 +30,9 @@ const (
 // Edits tells that the text is an instruction to change an image.
 func (p Prompt) Edits() bool { return p.Kind == KindEdit }
 
-// Version is one immutable text of a prompt. Number 0 is the start of an edit: no
+// Revision is one immutable text of a prompt. Number 0 is the start of an edit: no
 // text, only the start image.
-type Version struct {
+type Revision struct {
 	ID       int64
 	PromptID int64
 	Number   int
@@ -46,7 +46,7 @@ type Version struct {
 // for a prompt with no saved text yet.
 type PromptSummary struct {
 	Prompt
-	Latest Version
+	Latest Revision
 	Images int
 	Unseen int
 	// FirstNew is the oldest new image (0 = none): where a click on the prompt goes.
@@ -71,10 +71,10 @@ func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	return p, err
 }
 
-const versionCols = `id, prompt_id, number, text, source, note, created_at`
+const revisionCols = `id, prompt_id, number, text, source, note, created_at`
 
-func scanVersion(r interface{ Scan(...any) error }) (Version, error) {
-	var v Version
+func scanRevision(r interface{ Scan(...any) error }) (Revision, error) {
+	var v Revision
 	err := r.Scan(&v.ID, &v.PromptID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrNotFound
@@ -86,58 +86,58 @@ func (s *Store) Prompt(id int64) (Prompt, error) {
 	return scanPrompt(s.DB.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
 }
 
-// LatestVersion returns the prompt's current (highest-numbered) version.
-func (s *Store) LatestVersion(promptID int64) (Version, error) {
-	return latestVersion(s.DB, promptID)
+// LatestRevision returns the prompt's current (highest-numbered) revision.
+func (s *Store) LatestRevision(promptID int64) (Revision, error) {
+	return latestRevision(s.DB, promptID)
 }
 
-func latestVersion(q querier, promptID int64) (Version, error) {
-	return scanVersion(q.QueryRow(`SELECT `+versionCols+` FROM prompt_versions
+func latestRevision(q querier, promptID int64) (Revision, error) {
+	return scanRevision(q.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions
 		WHERE prompt_id = ? ORDER BY number DESC LIMIT 1`, promptID))
 }
 
-// AddVersion appends a new version to a prompt.
-func (s *Store) AddVersion(promptID int64, text, source, note string) (Version, error) {
+// AddRevision appends a new revision to a prompt.
+func (s *Store) AddRevision(promptID int64, text, source, note string) (Revision, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
 	defer tx.Rollback()
-	v, err := addVersion(tx, promptID, text, source, note)
+	v, err := addRevision(tx, promptID, text, source, note)
 	if err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
 	return v, tx.Commit()
 }
 
-func addVersion(tx querier, promptID int64, text, source, note string) (Version, error) {
+func addRevision(tx querier, promptID int64, text, source, note string) (Revision, error) {
 	var n int
-	if err := tx.QueryRow(`SELECT ifnull(max(number), 0) + 1 FROM prompt_versions WHERE prompt_id = ?`,
+	if err := tx.QueryRow(`SELECT ifnull(max(number), 0) + 1 FROM prompt_revisions WHERE prompt_id = ?`,
 		promptID).Scan(&n); err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompt_versions (prompt_id, number, text, source, note, created_at)
+	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, promptID, n, text, source, note, t)
 	if err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
 	if _, err := tx.Exec(`UPDATE prompts SET updated_at = ? WHERE id = ?`, t, promptID); err != nil {
-		return Version{}, err
+		return Revision{}, err
 	}
-	if err := indexSearch(tx, "version", id, text); err != nil {
-		return Version{}, err
+	if err := indexSearch(tx, "revision", id, text); err != nil {
+		return Revision{}, err
 	}
 	if note != "" { // what Ask AI was asked, among others
 		if err := indexSearch(tx, "note", id, note); err != nil {
-			return Version{}, err
+			return Revision{}, err
 		}
 	}
-	return Version{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t}, nil
+	return Revision{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t}, nil
 }
 
 // InheritedConfig returns the config name that applies to a prompt: its
@@ -161,7 +161,7 @@ func (s *Store) InheritedConfig(promptID int64) (string, error) {
 }
 
 // Prompts lists a folder's prompts in their manual order, each with its
-// current version (if any), image counts and thumbnail.
+// current revision (if any), image counts and thumbnail.
 func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.config_name, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
@@ -173,8 +173,8 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 		FROM prompts p
 		LEFT JOIN (SELECT prompt_id, sum(state = 'queued' AND lane <> 'chat') AS waiting, sum(state = 'running' AND lane <> 'chat') AS running,
 			sum(lane = 'chat') AS asking FROM jobs WHERE state IN ('queued','running') GROUP BY prompt_id) q ON q.prompt_id = p.id
-		LEFT JOIN prompt_versions v ON v.prompt_id = p.id
-		  AND v.number = (SELECT max(number) FROM prompt_versions WHERE prompt_id = p.id)
+		LEFT JOIN prompt_revisions v ON v.prompt_id = p.id
+		  AND v.number = (SELECT max(number) FROM prompt_revisions WHERE prompt_id = p.id)
 		WHERE p.folder_id = ?
 		ORDER BY p.position, p.id`, folderID)
 	if err != nil {

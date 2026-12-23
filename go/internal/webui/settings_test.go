@@ -224,7 +224,7 @@ func TestImageModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = st.SetPromptConfig(p.ID, "styled")
-	if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{VersionID: v.ID, ConfigName: "styled"}}}); err != nil {
+	if _, err := st.Enqueue(store.LanePriority, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, ConfigName: "styled"}}}); err != nil {
 		t.Fatal(err)
 	}
 	must(t, c.act("/settings/model"+q, form("styled", "anime")), 200, "Saved.", "Image model: anime")

@@ -82,7 +82,7 @@ func TestCollectionImages(t *testing.T) {
 				s += "*"
 			}
 			got = append(got, s)
-			if i.Ver != 1 || i.FolderID != f.ID || i.UUID != byID[i.ID] {
+			if i.Rev != 1 || i.FolderID != f.ID || i.UUID != byID[i.ID] {
 				t.Errorf("%s: %+v", when, i)
 			}
 		}
@@ -150,8 +150,8 @@ func TestCollectionImages(t *testing.T) {
 	if n, _ := st.InCollections(ByPrompt, p.ID); n != 4 {
 		t.Errorf("%d of the prompt's images in collections", n)
 	}
-	if n, _ := st.InCollections(ByVersion, v.ID); n != 4 {
-		t.Errorf("%d of the version's images in collections", n)
+	if n, _ := st.InCollections(ByRevision, v.ID); n != 4 {
+		t.Errorf("%d of the revision's images in collections", n)
 	}
 	own, _ := st.CreateCollection(f.ID, "")
 	st.AddToCollection(own.ID, ids)

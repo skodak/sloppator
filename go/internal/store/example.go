@@ -42,7 +42,7 @@ func (s *Store) AddExamples() error {
 			return err
 		}
 		if e.text != "" {
-			if _, err := s.AddVersion(p.ID, e.text, "edit", ""); err != nil {
+			if _, err := s.AddRevision(p.ID, e.text, "edit", ""); err != nil {
 				return err
 			}
 		}

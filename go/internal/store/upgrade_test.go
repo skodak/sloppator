@@ -109,7 +109,7 @@ func TestUpgradesMatchSchema(t *testing.T) {
 			t.Errorf("%s exists only after upgrades", table)
 		}
 	}
-	if s := scan[string](t, old, `SELECT text FROM prompt_versions WHERE prompt_id = 7`); s != "a lighthouse" {
+	if s := scan[string](t, old, `SELECT text FROM prompt_revisions WHERE prompt_id = 7`); s != "a lighthouse" {
 		t.Errorf("text %q", s)
 	}
 }
@@ -219,7 +219,7 @@ func TestUpgradeOrigins(t *testing.T) {
 	all := `SELECT group_concat(concat_ws('|', id, uuid, prompt_id, prompt_version_id, ifnull(job_id, '-'), ifnull(source_image_id, '-'), created_at, file, config_name,
 		endpoint, model, prompt, negative_prompt, size, seed, steps, ifnull(guidance_scale, '-'), loras, request, duration_ms, favorite, seen, ifnull(viewed_at, '-')), ';') FROM images`
 	before := scan[string](t, db, all)
-	if err := initSchema(db, path, schema, upgrades); err != nil {
+	if err := initSchema(db, path, schema, upgrades[:1]); err != nil {
 		t.Fatal(err)
 	}
 	if after := scan[string](t, db, all); after != before || !strings.Contains(after, "line\ntwo") {
@@ -239,5 +239,44 @@ func TestUpgradeOrigins(t *testing.T) {
 	}
 	if n := scan[int](t, db, `SELECT count(*) FROM flags`); n != 0 { // the references still work
 		t.Error("the flag of a deleted image stayed")
+	}
+}
+
+// Step 15 renames versions to revisions: in the tables, the waiting jobs and the search.
+func TestUpgradeRevisions(t *testing.T) {
+	db, path := oldest(t)
+	for _, q := range []string{
+		`INSERT INTO jobs (id, group_id, lane, position, prompt_id, params, created_at) VALUES
+			(1, 1, 'priority', 1, 7, '{"version_id":1,"size":"8x8"}', 'x'), (2, 2, 'priority', 2, 7, '{"origin":"upscale"}', 'x'), (3, 3, 'chat', 3, 7, '{"version_id":1}', 'x')`,
+		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, created_at, file, config_name, endpoint, model, prompt, size, seed, request)
+			VALUES (1, 'a', 7, 1, 'x', 'f', 'c', 'e', 'm', 'p', '8x8', 5, '{}')`,
+		`INSERT INTO asks (kind, task, request, base_text, answer, model, outcome, version_id, asked_at, answered_at)
+			VALUES ('generate', 'improve', 'r', 'b', 'a', 'm', 'accepted', 1, 'x', 'x')`,
+		`INSERT INTO search (kind, ref_id, text) VALUES ('version', 1, 'a lighthouse'), ('note', 1, 'a version')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := initSchema(db, path, schema, upgrades); err != nil {
+		t.Fatal(err)
+	}
+	if s := scan[string](t, db, `SELECT group_concat(params, ' ') FROM (SELECT params FROM jobs ORDER BY id)`); s != `{"size":"8x8","revision_id":1} {"origin":"redraw"} {"version_id":1}` {
+		t.Error(s)
+	}
+	if s := scan[string](t, db, `SELECT group_concat(kind || ':' || text) FROM (SELECT kind, text FROM search ORDER BY rowid)`); s != "revision:a lighthouse,note:a version" {
+		t.Error(s)
+	}
+	if s := scan[string](t, db, `SELECT kind FROM search WHERE search MATCH 'lighthouse'`); s != "revision" {
+		t.Error(s)
+	}
+	if n := scan[int](t, db, `SELECT count(*) FROM asks a JOIN prompt_revisions r ON r.id = a.revision_id JOIN images i ON i.prompt_revision_id = r.id`); n != 1 {
+		t.Error("the links to the revision are gone")
+	}
+	if _, err := db.Exec(`DELETE FROM prompt_revisions`); err != nil {
+		t.Fatal(err)
+	}
+	if n := scan[int](t, db, `SELECT count(*) FROM images`); n != 0 { // the references follow the new name
+		t.Error("the image of a deleted revision stayed")
 	}
 }

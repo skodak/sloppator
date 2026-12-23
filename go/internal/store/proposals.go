@@ -31,7 +31,7 @@ func (s *Store) SetProposal(promptID int64, text string, meta ProposalMeta) erro
 		return err
 	}
 	var base sql.NullInt64
-	if v, err := latestVersion(s.DB, promptID); err == nil {
+	if v, err := latestRevision(s.DB, promptID); err == nil {
 		base = sql.NullInt64{Int64: v.ID, Valid: true}
 	} else if !errors.Is(err, ErrNotFound) {
 		return err
@@ -70,9 +70,9 @@ func (s *Store) ClearProposal(promptID int64) error {
 	return clearProposal(s.DB, promptID)
 }
 
-// AcceptProposal makes the proposal's text the prompt's new version and drops
+// AcceptProposal makes the proposal's text the prompt's new revision and drops
 // the proposal and the draft. The editor's text, if not saved yet, becomes a
-// version of its own first, so that accepting never loses an edit.
+// revision of its own first, so that accepting never loses an edit.
 func (s *Store) AcceptProposal(promptID int64, editor, text, source, note string) error {
 	tx, err := s.DB.Begin()
 	if err != nil {

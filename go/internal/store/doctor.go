@@ -17,7 +17,7 @@ import (
 
 // Report is what Examine found in a stash.
 type Report struct {
-	Folders, Prompts, Versions, Images, Waiting int
+	Folders, Prompts, Revisions, Images, Waiting int
 
 	Problems []string
 }
@@ -82,9 +82,9 @@ func Examine(dir string, hasConfig func(name string) bool) (*Report, error) {
 // rows checks what the rows of the database say about each other.
 func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM folders), (SELECT count(*) FROM prompts),
-		(SELECT count(*) FROM prompt_versions), (SELECT count(*) FROM images),
+		(SELECT count(*) FROM prompt_revisions), (SELECT count(*) FROM images),
 		(SELECT count(*) FROM jobs WHERE state = 'queued')`).
-		Scan(&r.Folders, &r.Prompts, &r.Versions, &r.Images, &r.Waiting); err != nil {
+		Scan(&r.Folders, &r.Prompts, &r.Revisions, &r.Images, &r.Waiting); err != nil {
 		return err
 	}
 	for _, c := range []struct{ what, query string }{
@@ -95,8 +95,8 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 		{"waiting job %s: the image it starts from is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.source_image_id') NOT IN (SELECT id FROM images)`},
 		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
-			WHERE CASE kind WHEN 'version' THEN ref_id NOT IN (SELECT id FROM prompt_versions)
-				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_versions)
+			WHERE CASE kind WHEN 'revision' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
+				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
 				WHEN 'image' THEN ref_id NOT IN (SELECT id FROM images)
 				WHEN 'title' THEN ref_id NOT IN (SELECT id FROM prompts)
 				WHEN 'folder' THEN ref_id NOT IN (SELECT id FROM folders)
@@ -107,9 +107,9 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 				WHEN 'chattitle' THEN ref_id NOT IN (SELECT id FROM chats) END
 			GROUP BY kind`},
 		{"search: %s not in the index, so search does not find them", `SELECT n || ' ' || what FROM (
-			SELECT count(*) AS n, 'revisions' AS what FROM prompt_versions WHERE text <> ''
-				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'version')
-			UNION ALL SELECT count(*), 'notes of revisions' FROM prompt_versions WHERE note <> ''
+			SELECT count(*) AS n, 'revisions' AS what FROM prompt_revisions WHERE text <> ''
+				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'revision')
+			UNION ALL SELECT count(*), 'notes of revisions' FROM prompt_revisions WHERE note <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'note')
 			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder')
 			UNION ALL SELECT count(*), 'names of archive items' FROM archive_files WHERE name <> ''
@@ -118,7 +118,7 @@ func (r *Report) rows(db *sql.DB, hasConfig func(string) bool) error {
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'chat'))
 			WHERE n > 0`},
 		{"waiting job %s: its revision is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
-			AND json_extract(params, '$.version_id') NOT IN (SELECT id FROM prompt_versions)`},
+			AND json_extract(params, '$.revision_id') NOT IN (SELECT id FROM prompt_revisions)`},
 	} {
 		found, err := stringList(db, c.query)
 		if err != nil {

@@ -312,7 +312,7 @@ func (s *Store) ImageLabel(id int64) (string, error) {
 	var promptID int64
 	var number int
 	err := s.DB.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM images i JOIN prompts p ON p.id = i.prompt_id
-		JOIN prompt_versions v ON v.id = i.prompt_version_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number)
+		JOIN prompt_revisions v ON v.id = i.prompt_revision_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	} else if err != nil {

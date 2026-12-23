@@ -87,9 +87,9 @@ func TestFolderEditing(t *testing.T) {
 	}
 }
 
-func addTestImage(t *testing.T, st *Store, p Prompt, v Version) Image {
+func addTestImage(t *testing.T, st *Store, p Prompt, v Revision) Image {
 	t.Helper()
-	img := &Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+	img := &Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
 	if err := st.AddImage(img, testPNG(t, 8, 8)); err != nil {
 		t.Fatal(err)
 	}
@@ -155,13 +155,13 @@ func TestPromptEditing(t *testing.T) {
 		t.Fatalf("save: %+v %v %v", v1, created, err)
 	}
 	if _, created, _ := st.SaveText(p.ID, "hello", "edit", ""); created {
-		t.Error("same text made a version")
+		t.Error("same text made a revision")
 	}
 	if dirty, _ := st.SaveDraft(p.ID, "hello"); dirty {
 		t.Error("draft equal to current is dirty")
 	}
 	if _, created, _ := st.SaveText(p.ID, "hello ", "edit", ""); !created {
-		t.Error("whitespace change made no version")
+		t.Error("whitespace change made no revision")
 	}
 	pp, _ := st.Prompt(p.ID)
 	if pp.DraftText.Valid {
@@ -194,9 +194,9 @@ func TestPromptEditing(t *testing.T) {
 		t.Errorf("after moves: %+v", list)
 	}
 
-	vs, _ := st.Versions(p.ID)
+	vs, _ := st.Revisions(p.ID)
 	if len(vs) != 2 || vs[0].Number != 2 || vs[0].Created == "" {
-		t.Errorf("versions %+v", vs)
+		t.Errorf("revisions %+v", vs)
 	}
 	img := addTestImage(t, st, Prompt{ID: p.ID}, vs[0])
 	if err := st.DeletePrompt(p.ID); err != nil {
@@ -313,21 +313,21 @@ func TestImageDeleteUndo(t *testing.T) {
 	}
 }
 
-func TestDeleteVersion(t *testing.T) {
+func TestDeleteRevision(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v1, err := newPrompt(st, f.ID, "one")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The only version goes too: the prompt is empty, unsaved text stays.
+	// The only revision goes too: the prompt is empty, unsaved text stays.
 	for _, draft := range []string{"", "unsaved"} {
 		q, only, _ := newPrompt(st, f.ID, "only")
 		st.SaveDraft(q.ID, draft)
-		if _, err := st.DeleteVersion(only.ID); err != nil {
+		if _, err := st.DeleteRevision(only.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.LatestVersion(q.ID); !errors.Is(err, ErrNotFound) {
+		if _, err := st.LatestRevision(q.ID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("still there: %v", err)
 		}
 		if pr, err := st.Prompt(q.ID); err != nil || pr.DraftText.String != draft || pr.DraftText.Valid != (draft != "") {
@@ -341,24 +341,24 @@ func TestDeleteVersion(t *testing.T) {
 	v3, _, _ := st.SaveText(p.ID, "three", "edit", "")
 	keep := addTestImage(t, st, p, v1)
 	gone := addTestImage(t, st, p, v3)
-	old, _ := st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"version_id": v3.ID}}})
+	old, _ := st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"revision_id": v3.ID}}})
 	st.CancelJobs([]int64{old[0]})
-	st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"version_id": v3.ID}}, {PromptID: p.ID, Params: map[string]int64{"version_id": v1.ID}}})
-	if imgs, queued, _ := st.VersionContents(v3.ID); imgs != 1 || queued != 1 {
+	st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"revision_id": v3.ID}}, {PromptID: p.ID, Params: map[string]int64{"revision_id": v1.ID}}})
+	if imgs, queued, _ := st.RevisionContents(v3.ID); imgs != 1 || queued != 1 {
 		t.Errorf("contents of v3: %d images, %d queued", imgs, queued)
 	}
 	st.SaveDraft(p.ID, "two")
-	if _, err := st.DeleteVersion(v3.ID); err != nil {
+	if _, err := st.DeleteRevision(v3.ID); err != nil {
 		t.Fatal(err)
 	}
-	if cur, _ := st.LatestVersion(p.ID); cur.ID != v2.ID {
+	if cur, _ := st.LatestRevision(p.ID); cur.ID != v2.ID {
 		t.Errorf("current = v%d, want v2", cur.Number)
 	}
 	if js, _ := st.QueuedJobs(); len(js) != 1 {
 		t.Errorf("queued after delete: %d, want 1 (v1's)", len(js))
 	}
 	var left int
-	st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE json_extract(params, '$.version_id') = ?`, v3.ID).Scan(&left)
+	st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE json_extract(params, '$.revision_id') = ?`, v3.ID).Scan(&left)
 	if left != 0 {
 		t.Errorf("%d jobs of v3 left (cancelled ones too must go)", left)
 	}
@@ -372,7 +372,7 @@ func TestDeleteVersion(t *testing.T) {
 		t.Errorf("v1's image: %v", err)
 	}
 	if pr, _ := st.Prompt(p.ID); pr.DraftText.Valid {
-		t.Error("a draft equal to the new current version should be cleared")
+		t.Error("a draft equal to the new current revision should be cleared")
 	}
 	// Numbers are kept; a new save continues after the highest left.
 	if v, _, _ := st.SaveText(p.ID, "four", "edit", ""); v.Number != 3 {

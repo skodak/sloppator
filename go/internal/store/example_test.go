@@ -24,7 +24,7 @@ func TestExamples(t *testing.T) {
 	if path, _ := st.FolderPath(p.FolderID); path != "Experiments" {
 		t.Errorf("in %q", path)
 	}
-	if v, err := st.LatestVersion(p.ID); err != nil || v.Text != exampleText || v.Number != 1 {
+	if v, err := st.LatestRevision(p.ID); err != nil || v.Text != exampleText || v.Number != 1 {
 		t.Errorf("%+v %v", v, err)
 	}
 	all, err := st.Prompts(p.FolderID)

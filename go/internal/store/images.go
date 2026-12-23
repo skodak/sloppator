@@ -31,7 +31,7 @@ type Image struct {
 	ID             int64
 	UUID           string
 	PromptID       int64
-	VersionID      int64
+	RevisionID     int64
 	JobID          sql.NullInt64
 	Origin         string // generate | regenerate | redraw | start | edit
 	SourceImageID  sql.NullInt64
@@ -113,11 +113,11 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 
 	// The source may have been deleted while this one was made from it.
 	res, err := tx.Exec(`INSERT INTO images
-		(uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file,
+		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_image_id, created_at, file,
 		 config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
 		 loras, request, duration_ms, favorite, seen)
 		VALUES (?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		img.UUID, img.PromptID, img.VersionID, img.JobID, img.Origin, img.SourceImageID,
+		img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.ConfigName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
 		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),

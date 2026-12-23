@@ -134,8 +134,8 @@ document.addEventListener('htmx:beforeSwap', function () {
 });
 function syncRev() {
   var now = revOpen();
-  document.querySelectorAll('#strip .verwrap').forEach(function (w) {
-    w.querySelector('.ver').classList.toggle('on', !!now && w.dataset.version === now.dataset.rev);
+  document.querySelectorAll('#strip .revwrap').forEach(function (w) {
+    w.querySelector('.rev').classList.toggle('on', !!now && w.dataset.revision === now.dataset.rev);
   });
   if (!now || now === revWas) return;
   closeAgain(); // one panel at a time
@@ -146,7 +146,7 @@ function syncRev() {
 }
 ['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncRev); });
 document.addEventListener('click', function (e) {
-  var v = e.target.closest && e.target.closest('#strip .verwrap .ver.on');
+  var v = e.target.closest && e.target.closest('#strip .revwrap .rev.on');
   if (!v || selecting() || !revOpen()) return;
   e.preventDefault();
   e.stopPropagation();

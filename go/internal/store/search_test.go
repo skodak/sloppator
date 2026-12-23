@@ -35,8 +35,8 @@ func TestSearch(t *testing.T) {
 	up, _ := st.CreateFolder(0, "Animals")
 	f, _ := st.CreateFolder(up.ID, "Raccoons")
 	p, v1, _ := newPrompt(st, f.ID, "A raccoon chef in a tiny kitchen")
-	v2, _ := st.AddVersion(p.ID, "A raccoon chef, café, <b>bold</b>", "edit", "")
-	st.AddVersion(p.ID, "A sleeping cat", "ai", "Make it purple")
+	v2, _ := st.AddRevision(p.ID, "A raccoon chef, café, <b>bold</b>", "edit", "")
+	st.AddRevision(p.ID, "A sleeping cat", "ai", "Make it purple")
 	img := addTestImage(t, st, p, v1)
 	other, _, _ := newPrompt(st, f.ID, "Dog on a bike")
 	st.UpdatePrompt(other.ID, "Chef's dog")
@@ -61,7 +61,7 @@ func TestSearch(t *testing.T) {
 	if len(h.Others) != 1 || h.Path != "Animals/Raccoons" || h.Title != "A sleeping cat" || h.Thumb != img.UUID {
 		t.Errorf("%+v", h)
 	}
-	if h.VersionID == v1.ID && h.ImageID != img.ID || h.VersionID == v2.ID && h.ImageID != 0 {
+	if h.RevisionID == v1.ID && h.ImageID != img.ID || h.RevisionID == v2.ID && h.ImageID != 0 {
 		t.Errorf("image of the revision: %+v", h)
 	}
 	if !strings.Contains(h.Snippet, MarkOn+"raccoon"+MarkOff) {
@@ -70,7 +70,7 @@ func TestSearch(t *testing.T) {
 	// The title alone: its snippet.
 	if r := search("chef dog"); len(r.Prompts) != 1 {
 		t.Errorf("title %+v", r.Prompts)
-	} else if d := r.Prompts[0]; d.ID != other.ID || d.VersionID != 0 || !strings.Contains(d.Snippet, MarkOn+"Chef"+MarkOff) || d.Title != "Chef's dog" {
+	} else if d := r.Prompts[0]; d.ID != other.ID || d.RevisionID != 0 || !strings.Contains(d.Snippet, MarkOn+"Chef"+MarkOff) || d.Title != "Chef's dog" {
 		t.Errorf("%+v", d)
 	}
 	if len(r.Collections) != 0 || len(r.Archives) != 0 {
@@ -86,10 +86,10 @@ func TestSearch(t *testing.T) {
 	if r := search("racc"); len(r.Prompts) != 1 {
 		t.Errorf("prefix %+v", r)
 	}
-	if r := search("cafe"); len(r.Prompts) != 1 || r.Prompts[0].VersionID != v2.ID {
+	if r := search("cafe"); len(r.Prompts) != 1 || r.Prompts[0].RevisionID != v2.ID {
 		t.Errorf("diacritics %+v", r)
 	}
-	if r := search(`"chef in a"`); len(r.Prompts) != 1 || r.Prompts[0].VersionID != v1.ID {
+	if r := search(`"chef in a"`); len(r.Prompts) != 1 || r.Prompts[0].RevisionID != v1.ID {
 		t.Errorf("phrase %+v", r)
 	}
 	if r := search("chef"); len(r.Collections) != 1 || r.Collections[0].Title != "Chef stories" || r.Collections[0].Path != "Animals/Raccoons" {

@@ -28,12 +28,12 @@ type SearchHit struct {
 	Title    string // as shown: a prompt without a title shows its text
 	Thumb    string // uuid of its picture ("" = none); of an archive file for an archive
 	// Prompts only.
-	Edit      bool   // an edit of an image
-	Snippet   string // of the best matching revision (or the title), with MarkOn/MarkOff
-	InNote    bool   // the snippet is of the revision's note (what Ask AI was asked), not its text
-	VersionID int64  // that revision, 0 when only the title matched
-	Number    int    // its number
-	ImageID   int64  // its newest image, 0 = none
+	Edit       bool   // an edit of an image
+	Snippet    string // of the best matching revision (or the title), with MarkOn/MarkOff
+	InNote     bool   // the snippet is of the revision's note (what Ask AI was asked), not its text
+	RevisionID int64  // that revision, 0 when only the title matched
+	Number     int    // its number
+	ImageID    int64  // its newest image, 0 = none
 	// Others are the other revisions that match, newest first.
 	Others []SearchRevision
 	// Chats only: the best matching message, 0 when only the title matched.
@@ -44,11 +44,11 @@ type SearchHit struct {
 
 // SearchRevision is one more revision of a prompt that matches.
 type SearchRevision struct {
-	VersionID int64
-	Number    int
-	Snippet   string
-	InNote    bool  // of its note
-	ImageID   int64 // its newest image, 0 = none
+	RevisionID int64
+	Number     int
+	Snippet    string
+	InNote     bool  // of its note
+	ImageID    int64 // its newest image, 0 = none
 }
 
 // SearchResults are the hits of one search, best first in each group.
@@ -123,7 +123,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 	rows, err := s.DB.Query(`WITH m AS MATERIALIZED (
 			SELECT kind, ref_id, bm25(search) AS r, snippet(search, 2, char(1), char(2), '…', 16) AS sn
 			FROM search WHERE search MATCH ? AND kind <> 'image' ORDER BY rank LIMIT ?)
-		SELECT 'version', v.prompt_id, v.id, v.number, m.r, m.sn, m.kind = 'note' FROM m JOIN prompt_versions v ON m.kind IN ('version', 'note') AND v.id = m.ref_id
+		SELECT 'revision', v.prompt_id, v.id, v.number, m.r, m.sn, m.kind = 'note' FROM m JOIN prompt_revisions v ON m.kind IN ('revision', 'note') AND v.id = m.ref_id
 		UNION ALL
 		SELECT 'chat', c.chat_id, c.id, 0, m.r, m.sn, 0 FROM m JOIN chat_messages c ON m.kind = 'chat' AND c.id = m.ref_id
 		UNION ALL
@@ -135,7 +135,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 	defer rows.Close()
 	type match struct {
 		kind      string
-		id, verID int64
+		id, revID int64
 		number    int
 		rank      float64
 		snippet   string
@@ -144,7 +144,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 	var matches []match
 	for rows.Next() {
 		var m match
-		if err := rows.Scan(&m.kind, &m.id, &m.verID, &m.number, &m.rank, &m.snippet, &m.note); err != nil {
+		if err := rows.Scan(&m.kind, &m.id, &m.revID, &m.number, &m.rank, &m.snippet, &m.note); err != nil {
 			return res, err
 		}
 		matches = append(matches, m)
@@ -160,9 +160,9 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 	}
 	// Prompts: the best match of each, in the order of their best match.
 	type promptHit struct {
-		hit      SearchHit
-		versions map[int64]bool
-		title    string // the title's snippet, if it matched
+		hit       SearchHit
+		revisions map[int64]bool
+		title     string // the title's snippet, if it matched
 	}
 	byPrompt := map[int64]*promptHit{}
 	var order []int64
@@ -183,25 +183,25 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 				chatOrder = append(chatOrder, m.id)
 			}
 			if m.kind == "chat" && h.MessageID == 0 {
-				h.MessageID, h.Snippet = m.verID, m.snippet
+				h.MessageID, h.Snippet = m.revID, m.snippet
 			} else if m.kind == "chattitle" && h.Snippet == "" {
 				h.Snippet = m.snippet
 			}
-		case "version", "title":
+		case "revision", "title":
 			h := byPrompt[m.id]
 			if h == nil {
-				h = &promptHit{hit: SearchHit{ID: m.id}, versions: map[int64]bool{}}
+				h = &promptHit{hit: SearchHit{ID: m.id}, revisions: map[int64]bool{}}
 				byPrompt[m.id] = h
 				order = append(order, m.id)
 			}
 			if m.kind == "title" {
 				h.title = m.snippet
-			} else if !h.versions[m.verID] {
-				h.versions[m.verID] = true
-				if h.hit.VersionID == 0 {
-					h.hit.VersionID, h.hit.Number, h.hit.Snippet, h.hit.InNote = m.verID, m.number, m.snippet, m.note
+			} else if !h.revisions[m.revID] {
+				h.revisions[m.revID] = true
+				if h.hit.RevisionID == 0 {
+					h.hit.RevisionID, h.hit.Number, h.hit.Snippet, h.hit.InNote = m.revID, m.number, m.snippet, m.note
 				} else {
-					h.hit.Others = append(h.hit.Others, SearchRevision{VersionID: m.verID, Number: m.number, Snippet: m.snippet, InNote: m.note})
+					h.hit.Others = append(h.hit.Others, SearchRevision{RevisionID: m.revID, Number: m.number, Snippet: m.snippet, InNote: m.note})
 				}
 			}
 		default:
@@ -224,18 +224,18 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		sort.Slice(hit.Others, func(i, j int) bool { return hit.Others[i].Number > hit.Others[j].Number })
 		for i := range hit.Others {
 			o := &hit.Others[i]
-			if err := s.DB.QueryRow(`SELECT ifnull((SELECT id FROM images WHERE prompt_version_id = ? ORDER BY id DESC LIMIT 1), 0)`,
-				o.VersionID).Scan(&o.ImageID); err != nil {
+			if err := s.DB.QueryRow(`SELECT ifnull((SELECT id FROM images WHERE prompt_revision_id = ? ORDER BY id DESC LIMIT 1), 0)`,
+				o.RevisionID).Scan(&o.ImageID); err != nil {
 				return res, err
 			}
 		}
 		var title, latest string
 		var kind string
 		err := s.DB.QueryRow(`SELECT p.folder_id, p.title, p.kind,
-				ifnull((SELECT text FROM prompt_versions WHERE prompt_id = p.id ORDER BY number DESC LIMIT 1), ''),
+				ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = p.id ORDER BY number DESC LIMIT 1), ''),
 				ifnull((SELECT uuid FROM images i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
-				ifnull((SELECT id FROM images i WHERE i.prompt_version_id = ? ORDER BY i.id DESC LIMIT 1), 0)
-			FROM prompts p WHERE p.id = ?`, hit.VersionID, id).Scan(&hit.FolderID, &title, &kind, &latest, &hit.Thumb, &hit.ImageID)
+				ifnull((SELECT id FROM images i WHERE i.prompt_revision_id = ? ORDER BY i.id DESC LIMIT 1), 0)
+			FROM prompts p WHERE p.id = ?`, hit.RevisionID, id).Scan(&hit.FolderID, &title, &kind, &latest, &hit.Thumb, &hit.ImageID)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue // deleted meanwhile
 		}
@@ -251,7 +251,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		if hit.Title == "" {
 			hit.Title = "(empty prompt)"
 		}
-		if hit.VersionID == 0 { // only the title matched
+		if hit.RevisionID == 0 { // only the title matched
 			hit.Snippet = h.title
 		}
 		res.Prompts = append(res.Prompts, hit)

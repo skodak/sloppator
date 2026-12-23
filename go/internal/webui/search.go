@@ -45,12 +45,12 @@ type searchRev struct {
 }
 
 // revisionURL opens a prompt at the newest image of a revision, or at its text.
-func revisionURL(folder, prompt, version, image int64) string {
+func revisionURL(folder, prompt, revision, image int64) string {
 	to := sel{Folder: folder, Prompt: prompt}
 	if image != 0 {
 		to.Image = image
-	} else if version != 0 {
-		to.Diff, to.View = version, viewRead
+	} else if revision != 0 {
+		to.Diff, to.View = revision, viewRead
 	}
 	return to.URL()
 }
@@ -79,9 +79,9 @@ func (s *Server) searchView(v *view) error {
 	}
 	var prompts, folders, colls, arcs []searchItem
 	for _, h := range res.Prompts {
-		it := searchItem{SearchHit: h, URL: revisionURL(h.FolderID, h.ID, h.VersionID, h.ImageID), Thumb: thumb("/img/", h.Thumb)}
+		it := searchItem{SearchHit: h, URL: revisionURL(h.FolderID, h.ID, h.RevisionID, h.ImageID), Thumb: thumb("/img/", h.Thumb)}
 		for _, o := range h.Others {
-			it.Others = append(it.Others, searchRev{o, revisionURL(h.FolderID, h.ID, o.VersionID, o.ImageID)})
+			it.Others = append(it.Others, searchRev{o, revisionURL(h.FolderID, h.ID, o.RevisionID, o.ImageID)})
 		}
 		prompts = append(prompts, it)
 	}

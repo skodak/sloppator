@@ -76,7 +76,7 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 	} else if err != nil {
 		return 0, err
 	}
-	versions, err := s.st.Versions(img.PromptID)
+	revisions, err := s.st.Revisions(img.PromptID)
 	if err != nil {
 		return 0, err
 	}
@@ -86,10 +86,10 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 	}
 	var newer int64
 	passed := false
-	for _, v := range versions { // History's order: by version, then newest first
+	for _, v := range revisions { // History's order: by revision, then newest first
 		for _, i := range images {
 			switch {
-			case i.VersionID != v.ID:
+			case i.RevisionID != v.ID:
 			case i.ID == id:
 				if newer != 0 {
 					return newer, nil
@@ -117,7 +117,7 @@ type imagesDialog struct {
 // screenshot of the dialog can.
 type deleteImage struct {
 	store.Image
-	Ver   int    // number of its version
+	Rev   int    // number of its revision
 	Title string // of its prompt
 }
 
@@ -131,7 +131,7 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var d imagesDialog
-	vers, titles := map[int64]int{}, map[int64]string{}
+	revs, titles := map[int64]int{}, map[int64]string{}
 	for _, id := range ids {
 		img, err := s.st.Image(id)
 		if errors.Is(err, store.ErrNotFound) {
@@ -144,8 +144,8 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 			d.Kept++
 			continue
 		}
-		if _, ok := vers[img.VersionID]; !ok {
-			ver, err := s.st.Version(img.VersionID)
+		if _, ok := revs[img.RevisionID]; !ok {
+			rev, err := s.st.Revision(img.RevisionID)
 			if err != nil {
 				fail(w, err)
 				return
@@ -155,7 +155,7 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 				fail(w, err)
 				return
 			}
-			vers[img.VersionID], titles[img.PromptID] = ver.Number, p.Title
+			revs[img.RevisionID], titles[img.PromptID] = rev.Number, p.Title
 		}
 		n, err := s.st.InCollections(store.ByImage, id)
 		if err != nil {
@@ -163,7 +163,7 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 			return
 		}
 		d.Placed += n
-		d.Images = append(d.Images, deleteImage{Image: img, Ver: vers[img.VersionID], Title: titles[img.PromptID]})
+		d.Images = append(d.Images, deleteImage{Image: img, Rev: revs[img.RevisionID], Title: titles[img.PromptID]})
 	}
 	if len(d.Images) == 0 {
 		err := store.ErrNotFound

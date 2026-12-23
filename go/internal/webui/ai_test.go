@@ -69,14 +69,14 @@ func TestAIImprove(t *testing.T) {
 	if _, err := st.GetProposal(p.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Error("proposal kept after accept")
 	}
-	// The unsaved edit became a version, then the answer.
-	vs, _ := st.Versions(p.ID)
+	// The unsaved edit became a revision, then the answer.
+	vs, _ := st.Revisions(p.ID)
 	var got []string
 	for _, v := range vs {
 		got = append(got, v.Source+": "+v.Text+" ("+v.Note+")")
 	}
 	if s := strings.Join(got, "; "); s != "ai: A cat at night. (at night); edit: A dog. (); edit: A cat. ()" {
-		t.Errorf("versions after accept: %s", s)
+		t.Errorf("revisions after accept: %s", s)
 	}
 	// Try again and Discard.
 	st.SetProposal(p.ID, "x", store.ProposalMeta{Task: "improve", Request: "at night", BaseText: "A cat."})
@@ -104,7 +104,7 @@ func TestAIWriteEmptyPrompt(t *testing.T) {
 		t.Errorf("write request: %+v", fake.chats[0].Messages)
 	}
 	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {""}}), 200)
-	v, err := st.LatestVersion(p.ID)
+	v, err := st.LatestRevision(p.ID)
 	if err != nil || v.Number != 1 || v.Source != "ai" || v.Text != "A lighthouse at night." || v.Note != "lighthouse at night" {
 		t.Errorf("v1 from AI: %+v %v", v, err)
 	}
@@ -114,7 +114,7 @@ func TestAIDescribe(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "A cat.")
-	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
+	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestAIDescribe(t *testing.T) {
 		t.Errorf("ai event: %q", notes)
 	}
 	must(t, c.get("/col/aibar"+q), 200, "Description of image", "grey")
-	// Accept makes it the next version and puts it into the editor, undoably.
+	// Accept makes it the next revision and puts it into the editor, undoably.
 	rec := c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}})
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger-After-Swap"), "A small grey square.") {
 		t.Errorf("accept: %d %q", rec.Code, rec.Header().Get("HX-Trigger-After-Swap"))
@@ -154,8 +154,8 @@ func TestAIDescribe(t *testing.T) {
 	if pr, _ := st.Prompt(p.ID); pr.Proposal.Valid {
 		t.Error("proposal kept after accept")
 	}
-	if lv, _ := st.LatestVersion(p.ID); lv.Number != 2 || lv.Source != "describe" || lv.Text != "A small grey square." {
-		t.Errorf("version after accept: %+v", lv)
+	if lv, _ := st.LatestRevision(p.ID); lv.Number != 2 || lv.Source != "describe" || lv.Text != "A small grey square." {
+		t.Errorf("revision after accept: %+v", lv)
 	}
 
 	// An upload, on an empty prompt: a proposal there, Accept makes v1.
@@ -183,7 +183,7 @@ func TestAIDescribe(t *testing.T) {
 	}
 	must(t, c.get("/col/aibar?folder="+itoa(f.ID)+"&prompt="+eid), 200, "Description of upload holiday.png")
 	must(t, c.act("/prompts/"+eid+"/ai/accept?folder="+itoa(f.ID)+"&prompt="+eid, url.Values{"text": {""}}), 200)
-	if v, _ := st.LatestVersion(empty.ID); v.Source != "describe" || v.Text != "A dark rectangle." {
+	if v, _ := st.LatestRevision(empty.ID); v.Source != "describe" || v.Text != "A dark rectangle." {
 		t.Errorf("v1 from describe: %+v", v)
 	}
 	// Once it has text, it takes no more files.
@@ -310,7 +310,7 @@ func TestReadyRequests(t *testing.T) {
 	}
 	must(t, c.get("/col/aibar"+q), 200, "Make it night</span>", "Answer ready")
 	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
-	if v, _ := st.LatestVersion(p.ID); v.Note != "Make it night" {
+	if v, _ := st.LatestRevision(p.ID); v.Note != "Make it night" {
 		t.Errorf("note %q", v.Note)
 	}
 }

@@ -123,7 +123,7 @@ func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
 	s.section("edstatus")(w, r)
 }
 
-// changesDialog is the editor's text against the current version.
+// changesDialog is the editor's text against the current revision.
 type changesDialog struct {
 	PromptID int64
 	Number   int
@@ -138,7 +138,7 @@ func (s *Server) handleChangesDialog(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	cur, err := s.st.LatestVersion(id)
+	cur, err := s.st.LatestRevision(id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -259,7 +259,7 @@ func (s *Server) handlePromptDeleteDialog(w http.ResponseWriter, r *http.Request
 		fail(w, err)
 		return
 	}
-	versions, images, err := s.st.PromptContents(id)
+	revisions, images, err := s.st.PromptContents(id)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -271,7 +271,7 @@ func (s *Server) handlePromptDeleteDialog(w http.ResponseWriter, r *http.Request
 	}
 	v := s.baseView(r)
 	v.Dialog = deleteDialog{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/delete",
-		Contents: store.Contents{Images: images, Placed: placed}, Versions: versions}
+		Contents: store.Contents{Images: images, Placed: placed}, Revisions: revisions}
 	s.render(w, http.StatusOK, "deletedialog", v)
 }
 
@@ -303,8 +303,8 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 	navigate(w, to)
 }
 
-// versionDialog confirms deleting one version of a prompt's text.
-type versionDialog struct {
+// revisionDialog confirms deleting one revision of a prompt's text.
+type revisionDialog struct {
 	ID             int64
 	Number, Images int
 	Placed         int // images in collections
@@ -313,81 +313,81 @@ type versionDialog struct {
 	Draft          bool // the prompt has unsaved text
 }
 
-// handleVersionPromptDialog shows a version's text, to read or to copy into
+// handleRevisionPromptDialog shows a revision's text, to read or to copy into
 // the clipboard (editor.js, data-copytext).
-func (s *Server) handleVersionPromptDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRevisionPromptDialog(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	ver, err := s.st.Version(id)
+	rev, err := s.st.Revision(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	v := s.baseView(r)
-	v.Dialog = ver
+	v.Dialog = rev
 	s.render(w, http.StatusOK, "promptdialog", v)
 }
 
-func (s *Server) handleVersionDeleteDialog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRevisionDeleteDialog(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	ver, err := s.st.Version(id)
+	rev, err := s.st.Revision(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	versions, _, err := s.st.PromptContents(ver.PromptID)
+	revisions, _, err := s.st.PromptContents(rev.PromptID)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	latest, err := s.st.LatestVersion(ver.PromptID)
+	latest, err := s.st.LatestRevision(rev.PromptID)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	p, err := s.st.Prompt(ver.PromptID)
+	p, err := s.st.Prompt(rev.PromptID)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	images, jobs, err := s.st.VersionContents(id)
+	images, jobs, err := s.st.RevisionContents(id)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	placed, err := s.st.InCollections(store.ByVersion, id)
+	placed, err := s.st.InCollections(store.ByRevision, id)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	v := s.baseView(r)
-	v.Dialog = versionDialog{ID: id, Number: ver.Number, Images: images, Placed: placed, Jobs: jobs,
-		Current: latest.ID == id, Only: versions < 2, Draft: p.DraftText.Valid}
-	s.render(w, http.StatusOK, "versiondialog", v)
+	v.Dialog = revisionDialog{ID: id, Number: rev.Number, Images: images, Placed: placed, Jobs: jobs,
+		Current: latest.ID == id, Only: revisions < 2, Draft: p.DraftText.Valid}
+	s.render(w, http.StatusOK, "revisiondialog", v)
 }
 
-// handleVersionDelete deletes a version with its images and reloads the
+// handleRevisionDelete deletes a revision with its images and reloads the
 // page on the prompt (the diff or image shown may have gone with it).
-func (s *Server) handleVersionDelete(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRevisionDelete(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	ver, err := s.st.DeleteVersion(id)
+	rev, err := s.st.DeleteRevision(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	s.stopDeleted()
-	p, err := s.st.Prompt(ver.PromptID)
+	p, err := s.st.Prompt(rev.PromptID)
 	if err != nil {
 		fail(w, err)
 		return

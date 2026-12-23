@@ -21,7 +21,7 @@
   <div class="meta" data-infobar title="Details of this image (I)">
     {{/* Then the order of the line with Generate. Edits are not redrawn. */}}
     {{if $start}}<span>Start image</span><span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{else}}
-    <button type="button" class="info" hx-get="/dlg/version/{{.VersionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageVer}}</button>
+    <button type="button" class="info" hx-get="/dlg/revision/{{.RevisionID}}/prompt" hx-target="#dlgbody" hx-swap="innerHTML" title="Show the prompt this image was made from…">rev{{$.ImageRev}}</button>
     {{if $drawn}}<button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw?pick=model" hx-target="#again" hx-swap="innerHTML" title="{{.Model}}: redraw this image with another model…">{{with index $.Colors .ConfigName}}<span class="mpill mc-{{.}}">{{end}}{{.ConfigName}}{{if index $.Colors .ConfigName}}</span>{{end}}</button>
     <button type="button" class="info" hx-get="/dlg/image/{{.ID}}/redraw" hx-target="#again" hx-swap="innerHTML" title="Redraw this image in another size…">{{.Size}}</button>{{else}}<span title="{{.Model}}"{{with index $.Colors .ConfigName}} class="mpill mc-{{.}}"{{end}}>{{.ConfigName}}</span>
     <span>{{.Size}}</span>{{end}}

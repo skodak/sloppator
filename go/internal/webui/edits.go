@@ -174,12 +174,12 @@ func redrawable(img store.Image) error {
 // HasText tells whether a text is saved.
 func (v view) HasText() bool { return v.Current != nil && v.Current.Number > 0 }
 
-// Texts are the versions that have a text: not the start of an edit.
-func (v view) Texts() []versionItem {
-	var out []versionItem
-	for _, ver := range v.Versions {
-		if ver.Number > 0 {
-			out = append(out, ver)
+// Texts are the revisions that have a text: not the start of an edit.
+func (v view) Texts() []revisionItem {
+	var out []revisionItem
+	for _, rev := range v.Revisions {
+		if rev.Number > 0 {
+			out = append(out, rev)
 		}
 	}
 	return out

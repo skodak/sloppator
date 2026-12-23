@@ -170,9 +170,9 @@ func TestGenerateQueue(t *testing.T) {
 	// Redraw: image-to-image from the PNG, bigger size, strength 0.5, the
 	// stored request referencing the source.
 	body = must(t, c.get("/"+q+"&image="+itoa(src.ID)), 200, `data-seed="7"`, "/dlg/image/"+itoa(src.ID)+"/redraw", ">rev1</button>", `download="`+src.UUID+`.png"`)
-	must(t, c.get("/dlg/version/"+itoa(src.VersionID)+"/prompt"), 200, "<h2>Prompt rev1</h2>", `">a fox</div>`, "data-copytext")
-	if rec := c.get("/dlg/version/9999/prompt"); rec.Code != 404 {
-		t.Errorf("unknown version: %d", rec.Code)
+	must(t, c.get("/dlg/revision/"+itoa(src.RevisionID)+"/prompt"), 200, "<h2>Prompt rev1</h2>", `">a fox</div>`, "data-copytext")
+	if rec := c.get("/dlg/revision/9999/prompt"); rec.Code != 404 {
+		t.Errorf("unknown revision: %d", rec.Code)
 	}
 	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x900">1600x900 (crops the edges)</option>`, "default (same)", `name="config" value="guided"`, `aria-label="Prompt">a fox</div>`)
 	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"bad"}}); rec.Code != 400 {
@@ -188,7 +188,7 @@ func TestGenerateQueue(t *testing.T) {
 	if imgs[0].Origin != "redraw" || imgs[0].SourceImageID.Int64 != src.ID || !strings.Contains(string(imgs[0].Request), `"image":{"image_id":`+itoa(src.ID)+`}`) {
 		t.Errorf("redrawn image %+v %s", imgs[0].Origin, imgs[0].Request)
 	}
-	// With another model: its settings, the same version and start image.
+	// With another model: its settings, the same revision and start image.
 	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"config": {"nope"}}); rec.Code != 400 {
 		t.Errorf("unknown config: %d", rec.Code)
 	}
@@ -199,7 +199,7 @@ func TestGenerateQueue(t *testing.T) {
 	if up.Model != "qwen-g" || up.GuidanceScale == nil || up.NegativePrompt != "blurry" || up.Image == "" || up.Size != "512x512" || up.Seed != 7 {
 		t.Errorf("redraw with another model: %s %s", up.Model, up.Size)
 	}
-	if im, _ := st.Images(p.ID); im[0].ConfigName != "guided" || im[0].Model != "qwen-g" || im[0].VersionID != src.VersionID || im[0].SourceImageID.Int64 != src.ID {
+	if im, _ := st.Images(p.ID); im[0].ConfigName != "guided" || im[0].Model != "qwen-g" || im[0].RevisionID != src.RevisionID || im[0].SourceImageID.Int64 != src.ID {
 		t.Errorf("redrawn image %+v", im[0])
 	}
 	// Pixel variations: the same seed and start image in growing sizes.
@@ -381,9 +381,9 @@ func TestManyWaiting(t *testing.T) {
 	f, _ := st.CreateFolder(0, "A")
 	p1, v1, _ := newPrompt(st, f.ID, "one")
 	p2, v2, _ := newPrompt(st, f.ID, "two")
-	enqueue := func(p store.Prompt, v store.Version, config string, n int) {
+	enqueue := func(p store.Prompt, v store.Revision, config string, n int) {
 		for range n {
-			if _, err := st.Enqueue(store.LaneBackground, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{VersionID: v.ID, ConfigName: config}}}); err != nil {
+			if _, err := st.Enqueue(store.LaneBackground, []store.NewJob{{PromptID: p.ID, Params: gen.Spec{RevisionID: v.ID, ConfigName: config}}}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -442,8 +442,8 @@ func TestGenerateOldRevision(t *testing.T) {
 	st.SaveText(p.ID, "two", "edit", "")
 	st.SaveDraft(p.ID, "three")
 	must(t, c.get("/col/genrev"+q), 200, `<option value="">latest</option>`, `<option value="`+itoa(v1.ID)+`">rev1</option>`, "rev2")
-	gen := func(version int64) int {
-		return c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"three"}, "version": {itoa(version)}}).Code
+	gen := func(revision int64) int {
+		return c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"three"}, "revision": {itoa(revision)}}).Code
 	}
 	if code := gen(v1.ID); code != 200 {
 		t.Fatalf("old revision: %d", code)
@@ -452,10 +452,10 @@ func TestGenerateOldRevision(t *testing.T) {
 		t.Error("a revision of another prompt or none was taken")
 	}
 	jobs, _ := st.QueuedJobs()
-	if len(jobs) != 1 || !strings.Contains(string(jobs[0].Params), `"version_id":`+itoa(v1.ID)+`,`) {
+	if len(jobs) != 1 || !strings.Contains(string(jobs[0].Params), `"revision_id":`+itoa(v1.ID)+`,`) {
 		t.Errorf("queued %+v", jobs)
 	}
-	vs, _ := st.Versions(p.ID)
+	vs, _ := st.Revisions(p.ID)
 	if pr, _ := st.Prompt(p.ID); len(vs) != 2 || pr.DraftText.String != "three" {
 		t.Errorf("the editor's text was touched: %d revisions, draft %+v", len(vs), pr.DraftText)
 	}
@@ -505,7 +505,7 @@ func TestStopRunningJob(t *testing.T) {
 // even to the next revision, which gets the deleted one's id.
 func TestDeleteWhileRunning(t *testing.T) {
 	for _, late := range []bool{false, true} {
-		for _, what := range []string{"versions", "redraw", "prompts", "folders"} {
+		for _, what := range []string{"revisions", "redraw", "prompts", "folders"} {
 			s, st := newTestServer(t)
 			s.cfg().Endpoint = "http://mlx"
 			s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
@@ -515,11 +515,11 @@ func TestDeleteWhileRunning(t *testing.T) {
 			c.login(t)
 			f, _ := st.CreateFolder(0, "f")
 			p, v, _ := newPrompt(st, f.ID, "a cat")
-			job := gen.Spec{VersionID: v.ID, ConfigName: "default", Size: "512x512"}
-			url := "/" + what + "/" + itoa(map[string]int64{"versions": v.ID, "redraw": v.ID, "prompts": p.ID, "folders": f.ID}[what]) + "/delete"
+			job := gen.Spec{RevisionID: v.ID, ConfigName: "default", Size: "512x512"}
+			url := "/" + what + "/" + itoa(map[string]int64{"revisions": v.ID, "redraw": v.ID, "prompts": p.ID, "folders": f.ID}[what]) + "/delete"
 			if what == "redraw" {
-				url = "/versions/" + itoa(v.ID) + "/delete"
-				img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "a cat", Request: []byte(`{"model":"qwen","prompt":"a cat","seed":1}`), ConfigName: "default", Model: "qwen", Size: "512x512", Seed: 1}
+				url = "/revisions/" + itoa(v.ID) + "/delete"
+				img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "a cat", Request: []byte(`{"model":"qwen","prompt":"a cat","seed":1}`), ConfigName: "default", Model: "qwen", Size: "512x512", Seed: 1}
 				if err := st.AddImage(img, pngBytes(t)); err != nil {
 					t.Fatal(err)
 				}
@@ -531,8 +531,8 @@ func TestDeleteWhileRunning(t *testing.T) {
 			ran := false
 			fake.during = func() {
 				ran = true
-				if strings.HasPrefix(url, "/versions/") {
-					must(t, c.get("/dlg/version/"+itoa(v.ID)+"/delete"), 200, "1 job for it")
+				if strings.HasPrefix(url, "/revisions/") {
+					must(t, c.get("/dlg/revision/"+itoa(v.ID)+"/delete"), 200, "1 job for it")
 				}
 				must(t, c.act(url, nil), 204)
 				s.runner.mu.Lock()
@@ -541,7 +541,7 @@ func TestDeleteWhileRunning(t *testing.T) {
 				if !stopped {
 					t.Errorf("%s late=%v: not stopped", what, late)
 				}
-				if strings.HasPrefix(url, "/versions/") {
+				if strings.HasPrefix(url, "/revisions/") {
 					if next, _, err := st.SaveText(p.ID, "a dog", "edit", ""); err != nil || next.ID != v.ID {
 						t.Errorf("%s: next revision has id %d, not %d again: %v", what, next.ID, v.ID, err)
 					}
@@ -566,7 +566,7 @@ func TestRedrawEstimate(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "one")
 	add := func(origin string, secs int) *store.Image {
-		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Model: "qwen", Steps: 8,
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Model: "qwen", Steps: 8,
 			Size: "1024x1024", Origin: origin, Duration: time.Duration(secs) * time.Second}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
@@ -655,7 +655,7 @@ func TestRegenerate(t *testing.T) {
 	}
 	imgs, _ := st.Images(p.ID)
 	got := imgs[0]
-	if len(seen) != 4 || got.Origin != "regenerate" || got.SourceImageID.Int64 != src.ID || got.VersionID != src.VersionID || len(got.LoRAs) != 2 || got.LoRAs[0].Scale == 1 && got.LoRAs[1].Scale == 0.8 {
+	if len(seen) != 4 || got.Origin != "regenerate" || got.SourceImageID.Int64 != src.ID || got.RevisionID != src.RevisionID || len(got.LoRAs) != 2 || got.LoRAs[0].Scale == 1 && got.LoRAs[1].Scale == 0.8 {
 		t.Errorf("%d different, %+v", len(seen), got)
 	}
 	must(t, c.get("/dlg/image/"+itoa(got.ID)+"/info"), 200, "Regenerated from", "image #"+itoa(src.ID))

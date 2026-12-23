@@ -20,17 +20,17 @@
   </div>{{end}}
   </div>
   {{if .Prompt}}{{template "pjobs" .}}{{end}}
-  {{range .Versions}}{{$rev := .Number}}{{if .Number}}
-  <div class="verwrap" data-version="{{.ID}}">
-  <div class="ver{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
+  {{range .Revisions}}{{$rev := .Number}}{{if .Number}}
+  <div class="revwrap" data-revision="{{.ID}}">
+  <div class="rev{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
     hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-target="#diff" hx-swap="outerHTML" title="Open this revision: {{if .Current}}its text{{else}}its changes up to the current one, or its text{{end}}">
     <div class="h"><span class="v">rev{{.Number}}</span><span class="src">{{made .Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why">{{.}}</div>{{end}}
   </div>
-  {{/* A sibling, not inside .ver: a click on it must not also open the diff. */}}
-  <button type="button" class="vdel" hx-get="/dlg/version/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…" aria-label="Delete rev{{.Number}}">{{template "ico-bin"}}</button>
+  {{/* A sibling, not inside .rev: a click on it must not also open the diff. */}}
+  <button type="button" class="vdel" hx-get="/dlg/revision/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…" aria-label="Delete rev{{.Number}}">{{template "ico-bin"}}</button>
   </div>
-  {{else}}<div class="ver start"><div class="h"><span class="v">Start image</span><span class="sp"></span><span class="src">{{since .Created}}</span></div>
+  {{else}}<div class="rev start"><div class="h"><span class="v">Start image</span><span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why" title="{{.}}">{{.}}</div>{{end}}</div>{{end}}
   {{if .Images}}<div class="shots">
     {{range .Images}}<a class="thumb{{if $.Image}}{{if eq .ID $.Image.ID}} on{{end}}{{end}}" href="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}"

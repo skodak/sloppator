@@ -352,12 +352,12 @@ func TestStop(t *testing.T) {
 }
 
 // newPrompt makes a prompt with text as its rev1.
-func newPrompt(st *store.Store, folderID int64, text string) (store.Prompt, store.Version, error) {
+func newPrompt(st *store.Store, folderID int64, text string) (store.Prompt, store.Revision, error) {
 	p, err := st.CreateEmptyPrompt(folderID)
 	if err != nil {
-		return p, store.Version{}, err
+		return p, store.Revision{}, err
 	}
-	v, err := st.AddVersion(p.ID, text, "edit", "")
+	v, err := st.AddRevision(p.ID, text, "edit", "")
 	return p, v, err
 }
 

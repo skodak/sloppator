@@ -1,7 +1,7 @@
 # Sloppator: notes for agents (and the odd human)
 
 Single-user web UI for making images with
-[mlx-serve](https://github.com/ddalcu/mlx-serve): write and version prompts,
+[mlx-serve](https://github.com/ddalcu/mlx-serve): write prompts, keep every revision,
 generate many seeds cheaply, keep the good ones, rerun the weak ones later.
 Go, SQLite, htmx, some plain JavaScript. This file holds the rules, the design and
 the plan; keep it true when you change something it describes.
@@ -18,7 +18,7 @@ the plan; keep it true when you change something it describes.
 - **Prompt text is sacred.** No trimming, reflowing or normalizing between
   editor and model: one line break changes the image. The only conversion is
   `\r\n` to `\n` where text enters.
-- **History is immutable.** Versions are only added (or deleted by the user);
+- **History is immutable.** Revisions are only added (or deleted by the user);
   an image records everything it was made from, so later edits of config
   or prompts never change what an old image says.
 - **Nothing inline in HTML.** The CSP forbids inline script and style. Set CSS
@@ -77,21 +77,20 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 - **Folder**: nested to any depth, ordered by hand. Its only inherited setting
   is the config (nearest set one wins). Names are any text
   without `/`, 64 characters at most, unique among siblings (ignoring the case of a-z). Users name the levels; the app gives them no meaning.
-- **Prompt**: an item in a folder, shown as its image. Has versions, images, a
+- **Prompt**: an item in a folder, shown as its image. Has revisions, images, a
   draft and optionally its own config. Addressed by id; the
   title is only for show.
 - **Edit**: a prompt whose text says what to change in an image (`kind` `edit`, set when
   it is made, never changed). It begins with its **start image**, a copy of a file or of an
-  image of the stash, attached to version 0, which has no text: everywhere that number
+  image of the stash, attached to revision 0, which has no text: everywhere that number
   means "no text yet". Both go only with the prompt. `base_image_id` is the image the
   next edits start from, NULL the start image.
-- **Version** ("revision" and "rev7" in everything the user sees; `version` in
-  code, database and URLs): immutable text with a source (`edit`, `ai`, `describe`,
+- **Revision** ("rev7"; "version" is only for the program and the database): immutable text with a source (`edit`, `ai`, `describe`,
   `restore`, `cli`, `copy`; the history says "edited", "by AI" and so on, as `edit` would pass
   for an edit of an image) and a note. Made by "Save changes", by Generate when
   the text differs and by Accept (`restore` and `cli` are from older builds). An old one is
   generated with the selector beside Generate, or copied with "Copy to clipboard". Typing only autosaves the draft.
-- **Image**: belongs to one prompt and the version it was made from. Named by a
+- **Image**: belongs to one prompt and the revision it was made from. Named by a
   UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
 - **Drip**: slang of our own for anything a model made, an image now, a video later. A **fresh drip** is one nobody has
@@ -212,7 +211,7 @@ click (`.peek`, `setPeek` in `ask.js`): plain text while it is written, then the
 closes it, and it stays closed for that question, also after a visit to another prompt; a page loaded anew begins with it closed.
 Review is the full page, to edit or to copy parts: the text at the left, still to be edited, and the answer
 at the right (above it in narrow windows), as a diff against the text as it is now, with a note when that changed since asking.
-Its crossed-out words cannot be selected, so that a copy of a part gives only new text. Accept saves unsaved edits as a version and then the
+Its crossed-out words cannot be selected, so that a copy of a part gives only new text. Accept saves unsaved edits as a revision and then the
 answer as the next one; "Accept and generate" ("Accept and request edit") then also does that with the bar as it is.
 The other choice is "Generate my text" ("Request my edit") in the corner (`dropai`): the editor's text goes to the queue, the answer goes.
 Leaving the full page or closing the panel rejects nothing. While neither shows, Generate leaves the answer alone. Discard, Accept (with the text before it) and Generate my text have
@@ -232,7 +231,7 @@ the Ask field, to be changed before sending. Those for edits are finished instru
 go into the editor, below what is there, with the first [part] selected to type over it.
 "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
 leaves the ready-made ones out, there and on that page, never "Describe image". A failed request comes back into the Ask field,
-and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and version
+and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and revision
 notes take a request's first line, so start one with a short line.
 Every question about a prompt that got an answer or failed is recorded (`asks`, `store/asks.go`, `webui/asked.go`) with the text it was about, the answer,
 the chat model and what became of it (accepted as which revision, discarded, asked again, own text generated instead). "Asked" on
@@ -242,7 +241,7 @@ Typing in the Ask field (arrow down in an empty one) suggests from what was aske
 (`handleAskSuggest`, `suggest` in `ask.js`); never the ready-made requests, own or built in: with them it was chaos. Nothing is chosen by itself: Enter sends what is typed, until an arrow key chooses.
 
 **Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
-browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate.
+browser tab closes (`sessionStorage`, as the Ask field), to compare revisions. So does the number of images beside Generate.
 The selector beside Generate draws an older revision as it is and leaves
 the editor alone; the button then names it, and typing goes back to "latest".
 The settings of the next
@@ -468,7 +467,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   or another chosen there. Changes always read from old to new. Nothing chosen there is remembered: that was not useful.
   "Read" shows only headings, lists and bold (`promptMarkdown`), all else as typed, also HTML tags and `<lora:…>`, as
   it can matter to a LoRA; "Raw" is the exact text.
-- "Show changes" compares the editor with the current version, whitespace
+- "Show changes" compares the editor with the current revision, whitespace
   always marked: there is no mode to hide a changed line break.
 - While the queue works, sloppator advertises itself over the queue, in the folder column: `static/slogans.txt`,
   a line each, two or three lines high in the narrow column. Silly is right here. General

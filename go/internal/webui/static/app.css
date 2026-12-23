@@ -249,7 +249,7 @@ dialog:has(.srcdlg){width:min(560px,94vw)}
 .ptile .badge{min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
 .tilemarks .editmark{position:static}
 .editmark,.thumb .basemark{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-style:normal;line-height:20px;text-align:center}
-.ver.start{cursor:default}.ver.start:hover{background:none}
+.rev.start{cursor:default}.rev.start:hover{background:none}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
 .isbase{color:var(--acc);font-weight:500}
 .editmark .ico,.thumb .basemark .ico{width:14px;height:14px;margin:3px;stroke-width:2.2}.isbase .ico{display:inline-block;width:15px;height:15px;vertical-align:-2px}
@@ -372,19 +372,19 @@ del{background:var(--del);border-radius:3px}
 .ws{color:var(--ink3)}
 
 /* film strip */
-.ver{margin:2px 6px 0;padding:6px 8px 4px;border-radius:6px;cursor:pointer}
-.ver:hover{background:var(--hov)}.ver.on{background:var(--sel)}
-.ver .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
-.verwrap{position:relative}
+.rev{margin:2px 6px 0;padding:6px 8px 4px;border-radius:6px;cursor:pointer}
+.rev:hover{background:var(--hov)}.rev.on{background:var(--sel)}
+.rev .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
+.revwrap{position:relative}
 /* A line over each revision but the first: its heading and its images below are one group. */
-.strip :is(.shots,.verwrap,.ver.start)+:is(.verwrap,.ver.start){margin-top:6px;border-top:1px solid var(--sep);padding-top:6px}
+.strip :is(.shots,.revwrap,.rev.start)+:is(.revwrap,.rev.start){margin-top:6px;border-top:1px solid var(--sep);padding-top:6px}
 .vdel{position:absolute;top:0;right:10px;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:6px;background:var(--side);color:var(--ink2);opacity:0}
 .vdel .ico{width:20px;height:20px}.vdel:hover{background:var(--hov);color:var(--err);filter:none}
-.verwrap:hover .vdel,.vdel:focus-visible{opacity:1}
-.ver .v{font-weight:600;font-variant-numeric:tabular-nums}
-.ver .src{font-size:11px;color:var(--ink3)}
-.ver .why{color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ver.cur .v::after{content:" current";font-weight:400;color:var(--acc);font-size:11px}
+.revwrap:hover .vdel,.vdel:focus-visible{opacity:1}
+.rev .v{font-weight:600;font-variant-numeric:tabular-nums}
+.rev .src{font-size:11px;color:var(--ink3)}
+.rev .why{color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rev.cur .v::after{content:" current";font-weight:400;color:var(--acc);font-size:11px}
 /* --thumb: the slider in the heading. Small ones are cut square, big ones show all of the image. */
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--thumb,96px),100%),1fr));gap:6px;padding:4px 14px 10px}
 .thumb{scroll-margin:84px 0 8px;position:relative;border-radius:5px;overflow:hidden;display:block}

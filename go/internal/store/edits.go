@@ -60,7 +60,7 @@ func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string
 	if !p.Edits() {
 		return Image{}, errors.New("this prompt does not edit an image")
 	}
-	if _, err := latestVersion(tx, promptID); err == nil {
+	if _, err := latestRevision(tx, promptID); err == nil {
 		return Image{}, errors.New("this prompt has its start image already")
 	} else if !errors.Is(err, ErrNotFound) {
 		return Image{}, err
@@ -82,21 +82,21 @@ func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64,
 		return Image{}, nil, fmt.Errorf("start image: %w", err)
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompt_versions (prompt_id, number, text, source, note, created_at)
+	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at)
 		VALUES (?, 0, '', 'edit', ?, ?)`, promptID, note, t)
 	if err != nil {
 		return Image{}, nil, err
 	}
-	version, err := res.LastInsertId()
+	revision, err := res.LastInsertId()
 	if err != nil {
 		return Image{}, nil, err
 	}
 	if note != "" { // the file's name or "copy of image #N": found by search, as other notes
-		if err := indexSearch(tx, "note", version, note); err != nil {
+		if err := indexSearch(tx, "note", revision, note); err != nil {
 			return Image{}, nil, err
 		}
 	}
-	img := Image{PromptID: promptID, VersionID: version, Origin: "start", SourceImageID: nullID(from), CreatedAt: time.Now(),
+	img := Image{PromptID: promptID, RevisionID: revision, Origin: "start", SourceImageID: nullID(from), CreatedAt: time.Now(),
 		Size: fmt.Sprintf("%dx%d", c.Width, c.Height), Request: []byte("{}"), Seen: true}
 	undo, err := s.addImage(tx, &img, pngData)
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *Store) copyStart(tx querier, from, to int64) (undo func(), err error) {
 	} else if err != nil {
 		return nil, err
 	}
-	v, err := scanVersion(tx.QueryRow(`SELECT `+versionCols+` FROM prompt_versions WHERE id = ?`, img.VersionID))
+	v, err := scanRevision(tx.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions WHERE id = ?`, img.RevisionID))
 	if err != nil {
 		return nil, err
 	}

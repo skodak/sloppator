@@ -109,9 +109,9 @@ func overrideFrom(form url.Values) (*gen.Override, error) {
 	return o, nil
 }
 
-// handlePromptGenerate saves the editor text as a version when it differs
-// (every image's version is the exact text it was made from), then queues
-// one job per seed. With a version it draws that one instead.
+// handlePromptGenerate saves the editor text as a revision when it differs
+// (every image's revision is the exact text it was made from), then queues
+// one job per seed. With a revision it draws that one instead.
 func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -125,10 +125,10 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 	text := formText(r)
 	// An older revision is drawn as it is; the editor's text stays a draft.
-	var v store.Version
-	if old := r.PostForm.Get("version"); old != "" {
+	var v store.Revision
+	if old := r.PostForm.Get("revision"); old != "" {
 		n, _ := strconv.ParseInt(old, 10, 64)
-		if v, err = s.st.Version(n); errors.Is(err, store.ErrNotFound) || err == nil && (v.PromptID != id || v.Number == 0) {
+		if v, err = s.st.Revision(n); errors.Is(err, store.ErrNotFound) || err == nil && (v.PromptID != id || v.Number == 0) {
 			http.Error(w, "That revision is gone.", http.StatusNotFound)
 			return
 		} else if err != nil {
@@ -208,7 +208,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	var jobs []store.NewJob
 	for _, seed := range seeds {
 		sp := spec
-		sp.VersionID, sp.Seed = v.ID, &seed
+		sp.RevisionID, sp.Seed = v.ID, &seed
 		jobs = append(jobs, store.NewJob{PromptID: id, Params: sp})
 	}
 	alone := false
@@ -232,7 +232,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(aiNote{Prompt: id})
 		s.hub.notify(event{Topic: evAI, Data: string(b)})
 	}
-	s.settle() // a new version, if the text changed
+	s.settle() // a new revision, if the text changed
 	if alone { // the page may wait for the result, to show it
 		triggerAlso(w, "mig:await", map[string]int64{"job": ids[0]})
 	}

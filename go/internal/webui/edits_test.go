@@ -133,7 +133,7 @@ func TestEditAnImage(t *testing.T) {
 		}
 	}
 	ims, _ = st.Images(p.ID)
-	if len(ims) != 4 || ims[0].Origin != "edit" || ims[0].SourceImageID.Int64 != start.ID || ims[0].VersionID != res.VersionID {
+	if len(ims) != 4 || ims[0].Origin != "edit" || ims[0].SourceImageID.Int64 != start.ID || ims[0].RevisionID != res.RevisionID {
 		t.Errorf("again: %+v", ims[0])
 	}
 
@@ -159,7 +159,7 @@ func TestEditInNewPrompt(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "A cook.")
 	newPrompt(st, f.ID, "other")
 	st.SetPromptConfig(p.ID, "fast")
-	img := store.Image{PromptID: p.ID, VersionID: v.ID, Origin: "generate", Size: "16x16", Request: []byte("{}")}
+	img := store.Image{PromptID: p.ID, RevisionID: v.ID, Origin: "generate", Size: "16x16", Request: []byte("{}")}
 	if err := st.AddImage(&img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}

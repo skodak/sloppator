@@ -18,7 +18,7 @@ func TestCollectionPages(t *testing.T) {
 	st.UpdatePrompt(p.ID, "Hero")
 	var ids []string
 	for range 3 {
-		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "32x16"}
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "32x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestCollectionPages(t *testing.T) {
 	must(t, c.get("/col/collection?collection=99"), 200, "This collection is gone.")
 
 	// A prompt beside it, chosen from a tree of those with images.
-	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestCollectionPages(t *testing.T) {
 	var more []string
 	var moreIDs []int64
 	for range 2 {
-		m := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+		m := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
 		if err := st.AddImage(m, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,7 @@ func TestCollectionPages(t *testing.T) {
 	must(t, c.get("/dlg/images/delete?id="+ids[0]), 200, "It is in a collection and goes from there too.")
 	must(t, c.get("/dlg/images/delete?id="+ids[0]+"&id="+ids[1]), 200, "2 of them are in collections and go from there too.")
 	must(t, c.get("/dlg/prompt/1/delete"), 200, "3 of them in collections")
-	must(t, c.get("/dlg/version/1/delete"), 200, "3 of them in collections")
+	must(t, c.get("/dlg/revision/1/delete"), 200, "3 of them in collections")
 	must(t, c.get("/dlg/folder/"+itoa(g.ID)+"/delete"), 200, "1 collection ", "0 images")
 	must(t, c.get("/dlg/collection/1/delete"), 200, "Its 3 images stay with their prompts.")
 

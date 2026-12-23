@@ -121,7 +121,7 @@ func TestFlagged(t *testing.T) {
 		}
 	}
 	imgs, _ = st.Images(p.ID)
-	if m := imgs[0]; m.ConfigName != "final" || m.Model != "full" || m.Origin != "regenerate" || m.VersionID != a.VersionID || m.Steps != 40 {
+	if m := imgs[0]; m.ConfigName != "final" || m.Model != "full" || m.Origin != "regenerate" || m.RevisionID != a.RevisionID || m.Steps != 40 {
 		t.Errorf("recorded %+v", m)
 	}
 	if body := must(t, c.get("/"+q), 200, `class="mstrip mc-purple"`, `<span class="mpill mc-purple">final</span>`); strings.Contains(body, `class="mname"`) {
@@ -150,7 +150,7 @@ func TestFlagEndsNew(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "one")
 	var ids []string
 	for range 3 {
-		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
+		img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
 			t.Fatal(err)
 		}

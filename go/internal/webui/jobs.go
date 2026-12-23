@@ -26,7 +26,7 @@ type jobItem struct {
 	AI       ai.Spec // chat jobs
 	Label    string  // the prompt's title or first words
 	FolderID int64
-	Rev      int // number of the version it draws; only in queueView.Prompt, 0 if gone
+	Rev      int // number of the revision it draws; only in queueView.Prompt, 0 if gone
 	// Running job only:
 	Stage      string
 	Step       int
@@ -151,7 +151,7 @@ func (s *Server) jobItems(jobs []store.Job) []jobItem {
 			it.FolderID = p.FolderID
 			it.Label = p.Title
 			if it.Label == "" {
-				if v, err := s.st.LatestVersion(p.ID); err == nil {
+				if v, err := s.st.LatestRevision(p.ID); err == nil {
 					it.Label = firstWords(v.Text, 60)
 				}
 			}
@@ -265,13 +265,13 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	return q, nil
 }
 
-// jobRev is the number of the version an image job draws: its own, or that of
-// the image it starts from. seen keeps the numbers by version id.
+// jobRev is the number of the revision an image job draws: its own, or that of
+// the image it starts from. seen keeps the numbers by revision id.
 func (s *Server) jobRev(sp gen.Spec, seen map[int64]int) int {
-	id := sp.VersionID
+	id := sp.RevisionID
 	if id == 0 && sp.SourceImageID != 0 {
 		if img, err := s.st.Image(sp.SourceImageID); err == nil {
-			id = img.VersionID
+			id = img.RevisionID
 		}
 	}
 	if id == 0 {
@@ -279,7 +279,7 @@ func (s *Server) jobRev(sp gen.Spec, seen map[int64]int) int {
 	}
 	n, ok := seen[id]
 	if !ok {
-		if v, err := s.st.Version(id); err == nil {
+		if v, err := s.st.Revision(id); err == nil {
 			n = v.Number
 		}
 		seen[id] = n
@@ -423,7 +423,7 @@ func (s *Server) handleQueueHistoryClear(w http.ResponseWriter, r *http.Request)
 
 // latestNumber is the number of a prompt's latest revision, 0 if none.
 func (s *Server) latestNumber(promptID int64) int {
-	v, err := s.st.LatestVersion(promptID)
+	v, err := s.st.LatestRevision(promptID)
 	if err != nil {
 		return 0
 	}

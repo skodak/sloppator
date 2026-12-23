@@ -33,7 +33,7 @@ function syncPicking() {
     all[id].classList.toggle('picked', i >= 0);
     all[id].dataset.n = i < 0 ? '' : i + 1;
   });
-  strip.querySelectorAll('.ver').forEach(function (v) {
+  strip.querySelectorAll('.rev').forEach(function (v) {
     if (v.dataset.title === undefined) v.dataset.title = v.title;
     v.title = !on ? v.dataset.title : v.matches('.start') ? '' : 'Pick all images of this revision';
   });
@@ -150,13 +150,13 @@ document.addEventListener('mig:seldone', clearPicks);
 // made by the arrow keys does: they show the images also while selecting.
 document.addEventListener('click', function (e) {
   if (!selecting() || !e.isTrusted || !e.target.closest) return;
-  var a = e.target.closest('#strip .thumb'), v = e.target.closest('#strip .verwrap .ver');
+  var a = e.target.closest('#strip .thumb'), v = e.target.closest('#strip .revwrap .rev');
   if (!a && !v || e.target.closest('[data-flag], [data-info]')) return; // nor the flag nor the bar is a pick
   e.preventDefault();
   e.stopPropagation();
   if (e.detail === 1) picking.before = picking.ids.slice();
   if (a) pick(a, e.shiftKey);
-  else pickRevision(v.closest('.verwrap'));
+  else pickRevision(v.closest('.revwrap'));
 }, true);
 // All images of a revision, or none of them when all are picked.
 function pickRevision(w) {

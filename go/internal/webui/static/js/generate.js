@@ -26,7 +26,7 @@ document.addEventListener('input', function (e) {
 
 // Generate controls: "Custom…" size shows a WxH field; a click on an
 // image's seed types it (it stays until cleared, so one seed can be compared
-// across versions); Ctrl/Cmd+Enter generates.
+// across revisions); Ctrl/Cmd+Enter generates.
 document.addEventListener('change', function (e) {
   if (!e.target.matches('select.gsize')) return;
   var c = e.target.parentNode.querySelector('.gcustom');

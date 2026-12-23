@@ -95,7 +95,7 @@ func (s *Server) handleFolderMove(w http.ResponseWriter, r *http.Request) {
 type deleteDialog struct {
 	Kind, Name, Action string
 	store.Contents
-	Versions int
+	Revisions int
 }
 
 func (s *Server) handleFolderDeleteDialog(w http.ResponseWriter, r *http.Request) {
