@@ -2,11 +2,11 @@
   <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else}}Prompt:{{end}}</label>
   <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type your name here" maxlength="200" autocomplete="off">
   <span class="sp"></span>
-  <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/dlg/prompt/{{.Prompt.ID}}/move" hx-target="#dlgbody" hx-swap="innerHTML">Move to folder…</button>
     <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the images{{if .Prompt.Edits}} but the start image{{end}}">Copy to new prompt</button>
   </template></button>
+  <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
 </form>{{end}}
 
 {{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .HasText}} first{{end}}">{{if .Dirty}}<b title="Kept as a draft, also when you leave">Unsaved changes</b>{{else if .HasText}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
