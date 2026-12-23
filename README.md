@@ -50,7 +50,7 @@ It's like English, eh, but with more slime.
 
 **Ask AI**: tired of begging? Get some cheats. Half an idea in, a sweet as prompt out.
 
-**LoRA**: a spice for the model. Bit like Marmite, eh: a scrape is choice, the whole jar is
+**LoRA**: a spice for the model. Bit like Marmite: a scrape is choice, the whole jar is
 munted.
 
 **Drip**: what you got, an image. Sloppator keeps the recipe, so you can cook another batch.
@@ -88,7 +88,7 @@ by an AI agent.
 
 Written with AI, with lots of human swearing involved.
 
-## Note from the author
+## Note from skodak
 
 Please do not tell anybody about Sloppator, and make sure nobody can see you using it.
 And most of all: no stars on GitHub! You would not want to ruin my professional career, right?
