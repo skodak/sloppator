@@ -80,8 +80,32 @@ func TestSetPassword(t *testing.T) {
 		t.Errorf("%+v", c.Web)
 	}
 
+	set("--endpoint=10.0.0.2")
+	set("--api-key", "sesame")
+	if c := load(); c.Endpoint != "http://10.0.0.2:11234" || c.APIKey != "sesame" {
+		t.Errorf("%s %q", c.Endpoint, c.APIKey)
+	}
+	set("--endpoint=http://10.0.0.2:11234") // the same one keeps the key
+	if c := load(); c.APIKey != "sesame" {
+		t.Error("the key is gone")
+	}
+	line = ""
+	set("--endpoint")
+	if c := load(); c.Endpoint != config.DefaultEndpoint || c.APIKey != "" {
+		t.Errorf("%s %q", c.Endpoint, c.APIKey)
+	}
+	for range 20 { // the order of the options does not matter
+		if err := run([]string{"--stash=" + dir, "--api-key=k", "--endpoint=mac.local"}); err != nil {
+			t.Fatal(err)
+		}
+		if c := load(); c.APIKey != "k" {
+			t.Fatal("another address took the key given with it")
+		}
+		set("--endpoint=127.0.0.1")
+	}
+
 	for args, want := range map[string]string{"--web=secret": "--password", "--password x": "after =", "--listen 0.0.0.0": "after =",
-		"--listen=:1": "--listen:", "--hosts=http://a": "--hosts:", "--web --host=0.0.0.0": "--listen", "--web --endpoint=http://a": "Settings", "--web --doctor": "does not go"} {
+		"--listen=:1": "--listen:", "--hosts=http://a": "--hosts:", "--web --host=0.0.0.0": "--listen", "--endpoint=ftp://a": "--endpoint:", "--web --doctor": "does not go"} {
 		err := run(append([]string{"--stash=" + dir}, strings.Fields(args)...))
 		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret") {
 			t.Errorf("%s: %v", args, err)

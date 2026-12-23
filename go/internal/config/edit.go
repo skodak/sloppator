@@ -147,6 +147,28 @@ func CleanEndpoint(s string) (string, error) {
 	return u.String(), nil
 }
 
+// SetEndpoint sets the address of mlx-serve, "" for the usual one. A key belongs to its
+// server: another address does not get the old one.
+func (c *Config) SetEndpoint(addr string) error {
+	to := DefaultEndpoint
+	if addr != "" {
+		var err error
+		if to, err = CleanEndpoint(addr); err != nil {
+			return err
+		}
+	}
+	if to != c.Endpoint {
+		c.Endpoint, c.APIKey = to, ""
+	}
+	return nil
+}
+
+// SetAPIKey sets the key for that server, "" for none.
+func (c *Config) SetAPIKey(key string) error {
+	c.APIKey = key
+	return nil
+}
+
 // maxSizes bounds the menus of sizes.
 const maxSizes = 100
 

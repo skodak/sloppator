@@ -11,31 +11,45 @@ first sight.
 
 You need a Mac with Apple silicon; an old M2 MacBook Air with 24 GB is enough to start.
 
-### Install mlx-serve on your Mac
+### mlx-serve first
 
 1. Install [mlx-serve](https://github.com/ddalcu/mlx-serve#install) and start it
 2. Download a small chat model: **Bonsai 2 27B**, ~16GB `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`
 3. Download a small image model: **Qwen-Image 2.1 Turbo 4-bit**, ~11GB `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`
+4. In its Settings, Server: set Host to `0.0.0.0`, so that the sandbox can reach it, and an API key,
+   so that your neighbours can't
 
-### Install and start Sloppator
+### Sloppator in the sandbox
+
+Never trust a sloppator from the internet. Keep him in the sandbox, he can't get at the rest of
+your Mac from there.
+
+1. In mlx-serve click **+** next to Sessions
+2. Select "In the sandbox", "Shell in sandbox", and let it enable the sandbox
+3. Say yes when macOS asks about sharing and network access
+4. Install and start Sloppator there:
+
+        curl -fLo sloppator https://github.com/skodak/sloppator/releases/latest/download/sloppator-linux-arm64
+        chmod +x sloppator
+        ./sloppator --api-key --web
+
+It asks for the API key and for a new password of its own. Then open <http://localhost:8090> in your
+browser. Next time just `./sloppator --web`.
+
+### Or directly on macOS
+
+Works too, and you need it for LoRAs: mlx-serve does not take them from the sandbox.
 
     curl -fLo sloppator https://github.com/skodak/sloppator/releases/latest/download/sloppator-darwin-arm64
     chmod +x sloppator
     ./sloppator --web
 
-Then open <http://localhost:8090> in your browser.
-
-### Build it yourself, or hack Sloppator
-
-Install the latest Go from [go.dev](https://go.dev/dl/), and:
+To build it yourself, or hack it, install the latest Go from [go.dev](https://go.dev/dl/), and:
 
     git clone https://github.com/skodak/sloppator.git
     cd sloppator
     make install
     ~/.local/bin/sloppator --web
-
-It runs on Linux too, even in an Apple container, if it can reach mlx-serve. To reach
-Sloppator from outside: `sloppator --web --listen=0.0.0.0` (it asks for a password).
 
 ## How to speak Sloppator
 
@@ -43,7 +57,7 @@ It's like English, eh, but with more slime.
 
 **Slop**: everything you'll ever make with Sloppator, no offence.
 
-**Stash**: the whole shebang, in `~/.sloppator/`. One is not enough?
+**Stash**: the whole shebang, in one folder. One is not enough?
 `--stash=~/tax-returns`
 
 **Prompt**: what you begged for. Already forgot? Sloppator never forgets.

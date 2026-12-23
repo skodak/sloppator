@@ -41,6 +41,8 @@ Settings, saved in the stash. Without a value they ask. Also together with --web
   --password[=NEW]                 set or remove the web password
   --listen[=ADDR[:PORT]]           where to listen (default 127.0.0.1:8090)
   --hosts[=NAME,NAME]              DNS names to answer to, such as mymac.local
+  --endpoint[=ADDR[:PORT]]         where mlx-serve is (default 127.0.0.1:11234)
+  --api-key[=KEY]                  its API key; better asked, or the shell remembers it
 
 With any of them:
   --stash=DIR                      use another stash folder (default ~/.sloppator/)
@@ -99,7 +101,14 @@ func home() (string, error) {
 	if stashDir != "" {
 		return stashDir, nil
 	}
-	return config.Dir()
+	dir, err := config.Dir()
+	if err != nil {
+		return "", err
+	}
+	if d := sandboxDir(dir); d != "" {
+		return d, nil
+	}
+	return dir, nil
 }
 
 // examples fills a new stash.
@@ -112,7 +121,7 @@ func examples(st *store.Store) error {
 
 // settings are the options that are saved in the stash: nil = not given, "" = to be
 // asked for.
-type settings struct{ password, listen, hosts *string }
+type settings struct{ password, listen, hosts, endpoint, apiKey *string }
 
 // runStash saves what is given and then, with web, starts the web UI.
 func runStash(set settings, web bool) error {
@@ -142,15 +151,26 @@ func runStash(set settings, web bool) error {
 func saveSettings(cfg *config.Config, st *store.Store, set settings, pwFile string) (*config.Config, error) {
 	for _, o := range []struct {
 		value       *string
+		read        func(string) (string, error)
 		ask         string
 		now         func(*config.Config) string
 		save        func(*config.Config, string) error
 		name, after string
 	}{
-		{set.listen, "Listen on ADDR[:PORT] (just Enter for " + config.DefaultListen + "): ",
+		{set.listen, askLine, "Listen on ADDR[:PORT] (just Enter for " + config.DefaultListen + "): ",
 			func(c *config.Config) string { return c.Web.Listen }, (*config.Config).SetListen, "--listen", "listens on"},
-		{set.hosts, "DNS names to answer to, all of them (just Enter for the default): ",
+		{set.hosts, askLine, "DNS names to answer to, all of them (just Enter for the default): ",
 			func(c *config.Config) string { return strings.Join(c.Web.Hosts, ", ") }, (*config.Config).SetHosts, "--hosts", "answers to"},
+		// The key after its address, as another address forgets it.
+		{set.endpoint, askLine, "Address of mlx-serve (just Enter for " + config.DefaultEndpoint + "): ",
+			func(c *config.Config) string { return c.Endpoint }, (*config.Config).SetEndpoint, "--endpoint", "uses mlx-serve at"},
+		{set.apiKey, askHidden, "API key of mlx-serve (just Enter for none): ",
+			func(c *config.Config) string {
+				if c.APIKey == "" {
+					return "no API key"
+				}
+				return "an API key"
+			}, (*config.Config).SetAPIKey, "--api-key", "sends"},
 	} {
 		if o.value == nil {
 			continue
@@ -158,7 +178,7 @@ func saveSettings(cfg *config.Config, st *store.Store, set settings, pwFile stri
 		v := *o.value
 		if v == "" {
 			var err error
-			if v, err = askLine("Now: " + o.now(cfg) + "\n" + o.ask); err != nil {
+			if v, err = o.read("Now: " + o.now(cfg) + "\n" + o.ask); err != nil {
 				return nil, fmt.Errorf("%s: %w", o.name, err)
 			}
 		}
@@ -189,7 +209,8 @@ func run(args []string) error {
 	}
 	var set settings
 	saving := false
-	for name, to := range map[string]**string{"password": &set.password, "listen": &set.listen, "hosts": &set.hosts} {
+	for name, to := range map[string]**string{"password": &set.password, "listen": &set.listen, "hosts": &set.hosts,
+		"endpoint": &set.endpoint, "api-key": &set.apiKey} {
 		var given bool
 		var v string
 		if args, given, v = takeArg(args, name); given {
@@ -201,8 +222,6 @@ func run(args []string) error {
 		case !strings.HasPrefix(a, "-"):
 		case name == "host":
 			return errors.New("--host is now --listen=ADDR[:PORT], and is saved")
-		case name == "endpoint":
-			return errors.New("there is no --endpoint: the address of mlx-serve is in Settings of the web UI")
 		}
 	}
 	if (web || saving) && (len(args) == 0 || !slices.Contains([]string{"-h", "-help", "--help"}, args[0])) {
@@ -261,6 +280,9 @@ func withStore(fn func(*config.Config, *store.Store) error) error {
 	}
 	if created {
 		fmt.Fprintf(os.Stderr, "wrote default config %s\n", cfg.Path())
+		if cfg, err = setUpSandbox(os.Stderr, cfg); err != nil {
+			return err
+		}
 	}
 	// Not worth failing: the same sizes are used either way.
 	if n, err := cfg.KeepSizes(); err == nil {

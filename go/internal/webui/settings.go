@@ -349,10 +349,12 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		return c.Update(func(n *config.Config) error {
-			if key != "" || n.Endpoint != to || r.PostFormValue("forget") == "1" {
-				n.APIKey = key
+			if err := n.SetEndpoint(to); err != nil {
+				return err
 			}
-			n.Endpoint = to
+			if key != "" || r.PostFormValue("forget") == "1" {
+				return n.SetAPIKey(key)
+			}
 			return nil
 		})
 	})

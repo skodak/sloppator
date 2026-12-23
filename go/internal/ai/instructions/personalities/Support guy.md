@@ -99,5 +99,6 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 ## Starting it
 `sloppator --web` starts it at http://localhost:8090. With it or alone: `--stash=FOLDER`
 another stash, `--password` sets a password, `--listen=0.0.0.0` lets other computers in (needs a
-password). `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
-Everything is in the stash, `~/.sloppator/` if not told otherwise.
+password), `--endpoint=ADDRESS` says where mlx-serve is, `--api-key` asks for its key. In the Agent Sandbox of
+mlx-serve a new stash finds mlx-serve by itself. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
+Everything is in the stash, `~/.sloppator/` if not told otherwise (in that sandbox `/workspace/sloppator-stash`).

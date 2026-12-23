@@ -54,7 +54,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 
 ## Code
 
-    go/cmd/sloppator/    the command: --web, the settings --password, --listen and --hosts (password.go asks for them), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
+    go/cmd/sloppator/    the command: --web, the settings --password, --listen, --hosts, --endpoint and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
@@ -75,7 +75,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 
 - **Stash**: one folder with everything: `config.json`, `password`,
   `instructions/`, `database.sqlite`, `images/`, `archive/`. Default `~/.sloppator`, another
-  with `--stash=DIR` on any command. Stashes are independent; cookies are named
+  with `--stash=DIR` on any command (and see Sandbox). Stashes are independent; cookies are named
   after the port and a mark from the password hash, so that logins do not replace
   each other and the name tells nothing about the stash.
 - **Folder**: nested to any depth, ordered by hand. Its only inherited setting
@@ -346,13 +346,20 @@ program (`/stop`), the same as Ctrl+C: the running job is queued again at the ne
 
 **Access.** Password login, CSRF cookie and token, Origin and Fetch Metadata
 checks, a Host allow-list (`web.hosts`), strict CSP. Listens on loopback
-(`web.listen`), also behind a local HTTPS proxy. `--listen`, `--hosts` and `--password`
+(`web.listen`), also behind a local HTTPS proxy. `--listen`, `--hosts`, `--endpoint`, `--api-key` and `--password`
 save to the stash, alone or before `--web` starts; without a value they ask in the terminal
-and fail where there is none, and an empty answer is the default or no password. Nothing is
+and fail where there is none, and an empty answer is the default, no key or no password. Nothing is
 for one run only. A password is required
 beyond loopback: `--web` asks for one when there is none. On loopback it is optional: without a `password` file there is
 no login, but only `localhost` and loopback addresses are answered and proxied
 requests are refused.
+
+**Sandbox.** The Agent Sandbox of mlx-serve is a Linux VM of its own (Debian, arm64, root), a way to try Sloppator without
+trusting it. It is known by `/.vz-init` (`sandbox.go`). A config made there, only a new one, gets the gateway of the VM as
+the address of mlx-serve, and `0.0.0.0` to listen on, as mlx-serve brings only such ports to `localhost` of the Mac; so it asks for a password.
+Its disk and `/workspace` (a folder of the Mac) are both virtiofs; SQLite with WAL works there, also after a
+new start of the shell (2026-12-23). "Reset Sandbox" deletes the disk, not `/workspace`, so the default stash is
+`/workspace/sloppator-stash` there, unless `~/.sloppator` has one.
 
 ## Web UI
 
