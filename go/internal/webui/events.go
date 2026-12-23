@@ -2,7 +2,7 @@ package webui
 
 // Live updates. Every page holds one GET /events stream
 // (server-sent events) and nothing runs on a timer in the browser: when
-// something changes, the server pushes a hint naming what changed; app.js
+// something changes, the server pushes a hint naming what changed; live.js
 // re-dispatches it as "mig:<topic>" on <body>, and regions with
 // hx-trigger="mig:<topic> from:body" refetch themselves.
 //

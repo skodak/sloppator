@@ -13,7 +13,7 @@ import (
 
 // Search: the field at the top of the folder column, and its results as a page beside
 // the folders, in place of all to their right (?search=…). The field asks for the whole
-// page as it is typed into (app.js keeps it, as it is hx-preserve'd).
+// page as it is typed into (search.js keeps it, as it is hx-preserve'd).
 
 // searchLimit is how many hits each group shows at most.
 const searchLimit = 100

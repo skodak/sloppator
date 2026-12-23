@@ -93,90 +93,6 @@
 {{define "deleted"}}{{with .Dialog}}{{if .Deleted}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Image deleted.{{else}}{{.Deleted}} images deleted.{{end}}
 <button type="button" hx-post="/undo/{{$.Undo}}" data-join="{{$.Undo}}" hx-target="#toast" hx-swap="innerHTML">Undo</button><button type="button" class="tclose" hx-post="/undo/{{$.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}{{with .Err}} Stopped by an error: {{.}}{{end}}{{end}}{{end}}
 
-{{/* Make an image again: a panel over everything but the history (#again in page.html, app.js). It
-     stays open after Generate or Redraw, to change something and go on. */}}
-{{define "redrawpanel"}}{{with .Dialog}}{{$d := .}}
-{{$again := eq .Pick "again"}}{{$re := or .Edit (eq .Pick "lora") (eq .Pick "settings")}}{{$set := eq .Pick "settings"}}
-<form class="againform" hx-post="/images/{{.Image.ID}}/upscale" hx-swap="none" data-image="{{.Image.ID}}">
-  <div class="diffhead">
-  <h2>{{if .Edit}}Make this edit again{{else}}Make this image again{{end}}</h2>
-  {{/* An edit's text does not describe the picture: it is only made again, never redrawn. */}}
-  {{if .Edit}}<input type="hidden" name="how" value="regenerate">{{else}}<div><span class="seg" role="radiogroup" aria-label="How">
-    <label><input type="radio" name="how" value="redraw"{{if not $re}} checked{{end}}>Redraw this picture</label>
-    <label><input type="radio" name="how" value="regenerate"{{if $re}} checked{{end}}>Generate image</label>
-  </span></div>{{end}}
-    <span class="sp"></span>
-    <button type="button" class="hbtn close" data-againclose title="Close (Esc, or a click on an image)" aria-label="Close">{{template "ico-close"}}</button>
-  </div>
-  <div class="againbody">
-  <div class="againpic">
-    <img src="/img/{{.Image.UUID}}" alt="The image to make again">
-    {{template "infolist" .Info}}
-    <div class="ro">{{if .Edit}}Change{{else}}Prompt{{end}} <div class="rotext" tabindex="0" role="region" aria-label="Prompt">{{.Image.Prompt}}</div></div>
-  </div>
-  <div class="againset">
-  <div class="dlgform">
-  <fieldset class="plain again" data-how="regenerate"{{if not $re}} hidden disabled{{end}}>
-    <p>{{if .Edit}}The same change of the same image once more, filed under its revision, with what you change here. For a better try, or one without the extra arm.{{else}}Made from scratch once more from the same text and size, with what you change here. For the good one with one hand too many, or to see what more steps do.{{end}}</p>
-    {{/* Another model puts in its settings and shows its LoRAs (app.js). */}}
-    {{if not .Edit}}<label>Image model <select name="rconfig" class="rconfig">{{range .Models}}<option value="{{.Name}}" data-steps="{{.Steps}}" data-guidance="{{.Guidance}}" data-negative="{{.Negative}}">{{.Label}}</option>{{end}}</select></label>{{end}}
-    <div class="vary"><input type="number" name="rcount" value="1" min="1" max="50" required{{if .Edit}} autofocus{{end}} aria-label="How many images"> tries: <span class="est" id="est-lora"></span></div>
-    <div class="vary"><label class="chk"><input type="checkbox" name="sameseed" value="1" checked> Same seed ({{.Image.Seed}})</label> <span class="hint">Unticked: a new seed for each try, a completely different picture.</span></div>
-    <div class="setline"><label>Steps <input name="steps" value="{{with .Image.Steps}}{{.}}{{end}}"{{if $set}} autofocus{{end}} size="6" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
-      <label>Guidance <input name="guidance" value="{{.Guidance}}" size="6" inputmode="decimal" autocomplete="off" placeholder="model's own"></label></div>
-    <label>Negative prompt <textarea name="negative" rows="2" spellcheck="false" placeholder="none">
-{{.Image.NegativePrompt}}</textarea></label>
-    {{/* The LoRAs of each model, those of the one chosen on. */}}
-    {{range $i, $m := .Models}}<fieldset class="plain rloras" data-for="{{.Name}}"{{if $i}} hidden disabled{{end}}>
-      {{- if .LoRAs}}<span>LoRAs</span>{{range $j, $l := .LoRAs}}<label title="{{.Path}}"><input type="hidden" name="rlora" value="{{.Path}}">{{base .Path}}
-        <input name="rscale" value="{{.Scale}}" size="5" inputmode="decimal" autocomplete="off" aria-label="Strength of {{base .Path}}"{{if and (eq $d.Pick "lora") (not $i) (not $j)}} autofocus{{end}}></label>{{end}}
-        <span class="vary lspread"><label class="chk"><input type="checkbox" name="lstrength" value="1"{{if and (eq $d.Pick "lora") (not $i)}} checked{{end}}> Change LoRA strengths by up to ±</label>
-          <input name="lspread" value="0.4" size="5" inputmode="decimal" autocomplete="off" aria-label="Biggest change of a strength"> <span class="hint">0.1: another smile. 0.4: another person, similar pose.</span></span>
-      {{- else}}<span class="hint">No LoRAs.</span>{{end}}</fieldset>{{end}}
-  </fieldset>
-  {{if not .Edit}}<fieldset class="plain" data-how="redraw"{{if $re}} hidden disabled{{end}}>
-  {{/* Every model is here as a token with its checkbox; app.js shows the
-       ticked ones, the field adds others. One image for each. */}}
-  <div class="ro"><label for="addmodel">Models</label>
-    <div class="tokens">
-      <span class="token"><input type="checkbox" name="config" value="" checked hidden><span>{{.Image.ConfigName}} (same)</span><button type="button" aria-label="Remove {{.Image.ConfigName}}">×</button></span>
-      {{range $.Configs}}{{if ne . $d.Image.ConfigName}}<span class="token"><input type="checkbox" name="config" value="{{.}}" hidden><span>{{.}}</span><button type="button" aria-label="Remove {{.}}">×</button></span>{{end}}{{end}}
-      <input type="text" id="addmodel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="modellist" placeholder="Add a model…" autocomplete="off" spellcheck="false"{{if eq .Pick "model"}} autofocus{{end}}>
-      <ul id="modellist" role="listbox" aria-label="Models" hidden></ul>
-    </div></div>
-  <div class="ro"><label for="redrawsize">Size</label><div class="sizebox">
-    <select name="size" id="redrawsize" class="gsize"{{if eq .Pick ""}} autofocus{{end}}>
-      <option value="{{.Image.Size}}">{{.Image.Size}} (same)</option>
-      {{range .Sizes}}<option value="{{.Size}}">{{.Size}}{{if .Crops}} (crops the edges){{end}}</option>{{end}}
-      <option value="custom">Custom…</option>
-    </select>
-    <span class="gcustom" hidden><input type="number" name="cw" value="{{.W}}" min="16" max="8192" required disabled aria-label="Width"> ×
-      <input type="number" name="ch" value="{{.H}}" min="16" max="8192" required disabled aria-label="Height"></span>
-  </div></div>
-  <div class="kinds" role="radiogroup" aria-label="Kind of variation">
-    <label><input type="radio" name="vary" value="" checked><b>Single ticket</b><span class="est" id="est-"></span><span class="what">One more try, as near to this picture or as far from it as you say.</span></label>
-    <label><input type="radio" name="vary" value="size"><b>Pixel bumps</b><span class="est" id="est-size"></span><span class="what">Facial expressions, hair and minor details.</span></label>
-    <label><input type="radio" name="vary" value="seed"><b>New seeds</b><span class="est" id="est-seed"></span><span class="what">Major changes. Anything can happen.</span></label>
-  </div>
-  {{/* Fills in the estimates; the delay lets app.js switch fields first. */}}
-  <span hidden hx-get="/dlg/image/{{.Image.ID}}/estimate" hx-include="closest form" hx-swap="none" hx-sync="this:replace"
-    hx-trigger="load, change from:closest form delay:50ms, input from:closest form delay:300ms"></span>
-  {{/* app.js shows what the choice needs. */}}
-  <div class="vary" data-vary=""><label class="chk">Strength <input type="number" name="strength" value="0.5" min="0.1" max="1" step="0.05" required{{if $again}} autofocus{{end}}></label> <span class="hint">0.1: hardly any change. 1: hardly anything stays.</span></div>
-  <div class="vary" data-vary="size seed" hidden><input type="number" name="vcount" value="5" min="2" max="20" required disabled aria-label="How many images"> images<span data-vary="size" hidden>, each
-    <input type="number" name="vstep" value="32" min="16" max="256" step="16" required disabled aria-label="Step in pixels" title="Qwen-Image needs steps of 32"> px bigger</span></div>
-  <p>Starts from this image and its text: the composition stays, details change. You get one image (or a row of variations) for each model, beside this one in History. Bigger sizes need more memory.</p>
-  </fieldset>{{end}}
-  </div>
-  <div class="btns"><span class="sp"></span>
-    <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
-    <button class="go"><span data-how="redraw"{{if $re}} hidden{{end}}>Redraw</span><span data-how="regenerate"{{if not $re}} hidden{{end}}>Generate</span></button>
-  </div>
-  </div>
-  </div>
-</form>
-{{end}}{{end}}
-
 {{define "modelsraw"}}{{with .Dialog}}
 <div class="dlgform">
   <h2>What mlx-serve answers</h2>
@@ -201,17 +117,6 @@
 </div>
 {{end}}{{end}}
 
-{{/* What an image was made from; also in the panel that makes it again. */}}
-{{define "infolist"}}{{$name := .Name}}<dl class="infolist">{{range .Rows}}{{if not .Plain}}<dt>{{.Label}}</dt><dd{{if .Shown}} class="differs"{{end}}>{{with .Image}}<a class="infoimg" href="{{.URL}}" data-toimage="{{.ID}}" title="Show {{.Name}}"><img src="/img/{{.UUID}}.thumb" alt=""> <span class="link">{{.Name}}</span></a>{{.Rest}}{{else}}{{.Value}}{{end}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}{{with .Shown}} <span class="infoshown">shown: {{.}}</span>{{end}}</dd>{{end}}{{end}}</dl>{{end}}
-
-{{/* The details of an image, in the sheet that slides out of the bar under it (app.js). */}}
-{{define "imageinfo"}}{{with .Dialog}}
-{{template "infolist" .}}
-<div class="copytext" hidden>{{.Text}}</div>
-<div class="infobtns">{{if .Like}}<button type="button" data-like="{{.Image.ID}}" title="A new prompt with this text and all these settings filled in, to go on from here">New prompt like this</button>{{end}}<button type="button" data-copytext title="Copy all of this and the prompt as text">Copy with prompt</button><span class="sp"></span>
-  <button type="button" data-infoclose title="Close (Esc or I)">Close</button></div>
-{{end}}{{end}}
-
 {{define "changesdialog"}}{{with .Dialog}}
 <div class="dlgform">
   <h2>Changes since rev{{.Number}}</h2>
@@ -231,8 +136,6 @@
 {{define "reqfields"}}{{if not .Unreadable}}<textarea name="text" rows="14" spellcheck="false" aria-label="My AI requests" placeholder="# Prompts&#10;&#10;## Make it night&#10;Make it night: dark sky, street lamps, long shadows.&#10;Keep everything else.&#10;&#10;# Edits&#10;&#10;## Add a hat&#10;Add [a red hat]. Keep everything else exactly the same.">
 {{.Text}}</textarea>{{end}}
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{end}}
-
-{{define "estimates"}}{{range .Dialog}}<span class="est" id="{{.ID}}" hx-swap-oob="true">{{.Text}}</span>{{end}}{{end}}
 
 {{define "placed"}}{{if .}}, <b>{{.}} of them in collections</b>, from where they go too{{end}}{{end}}
 

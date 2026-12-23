@@ -29,7 +29,7 @@
 {{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
 
 {{/* The settings of the next images. The line above Generate says what they will be made
-     with, open or closed, and marks what is not the image model's own (app.js). Another model replaces
+     with, open or closed, and marks what is not the image model's own (generate.js). Another model replaces
      all this, so changes are gone then; the grey text is the model's own value. */}}
 {{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
   <div id="advrow" class="advrow">
@@ -46,7 +46,7 @@
 </div>{{end}}
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.
-     app.js keeps the choice when this is replaced. */}}
+     generate.js keeps the choice when this is replaced. */}}
 {{define "genrev"}}<span id="genrev" hx-get="/col/genrev" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">{{if gt (len .Texts) 1}}
   <select name="version" id="grev" aria-label="Revision to generate" title="The text to generate from: what is in the editor (latest), or an older revision, which leaves the editor alone. Typing goes back to latest.">
     <option value="">latest</option>

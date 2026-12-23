@@ -185,13 +185,13 @@
   {{if not .Unreadable}}<div class="btns whenchanged"><button class="go">Save changes</button></div>{{end}}
 </form>{{end}}
 
-{{/* Names the server gives LoRAs (mpd-llm), suggested in their fields; app.js fills in
+{{/* Names the server gives LoRAs (mpd-llm), suggested in their fields; settings.js fills in
      the strength and shows the hint of the one chosen. */}}
 {{define "setloranames"}}{{with .Set}}<datalist id="loranames"{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Model.Suggest}}<option value="{{.ID}}"{{with .Scale}} data-scale="{{.}}"{{end}}{{with .Hint}} data-hint="{{.}}"{{end}}{{with .Fit}} data-fit="{{.}}"{{end}}>{{if eq .Fit "yes"}}fits this model{{else if eq .Fit "no"}}for other models{{end}}</option>{{end}}</datalist>{{end}}{{end}}
 
 {{define "setmodels"}}{{with .Set}}<select id="setmodels" name="model" required{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Model.Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
 
-{{/* Save shows once something is changed, the other buttons until then (.changed, app.js). */}}
+{{/* Save shows once something is changed, the other buttons until then (.changed, settings.js). */}}
 {{define "setmodel"}}{{with .Set.Model}}
 <form class="dlgform settings setform{{if .Error}} changed{{end}}" data-guard hx-post="/settings/model" hx-target="#setpage" hx-swap="outerHTML">
   <h2>Image model: {{.Old}}</h2>

@@ -7,6 +7,24 @@
 <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"disableInheritance":true,"historyCacheSize":0}'>
 <meta name="mig-epoch" content="{{.Epoch}}">
 <script src="/static/htmx.min.js"></script>
-<script src="/static/app.js" defer></script>
+{{/* In this order; see live.js. */}}
+<script src="/static/js/live.js" defer></script>
+<script src="/static/js/ui.js" defer></script>
+<script src="/static/js/fields.js" defer></script>
+<script src="/static/js/editor.js" defer></script>
+<script src="/static/js/ask.js" defer></script>
+<script src="/static/js/history.js" defer></script>
+<script src="/static/js/tiles.js" defer></script>
+<script src="/static/js/panels.js" defer></script>
+<script src="/static/js/drag.js" defer></script>
+<script src="/static/js/queue.js" defer></script>
+<script src="/static/js/generate.js" defer></script>
+<script src="/static/js/stage.js" defer></script>
+<script src="/static/js/settings.js" defer></script>
+<script src="/static/js/keys.js" defer></script>
+<script src="/static/js/slideshow.js" defer></script>
+<script src="/static/js/upload.js" defer></script>
+<script src="/static/js/search.js" defer></script>
+<script src="/static/js/chats.js" defer></script>
 <link rel="stylesheet" href="/static/app.css">
 {{end}}

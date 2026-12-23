@@ -127,7 +127,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /archive-files/{id}/delete", s.handleArchiveFileDelete)
 	p("POST /archive-files/{id}/edit", s.handleArchiveFileEdit)
 	p("POST /archive-undo/{token}", s.handleArchiveUndo)
-	p("POST /archive-undo/{token}/forget", s.handleArchiveUndoForget)
+	p("POST /archive-undo/{token}/forget", handleUndoForget(&s.arcUndo))
 	p("GET /dlg/archive-copy", s.handleArchiveCopyDialog)
 	p("POST /archive-copy", s.handleArchiveCopy)
 
@@ -178,7 +178,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/images/delete", s.handleImagesDeleteDialog)
 	p("POST /images/delete", s.handleImagesDelete)
 	p("POST /undo/{token}", s.handleUndo)
-	p("POST /undo/{token}/forget", s.handleUndoForget)
+	p("POST /undo/{token}/forget", handleUndoForget(&s.undo))
 	p("GET /undo/{token}/{n}", s.handleUndoThumb)
 	return secureHeaders(s.guard(mux))
 }
@@ -719,7 +719,7 @@ func (s *Server) section(name string) http.HandlerFunc {
 		}
 		// The stage shows an image: that is seeing it. Other tabs, the
 		// prompt list and the title update from the seen event; this
-		// page's strip drops the dot itself (app.js).
+		// page's strip drops the dot itself (history.js).
 		// A stage that refreshes itself (HX-Trigger names the element) and
 		// shows a new image only because it is the newest does not count:
 		// nobody opened it, and a batch would never show as new anywhere.

@@ -360,3 +360,23 @@ func newPrompt(st *store.Store, folderID int64, text string) (store.Prompt, stor
 	v, err := st.AddVersion(p.ID, text, "edit", "")
 	return p, v, err
 }
+
+// Every script is loaded, and every one loaded is there.
+func TestScripts(t *testing.T) {
+	head, err := templateFS.ReadFile("templates/head.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := staticFS.ReadDir("static/js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if n := strings.Count(string(head), `<script src="/static/js/`+f.Name()+`" defer></script>`); n != 1 {
+			t.Errorf("%s is loaded %d times", f.Name(), n)
+		}
+	}
+	if n := strings.Count(string(head), "/static/js/"); n != len(files) {
+		t.Errorf("%d scripts loaded, %d there", n, len(files))
+	}
+}

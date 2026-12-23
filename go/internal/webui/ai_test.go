@@ -252,7 +252,7 @@ func TestAIFailureAndStop(t *testing.T) {
 	}
 }
 
-// upload sends a multipart request the way app.js does (fetch with the
+// upload sends a multipart request the way upload.js does (fetch with the
 // CSRF header).
 func (c *client) upload(req *http.Request) *httptest.ResponseRecorder {
 	req.Header.Set("HX-Request", "true")

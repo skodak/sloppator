@@ -306,7 +306,7 @@ type aiView struct {
 	Changed  bool // the text is not the one it was asked about any more
 	ImageID  int64
 	Blank    bool // a new prompt: an image file can be described into it
-	First    bool // an edit without an instruction yet: Request edit with only the Ask field filled asks (app.js)
+	First    bool // an edit without an instruction yet: Request edit with only the Ask field filled asks (editor.js)
 	Error    string
 	Same     bool   // the answer is the text asked about: nothing to accept
 	Title    string // what was asked, in one line
@@ -653,7 +653,7 @@ func (s *Server) dropAI(w http.ResponseWriter, id int64, outcome, say string) er
 	return err
 }
 
-// droppedAI keeps an answer that went for the Undo of the notice, which app.js shows.
+// droppedAI keeps an answer that went for the Undo of the notice, which ask.js shows.
 func (s *Server) droppedAI(w http.ResponseWriter, id int64, p store.Proposal, say string) {
 	s.aiUndo.Store(id, p)
 	triggerAlso(w, "mig:aidropped", map[string]any{"prompt": id, "say": say})

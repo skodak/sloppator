@@ -1,0 +1,126 @@
+// An image file dropped, pasted anywhere or picked goes where the page wants one
+// (data-upload, the address): the AI bar of a new, empty prompt describes it, and
+// its answer is the bar with the job; a new edit starts from it and opens.
+// Text in the editor or a revision hides the drop area at once (app.css): then
+// no file is taken either, nor while the warning of a new edit stands alone.
+function dropZone() {
+  var b = document.querySelector('[data-upload]'), area = b && b.querySelector('.aifile');
+  return b && !(area && (!area.offsetWidth || getComputedStyle(area).visibility === 'hidden')) ? b : null;
+}
+var uploading = false;
+// HEIC, the photos of Apple's devices: no decoder in Go, but Safari reads them.
+// It draws one into an sRGB canvas (turning its colours and orientation), which
+// goes up as a PNG of at most 2048 pixels, the most anything here uses.
+function isHeic(file) { return /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name || ''); }
+function heicToPNG(file) {
+  var url = URL.createObjectURL(file), img = new Image();
+  img.src = url;
+  return img.decode().then(function () {
+    var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(1, 2048 / Math.max(w, h));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s));
+    c.height = Math.max(1, Math.round(h * s));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return new Promise(function (ok, fail) {
+      c.toBlob(function (b) { b ? ok(new File([b], (file.name || 'photo').replace(/\.hei[cf]$/i, '') + '.png', { type: 'image/png' })) : fail(); }, 'image/png');
+    });
+  }).finally(function () { URL.revokeObjectURL(url); });
+}
+// sendFiles: an archive (data-multi) takes them all, one after another; else the first.
+function sendFiles(files) {
+  var zone = dropZone(), list = Array.prototype.slice.call(files || []);
+  if (!zone || !list.length || uploading) return;
+  if (!zone.hasAttribute('data-multi')) { sendFile(list[0]); return; }
+  var to = zone.dataset.upload, done = 0, failed = 0;
+  uploading = true;
+  zone.classList.add('sending');
+  function next() {
+    var file = list.shift();
+    if (!file) {
+      uploading = false;
+      zone.classList.remove('sending');
+      if (done > 1 || failed) toast(done + ' picture' + (done === 1 ? '' : 's') + ' added' + (failed ? ', ' + failed + ' failed' : '') + '.');
+      return;
+    }
+    var heic = isHeic(file);
+    if (!heic && !/^image\//.test(file.type)) { failed++; toast((file.name || 'That') + ' is not an image.'); next(); return; }
+    (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
+      var fd = new FormData();
+      fd.append('file', f, f.name || 'pasted image');
+      return fetch(to, {
+        method: 'POST', body: fd, credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+      }).then(function (r) {
+        if (r.ok) { done++; return; }
+        failed++;
+        return r.text().then(function (t) { toast((file.name ? file.name + ': ' : '') + (t.trim() || 'Upload failed'), 8000); });
+      });
+    }, function () {
+      failed++;
+      toast('This browser cannot read HEIC photos: open Sloppator in Safari, or export the photo as JPEG.', 8000);
+    }).catch(function () { failed++; toast('sloppator is not reachable.'); }).then(next);
+  }
+  next();
+}
+function sendFile(file) {
+  var zone = dropZone();
+  if (!zone || !file || uploading) return;
+  var heic = isHeic(file);
+  if (!heic && !/^image\//.test(file.type)) { toast('That is not an image.'); return; }
+  var to = zone.dataset.upload;
+  uploading = true;
+  zone.classList.add('sending');
+  function done() { uploading = false; zone.classList.remove('sending'); }
+  (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
+    var fd = new FormData();
+    fd.append('file', f, f.name || 'pasted image');
+    return fetch(to + location.search, {
+      method: 'POST', body: fd, credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        done();
+        if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
+        var now = document.querySelector('[data-upload]');
+        if (!now || now.dataset.upload !== to) return; // another prompt meanwhile
+        if (r.headers.get('HX-Redirect')) { location.href = r.headers.get('HX-Redirect'); return; }
+        now.outerHTML = t;
+        htmx.process(document.getElementById('aibar'));
+      });
+    }, function () { done(); toast('sloppator is not reachable.'); });
+  }, function () {
+    done();
+    toast('This browser cannot read HEIC photos: open Sloppator in Safari, or export the photo as JPEG.', 8000);
+  });
+}
+document.addEventListener('change', function (e) {
+  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) { sendFiles(e.target.files); e.target.value = ''; }
+});
+document.addEventListener('dragover', function (e) {
+  var bar = e.target.closest && e.target.closest('[data-upload]');
+  if (!bar || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
+  e.preventDefault(); // else the browser would leave the page for the file
+  if (dropZone()) bar.classList.add('dropping');
+});
+document.addEventListener('dragleave', function (e) {
+  var bar = e.target.closest && e.target.closest('[data-upload]');
+  if (bar && !bar.contains(e.relatedTarget)) bar.classList.remove('dropping');
+});
+document.addEventListener('drop', function (e) {
+  var bar = e.target.closest && e.target.closest('[data-upload]');
+  if (!bar || !e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  bar.classList.remove('dropping');
+  sendFiles(e.dataTransfer.files);
+});
+document.addEventListener('paste', function (e) {
+  if (!dropZone() || !e.clipboardData) return;
+  var items = e.clipboardData.items || [];
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
+      e.preventDefault();
+      sendFiles([items[i].getAsFile()]);
+      return;
+    }
+  }
+});

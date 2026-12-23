@@ -209,7 +209,7 @@ func TestAIForEdits(t *testing.T) {
 	}
 	pid := itoa(p.ID)
 	q := "?prompt=" + pid
-	// Before the first instruction, Request edit may ask instead (app.js).
+	// Before the first instruction, Request edit may ask instead (editor.js).
 	must(t, c.get("/col/aibar"+q), 200, `class="aiask" data-first`)
 	fake.answer = "Remove the extra hand. Keep everything else exactly the same."
 	ask := func(text, req string) []mlx.ChatRequest {

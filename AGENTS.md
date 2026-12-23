@@ -3,7 +3,7 @@
 Single-user web UI for making images with
 [mlx-serve](https://github.com/ddalcu/mlx-serve): write and version prompts,
 generate many seeds cheaply, keep the good ones, rerun the weak ones later.
-Go, SQLite, htmx, one small script. This file holds the rules, the design and
+Go, SQLite, htmx, some plain JavaScript. This file holds the rules, the design and
 the plan; keep it true when you change something it describes.
 
 ## Rules
@@ -22,7 +22,7 @@ the plan; keep it true when you change something it describes.
   an image records everything it was made from, so later edits of config
   or prompts never change what an old image says.
 - **Nothing inline in HTML.** The CSP forbids inline script and style. Set CSS
-  variables from `app.js` when a value is dynamic.
+  variables from a script when a value is dynamic.
 - **No build step, no CDN, no new JavaScript library** without asking. Same for
   new Go modules; pure Go only (no cgo).
 - Linux and macOS, both required. No Windows.
@@ -59,6 +59,11 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/gen/     one image: config + prompt to request, replay, upscale
     go/internal/ai/      chat tasks and their instruction files
     go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
+
+In `webui`, a topic has the same name in Go, `templates/` and `static/js/` where it has all three. `http.go` has the small helpers of
+the handlers, `undo.go` the Undo of deletes (one list for each kind of thing). The scripts are plain files that share their functions,
+loaded in the order of `head.html`: what runs while they load may use only files before it (`live.js`). A new script goes there too.
+What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new panel gets a line there, not a handler of its own.
 
 `mig:` events and `mig.` localStorage keys come from the old name (migwebui) and stay.
 
@@ -189,7 +194,7 @@ it in folders, prompts and waiting jobs; images keep the old name.
 nothing up, as an answer can take a whole day behind a long queue: the Ask field becomes one line
 (`.aislot`) with the question, how long it waits and Cancel, then "Answer ready" with × and Review.
 The answer slides up from the line over the picture by itself with its first words, as who waits for it does not want to
-click (`.peek`, `setPeek` in `app.js`): plain text while it is written, then the diff, with Retry and "Accept and generate". A click on the line, its chevron or Esc
+click (`.peek`, `setPeek` in `ask.js`): plain text while it is written, then the diff, with Retry and "Accept and generate". A click on the line, its chevron or Esc
 closes it, and it stays closed for that question, also after a visit to another prompt; a page loaded anew begins with it closed.
 Review is the full page, to edit or to copy parts: the text at the left, still to be edited, and the answer
 at the right (above it in narrow windows), as a diff against the text as it is now, with a note when that changed since asking.
@@ -220,7 +225,7 @@ the chat model and what became of it (accepted as which revision, discarded, ask
 the page "My AI requests" lists them, each question once however often it was asked, with "Save as my request" and "Delete…". They outlive
 their prompt, without the texts (a trigger); "Purge history…" clears them, "Clear history" of the queue does not. A cancelled question leaves no record. Chats are not in it.
 Typing in the Ask field (arrow down in an empty one) suggests from what was asked before, in edits what was asked in edits
-(`handleAskSuggest`, `suggest` in `app.js`); never the ready-made requests, own or built in: with them it was chaos. Nothing is chosen by itself: Enter sends what is typed, until an arrow key chooses.
+(`handleAskSuggest`, `suggest` in `ask.js`); never the ready-made requests, own or built in: with them it was chaos. Nothing is chosen by itself: Enter sends what is typed, until an arrow key chooses.
 
 **Generating.** Seeds are random or typed; a typed seed stays with its prompt until cleared or the
 browser tab closes (`sessionStorage`, as the Ask field), to compare versions. So does the number of images beside Generate.
@@ -277,7 +282,7 @@ at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a 
 
 **Showing the result.** The image of Generate or "Request edit" comes to the stage by
 itself and is not new, but only if it was the one image in the queue, before and after,
-and the user has done nothing since (`mig:await` in `app.js`). Who watches sees it, who
+and the user has done nothing since (`mig:await` in `history.js`). Who watches sees it, who
 does something else is not interrupted.
 
 **Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
@@ -293,7 +298,7 @@ image to look at; a model that cannot see is asked again without it. "Describe i
 is about descriptions and left out.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
-content; `app.js` fires them as `mig:<topic>` on `<body>` and regions refetch
+content; `live.js` fires them as `mig:<topic>` on `<body>` and regions refetch
 themselves. Topics: `job`, `queue`, `images`, `prompts`, `seen`, `ai` (data: the prompt or chat), `flags`, `reload`. A change
 calls `settle()`, which also notices changes made by another process.
 
@@ -328,7 +333,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   From 160 px they show all of the image instead of a square, and its revision before the seed, as its heading is
   soon out of view. Drawn bigger than the stored 256 px they
   become the full images, only near what is in view (`sharpen`).
-- Every slider for the size of tiles is the same control (`.tilesize`, described in `app.js`): `data-` attributes
+- Every slider for the size of tiles is the same control (`.tilesize`, described in `tiles.js`): `data-` attributes
   name its grid, its remembered size and the smallest tile. It has one stop for each number of columns, as
   nothing between shows; + and - step it too. Use it for new grids.
 - The picture of a prompt in the list has a band while its images are in the queue: how many
@@ -367,7 +372,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   page after a pause; the results are a page beside the folders (`?search=`, `webui/search.go`,
   `store/search.go`): prompts by the text or note (what Ask AI was asked) of any revision, or the title, one row each with the
   best revision's snippet and the other matching ones folded under it (newest first; kept open
-  over refreshes in `app.js`), then folders, collections, archives and archive items by name, and chats by their messages and title (a click opens the message, `#m<id>`). All words must be
+  over refreshes in `search.js`), then folders, collections, archives and archive items by name, and chats by their messages and title (a click opens the message, `#m<id>`). All words must be
   there, the last also as a prefix, `"…"` a phrase; every term is quoted, so nothing typed is FTS5
   syntax. A click opens the newest image of that revision, or its text. The first search of a
   row is a new history entry, the next replace it. An image or archive file name (its uuid) goes
@@ -443,9 +448,9 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - Colours are the tokens at the top of `app.css`: swamp greens, what the user asks the AI on
   blue (`--ai`), what the AI says on slop green (`--slop`), in Ask AI and in Chats, so that neither passes for the editor, nearly neutral
   around images, text contrast at least 4.5:1 in light and dark.
-- The cursor begins at the end of a text that is in a field already, never at its start (`entered` in `app.js`).
+- The cursor begins at the end of a text that is in a field already, never at its start (`entered` in `fields.js`).
 - No spelling or grammar checks anywhere: `spellcheck` and `writingsuggestions` are off on `<html>`,
-  and `app.js` marks every field against extensions (Grammarly), as they send the text away. Ask AI
+  and `fields.js` marks every field against extensions (Grammarly), as they send the text away. Ask AI
   fixes the text.
 - English only, desktop browser first.
 
@@ -458,11 +463,11 @@ Traps:
 - Templates write `<textarea>` plus a newline before the text: the HTML parser
   drops the first newline.
 - A region is replaced at any moment. State that must survive goes on `<html>`,
-  in a CSS variable or in `app.js`, and is put back after the swap. Do not put a
+  in a CSS variable or in a script, and is put back after the swap. Do not put a
   button into a region that an autosave swaps: it can vanish under a click.
 - Browsers read response headers as Latin-1: text in `HX-Trigger` goes through
   `headerJSON`.
-- New `<img>` elements are blank until decoded, which flickers. `app.js` puts
+- New `<img>` elements are blank until decoded, which flickers. `live.js` puts
   the old elements back after a swap and holds the old stage picture.
 - What is typed while a request runs is lost if its answer replaces the field. Where the
   answer can take seconds, turn the fields off (`hx-disabled-elt`).

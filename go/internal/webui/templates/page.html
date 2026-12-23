@@ -5,7 +5,7 @@
 <body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}' hx-inherit="hx-headers" data-csrf="{{.CSRF}}">
 <div id="menu" class="menu" role="menu" popover></div>
 <div class="app">
-  {{/* Shows and hides the folders (app.js, a class on <html>), always in the
+  {{/* Shows and hides the folders (ui.js, a class on <html>), always in the
        same corner. Outside the regions, so that a refresh cannot take it
        away under a click. */}}
   <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
@@ -92,7 +92,7 @@
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit
     title="Drag to share the width between prompt and history (double-click: default)"></div>
-  {{/* The details of an image: one sheet for the history and the stage, placed by app.js. */}}
+  {{/* The details of an image: one sheet for the history and the stage, placed by panels.js. */}}
   <div id="imginfo" class="imginfo" role="region" aria-label="Details of the image" hidden></div>
   {{/* Over the big picture only. */}}
   <div class="zoombar" role="group" aria-label="Zoom">
@@ -102,7 +102,7 @@
   </div>{{end}}
 </div>
 <dialog id="dlg"><div id="dlgbody"></div></dialog>
-{{/* The slideshow (app.js). The inner div goes fullscreen: a dialog may not. */}}
+{{/* The slideshow (slideshow.js). The inner div goes fullscreen: a dialog may not. */}}
 <dialog id="show" aria-label="Slideshow"><div class="showbox" tabindex="-1">
   <img alt="">
   <div class="showbar">
@@ -116,7 +116,7 @@
     <button type="button" data-showclose title="Close (Esc)" aria-label="Close">×</button>
   </div>
 </div></dialog>
-{{/* A collection as one long strip (app.js), filled when it opens. */}}
+{{/* A collection as one long strip (slideshow.js), filled when it opens. */}}
 <dialog id="scroll" aria-label="Long strip"><div class="showbox">
   <div class="scroller" tabindex="-1"><div class="longstrip"></div></div>
   <div class="showbar">

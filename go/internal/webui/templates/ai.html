@@ -52,11 +52,11 @@
 {{- end}}
 </div>{{end}}{{end}}
 
-{{/* What the Ask field suggests while something is typed (app.js); a click fills it in. */}}
+{{/* What the Ask field suggests while something is typed (ask.js); a click fills it in. */}}
 {{define "asksuggest"}}{{range $i, $x := .Dialog}}<button type="button" role="option" id="asksug{{$i}}" tabindex="-1" aria-selected="false" data-fillask="{{.Text}}"><span class="q">{{.Line}}</span></button>{{end}}{{end}}
 
 {{/* Ready-made requests: a click only fills the Ask field, or the editor of an edit
-     (app.js). */}}
+     (ask.js). */}}
 {{define "aimenu"}}{{$id := .Prompt.ID}}{{with .AI}}<button type="button" id="aimenu" class="kebab"{{if .Menu.OOB}} hx-swap-oob="true"{{end}} data-menu aria-haspopup="menu" aria-label="AI menu" title="{{if $.Prompt.Edits}}Ready-made edits{{else}}Ready-made requests, describe image{{end}}…">⋮<template>
       {{range .Menu.Builtin}}<button type="button" role="menuitem" {{if $.Prompt.Edits}}data-filledit="{{.Text}}"{{else}}data-fillask="{{.Text}}" data-needstext{{end}}>{{.Name}}</button>{{end}}
       {{if .Menu.Own}}<hr>{{range .Menu.Own}}<button type="button" role="menuitem" {{if $.Prompt.Edits}}data-filledit{{else}}data-fillask{{end}}="{{.Text}}">{{.Name}}</button>{{end}}{{end}}

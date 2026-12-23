@@ -50,8 +50,8 @@ type Server struct {
 	passwordFile   string
 	loopback       bool // only this machine can connect; set by Serve
 	limiter        loginLimiter
-	undo           undoList
-	arcUndo        archiveUndo
+	undo           undoList[*store.DeletedImage]
+	arcUndo        undoList[store.ArchiveFile]
 	aiUndo         sync.Map     // the last AI answer that went, by prompt id: a store.Proposal
 	runner         *runner      // images
 	chatRunner     *runner      // "Ask AI"
@@ -111,7 +111,11 @@ func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Ser
 		epoch:        strconv.FormatInt(time.Now().UnixNano(), 36),
 		hosts:        cfg.Web.Hosts,
 		passwordFile: passwordFile,
-		quit:         make(chan struct{}),
+		undo: undoList[*store.DeletedImage]{
+			parked: func(d *store.DeletedImage) string { return d.File }, drop: st.ForgetDeleted},
+		arcUndo: undoList[store.ArchiveFile]{
+			parked: func(f store.ArchiveFile) string { return f.File }, drop: st.ForgetArchiveFile},
+		quit: make(chan struct{}),
 	}
 	s.conf.Store(cfg)
 	s.SetClient(liveClient{s})

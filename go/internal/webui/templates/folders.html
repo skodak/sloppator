@@ -19,7 +19,7 @@
 {{/* Under the folders. Outside their region, so that a refresh cannot take a
      button away under a click. */}}
 {{define "sidefoot"}}<button type="button" class="siderow" hx-get="/dlg/folder?parent=0" hx-target="#dlgbody" hx-swap="innerHTML">+ Add folder</button>
-{{/* Filled by app.js while the queue works, over it; outside its region, which
+{{/* Filled by queue.js while the queue works, over it; outside its region, which
      is redrawn with every step. */}}
 <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><a href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Sloppator on GitHub"><span></span></a><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
 <div class="sidefoot">
@@ -30,7 +30,7 @@
   <a class="verlabel" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Updates and source code: github.com/skodak/sloppator">Version {{.Version}}</a>
 </div>{{end}}
 
-{{/* A ⋮ button's menu is its <template>: app.js shows it in #menu. This is
+{{/* A ⋮ button's menu is its <template>: ui.js shows it in #menu. This is
      the one of a folder, by id: on its row. The menu over its prompts has only the second half. */}}
 {{define "foldermenu"}}
       <button type="button" role="menuitem" hx-post="/prompts" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add prompt</button>

@@ -1,0 +1,81 @@
+// The text of the prompt, and copying texts.
+
+// The editor. New text (AI Accept, Revert changes) goes in by selecting all
+// and inserting, never by setting .value, so Cmd+Z undoes it.
+function proposal() { return document.querySelector('.aiprop'); }
+// The answer is seen, beside the text or in the panel over its line.
+function reviewing() { return !!proposal() && (fullPage() || peeking()); }
+// A prompt with nothing in the editor (an edit only beside an answer, else it asks) has
+// nothing to generate, unless an older revision is chosen: Ask is the way on, and looks it.
+function syncProposal() {
+  var b = document.getElementById('genbtn');
+  if (!b) return;
+  if (!b.dataset.title) b.dataset.title = b.title;
+  var ed = editor(), empty = (b.hasAttribute('data-needtext') || proposal()) && ed && !ed.value.trim() && !genRev;
+  b.disabled = empty;
+  b.title = empty ? 'Write the text first, or ask the AI to write it' : b.dataset.title;
+  var ask = document.querySelector('#aibar form.aiask button:not([type])');
+  if (ask) ask.classList.toggle('go', !!empty);
+}
+document.addEventListener('DOMContentLoaded', syncProposal);
+document.addEventListener('htmx:afterSwap', syncProposal);
+document.addEventListener('input', function (e) { if (e.target.matches && e.target.matches('textarea.ed')) setTimeout(syncProposal); });
+document.addEventListener('change', function (e) { if (e.target.id === 'grev') setTimeout(syncProposal); });
+document.addEventListener('mig:settext', function () { setTimeout(syncProposal); });
+function editor() { return document.querySelector('textarea.ed'); }
+document.addEventListener('mig:settext', function (e) {
+  var ed = editor();
+  if (!ed) return;
+  ed.focus();
+  ed.select();
+  var text = e.detail.text;
+  if (!document.execCommand(text === '' ? 'delete' : 'insertText', false, text)) {
+    ed.value = text; // no execCommand: no undo, but the right text
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+});
+// A shortcut of edits: Request edit before the first instruction, with the editor empty and
+// a request in the Ask field (data-first), asks the AI.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('#genbtn'), ed = editor();
+  var f = document.querySelector('#aibar form.aiask[data-first]'), req = f && f.querySelector('[name=request]');
+  if (!b || !ed || ed.value.trim() || !req || !req.value.trim()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  htmx.trigger(f, 'submit');
+}, true);
+document.addEventListener('click', function (e) { if (e.target.closest('[data-review]')) setFullPage(true); });
+
+// "Copy to clipboard", in the dialog of an image's prompt and over a comparison
+// of revisions. The browser has navigator.clipboard only on https and localhost;
+// elsewhere a field inside the dialog, as nothing outside it can be selected.
+function copyText(text, near) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  var t = document.createElement('textarea');
+  t.value = text;
+  t.className = 'copyfield';
+  near.parentNode.appendChild(t);
+  t.select();
+  var ok = document.execCommand('copy');
+  t.remove();
+  near.focus();
+  return ok ? Promise.resolve() : Promise.reject();
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copytext]');
+  if (!b) return;
+  var box = b.closest('.revpage, .dlgform, .cmsg, .imginfo');
+  var text = (box.querySelector('.copytext') || box.querySelector('.rotext')).textContent;
+  var label = b.dataset.label || (b.dataset.label = b.textContent);
+  function say(what) { // on the button: a toast would be under the dialog
+    b.textContent = what;
+    setTimeout(function () { b.textContent = label; }, 2000);
+  }
+  copyText(text, b).then(function () { say('Copied'); }, function () { say('Could not copy'); });
+});
+document.addEventListener('keydown', function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+    var b = document.getElementById('savebtn');
+    if (b) { e.preventDefault(); b.click(); }
+  }
+});

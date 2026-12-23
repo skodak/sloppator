@@ -1,0 +1,10 @@
+{{/* The details of an image, in the sheet that slides out of the bar under it (panels.js). */}}
+{{define "imageinfo"}}{{with .Dialog}}
+{{template "infolist" .}}
+<div class="copytext" hidden>{{.Text}}</div>
+<div class="infobtns">{{if .Like}}<button type="button" data-like="{{.Image.ID}}" title="A new prompt with this text and all these settings filled in, to go on from here">New prompt like this</button>{{end}}<button type="button" data-copytext title="Copy all of this and the prompt as text">Copy with prompt</button><span class="sp"></span>
+  <button type="button" data-infoclose title="Close (Esc or I)">Close</button></div>
+{{end}}{{end}}
+
+{{/* What an image was made from; also in the panel that makes it again. */}}
+{{define "infolist"}}{{$name := .Name}}<dl class="infolist">{{range .Rows}}{{if not .Plain}}<dt>{{.Label}}</dt><dd{{if .Shown}} class="differs"{{end}}>{{with .Image}}<a class="infoimg" href="{{.URL}}" data-toimage="{{.ID}}" title="Show {{.Name}}"><img src="/img/{{.UUID}}.thumb" alt=""> <span class="link">{{.Name}}</span></a>{{.Rest}}{{else}}{{.Value}}{{end}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}{{with .Shown}} <span class="infoshown">shown: {{.}}</span>{{end}}</dd>{{end}}{{end}}</dl>{{end}}

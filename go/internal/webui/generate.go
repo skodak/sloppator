@@ -1,0 +1,287 @@
+package webui
+
+// Generate: the images of a prompt, from what stands in the bar under the editor.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// maxBatch bounds one click, prompts × seeds, against a slip of the finger.
+const maxBatch = 10000
+
+// queued tells the page what was queued: a toast, and the queue topic.
+func (s *Server) queued(w http.ResponseWriter, n int, lane string) {
+	s.poke()
+	s.hub.notify(event{Topic: evQueue})
+	what := "1 image"
+	if n != 1 {
+		what = strconv.Itoa(n) + " images"
+	}
+	if lane == store.LaneBackground {
+		what += " in the background"
+	}
+	trigger(w, "mig:toast", map[string]string{"text": "Queued " + what + "."})
+}
+
+// effectiveConfig is the config a prompt generates with.
+func (s *Server) effectiveConfig(p store.Prompt) (string, error) {
+	if p.ConfigName.Valid {
+		return p.ConfigName.String, nil
+	}
+	name, err := s.st.InheritedConfig(p.ID)
+	if name == "" {
+		name = s.cfg().DefaultName()
+	}
+	return name, err
+}
+
+// seedsFrom reads the seeds controls: typed seeds win, else count random.
+func seedsFrom(r *http.Request) ([]int64, error) {
+	seeds, err := gen.ParseSeeds(r.PostFormValue("seeds"))
+	if err != nil {
+		return nil, err
+	}
+	if len(seeds) > 0 {
+		return seeds, nil
+	}
+	n, _ := strconv.Atoi(r.PostFormValue("count"))
+	n = max(1, min(n, 64))
+	for range n {
+		seeds = append(seeds, gen.RandomSeed())
+	}
+	return seeds, nil
+}
+
+func sizeFrom(r *http.Request) (string, error) {
+	size := strings.TrimSpace(r.FormValue("size"))
+	if size == "custom" {
+		size = strings.ReplaceAll(strings.TrimSpace(r.FormValue("custom")), "×", "x")
+		if size == "" { // two fields of the panel "Make again"
+			size = strings.TrimSpace(r.FormValue("cw")) + "x" + strings.TrimSpace(r.FormValue("ch"))
+		}
+	}
+	if size != "" && !config.ValidSize(size) {
+		return "", fmt.Errorf("size %q is not WxH, e.g. 768x1344", size)
+	}
+	return size, nil
+}
+
+// overrideFrom reads the settings of the next images; nil when all are empty.
+func overrideFrom(form url.Values) (*gen.Override, error) {
+	f := func(k string) string { return strings.TrimSpace(form.Get(k)) }
+	o := &gen.Override{NegativePrompt: f("negative")}
+	var err error
+	if o.Steps, err = parseSteps(f("steps")); err != nil {
+		return nil, err
+	}
+	if o.GuidanceScale, err = parseGuidance(f("guidance")); err != nil {
+		return nil, err
+	}
+	paths, scales := form["lora"], form["scale"]
+	for i, p := range paths {
+		if i >= len(scales) || strings.TrimSpace(scales[i]) == "" {
+			continue
+		}
+		scale, err := number(scales[i])
+		if err != nil {
+			return nil, fmt.Errorf("strength of the LoRA: %w", err)
+		}
+		o.LoRAs = append(o.LoRAs, config.LoRA{Path: p, Scale: scale})
+	}
+	if o.Empty() {
+		return nil, nil
+	}
+	return o, nil
+}
+
+// handlePromptGenerate saves the editor text as a version when it differs
+// (every image's version is the exact text it was made from), then queues
+// one job per seed. With a version it draws that one instead.
+func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.Prompt(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	text := formText(r)
+	// An older revision is drawn as it is; the editor's text stays a draft.
+	var v store.Version
+	if old := r.PostForm.Get("version"); old != "" {
+		n, _ := strconv.ParseInt(old, 10, 64)
+		if v, err = s.st.Version(n); errors.Is(err, store.ErrNotFound) || err == nil && (v.PromptID != id || v.Number == 0) {
+			http.Error(w, "That revision is gone.", http.StatusNotFound)
+			return
+		} else if err != nil {
+			serverError(w, err)
+			return
+		}
+	} else if strings.TrimSpace(text) == "" {
+		msg := "Write the prompt first."
+		if p.Edits() {
+			msg = "Write first what to change."
+		}
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
+	size, err := sizeFrom(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	seeds, err := seedsFrom(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// The config the page shows, even if its own save is still on the way.
+	if r.PostForm.Has("config") {
+		if err := s.promptConfig(&p, r.PostForm.Get("config")); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	cfgName, err := s.effectiveConfig(p)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	preset, err := s.cfg().Preset(cfgName)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	over, err := overrideFrom(r.PostForm)
+	if err == nil {
+		_, err = over.Apply(preset)
+	}
+	if err != nil {
+		http.Error(w, "Settings: "+err.Error()+".", http.StatusBadRequest)
+		return
+	}
+	spec := gen.Spec{ConfigName: cfgName, Override: over, Size: size}
+	if p.Edits() {
+		base, err := s.st.BaseImage(p)
+		if errors.Is(err, store.ErrNotFound) {
+			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
+			return
+		} else if err != nil {
+			serverError(w, err)
+			return
+		}
+		spec.Origin, spec.SourceImageID = gen.Edit, base.ID
+		if size == "" {
+			spec.Size = gen.SizeLike(base.Size)
+		}
+	}
+	if v.ID == 0 {
+		if v, _, err = s.st.SaveText(id, text, "edit", ""); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	// ASAP (ticked by default) is the priority lane; unticked queues
+	// behind it, in the background lane with batches.
+	lane := store.LaneBackground
+	if r.PostFormValue("asap") == "1" {
+		lane = store.LanePriority
+	}
+	var jobs []store.NewJob
+	for _, seed := range seeds {
+		sp := spec
+		sp.VersionID, sp.Seed = v.ID, &seed
+		jobs = append(jobs, store.NewJob{PromptID: id, Params: sp})
+	}
+	alone := false
+	if len(jobs) == 1 {
+		if alone, err = s.noOtherImages(0); err != nil {
+			serverError(w, err)
+			return
+		}
+	}
+	ids, err := s.st.Enqueue(lane, jobs)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.queued(w, len(jobs), lane)
+	if r.PostForm.Get("dropai") == "1" { // generated instead of the answer beside it
+		if err := s.dropAI(w, id, store.AskOwn, "Answer discarded."); err != nil {
+			serverError(w, err)
+			return
+		}
+		b, _ := json.Marshal(aiNote{Prompt: id})
+		s.hub.notify(event{Topic: evAI, Data: string(b)})
+	}
+	s.settle() // a new version, if the text changed
+	if alone { // the page may wait for the result, to show it
+		triggerAlso(w, "mig:await", map[string]int64{"job": ids[0]})
+	}
+	s.section("edstatus")(w, r)
+}
+
+// noOtherImages tells whether no image but that of job id is waiting or being made.
+func (s *Server) noOtherImages(id int64) (bool, error) {
+	queued, err := s.st.QueuedJobs()
+	if err != nil {
+		return false, err
+	}
+	running, err := s.st.RunningJobs()
+	if err != nil {
+		return false, err
+	}
+	for _, j := range append(queued, running...) {
+		if j.ID != id && j.Lane != store.LaneChat {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// handleJobResult answers a page that waits for its image: the id of the image, 202
+// while there is none yet, 204 when there will be none to show by itself: the job
+// failed or is gone, or there is other work in the queue.
+func (s *Server) handleJobResult(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	w.Header().Set("Cache-Control", "no-store")
+	j, err := s.st.Job(id)
+	alone := false
+	if err == nil {
+		alone, err = s.noOtherImages(id)
+	}
+	switch {
+	case err != nil && !errors.Is(err, store.ErrNotFound):
+		serverError(w, err)
+		return
+	case alone && (j.State == store.JobQueued || j.State == store.JobRunning):
+		w.WriteHeader(http.StatusAccepted)
+		return
+	case alone && j.State == store.JobDone && j.PromptID.Valid:
+		ims, err := s.st.Images(j.PromptID.Int64)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		for _, img := range ims {
+			if img.JobID.Valid && img.JobID.Int64 == id {
+				fmt.Fprint(w, img.ID)
+				return
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
