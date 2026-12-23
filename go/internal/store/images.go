@@ -15,6 +15,8 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/image/draw"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // ThumbSize is the longest side of a thumbnail in pixels.
@@ -137,10 +139,10 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(abs, pngData); err != nil {
+	if err := safefile.Write(abs, pngData); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(absThumb, thumb); err != nil {
+	if err := safefile.Write(absThumb, thumb); err != nil {
 		os.Remove(abs)
 		return nil, err
 	}
@@ -170,26 +172,6 @@ func makeThumb(pngData []byte) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 // Timing is how long one image took.

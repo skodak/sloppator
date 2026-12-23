@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/store"
 )
 
 func TestSandbox(t *testing.T) {
@@ -92,5 +94,45 @@ func TestSandbox(t *testing.T) {
 	write("proc/net/route", head)
 	if c := first("--password=x"); c.Endpoint != config.DefaultEndpoint {
 		t.Errorf("no network: %s", c.Endpoint)
+	}
+}
+
+// A damaged database is told about and left alone.
+func TestCheckStart(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddExample(); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkStart(st); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "database.sqlite")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := bytes.Index(b, []byte("brushtail")) &^ 4095 // the page of that text
+	if at <= 0 {
+		t.Fatal("no text in the database")
+	}
+	for i := at; i < at+64; i++ {
+		b[i] ^= 0x5a
+	}
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = store.Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := checkStart(st); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("not noticed: %v", err)
 	}
 }

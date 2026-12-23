@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // LoRA is one .safetensors file on the mlx-serve machine and its scale.
@@ -232,7 +234,7 @@ func Load(dir string) (cfg *Config, created bool, err error) {
 		}
 		cfg.Sizes = slices.Clone(DefaultSizes)
 		out, _ := json.MarshalIndent(map[string]any{"endpoint": cfg.Endpoint, "sizes": cfg.Sizes}, "", "  ")
-		if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
+		if err := safefile.Write(path, append(out, '\n')); err != nil {
 			return nil, false, err
 		}
 		cfg.path = path

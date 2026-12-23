@@ -126,6 +126,11 @@ type settings struct{ password, listen, hosts, endpoint, apiKey *string }
 // runStash saves what is given and then, with web, starts the web UI.
 func runStash(set settings, web bool) error {
 	return withStore(func(cfg *config.Config, st *store.Store) error {
+		if web && inSandbox() {
+			if err := checkStart(st); err != nil {
+				return err
+			}
+		}
 		if err := examples(st); err != nil {
 			return err
 		}

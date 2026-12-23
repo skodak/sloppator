@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // Archive owns pictures: photos of the user's and copies of images, a safety
@@ -251,10 +253,10 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return ArchiveFile{}, err
 	}
-	if err := writeFileAtomic(abs, pngData); err != nil {
+	if err := safefile.Write(abs, pngData); err != nil {
 		return ArchiveFile{}, err
 	}
-	if err := writeFileAtomic(ThumbFile(abs), thumb); err != nil {
+	if err := safefile.Write(ThumbFile(abs), thumb); err != nil {
 		os.Remove(abs)
 		return ArchiveFile{}, err
 	}

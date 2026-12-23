@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // Ready is a ready-made request of the ⋮ menu beside the Ask field. One for prompts
@@ -123,11 +125,7 @@ func SaveOwnRequests(dir, md string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := requestsFile(dir) + ".tmp"
-	if err := os.WriteFile(tmp, []byte(md), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, requestsFile(dir))
+	return safefile.Write(requestsFile(dir), []byte(md))
 }
 
 // AddOwnRequest puts a request at the end of those of its type in md, the text of the

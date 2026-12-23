@@ -43,8 +43,8 @@ func TestRequests(t *testing.T) {
 	if s, _ := OwnRequests(dir); s != "# Prompts\n\n## Night\nAt night." {
 		t.Errorf("own: %q", s)
 	}
-	if _, err := os.Stat(dir + "/requests.md.tmp"); err == nil {
-		t.Error("the temporary file stayed")
+	if es, _ := os.ReadDir(dir); len(es) != 1 {
+		t.Errorf("a temporary file stayed: %v", es)
 	}
 	for in, want := range map[string]string{"at night": "at night", "Add it.": "Add it.", "Add detail.\nWhere": "Add detail"} {
 		if got := Title(in); got != want {

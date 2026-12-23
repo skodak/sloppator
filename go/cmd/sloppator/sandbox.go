@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/store"
 )
 
 // systemRoot is another folder in the tests.
@@ -76,4 +77,15 @@ func setUpSandbox(out io.Writer, cfg *config.Config) (*config.Config, error) {
 	}
 	fmt.Fprintf(out, "This is the sandbox of mlx-serve, so the new stash uses mlx-serve at %s\n", n.Endpoint)
 	return n, nil
+}
+
+// checkStart looks at the database before anything is written to it: the VM is often stopped
+// with everything in it still running, and work on a damaged one makes it worse.
+func checkStart(st *store.Store) error {
+	if err := st.Check(); err != nil {
+		return fmt.Errorf("the database is damaged, so Sloppator does not start: %w\n"+
+			"Make a copy of %s before you try anything; the images in it are ordinary files", err, st.Dir)
+	}
+	fmt.Fprintln(os.Stderr, "database checked: no damage")
+	return nil
 }

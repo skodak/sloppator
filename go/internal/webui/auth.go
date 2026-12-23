@@ -34,6 +34,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 const (
@@ -77,11 +79,7 @@ func SetPassword(file, password string) error {
 	if err != nil {
 		return err
 	}
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, append(h, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+	return safefile.Write(file, append(h, '\n'))
 }
 
 // NeedsPassword reports whether other machines could connect to addr while no

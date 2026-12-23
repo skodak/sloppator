@@ -56,6 +56,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 
     go/cmd/sloppator/    the command: --web, the settings --password, --listen, --hosts, --endpoint and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
+    go/internal/safefile/  writes a file whole or not at all, also when the machine stops: use it for all the user would miss
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
@@ -358,7 +359,8 @@ requests are refused.
 trusting it. It is known by `/.vz-init` (`sandbox.go`). A config made there, only a new one, gets the gateway of the VM as
 the address of mlx-serve, and `0.0.0.0` to listen on, as mlx-serve brings only such ports to `localhost` of the Mac; so it asks for a password.
 Its disk and `/workspace` (a folder of the Mac) are both virtiofs; SQLite with WAL works there, also after a
-new start of the shell (2026-12-23). "Reset Sandbox" deletes the disk, not `/workspace`, so the default stash is
+new start of the shell (2026-12-23). The VM is stopped with everything in it still running, so `--web` checks the database there first,
+and does not start with a damaged one. "Reset Sandbox" deletes the disk, not `/workspace`, so the default stash is
 `/workspace/sloppator-stash` there, unless `~/.sloppator` has one.
 
 ## Web UI

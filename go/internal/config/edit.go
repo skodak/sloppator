@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // DefaultEndpoint is where mlx-serve listens on the same machine.
@@ -89,24 +91,16 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := replaceFile(file+".bak", data); err != nil {
+	if err := safefile.Write(file+".bak", data); err != nil {
 		return nil, err
 	}
-	if err := replaceFile(file, append(out, '\n')); err != nil {
+	if err := safefile.Write(file, append(out, '\n')); err != nil {
 		return nil, err
 	}
 	if !webSet { // a running server stays where it is
 		n.Web = c.Web
 	}
 	return n, nil
-}
-
-// replaceFile writes a file whole or not at all.
-func replaceFile(file string, data []byte) error {
-	if err := os.WriteFile(file+".tmp", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(file+".tmp", file)
 }
 
 func (c *Config) fillEndpoint() {

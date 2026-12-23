@@ -79,6 +79,16 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	return r, r.images(db, dir, archived, "archive_files", "archive")
 }
 
+// Check reads the whole database and tells about the first damage. Examine looks at much more.
+func (s *Store) Check() error {
+	var found string
+	err := s.DB.QueryRow(`PRAGMA integrity_check(1)`).Scan(&found)
+	if err == nil && found != "ok" {
+		err = errors.New(strings.ReplaceAll(found, "\n", " "))
+	}
+	return err
+}
+
 // rows checks what the rows of the database say about each other.
 func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM folders), (SELECT count(*) FROM prompts),
