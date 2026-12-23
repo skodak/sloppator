@@ -12,7 +12,7 @@ func TestAsks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, _, err := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, _, err := newPrompt(st, f.ID, "A cat.")
 	if err != nil {
 		t.Fatal(err)
 	}

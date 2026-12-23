@@ -9,13 +9,15 @@ import (
 
 func names(t *testing.T, st *Store, parent int64) []string {
 	t.Helper()
-	fs, err := st.ChildFolders(parent)
+	fs, err := st.AllFolders()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []string
 	for _, f := range fs {
-		out = append(out, f.Name)
+		if f.ParentID.Int64 == parent {
+			out = append(out, f.Name)
+		}
 	}
 	return out
 }
@@ -96,11 +98,11 @@ func addTestImage(t *testing.T, st *Store, p Prompt, v Version) Image {
 
 func TestFolderDeleteAndCounts(t *testing.T) {
 	st := openTest(t)
-	top, _ := st.MakeFolderPath("Top/Sub")
-	topF, _ := st.FolderByPath("Top")
-	other, _ := st.MakeFolderPath("Other")
-	p, v, _ := st.CreatePrompt(top.ID, "one", "edit")
-	keep, kv, _ := st.CreatePrompt(other.ID, "two", "edit")
+	topF, _ := st.CreateFolder(0, "Top")
+	top, _ := st.CreateFolder(topF.ID, "Sub")
+	other, _ := st.CreateFolder(0, "Other")
+	p, v, _ := newPrompt(st, top.ID, "one")
+	keep, kv, _ := newPrompt(st, other.ID, "two")
 	img := addTestImage(t, st, p, v)
 	kept := addTestImage(t, st, keep, kv)
 
@@ -133,8 +135,8 @@ func TestFolderDeleteAndCounts(t *testing.T) {
 
 func TestPromptEditing(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	g, _ := st.MakeFolderPath("G")
+	f, _ := st.CreateFolder(0, "F")
+	g, _ := st.CreateFolder(0, "G")
 	p, err := st.CreateEmptyPrompt(f.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +169,7 @@ func TestPromptEditing(t *testing.T) {
 	}
 
 	// Copy lands right after the original, with the current text as v1.
-	q, _, _ := st.CreatePrompt(f.ID, "last", "edit")
+	q, _, _ := newPrompt(st, f.ID, "last")
 	cp, err := st.CopyPrompt(p.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -209,12 +211,12 @@ func TestPromptEditing(t *testing.T) {
 // starred, and an undone delete does not bring a second one back.
 func TestStarPicksTile(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	a := addTestImage(t, st, p, v)
 	b := addTestImage(t, st, p, v)
 	c := addTestImage(t, st, p, v)
-	p2, v2, _ := st.CreatePrompt(f.ID, "two", "edit")
+	p2, v2, _ := newPrompt(st, f.ID, "two")
 	other := addTestImage(t, st, p2, v2)
 	tile := func(want Image, when string) {
 		t.Helper()
@@ -266,8 +268,8 @@ func TestStarPicksTile(t *testing.T) {
 
 func TestImageDeleteUndo(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	a := addTestImage(t, st, p, v)
 	b := addTestImage(t, st, p, v)
 	st.DB.Exec(`UPDATE images SET source_image_id = ? WHERE id = ?`, a.ID, b.ID)
@@ -301,7 +303,7 @@ func TestImageDeleteUndo(t *testing.T) {
 	if bb.SourceImageID.Int64 != a.ID {
 		t.Error("source link not restored")
 	}
-	if n, _ := st.MarkSeen(p.ID); n != 2 {
+	if n, _ := st.MarkImageSeen(a.ID); n != 1 {
 		t.Errorf("marked %d", n)
 	}
 	d, _ = st.DeleteImage(a.ID)
@@ -314,13 +316,13 @@ func TestImageDeleteUndo(t *testing.T) {
 func TestDeleteVersion(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v1, err := st.CreatePrompt(f.ID, "one", "edit")
+	p, v1, err := newPrompt(st, f.ID, "one")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The only version goes too: the prompt is empty, unsaved text stays.
 	for _, draft := range []string{"", "unsaved"} {
-		q, only, _ := st.CreatePrompt(f.ID, "only", "edit")
+		q, only, _ := newPrompt(st, f.ID, "only")
 		st.SaveDraft(q.ID, draft)
 		if _, err := st.DeleteVersion(only.ID); err != nil {
 			t.Fatal(err)
@@ -340,7 +342,7 @@ func TestDeleteVersion(t *testing.T) {
 	keep := addTestImage(t, st, p, v1)
 	gone := addTestImage(t, st, p, v3)
 	old, _ := st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"version_id": v3.ID}}})
-	st.CancelJob(old[0])
+	st.CancelJobs([]int64{old[0]})
 	st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"version_id": v3.ID}}, {PromptID: p.ID, Params: map[string]int64{"version_id": v1.ID}}})
 	if imgs, queued, _ := st.VersionContents(v3.ID); imgs != 1 || queued != 1 {
 		t.Errorf("contents of v3: %d images, %d queued", imgs, queued)
@@ -381,8 +383,8 @@ func TestDeleteVersion(t *testing.T) {
 func TestProposals(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "a cat", "edit")
-	st.CreatePrompt(f.ID, "a dog", "edit")
+	p, _, _ := newPrompt(st, f.ID, "a cat")
+	newPrompt(st, f.ID, "a dog")
 	if _, err := st.GetProposal(p.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("none yet: %v", err)
 	}

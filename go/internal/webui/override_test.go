@@ -18,7 +18,7 @@ func TestAdvanced(t *testing.T) {
 	s.SetClient(fake)
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("F")
+	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.get("/"+q), 200, `name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="8"`, `placeholder="2.5"`, `placeholder="blurry"`,

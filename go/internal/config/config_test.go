@@ -10,43 +10,13 @@ import (
 	"testing"
 )
 
-// An old file gives LoRAs by name, in lora_dir: reading it makes them full
-// paths, in the file too, and the setting goes.
-func TestOldLoRADir(t *testing.T) {
-	dir := t.TempDir()
-	file := filepath.Join(dir, "config.json")
-	if err := os.WriteFile(file, []byte(`{"endpoint": "http://x", "lora_dir": "/Users/me/loras", "keep": 1,
-		"configs": {"a": {"model": "m", "loras": [["detail", 0.8], ["sub/style.safetensors"], ["/abs/other.SafeTensors", -0.5]]}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	want := []LoRA{{"/Users/me/loras/detail.safetensors", 0.8}, {"/Users/me/loras/sub/style.safetensors", 1}, {"/abs/other.SafeTensors", -0.5}}
-	for range 2 {
-		c, _, err := Load(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := c.Configs["a"].LoRAs; !slices.Equal(got, want) {
-			t.Errorf("got %v", got)
-		}
-		b, _ := os.ReadFile(file)
-		if strings.Contains(string(b), "lora_dir") || !strings.Contains(string(b), `"/Users/me/loras/detail.safetensors"`) || !strings.Contains(string(b), "keep") {
-			t.Errorf("file: %s", b)
-		}
-	}
-	// A file that cannot be rewritten works too.
-	c := &Config{OldLoRADir: "/l", Configs: map[string]Preset{"a": {Model: "m", LoRAs: []LoRA{{"x", 1}}}}}
-	if c.fullLoRAPaths(); c.Configs["a"].LoRAs[0].Path != "/l/x.safetensors" || c.validate() != nil {
-		t.Errorf("%+v", c)
-	}
-}
-
 func TestLoRAErrors(t *testing.T) {
 	// An alias, a name mlx-serve knows a LoRA by, is kept as it is.
 	var a Config
 	if err := json.Unmarshal([]byte(`{"endpoint":"x","configs":{"a":{"model":"m","loras":[["anime-v2",1]]}}}`), &a); err != nil || a.validate() != nil {
 		t.Errorf("alias: %v %v", err, a.validate())
 	}
-	if a.fullLoRAPaths(); a.Configs["a"].LoRAs[0].Path != "anime-v2" {
+	if a.Configs["a"].LoRAs[0].Path != "anime-v2" {
 		t.Errorf("alias became %q", a.Configs["a"].LoRAs[0].Path)
 	}
 	for body, want := range map[string]string{

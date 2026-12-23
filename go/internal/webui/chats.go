@@ -13,7 +13,6 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// chatView is the chat page.
 type chatView struct {
 	List     []store.Chat
 	Chat     *store.Chat // nil: a new one

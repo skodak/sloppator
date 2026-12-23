@@ -10,8 +10,9 @@ import (
 
 func TestExamine(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("A/B")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	up, _ := st.CreateFolder(0, "A")
+	f, _ := st.CreateFolder(up.ID, "B")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	var imgs []Image
 	for range 4 {
 		imgs = append(imgs, addTestImage(t, st, p, v))
@@ -75,8 +76,8 @@ func TestExamine(t *testing.T) {
 
 func TestDeleteImageJobs(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	other := addTestImage(t, st, p, v)
 	src := addTestImage(t, st, p, v)
 	from := func(img Image) NewJob {
@@ -87,7 +88,7 @@ func TestDeleteImageJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.StartJob(ids[0])
-	st.CancelJob(ids[3])
+	st.CancelJobs([]int64{ids[3]})
 	d, err := st.DeleteImage(src.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -66,7 +66,6 @@ func (i Info) Of(kind string) []Model {
 	return out
 }
 
-// Find returns the model of that id.
 func (i Info) Find(id string) (Model, bool) {
 	for _, m := range i.Models {
 		if m.ID == id {
@@ -110,7 +109,6 @@ func Place(endpoint string) string {
 	return Internet
 }
 
-// Has reports whether the server has the model.
 func (i Info) Has(id string) bool {
 	return slices.ContainsFunc(i.Models, func(m Model) bool { return m.ID == id })
 }

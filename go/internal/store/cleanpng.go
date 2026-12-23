@@ -16,8 +16,8 @@ var pngKeep = map[string]bool{
 
 var pngSignature = []byte("\x89PNG\r\n\x1a\n")
 
-// CleanPNG returns the PNG without its metadata, for saving and for sending, the kept chunks untouched
-// (no decoding, the same pixels byte for byte).
+// CleanPNG returns the PNG without its metadata, for saving and for sending. The kept
+// chunks are untouched: no decoding, the same pixels byte for byte.
 func CleanPNG(data []byte) ([]byte, error) {
 	bad := errors.New("not a PNG image")
 	if !bytes.HasPrefix(data, pngSignature) {

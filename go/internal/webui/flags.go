@@ -19,7 +19,6 @@ type flaggedItem struct {
 	Title string
 }
 
-// flaggedView loads the Flagged page.
 func (s *Server) flaggedView(v *view) error {
 	imgs, err := s.st.Flagged()
 	if err != nil {
@@ -116,7 +115,6 @@ func (s *Server) handleFlagsSet(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleFlagMove puts a flagged image at another place in the list.
 func (s *Server) handleFlagMove(w http.ResponseWriter, r *http.Request) {
 	index, err := strconv.Atoi(r.PostFormValue("index"))
 	if err != nil {

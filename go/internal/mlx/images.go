@@ -1,4 +1,4 @@
-// Package mlx is a client for mlx-serve's image endpoint.
+// Package mlx is a client for mlx-serve: images, chat, and what it says of its models.
 package mlx
 
 import (

@@ -17,7 +17,7 @@ func TestImageInfo(t *testing.T) {
 	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("F")
+	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "config": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"7"}, "size": {"512x512"}}), 200)

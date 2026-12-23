@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,22 +26,6 @@ func ValidName(s string) bool {
 		!strings.Contains(s, "/") && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
-// SplitPath splits "a/b/c" into validated segments. A leading or trailing
-// slash is allowed; empty segments in the middle are not.
-func SplitPath(path string) ([]string, error) {
-	p := strings.Trim(path, "/")
-	if p == "" {
-		return nil, fmt.Errorf("empty folder path")
-	}
-	segs := strings.Split(p, "/")
-	for _, s := range segs {
-		if !ValidName(s) {
-			return nil, fmt.Errorf("bad folder name %q in %q: %w", s, path, ErrBadName)
-		}
-	}
-	return segs, nil
-}
-
 const folderCols = `id, parent_id, position, name, config_name`
 
 func scanFolder(r interface{ Scan(...any) error }) (Folder, error) {
@@ -57,51 +40,6 @@ func scanFolder(r interface{ Scan(...any) error }) (Folder, error) {
 func childFolder(q querier, parent sql.NullInt64, name string) (Folder, error) {
 	return scanFolder(q.QueryRow(`SELECT `+folderCols+` FROM folders
 		WHERE ifnull(parent_id, 0) = ifnull(?, 0) AND name = ? COLLATE NOCASE`, parent, name))
-}
-
-// FolderByPath resolves "a/b/c" (names compared ignoring case).
-func (s *Store) FolderByPath(path string) (Folder, error) {
-	segs, err := SplitPath(path)
-	if err != nil {
-		return Folder{}, err
-	}
-	var f Folder
-	for _, name := range segs {
-		f, err = childFolder(s.DB, nullID(f.ID), name)
-		if errors.Is(err, ErrNotFound) {
-			return Folder{}, fmt.Errorf("folder %q: %w", path, ErrNotFound)
-		}
-		if err != nil {
-			return Folder{}, err
-		}
-	}
-	return f, nil
-}
-
-// MakeFolderPath creates the folders of path that do not exist yet (like
-// mkdir -p) and returns the last one.
-func (s *Store) MakeFolderPath(path string) (Folder, error) {
-	segs, err := SplitPath(path)
-	if err != nil {
-		return Folder{}, err
-	}
-	tx, err := s.DB.Begin()
-	if err != nil {
-		return Folder{}, err
-	}
-	defer tx.Rollback()
-	var f Folder
-	for _, name := range segs {
-		parent := nullID(f.ID)
-		f, err = childFolder(tx, parent, name)
-		if errors.Is(err, ErrNotFound) {
-			f, err = createFolder(tx, parent, name)
-		}
-		if err != nil {
-			return Folder{}, err
-		}
-	}
-	return f, tx.Commit()
 }
 
 func createFolder(tx querier, parent sql.NullInt64, name string) (Folder, error) {
@@ -124,26 +62,6 @@ func createFolder(tx querier, parent sql.NullInt64, name string) (Folder, error)
 		return Folder{}, err
 	}
 	return Folder{ID: id, ParentID: parent, Position: pos, Name: name}, nil
-}
-
-// ChildFolders lists the folders directly under parent (0 = top level) in
-// their manual order.
-func (s *Store) ChildFolders(parent int64) ([]Folder, error) {
-	rows, err := s.DB.Query(`SELECT `+folderCols+` FROM folders
-		WHERE ifnull(parent_id, 0) = ? ORDER BY position, id`, parent)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Folder
-	for rows.Next() {
-		f, err := scanFolder(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, f)
-	}
-	return out, rows.Err()
 }
 
 // AllFolders lists every folder, each parent's children in their manual
@@ -188,7 +106,6 @@ var ErrNameTaken = errors.New("a folder with that name is already there")
 // ErrBadName is returned for a name that is not a ValidName.
 var ErrBadName = errors.New("a folder name has 1 to 64 characters and no slash")
 
-// Folder returns one folder.
 func (s *Store) Folder(id int64) (Folder, error) {
 	return scanFolder(s.DB.QueryRow(`SELECT `+folderCols+` FROM folders WHERE id = ?`, id))
 }

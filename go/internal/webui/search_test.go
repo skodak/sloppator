@@ -13,8 +13,9 @@ func TestSearchPage(t *testing.T) {
 	s, st := newTestServer(t)
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("Trips/Kitchen")
-	p, v, _ := st.CreatePrompt(f.ID, "a raccoon chef with a <b>bold</b> hat", "edit")
+	up, _ := st.CreateFolder(0, "Trips")
+	f, _ := st.CreateFolder(up.ID, "Kitchen")
+	p, v, _ := newPrompt(st, f.ID, "a raccoon chef with a <b>bold</b> hat")
 	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: v.Text, Request: []byte(`{}`), ConfigName: "default", Size: "32x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)

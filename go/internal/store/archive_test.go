@@ -29,7 +29,7 @@ func exists(st *Store, file string) bool {
 func TestArchive(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	c, _ := st.CreateCollection(f.ID, "story")
 	a, err := st.CreateArchive(f.ID, " Photos ")
 	if err != nil || a.Title != "Photos" || a.Position != 2 {
@@ -98,7 +98,7 @@ func TestArchive(t *testing.T) {
 	}
 
 	// Last viewed mixes images and archive files.
-	p2, v2, _ := st.CreatePrompt(f.ID, "two", "edit")
+	p2, v2, _ := newPrompt(st, f.ID, "two")
 	img2 := addTestImage(t, st, p2, v2)
 	st.MarkViewed(img2.ID)
 	st.MarkArchiveViewed(up.ID)
@@ -148,8 +148,8 @@ func TestDeleteArchive(t *testing.T) {
 	}
 }
 
-// Names of items: a copy is named after its prompt and revision, the same in Go and in
-// the upgrade to 12; any can be renamed, and search finds them until deleted.
+// Names of items: a copy is named after its prompt and revision; any can be renamed, and
+// search finds them until deleted.
 func TestArchiveFileNames(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
@@ -160,7 +160,7 @@ func TestArchiveFileNames(t *testing.T) {
 		{"", "A raccoon chef\nin a kitchen", "A raccoon chef rev1"},
 		{"", long, "A red motorbike on a wet mountain road a… rev1"},
 	} {
-		p, v, _ := st.CreatePrompt(f.ID, c.text, "edit")
+		p, v, _ := newPrompt(st, f.ID, c.text)
 		if c.title != "" {
 			st.UpdatePrompt(p.ID, c.title)
 		}
@@ -169,18 +169,6 @@ func TestArchiveFileNames(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("ImageLabel = %q %v, want %q", got, err, c.want)
 		}
-		// The upgrade's SQL names an unnamed copy the same.
-		cp, err := st.AddArchiveFile(a.ID, testPNG(t, 8, 8), "", img.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.DB.Exec(upgrades[12-firstVersion-1]); err != nil {
-			t.Fatal(err)
-		}
-		if again, _ := st.ArchiveFile(cp.ID); again.Name != c.want {
-			t.Errorf("upgrade named it %q, want %q", again.Name, c.want)
-		}
-		st.DB.Exec(`DELETE FROM search WHERE kind = 'archivefile'`) // the step indexes all again
 	}
 
 	up, _ := st.AddArchiveFile(a.ID, testPNG(t, 8, 8), "kawasaki.png", 0)

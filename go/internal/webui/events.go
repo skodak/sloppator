@@ -1,6 +1,6 @@
 package webui
 
-// Live updates (mdl-demo's pattern). Every page holds one GET /events stream
+// Live updates. Every page holds one GET /events stream
 // (server-sent events) and nothing runs on a timer in the browser: when
 // something changes, the server pushes a hint naming what changed; app.js
 // re-dispatches it as "mig:<topic>" on <body>, and regions with
@@ -25,7 +25,6 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// Topics.
 const (
 	evReload  = "reload"  // the page is stale: a new process
 	evJob     = "job"     // the running job's progress or preview
@@ -99,7 +98,6 @@ func (h *hub) unsubscribe(s *subscriber) {
 	h.mu.Unlock()
 }
 
-// notify queues evs for every subscriber.
 func (h *hub) notify(evs ...event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -54,18 +54,7 @@
 {{define "jobscancelled"}}{{with .Dialog}}Cancelled {{.N}} waiting image{{if ne .N 1}}s{{end}}.
 {{if .N}}<button type="button" hx-post="/jobs/requeue" hx-vals='{"ids":"{{.IDs}}"}' hx-target="#toast" hx-swap="innerHTML">Undo</button>{{end}}{{end}}{{end}}
 
-{{define "queuedialog"}}<div class="dlgform queue">
-  <h2>Queue</h2>
-  {{template "queuelist" .}}
-  <div class="btns">
-    <button type="button" class="danger" hx-post="/queue/clear" hx-swap="none" title="Cancel every waiting job; the running one goes on (Stop it above)">Cancel all waiting</button>
-    <button type="button" hx-post="/queue/clear" hx-vals='{"lane":"background"}' hx-swap="none">Cancel background only</button>
-    <span class="sp"></span>
-    <button type="button" data-dlgclose>Close</button>
-  </div>
-</div>{{end}}
-
-{{define "queuelist"}}<div id="queuelist" class="qlist" hx-get="/dlg/queue?inner=1" hx-trigger="mig:queue from:body, mig:job from:body" hx-swap="outerHTML">
+{{define "queuelist"}}<div id="queuelist" class="qlist" hx-get="/col/queuelist" hx-trigger="mig:queue from:body, mig:job from:body" hx-swap="outerHTML">
 {{- with .Queue}}
   {{if .Running}}<h3>Running</h3>{{end}}
   {{range .Running}}<div class="qrow run">{{with .PreviewURL}}<img src="{{.}}" alt="">{{end}}
@@ -107,7 +96,6 @@
 </form>
 {{end}}{{end}}
 
-{{/* The queue page: its list stands where the prompts do, as Settings'. */}}
 {{/* The queue page, beside the folders in place of all to their right. */}}
 {{define "qpage"}}<div id="qpage" class="setpage" hx-get="/col/qpage?queue" hx-trigger="mig:queue from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
   <div class="pagehead"><h2>Queue</h2>

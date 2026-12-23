@@ -143,7 +143,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/image/{id}/redraw", s.handleRedrawDialog)
 	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
 	p("POST /images/{id}/upscale", s.handleImageUpscale)
-	p("GET /dlg/queue", s.handleQueueDialog)
+	p("GET /col/queuelist", s.handleQueueList)
 	p("GET /col/flagged", s.pagePart("flagged"))
 	p("GET /col/search", s.pagePart("search"))
 	p("GET /col/chatlog", s.chatPart("chatlog"))
@@ -333,7 +333,7 @@ type view struct {
 	Inherited     string            // the config the prompt inherits when it sets none
 	Flagged       map[int64]bool    // flagged images of the prompt
 	FlaggedImages []flaggedItem     // the Flagged page
-	Remakeable    int               // of them, those that can be made again
+	Remakeable    int               // how many of them can be made again
 	Colors        map[string]string // image model name: its colour
 	Versions      []versionItem
 	OOB           bool           // the editor status comes along with another part
@@ -361,7 +361,7 @@ type view struct {
 	Size       string // the size selected: a preset or "custom"
 	CustomSize string
 	RunOOB     bool // the model and size fields come along with a dialog
-	AdvOOB     bool // the advanced ones come along with those
+	AdvOOB     bool // the settings of the next images come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -710,28 +710,6 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "page", v)
 }
 
-// reloadCounts refreshes what shows new-image counts: the title, the folder
-// badges and the prompt list.
-func (s *Server) reloadCounts(v *view) error {
-	var err error
-	if v.Unseen, err = s.st.UnseenTotal(); err != nil {
-		return err
-	}
-	all, err := s.st.AllFolders()
-	if err != nil {
-		return err
-	}
-	counts, err := s.st.AllFolderCounts()
-	if err != nil {
-		return err
-	}
-	v.Folders = flattenFolders(all, counts, v.Sel.Folder)
-	if v.Sel.Folder != 0 {
-		v.Items, err = s.folderItems(v.Sel.Folder)
-	}
-	return err
-}
-
 func (s *Server) section(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.fullView(r)
@@ -799,7 +777,6 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, v view) 
 	}
 }
 
-// funcs are the template helpers.
 var funcs = template.FuncMap{
 	"colors":   func() []string { return config.Colors },
 	"snippet":  snippet,

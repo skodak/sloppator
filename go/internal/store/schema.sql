@@ -6,7 +6,7 @@
 -- database; the app removes the image files first (it lists them, deletes
 -- the rows in one transaction, then unlinks the files).
 
--- Folders: nested, ordered by hand. A top-level folder is a "project".
+-- Folders: nested, ordered by hand.
 CREATE TABLE folders (
     id          INTEGER PRIMARY KEY,
     parent_id   INTEGER REFERENCES folders(id) ON DELETE CASCADE,  -- NULL = top level
@@ -21,7 +21,7 @@ CREATE INDEX folders_parent ON folders(parent_id, position);
 -- Unique among siblings, ignoring case, so a path names exactly one folder.
 CREATE UNIQUE INDEX folders_name ON folders(ifnull(parent_id, 0), name COLLATE NOCASE);
 
--- Prompts: ordered items in a folder. "The prompt is the image."
+-- Prompts: ordered items in a folder.
 CREATE TABLE prompts (
     id          INTEGER PRIMARY KEY,
     folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
@@ -67,10 +67,9 @@ CREATE TABLE images (
     prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
     job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
     -- How it was made: 'generate' sends the version's text;
-    -- 'replay' resends source_image's stored request (optionally another
-    -- seed); 'upscale' is image-to-image from source_image's PNG (variation,
-    -- strength ~0.5) at a bigger size. Both ignore today's
-    -- config.json. 'edit' changes source_image as the version's text says; 'start'
+    -- 'replay' ("Generate image") sends source_image's stored request again, with
+    -- the changes in the job; 'upscale' ("Redraw") is image-to-image from
+    -- source_image's PNG. 'edit' changes source_image as the version's text says; 'start'
     -- is the image an edit prompt began with, a copy of source_image or of a file.
     origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale','start','edit')),
     source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
@@ -89,7 +88,7 @@ CREATE TABLE images (
     guidance_scale    REAL,
     loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),  -- [{"path","scale"}]
     -- The exact JSON body sent to /v1/images/generations (minus stream and
-    -- preview; an upscale's base64 "image" is stored as {"image_id": N}):
+    -- preview; a base64 "image" is stored as {"image_id": N}):
     -- the source of truth for replay. The columns above repeat
     -- parts of it for search and display.
     request           TEXT    NOT NULL CHECK (json_valid(request)),
@@ -168,11 +167,7 @@ CREATE TABLE jobs (
     position    REAL    NOT NULL,           -- order within the lane; REAL so a move is one UPDATE
     prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
     params      TEXT    NOT NULL CHECK (json_valid(params)),
-    -- priority/background: {"version_id","config_name","size","seed"} (generate), or
-    --        {"source_image_id","origin":"replay","seed"?,"config_name"?} or  (config_name: made again with another model)
-    --        {"source_image_id","origin":"upscale","size","strength"}
-    -- chat:                {"task":"write|improve|describe","request","base_version_id","image_id"|"upload"},
-    --                      or {"task":"chat","chat_id"} (no prompt_id)
+    -- priority/background: gen.Spec; chat: ai.Spec (of a chat, no prompt_id)
     error       TEXT,
     attempts    INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL,
@@ -229,9 +224,8 @@ CREATE TABLE sessions (
     expires_at  TEXT    NOT NULL
 ) WITHOUT ROWID;
 
--- Full-text search across everything (prompt text and note of every version,
--- prompts of images, titles, folder names). Maintained
--- by the app: versions are immutable, so they are only ever inserted;
+-- Full-text search: text and note of every version, titles, names, chat messages.
+-- Maintained by the app: versions are immutable, so they are only ever inserted;
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(

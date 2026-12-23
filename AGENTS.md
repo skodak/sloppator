@@ -50,7 +50,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 
 ## Code
 
-    go/cmd/sloppator/    the command: --web, the settings --password, --listen and --hosts (password.go asks for them), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go); oldhome.go moves ~/.migwebui (the old name)
+    go/cmd/sloppator/    the command: --web, the settings --password, --listen and --hosts (password.go asks for them), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
@@ -60,7 +60,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/ai/      chat tasks and their instruction files
     go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
 
-`mig:` events and `mig.` localStorage keys come from the old name and stay.
+`mig:` events and `mig.` localStorage keys come from the old name (migwebui) and stay.
 
 ## Words
 
@@ -210,8 +210,8 @@ in the stash, a page of Settings, which "My AI requests" in the menu opens) are 
 image". In both files `# Prompts` or `# Edits` says what the requests below are for, and
 each is `## Name` with its text; the menu has only the fitting ones. Those for prompts fill
 the Ask field, to be changed before sending. Those for edits are finished instructions: they
-go into the editor, below what is there, with the first [part] selected to type over it. A
-file from before there were types counts as all prompts, and is rewritten only by Save. "Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
+go into the editor, below what is there, with the first [part] selected to type over it.
+"Show built-in requests" (`hide_builtin_requests`, page "My AI requests")
 leaves the ready-made ones out, there and on that page, never "Describe image". A failed request comes back into the Ask field,
 and what is typed there is kept for each prompt until the browser tab closes (`sessionStorage`) or the user logs out. Titles and version
 notes take a request's first line, so start one with a short line.

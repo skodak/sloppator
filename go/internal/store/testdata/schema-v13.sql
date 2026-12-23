@@ -6,7 +6,7 @@
 -- database; the app removes the image files first (it lists them, deletes
 -- the rows in one transaction, then unlinks the files).
 
--- Folders: nested, ordered by hand. A top-level folder is a "project".
+-- Folders: nested, ordered by hand.
 CREATE TABLE folders (
     id          INTEGER PRIMARY KEY,
     parent_id   INTEGER REFERENCES folders(id) ON DELETE CASCADE,  -- NULL = top level
@@ -21,7 +21,7 @@ CREATE INDEX folders_parent ON folders(parent_id, position);
 -- Unique among siblings, ignoring case, so a path names exactly one folder.
 CREATE UNIQUE INDEX folders_name ON folders(ifnull(parent_id, 0), name COLLATE NOCASE);
 
--- Prompts: ordered items in a folder. "The prompt is the image."
+-- Prompts: ordered items in a folder.
 CREATE TABLE prompts (
     id          INTEGER PRIMARY KEY,
     folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
@@ -29,7 +29,6 @@ CREATE TABLE prompts (
     title       TEXT    NOT NULL DEFAULT '',  -- '' = show the first words of the text
     draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest version
     config_name TEXT,                       -- NULL = inherit from folders
-    needs_work  INTEGER NOT NULL DEFAULT 0,
     -- Pending AI proposal (at most one per prompt), shown as a diff against
     -- proposal_base until accepted (-> new version) or discarded (-> NULLs).
     proposal_text    TEXT,
@@ -68,10 +67,9 @@ CREATE TABLE images (
     prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
     job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
     -- How it was made: 'generate' sends the version's text;
-    -- 'replay' resends source_image's stored request (optionally another
-    -- seed); 'upscale' is image-to-image from source_image's PNG (variation,
-    -- strength ~0.5) at a bigger size. Both ignore today's
-    -- config.json. 'edit' changes source_image as the version's text says; 'start'
+    -- 'replay' ("Generate image") sends source_image's stored request again, with
+    -- the changes in the job; 'upscale' ("Redraw") is image-to-image from
+    -- source_image's PNG. 'edit' changes source_image as the version's text says; 'start'
     -- is the image an edit prompt began with, a copy of source_image or of a file.
     origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale','start','edit')),
     source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
@@ -90,7 +88,7 @@ CREATE TABLE images (
     guidance_scale    REAL,
     loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),  -- [{"path","scale"}]
     -- The exact JSON body sent to /v1/images/generations (minus stream and
-    -- preview; an upscale's base64 "image" is stored as {"image_id": N}):
+    -- preview; a base64 "image" is stored as {"image_id": N}):
     -- the source of truth for replay. The columns above repeat
     -- parts of it for search and display.
     request           TEXT    NOT NULL CHECK (json_valid(request)),
@@ -102,6 +100,13 @@ CREATE TABLE images (
 CREATE INDEX images_prompt  ON images(prompt_id, id);
 CREATE INDEX images_version ON images(prompt_version_id);
 CREATE INDEX images_unseen  ON images(prompt_id) WHERE seen = 0;
+
+-- Flagged images, in an order of the user's: the Flagged page, to act on all at once.
+CREATE TABLE flags (
+    image_id INTEGER PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL               -- gaps are fine
+);
+CREATE INDEX flags_order ON flags(position);
 
 -- Collections: images of any prompts in reading order, to tell a story. Items
 -- of a folder beside its prompts. An image is in one at most once.
@@ -123,6 +128,34 @@ CREATE TABLE collection_images (
 ) WITHOUT ROWID;
 CREATE INDEX collection_images_image ON collection_images(image_id);
 
+-- Archives: photos of the user's and copies of images, owned (unlike a collection,
+-- which links): a safety copy against deleting a prompt by accident, and material
+-- to start edits from. Items of a folder beside its prompts.
+CREATE TABLE archives (
+    id          INTEGER PRIMARY KEY,
+    folder_id   INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,           -- one row of positions with the folder's prompts
+    title       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL            -- also set when its files change
+);
+CREATE INDEX archives_folder ON archives(folder_id, position);
+CREATE TABLE archive_files (
+    id              INTEGER PRIMARY KEY,
+    archive_id      INTEGER NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
+    position        INTEGER NOT NULL,       -- the user's order; gaps are fine
+    uuid            TEXT    NOT NULL UNIQUE,  -- UUIDv7: archive/<archive_id>/<uuid>.png and .thumb.jpg
+    file            TEXT    NOT NULL,       -- relative to the stash
+    name            TEXT    NOT NULL DEFAULT '',  -- a label, which the user may change: the uploaded file's name, or of a copy its prompt and revision
+    width           INTEGER NOT NULL,
+    height          INTEGER NOT NULL,
+    source_image_id INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- copied from; a label only
+    created_at      TEXT    NOT NULL,
+    viewed_at       TEXT                    -- looked at last: the "Last viewed" of new edits
+);
+CREATE INDEX archive_files_order ON archive_files(archive_id, position);
+CREATE INDEX archive_files_viewed ON archive_files(viewed_at);
+
 -- Jobs: the one queue in front of mlx-serve. One image job = one seed.
 CREATE TABLE jobs (
     id          INTEGER PRIMARY KEY,
@@ -134,10 +167,7 @@ CREATE TABLE jobs (
     position    REAL    NOT NULL,           -- order within the lane; REAL so a move is one UPDATE
     prompt_id   INTEGER REFERENCES prompts(id) ON DELETE CASCADE,
     params      TEXT    NOT NULL CHECK (json_valid(params)),
-    -- priority/background: {"version_id","config_name","size","seed"} (generate), or
-    --        {"source_image_id","origin":"replay","seed"?} or
-    --        {"source_image_id","origin":"upscale","size","strength"}
-    -- chat:                {"task":"write|improve|describe","request","base_version_id","image_id"|"upload"}
+    -- priority/background: gen.Spec; chat: ai.Spec (of a chat, no prompt_id)
     error       TEXT,
     attempts    INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL,
@@ -146,6 +176,47 @@ CREATE TABLE jobs (
 );
 CREATE INDEX jobs_queue ON jobs(lane, position) WHERE state = 'queued';
 
+-- Questions to the AI about prompts, with their answers: the "Asked" list of the page
+-- "My AI requests". They outlive the prompt, without the texts.
+CREATE TABLE asks (
+    id          INTEGER PRIMARY KEY,
+    prompt_id   INTEGER REFERENCES prompts(id) ON DELETE SET NULL,
+    kind        TEXT    NOT NULL CHECK (kind IN ('generate','edit')),  -- of the prompt
+    task        TEXT    NOT NULL,           -- write | improve | describe
+    request     TEXT    NOT NULL,           -- '' = describe
+    base_text   TEXT    NOT NULL,           -- the text it was asked about
+    answer      TEXT    NOT NULL,
+    error       TEXT    NOT NULL DEFAULT '',
+    image_id    INTEGER REFERENCES images(id) ON DELETE SET NULL,  -- the image it looked at
+    model       TEXT    NOT NULL,           -- the chat model
+    outcome     TEXT    NOT NULL,           -- waiting | accepted | discarded | retried | own | failed (asks.go)
+    version_id  INTEGER REFERENCES prompt_versions(id) ON DELETE SET NULL,  -- made by Accept
+    asked_at    TEXT    NOT NULL,
+    answered_at TEXT    NOT NULL
+);
+CREATE INDEX asks_request ON asks(kind, request);
+CREATE INDEX asks_prompt ON asks(prompt_id);
+CREATE TRIGGER asks_prompt_gone BEFORE DELETE ON prompts BEGIN
+    UPDATE asks SET base_text = '', answer = '' WHERE prompt_id = OLD.id;
+END;
+
+-- Chats with the chat model, not about images. Their jobs (lane chat) hold only the
+-- chat's id: {"task":"chat","chat_id"}; the answer becomes a message.
+CREATE TABLE chats (
+    id          INTEGER PRIMARY KEY,
+    title       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL           -- the last message: the list is newest first
+);
+CREATE TABLE chat_messages (
+    id          INTEGER PRIMARY KEY,
+    chat_id     INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    role        TEXT    NOT NULL CHECK (role IN ('user','assistant')),
+    text        TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL
+);
+CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
+
 -- Login sessions (the password hash lives in ~/.sloppator/password).
 CREATE TABLE sessions (
     token_hash  BLOB    PRIMARY KEY,        -- sha256 of the cookie value
@@ -153,13 +224,12 @@ CREATE TABLE sessions (
     expires_at  TEXT    NOT NULL
 ) WITHOUT ROWID;
 
--- Full-text search across everything (prompt text of every version,
--- prompts of images, titles, folder names). Maintained
--- by the app: versions are immutable, so they are only ever inserted;
+-- Full-text search: text and note of every version, titles, names, chat messages.
+-- Maintained by the app: versions are immutable, so they are only ever inserted;
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in images.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'version' | 'image' | 'title' | 'folder' | 'collection'
+    kind   UNINDEXED,   -- 'version' | 'note' (of a version) | 'image' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'chat' (a message) | 'chattitle'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

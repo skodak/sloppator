@@ -36,7 +36,7 @@ type Image struct {
 	Origin         string // generate | replay | upscale | start | edit
 	SourceImageID  sql.NullInt64
 	CreatedAt      time.Time
-	File           string // relative to the data dir, slash-separated
+	File           string // relative to the stash, slash-separated
 	ConfigName     string
 	Endpoint       string
 	Model          string

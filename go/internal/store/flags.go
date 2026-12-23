@@ -69,7 +69,6 @@ func (s *Store) Flagged() ([]Image, error) {
 		ORDER BY (SELECT position FROM flags WHERE image_id = images.id), id`)
 }
 
-// FlaggedCount counts the flagged images.
 func (s *Store) FlaggedCount() (n int, err error) {
 	err = s.DB.QueryRow(`SELECT count(*) FROM flags`).Scan(&n)
 	return

@@ -14,7 +14,6 @@ const (
 	LaneBackground = "background"
 )
 
-// Job states.
 const (
 	JobQueued    = "queued"
 	JobRunning   = "running"
@@ -122,7 +121,6 @@ func (s *Store) Enqueue(lane string, jobs []NewJob) ([]int64, error) {
 	return ids, tx.Commit()
 }
 
-// Job returns one job.
 func (s *Store) Job(id int64) (Job, error) {
 	return scanJob(s.DB.QueryRow(`SELECT `+jobCols+` FROM jobs WHERE id = ?`, id))
 }
@@ -188,13 +186,8 @@ func (s *Store) FinishJob(id int64, jobErr error) error {
 	return err
 }
 
-// CancelJob cancels a queued job. A running one is stopped by the runner,
-// which then records it with StoppedJob.
-func (s *Store) CancelJob(id int64) error {
-	return s.jobUpdate(`UPDATE jobs SET state = 'cancelled', finished_at = ? WHERE id = ? AND state = 'queued'`, now(), id)
-}
-
-// StoppedJob records a running job the user stopped as cancelled.
+// StoppedJob records a running job the user stopped as cancelled (the runner stops it;
+// CancelJobs is for those that wait).
 func (s *Store) StoppedJob(id int64) error {
 	_, err := s.DB.Exec(`UPDATE jobs SET state = 'cancelled', finished_at = ? WHERE id = ? AND state = 'running'`, now(), id)
 	return err

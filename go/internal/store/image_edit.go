@@ -63,12 +63,10 @@ func (s *Store) Images(promptID int64) ([]Image, error) {
 	return s.images(`SELECT `+imageCols+` FROM images WHERE prompt_id = ? ORDER BY id DESC`, promptID)
 }
 
-// Image returns one image.
 func (s *Store) Image(id int64) (Image, error) {
 	return scanImage(s.DB.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, id))
 }
 
-// ImageByUUID returns the image with this uuid.
 func (s *Store) ImageByUUID(uuid string) (Image, error) {
 	return scanImage(s.DB.QueryRow(`SELECT `+imageCols+` FROM images WHERE uuid = ?`, uuid))
 }

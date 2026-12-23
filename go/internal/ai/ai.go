@@ -1,7 +1,7 @@
-// Package ai runs the chat model jobs: write a prompt from an idea,
-// improve a prompt as asked, describe an image as a prompt. Every call is
-// stateless: an instruction file as the system message (the fixed prefix
-// mlx-serve's prefix cache reuses), then the request.
+// Package ai runs the chat model jobs: write a prompt from an idea, improve a
+// prompt as asked, describe an image as a prompt, answer a chat. Every call is
+// stateless: an instruction file as the system message, first and always the
+// same for mlx-serve's prefix cache, then the request.
 package ai
 
 import (
@@ -23,7 +23,6 @@ import (
 	"github.com/skodak/sloppator/go/internal/pic"
 )
 
-// Tasks.
 const (
 	Write    = "write"
 	Improve  = "improve"
@@ -160,7 +159,7 @@ func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
 	return msgs
 }
 
-// Run sends one chat job and returns the cleaned answer. img is the image
+// Run sends one job, all but a chat, and returns the cleaned answer. img is the image
 // for describe or edit (a data: URL, see ImageDataURL). req has the model and its settings.
 func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp Spec, img string, onDelta func(string)) (string, error) {
 	if err := sp.Valid(); err != nil {
@@ -192,8 +191,6 @@ type Turn struct {
 	Text string
 }
 
-// RunChat answers a chat: its instructions first, with the model's name, so that it can
-// say which it is (the fixed prefix mlx-serve's cache reuses), then the whole
 // About is what Sloppator adds after the chat instructions, also the user's own: the
 // facts of this chat model, which a file cannot know. server is the owned_by of the
 // model ("" = unknown); only mlx-serve is named, as other servers put an organisation
@@ -213,6 +210,7 @@ func About(model, server, place string) string {
 	return s + ", on a server on the internet: all that is said here goes there."
 }
 
+// RunChat answers a chat: its instructions and about first, then the whole
 // conversation. The answer is only trimmed.
 func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir, about string, turns []Turn) (string, error) {
 	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {

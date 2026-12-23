@@ -552,7 +552,7 @@ func loraUsedBy(c *config.Config, id string) []string {
 	return names
 }
 
-// advance puts in what "Advanced" under the editor changes.
+// advance puts in what the settings beside Generate change.
 func (d *modelForm) advance(q url.Values) {
 	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
@@ -585,7 +585,7 @@ type usedLink struct {
 type newModelDialog struct {
 	Model, Copy string
 	Name        string
-	Carry       []struct{ Key, Value string } // the changes of "Advanced", to be sent along
+	Carry       []struct{ Key, Value string } // the settings beside Generate, to be sent along
 	Error       string
 }
 
@@ -921,8 +921,8 @@ func (s *Server) handlePurgeHistoryDialog(w http.ResponseWriter, r *http.Request
 	s.render(w, http.StatusOK, "purgehistory", v)
 }
 
-// handlePurgeHistory deletes the finished jobs, what AI was asked and the previous versions of the
-// database and the settings, and compacts the database.
+// handlePurgeHistory deletes the finished jobs, what the AI was asked, what Undo could bring
+// back and the old copies of the database and the settings, and compacts the database.
 func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.st.ClearFinished(); err != nil {
 		serverError(w, err)

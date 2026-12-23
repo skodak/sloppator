@@ -49,7 +49,6 @@ main{display:flex;flex-direction:column;overflow:auto;background:var(--win)}
 .top{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--sep);white-space:nowrap}
 .top form{margin:0}.top .chk,.top button{flex:none}
 .sp{flex:1}
-.chip{background:var(--ctl);border-radius:999px;padding:2px 10px;color:var(--ink2);font-size:12px}
 .empty{flex:1;display:grid;place-items:center;color:var(--ink3)}
 .strip{border-left:1px solid var(--sep);border-right:0}
 
@@ -421,8 +420,7 @@ dialog::backdrop{background:rgb(0 0 0/.3)}
 .dlgform label[hidden]{display:none}
 .dlgform p,.dlgform ul{margin:0}
 dialog:has(.requests,.settings){width:min(680px,94vw)}
-.settings h3{margin:0;font-size:13px}.settings .hint,.settings .setpart p{padding:0}.settings .hint{font-size:12px}
-.setpart{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--sep);min-width:0}
+.settings h3{margin:0;font-size:13px}.settings .hint{padding:0;font-size:12px}
 .setline{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.setline .grow{flex:1 1 220px}.setline button{padding:8px 14px}
 .secret{-webkit-text-security:disc}
 .note{background:var(--sel);border-radius:8px;padding:8px 12px}
@@ -552,7 +550,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* Open, they are as high as they need: the text gives the room, down to five lines, then the picture. */
 .adv:not(.fullpage) .editor{flex:0 0 auto;min-height:min(var(--edh,400px),calc(100% - 240px));max-height:calc(100% - 240px)}
 .adv .genrow{max-height:none}
-/* Settings of the next images, over the model's row; .adv on <html> opens them, closed they are one line. */
+/* Settings of the next images, above the row with Generate; .adv on <html> opens them, closed they are one line. */
 .runadv{display:contents}
 .advrow{display:none;flex:0 1 auto;min-height:0;overflow:auto;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:2px;font-size:12px;color:var(--ink2)}
 .adv .advrow{display:flex}.advrow label{display:flex;gap:6px;align-items:center}
@@ -632,8 +630,7 @@ dialog:has(.rotext,.changes){width:min(860px,94vw)}
 
 .changes{max-height:60vh;border:1px solid var(--sep);border-radius:8px}
 
-/* queue dialog */
-dialog:has(.queue){width:min(680px,94vw)}
+/* the queue */
 .qlist{display:grid;gap:2px;max-height:60vh;overflow:auto}
 .qlist h3{margin:8px 0 2px;font-size:12px;color:var(--ink2);font-weight:600}
 .qrow{display:flex;gap:8px;align-items:center;padding:3px 4px;border-radius:6px}
@@ -797,7 +794,7 @@ dialog:has(.queue){width:min(680px,94vw)}
 .kept{display:grid;gap:0;margin:0;padding-left:20px}.kept .oldcopies{margin-top:6px}
 .oldcopies td:not(:nth-child(2)){white-space:nowrap}
 
-/* Chats: the list, then the open chat; answers on the AI blue, the questions on the right. */
+/* Chats: the list, then the open chat; questions blue at the right, answers slop green at the left. */
 .chatpage{flex:1;min-height:0;display:flex}
 .chatlist{flex:none;width:240px;overflow:auto;border-right:1px solid var(--sep);padding:8px 0;display:flex;flex-direction:column;gap:1px}
 .chatlist .siderow{margin-bottom:6px}

@@ -33,7 +33,7 @@ func TestOldCopies(t *testing.T) {
 func TestCompact(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "zebraquokka secret words", "edit")
+	p, _, _ := newPrompt(st, f.ID, "zebraquokka secret words")
 	if err := st.DeletePrompt(p.ID); err != nil {
 		t.Fatal(err)
 	}

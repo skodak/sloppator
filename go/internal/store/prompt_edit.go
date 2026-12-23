@@ -314,7 +314,6 @@ func (s *Store) Versions(promptID int64) ([]Version, error) {
 	return out, rows.Err()
 }
 
-// Version returns one version.
 func (s *Store) Version(id int64) (Version, error) {
 	return scanVersion(s.DB.QueryRow(`SELECT `+versionCols+` FROM prompt_versions WHERE id = ?`, id))
 }
@@ -322,15 +321,6 @@ func (s *Store) Version(id int64) (Version, error) {
 // MarkImageSeen marks one image as seen; n is 1 if it was new.
 func (s *Store) MarkImageSeen(id int64) (n int64, err error) {
 	res, err := s.DB.Exec(`UPDATE images SET seen = 1 WHERE id = ? AND seen = 0`, id)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
-}
-
-// MarkSeen marks a prompt's images as seen; n is how many were new.
-func (s *Store) MarkSeen(promptID int64) (n int64, err error) {
-	res, err := s.DB.Exec(`UPDATE images SET seen = 1 WHERE prompt_id = ? AND seen = 0`, promptID)
 	if err != nil {
 		return 0, err
 	}

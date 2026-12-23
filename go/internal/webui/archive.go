@@ -195,7 +195,6 @@ func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Re
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
-// handleArchiveFileRenameDialog asks for a new name of an item.
 func (s *Server) handleArchiveFileRenameDialog(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	f, err := s.st.ArchiveFile(id)

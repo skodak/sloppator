@@ -1,10 +1,10 @@
 package webui
 
 // Access control. The web UI listens on loopback by default, for a browser on
-// the same machine or a local HTTPS proxy such as the mpd caddy
-// (https://<project>.<NNN>.mpd.test/); --listen can open it to the network. So:
+// the same machine or a local HTTPS proxy; --listen can open it to the network.
+// So:
 //
-//   - a password login: bcrypt hash in ~/.sloppator/password, set with
+//   - a password login: bcrypt hash in the file password of the stash, set with
 //     `sloppator --password`; a login is a random token in an HttpOnly
 //     cookie, kept 30 days, stored only as its sha256 (store/sessions.go).
 //     Without a password file there is no login, but only on loopback and
@@ -129,7 +129,7 @@ func secureHeaders(next http.Handler) http.Handler {
 }
 
 // secure reports whether the browser reached us over HTTPS: directly, or
-// through the caddy proxy, which says so in X-Forwarded-Proto. A client that
+// through a proxy, which says so in X-Forwarded-Proto. A client that
 // lies only changes the Secure flag of its own cookies.
 func secure(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"

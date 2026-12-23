@@ -11,7 +11,7 @@
 
 {{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .HasText}} first{{end}}">{{if .Dirty}}<b title="Kept as a draft, also when you leave">Unsaved changes</b>{{else if .HasText}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
 
-{{/* Model and size of the next images. The size list follows the config. */}}
+{{/* Model and size of the next images. */}}
 {{define "runcfg"}}<span id="runcfg" class="runcfg"{{if .RunOOB}} hx-swap-oob="true"{{end}}>
   <select name="config" class="gconfig" title="Model and its settings (see Settings); kept with this prompt"
     hx-post="/prompts/{{.Prompt.ID}}/config?{{.Sel.Query}}" hx-include="#runcfg" hx-target="#runcfg" hx-swap="outerHTML">
@@ -28,7 +28,7 @@
 
 {{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
 
-{{/* The settings of the next images. The line under the fields says what they will be made
+{{/* The settings of the next images. The line above Generate says what they will be made
      with, open or closed, and marks what is not the image model's own (app.js). Another model replaces
      all this, so changes are gone then; the grey text is the model's own value. */}}
 {{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>

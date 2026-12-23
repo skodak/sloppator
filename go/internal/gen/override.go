@@ -9,7 +9,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/config"
 )
 
-// Override is what "Advanced" changes in a config for some images only. Zero
+// Override is what the settings beside Generate change in a config, for some images only. Zero
 // values leave the config's own.
 type Override struct {
 	Steps          int      `json:"steps,omitempty"`

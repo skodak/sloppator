@@ -129,7 +129,6 @@ func (s *Store) DeleteAsked(id int64) error {
 	return err
 }
 
-// CountAsks counts the recorded questions.
 func (s *Store) CountAsks() (n int, err error) {
 	err = s.DB.QueryRow(`SELECT count(*) FROM asks`).Scan(&n)
 	return n, err

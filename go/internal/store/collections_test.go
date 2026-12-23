@@ -22,15 +22,15 @@ func order(t *testing.T, st *Store, folder int64) string {
 
 func TestCollectionsBesidePrompts(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	g, _ := st.MakeFolderPath("G")
-	st.CreatePrompt(f.ID, "one", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	g, _ := st.CreateFolder(0, "G")
+	newPrompt(st, f.ID, "one")
 	c1, err := st.CreateCollection(f.ID, "  Story ")
 	if err != nil || c1.Title != "Story" {
 		t.Fatalf("%+v %v", c1, err)
 	}
 	st.CreateEmptyPrompt(f.ID)
-	st.CreatePrompt(f.ID, "three", "edit")
+	newPrompt(st, f.ID, "three")
 	want := func(when string, folder int64, s string) {
 		t.Helper()
 		if got := order(t, st, folder); got != s {
@@ -58,9 +58,9 @@ func TestCollectionsBesidePrompts(t *testing.T) {
 
 func TestCollectionImages(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	g, _ := st.MakeFolderPath("G")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	g, _ := st.CreateFolder(0, "G")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	c, _ := st.CreateCollection(g.ID, "Story")
 	var ids []int64
 	byID := map[int64]string{}

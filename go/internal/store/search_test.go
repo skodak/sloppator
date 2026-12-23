@@ -32,12 +32,13 @@ func TestFTSQuery(t *testing.T) {
 
 func TestSearch(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("Animals/Raccoons")
-	p, v1, _ := st.CreatePrompt(f.ID, "A raccoon chef in a tiny kitchen", "edit")
+	up, _ := st.CreateFolder(0, "Animals")
+	f, _ := st.CreateFolder(up.ID, "Raccoons")
+	p, v1, _ := newPrompt(st, f.ID, "A raccoon chef in a tiny kitchen")
 	v2, _ := st.AddVersion(p.ID, "A raccoon chef, café, <b>bold</b>", "edit", "")
 	st.AddVersion(p.ID, "A sleeping cat", "ai", "Make it purple")
 	img := addTestImage(t, st, p, v1)
-	other, _, _ := st.CreatePrompt(f.ID, "Dog on a bike", "edit")
+	other, _, _ := newPrompt(st, f.ID, "Dog on a bike")
 	st.UpdatePrompt(other.ID, "Chef's dog")
 	st.CreateCollection(f.ID, "Chef stories")
 	st.CreateArchive(f.ID, "Kitchen photos")
@@ -128,7 +129,7 @@ func TestSearch(t *testing.T) {
 func TestFindUUID(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	img := addTestImage(t, st, p, v)
 	a, _ := st.CreateArchive(f.ID, "a")
 	af, err := st.AddArchiveFile(a.ID, testPNG(t, 8, 8), "", 0)

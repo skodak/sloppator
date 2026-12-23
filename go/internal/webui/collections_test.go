@@ -12,9 +12,9 @@ func TestCollectionPages(t *testing.T) {
 	s, st := newTestServer(t)
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("Comic")
-	g, _ := st.MakeFolderPath("Comic/Story")
-	p, v, _ := st.CreatePrompt(f.ID, "a hero", "edit")
+	f, _ := st.CreateFolder(0, "Comic")
+	g, _ := st.CreateFolder(f.ID, "Story")
+	p, v, _ := newPrompt(st, f.ID, "a hero")
 	st.UpdatePrompt(p.ID, "Hero")
 	var ids []string
 	for range 3 {

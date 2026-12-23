@@ -116,7 +116,6 @@ func moveItem(tx querier, it item, folderID int64, index int) error {
 
 // ---- collections
 
-// Collection returns one by id.
 func (s *Store) Collection(id int64) (Collection, error) { return collection(s.DB, id) }
 
 func collection(q querier, id int64) (Collection, error) {

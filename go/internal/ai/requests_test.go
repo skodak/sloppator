@@ -16,21 +16,12 @@ func TestRequests(t *testing.T) {
 			t.Errorf("%q needs a title line and a text", r.Name)
 		}
 	}
-	// The first form, without types: all for prompts, and the texts stay.
-	old := "\r\n# One\r\n\r\nDo it.\r\n### kept\r\n#1 more\r\n\r\n##Two\r\n"
-	got, err := ParseRequests(old)
-	if err != nil || len(got.Prompts) != 2 || len(got.Edits) != 0 || got.Prompts[0] != (Ready{"One", "Do it.\n### kept\n#1 more"}) || got.Prompts[1] != (Ready{"Two", "Two"}) {
-		t.Errorf("%q %v", got, err)
-	}
-	if s := TypedRequests(old); s != "# Prompts\n\n\n## One\n\nDo it.\n### kept\n#1 more\n\n## Two\n" || TypedRequests(s) != s {
-		t.Errorf("%q", s)
-	}
-	got, err = ParseRequests("# edits\n## Up\nBigger.\n\n# Prompts\n## Night\n# Edits\n## Side\nWider.\n")
+	got, err := ParseRequests("# edits\n## Up\nBigger.\n\n# Prompts\n## Night\n# Edits\n## Side\nWider.\n")
 	if err != nil || len(got.Edits) != 2 || got.Edits[0] != (Ready{"Up", "Bigger."}) || got.Edits[1] != (Ready{"Side", "Wider."}) || len(got.Prompts) != 1 || got.Prompts[0].Text != "Night" {
 		t.Errorf("%q %v", got, err)
 	}
-	for bad, want := range map[string]string{"text first\n# One": "line 1: every", "# \ntext": "line 1: the name", "#\ntext": "line 1: the name", "## \ntext": "line 1: the name",
-		"# Edit\n## Up\n# Prompts": "line 1: # is only", "## Up\n# Edits": "line 1: \"# Prompts\"", "# Edits\nUp": "line 2: every", "# Edits\n##": "line 2: the name"} {
+	for bad, want := range map[string]string{"text first\n# Prompts": "line 1: every", "# \ntext": "line 1: the name", "#\ntext": "line 1: the name", "## \ntext": "line 1: the name",
+		"# Edit\n## Up\n# Prompts": "line 1: # is only", "# Old\ntext": "line 1: # is only", "## Up\n# Edits": "line 1: \"# Prompts\"", "# Edits\nUp": "line 2: every", "# Edits\n##": "line 2: the name"} {
 		if _, err := ParseRequests(bad); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%q: %v", bad, err)
 		}
@@ -43,7 +34,7 @@ func TestRequests(t *testing.T) {
 	if s, err := OwnRequests(dir); s != "" || err != nil {
 		t.Errorf("none yet: %q %v", s, err)
 	}
-	if err := SaveOwnRequests(dir, "# Night\nAt night."); err != nil {
+	if err := SaveOwnRequests(dir, "# Prompts\n\n## Night\nAt night."); err != nil {
 		t.Fatal(err)
 	}
 	if err := SaveOwnRequests(dir, "no heading"); err == nil {
@@ -70,13 +61,12 @@ func TestAddOwnRequest(t *testing.T) {
 		{"", "at night", "# Prompts\n\n## at night\nat night\n", false},
 		{"# Prompts\n\n## A\na\n", "Add a hat.\nRed.", "# Prompts\n\n## A\na\n\n# Edits\n\n## Add a hat\nAdd a hat.\nRed.\n", true},
 		{"# Edits\n\n## A\na\n\n# Prompts\n\n## B\nb", "c", "# Edits\n\n## A\na\n\n## c\nc\n\n# Prompts\n\n## B\nb\n", true},
-		{"# Old\nold text", "c", "# Prompts\n\n## Old\nold text\n\n## c\nc\n", false},
 	} {
 		if got, err := AddOwnRequest(c.md, c.edit, c.text); err != nil || got != c.want {
 			t.Errorf("%q + %q: %q %v", c.md, c.text, got, err)
 		}
 	}
-	for _, c := range [][2]string{{"loose", "x"}, {"", "do this\n## Trap\nand that"}, {"", "do\n# Edits\nx"}, {"# Prompts\n\n## A\na", "a"}} {
+	for _, c := range [][2]string{{"loose", "x"}, {"# Old\nold text", "c"}, {"", "do this\n## Trap\nand that"}, {"", "do\n# Edits\nx"}, {"# Prompts\n\n## A\na", "a"}} {
 		if got, err := AddOwnRequest(c[0], false, c[1]); err == nil {
 			t.Errorf("%q + %q: %q", c[0], c[1], got)
 		}

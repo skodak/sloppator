@@ -47,8 +47,7 @@ func requestType(line string) string {
 
 // ParseRequests reads requests written as Markdown: "# Prompts" or "# Edits", below
 // it "## Name" lines, each with its text below. A name without text is its own
-// text. Deeper headings belong to the text. The form used before there were
-// types, only "# Name" or "## Name", is all for prompts.
+// text. Deeper headings belong to the text.
 func ParseRequests(md string) (Requests, error) {
 	var out Requests
 	var body []string
@@ -64,7 +63,7 @@ func ParseRequests(md string) (Requests, error) {
 		}
 		open = false
 	}
-	for i, line := range strings.Split(TypedRequests(md), "\n") {
+	for i, line := range strings.Split(md, "\n") {
 		if t := requestType(line); t != "" {
 			end()
 			if to = &out.Prompts; t == forEdits {
@@ -93,31 +92,6 @@ func ParseRequests(md string) (Requests, error) {
 	return out, nil
 }
 
-// TypedRequests gives requests without types the heading "# Prompts"; only the lines
-// with names change. Others, and what cannot be read, stay as they are.
-func TypedRequests(md string) string {
-	md = strings.ReplaceAll(md, "\r\n", "\n")
-	lines := strings.Split(md, "\n")
-	named := false
-	for i, line := range lines {
-		if requestType(line) != "" {
-			return md
-		}
-		name, _, ok := heading(line)
-		if !ok && !named && strings.TrimSpace(line) != "" || ok && name == "" {
-			return md
-		}
-		if ok {
-			named = true
-			lines[i] = "## " + name
-		}
-	}
-	if !named {
-		return md
-	}
-	return "# " + forPrompts + "\n\n" + strings.Join(lines, "\n")
-}
-
 // heading reads a line with # or ##. A single # needs a space after it, so that "#1"
 // can begin a line of text.
 func heading(line string) (name string, deep, ok bool) {
@@ -132,13 +106,13 @@ func heading(line string) (name string, deep, ok bool) {
 func requestsFile(dir string) string { return filepath.Join(dir, "requests.md") }
 
 // OwnRequests reads the user's own requests from the instructions folder;
-// "" when there are none yet. Older files come with the types added.
+// "" when there are none yet.
 func OwnRequests(dir string) (string, error) {
 	b, err := os.ReadFile(requestsFile(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
-	return TypedRequests(string(b)), err
+	return strings.ReplaceAll(string(b), "\r\n", "\n"), err
 }
 
 // SaveOwnRequests checks and writes them; a failed write leaves the old file.
@@ -146,7 +120,6 @@ func SaveOwnRequests(dir, md string) error {
 	if _, err := ParseRequests(md); err != nil {
 		return err
 	}
-	md = TypedRequests(md)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -179,7 +152,7 @@ func AddOwnRequest(md string, edit bool, text string) (string, error) {
 		name = append([]rune(strings.TrimSpace(string(name[:60]))), '…')
 	}
 	entry := "## " + string(name) + "\n" + text + "\n"
-	lines := strings.Split(TypedRequests(md), "\n")
+	lines := strings.Split(md, "\n")
 	end, in := -1, false // where the last part of this type ends
 	for i, line := range lines {
 		if t := requestType(line); t != "" {

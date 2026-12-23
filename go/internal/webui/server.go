@@ -38,7 +38,6 @@ var staticFS embed.FS
 // which is what htmx fetches to refresh one column.
 var page = template.Must(template.New("page").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 
-// Server is the web UI.
 type Server struct {
 	conf           atomic.Pointer[config.Config] // read with cfg(), replaced by saveConfig
 	confMu         sync.Mutex

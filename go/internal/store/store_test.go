@@ -51,51 +51,33 @@ func TestOpenRefusesNewerDatabase(t *testing.T) {
 
 func TestFolders(t *testing.T) {
 	st := openTest(t)
-	f, err := st.MakeFolderPath("Rooftop/ch1/p3")
+	root, _ := st.CreateFolder(0, "Rooftop")
+	ch1, _ := st.CreateFolder(root.ID, "ch1")
+	f, err := st.CreateFolder(ch1.ID, "p3")
 	if err != nil {
 		t.Fatal(err)
-	}
-	// Idempotent and case-insensitive.
-	f2, err := st.MakeFolderPath("/rooftop/CH1/p3/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f2.ID != f.ID {
-		t.Fatalf("mkdir -p made a second folder: %d vs %d", f2.ID, f.ID)
-	}
-	got, err := st.FolderByPath("ROOFTOP/ch1/P3")
-	if err != nil || got.ID != f.ID {
-		t.Fatalf("FolderByPath: %v %v", got, err)
 	}
 	path, err := st.FolderPath(f.ID)
 	if err != nil || path != "Rooftop/ch1/p3" {
 		t.Fatalf("FolderPath = %q %v", path, err)
 	}
-	if _, err := st.FolderByPath("Rooftop/nope"); !errors.Is(err, ErrNotFound) {
+	if _, err := st.FolderPath(999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
-	for _, bad := range []string{"", "/", "a//b", " x", "x ", "a/ b", "a\nb", "a\xff", strings.Repeat("ž", 65)} {
-		if _, err := st.MakeFolderPath(bad); err == nil {
-			t.Errorf("MakeFolderPath(%q) accepted", bad)
+	for _, bad := range []string{"", "/", "a/b", " x", "x ", "a\nb", "a\xff", strings.Repeat("ž", 65)} {
+		if _, err := st.CreateFolder(0, bad); !errors.Is(err, ErrBadName) {
+			t.Errorf("CreateFolder(%q): %v", bad, err)
 		}
 	}
 	for _, good := range []string{"Můj komiks, 2. díl", "-x", "第一章", "?&#%<b>", strings.Repeat("ž", 64)} {
-		if _, err := st.MakeFolderPath(good); err != nil {
-			t.Errorf("MakeFolderPath(%q): %v", good, err)
+		if _, err := st.CreateFolder(0, good); err != nil {
+			t.Errorf("CreateFolder(%q): %v", good, err)
 		}
 	}
 	// Siblings keep creation order.
-	st.MakeFolderPath("Rooftop/ch2")
-	st.MakeFolderPath("Rooftop/a-first-by-name")
-	root, _ := st.FolderByPath("Rooftop")
-	kids, err := st.ChildFolders(root.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, k := range kids {
-		names = append(names, k.Name)
-	}
+	st.CreateFolder(root.ID, "ch2")
+	st.CreateFolder(root.ID, "a-first-by-name")
+	names := names(t, st, root.ID)
 	if strings.Join(names, ",") != "ch1,ch2,a-first-by-name" {
 		t.Fatalf("order = %v", names)
 	}
@@ -103,9 +85,9 @@ func TestFolders(t *testing.T) {
 
 func TestPromptsAndVersions(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("x")
+	f, _ := st.CreateFolder(0, "x")
 	text := "A lighthouse.\n\n## Style\n- photo "
-	p, v, err := st.CreatePrompt(f.ID, text, "edit")
+	p, v, err := newPrompt(st, f.ID, text)
 	if err != nil || v.Number != 1 || v.Text != text {
 		t.Fatalf("create: %v %v %v", p, v, err)
 	}
@@ -113,7 +95,7 @@ func TestPromptsAndVersions(t *testing.T) {
 	if got, err := st.Version(v.ID); err != nil || got.Text != text {
 		t.Fatalf("whitespace must stay: %q %v", got.Text, err)
 	}
-	if _, _, err := st.CreatePrompt(f.ID, strings.TrimSpace(text), "edit"); err != nil {
+	if _, _, err := newPrompt(st, f.ID, strings.TrimSpace(text)); err != nil {
 		t.Fatal(err)
 	}
 	v2, err := st.AddVersion(p.ID, "A lighthouse at dusk.", "edit", "")
@@ -132,8 +114,10 @@ func TestPromptsAndVersions(t *testing.T) {
 
 func TestInheritedConfig(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("a/b/c")
-	p, _, _ := st.CreatePrompt(f.ID, "t", "edit")
+	a, _ := st.CreateFolder(0, "a")
+	b, _ := st.CreateFolder(a.ID, "b")
+	f, _ := st.CreateFolder(b.ID, "c")
+	p, _, _ := newPrompt(st, f.ID, "t")
 	got, err := st.InheritedConfig(p.ID)
 	if err != nil || got != "" {
 		t.Fatalf("none set: %q %v", got, err)
@@ -171,8 +155,8 @@ var uuidV7 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-
 
 func TestAddImage(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("x")
-	p, v, _ := st.CreatePrompt(f.ID, "a red apple", "cli")
+	f, _ := st.CreateFolder(0, "x")
+	p, v, _ := newPrompt(st, f.ID, "a red apple")
 	data := testPNG(t, 640, 320)
 	img := &Image{
 		PromptID: p.ID, VersionID: v.ID, ConfigName: "default", Endpoint: "http://e",
@@ -226,10 +210,10 @@ func TestAddImage(t *testing.T) {
 
 func TestSearchIndex(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("Majáky")
+	f, _ := st.CreateFolder(0, "Majáky")
 	_ = f
-	f, _ = st.MakeFolderPath("x")
-	p, v, _ := st.CreatePrompt(f.ID, "Žena v pláštěnce u majáku", "edit")
+	f, _ = st.CreateFolder(0, "x")
+	p, v, _ := newPrompt(st, f.ID, "Žena v pláštěnce u majáku")
 	st.AddImage(&Image{PromptID: p.ID, VersionID: v.ID, Prompt: "rendered lighthouse keeper", Request: []byte(`{}`)}, testPNG(t, 8, 8))
 	for q, want := range map[string]string{"zena": "version", "lighthouse": "image"} {
 		var kind string
@@ -238,4 +222,14 @@ func TestSearchIndex(t *testing.T) {
 			t.Errorf("search %q: %q %v", q, kind, err)
 		}
 	}
+}
+
+// newPrompt makes a prompt with text as its rev1.
+func newPrompt(st *Store, folderID int64, text string) (Prompt, Version, error) {
+	p, err := st.CreateEmptyPrompt(folderID)
+	if err != nil {
+		return p, Version{}, err
+	}
+	v, err := st.AddVersion(p.ID, text, "edit", "")
+	return p, v, err
 }

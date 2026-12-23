@@ -23,7 +23,11 @@ func TestSourceWithoutMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, v, err := st.CreatePrompt(f.ID, "a raccoon chef", "edit")
+	p, err := st.CreateEmptyPrompt(f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := st.AddVersion(p.ID, "a raccoon chef", "edit", "")
 	if err != nil {
 		t.Fatal(err)
 	}

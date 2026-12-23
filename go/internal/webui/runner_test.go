@@ -86,7 +86,7 @@ func both(t *testing.T, f *busyMLX) (s *Server, st *store.Store, c *client, pid,
 	c = newClient(t, s.Handler())
 	c.login(t)
 	fo, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(fo.ID, "A cat.", "edit")
+	p, _, _ := newPrompt(st, fo.ID, "A cat.")
 	pid = itoa(p.ID)
 	q = "?folder=" + itoa(fo.ID) + "&prompt=" + pid
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"1 2"}}), 200)
@@ -100,7 +100,7 @@ func TestChatBesideImage(t *testing.T) {
 	s, st, c, pid, q := both(t, f)
 	until(t, "chat beside the image", func() bool { return f.seen() == "image, chat" })
 	must(t, c.get("/col/status"), 200, "✨", `title="Queue: 2 images to make, with the running one">`, `</svg></span>2</a>`, `class="qgo" href="/?folder=`)
-	if body := must(t, c.get("/dlg/queue"), 200); strings.Count(body, "data-stopjob") != 2 {
+	if body := must(t, c.get("/?queue"), 200); strings.Count(body, "data-stopjob") != 2 {
 		t.Errorf("not both running: %s", body)
 	}
 	f.hold["chat"] <- struct{}{}

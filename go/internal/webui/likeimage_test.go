@@ -20,7 +20,7 @@ func TestPromptLikeImage(t *testing.T) {
 	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("F")
+	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	last, _ := st.CreateEmptyPrompt(f.ID)
 	text := " a fox\n\n in snow \n"

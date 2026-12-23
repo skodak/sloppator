@@ -26,7 +26,6 @@ import (
 // composition and adds detail (tested 2026-12-18; 0.3 was visibly softer).
 const DefaultStrength = 0.5
 
-// Origins of an image.
 const (
 	Generate = "generate"
 	Replay   = "replay"
@@ -37,10 +36,10 @@ const (
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: VersionID, ConfigName, Override, Size, Seed;
 //   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
-//   - replay: SourceImageID, Seed (nil = the source's own), LoRAs (none = the
-//     source's own). With LoRAs the UI calls it "regenerate";
+//   - replay: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
+//     ConfigName (none = as in the stored request). The UI calls it "Generate image";
 //   - upscale: SourceImageID, Size, Strength, Seed (nil = the source's own),
-//     ConfigName ("" = the source's own settings). The UI calls it "redraw": the size may stay the same.
+//     ConfigName ("" = the source's own settings). The UI calls it "redraw"; the size may stay the same.
 type Spec struct {
 	Origin        string    `json:"origin,omitempty"` // "" = generate
 	VersionID     int64     `json:"version_id,omitempty"`
@@ -138,7 +137,6 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	if sp.Seed != nil {
 		seed = *sp.Seed
 	}
-	// Templates come in a later step: the version text is sent as is.
 	j := &Job{Req: mlx.ImageRequest{Prompt: v.Text, Size: size, Seed: seed}, Image: store.Image{
 		PromptID:  v.PromptID,
 		VersionID: v.ID,
@@ -187,8 +185,7 @@ func (j *Job) usePreset(name string, p config.Preset) {
 
 // prepareFromImage resends a stored request: as is with maybe another seed
 // (replay), or as image-to-image from the image's own PNG at another size
-// (upscale). Today's config.json plays no part, except for an upscale that
-// asks for another config.
+// (upscale). Today's config.json plays no part, unless the spec names a config.
 func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
 	src, err := st.Image(sp.SourceImageID)
 	if err != nil {

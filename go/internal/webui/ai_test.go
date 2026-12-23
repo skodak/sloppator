@@ -34,7 +34,7 @@ func aiServer(t *testing.T) (*Server, *store.Store, *client, *fakeMLX) {
 func TestAIImprove(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, _, _ := newPrompt(st, f.ID, "A cat.")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	if body := must(t, c.get("/"+q), 200, `id="aibar"`, `name="request"`); strings.Contains(body, "data-first") {
@@ -113,7 +113,7 @@ func TestAIWriteEmptyPrompt(t *testing.T) {
 func TestAIDescribe(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, v, _ := newPrompt(st, f.ID, "A cat.")
 	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -215,7 +215,7 @@ func TestAIDescribe(t *testing.T) {
 func TestAIFailureAndStop(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, _, _ := newPrompt(st, f.ID, "A cat.")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	sub, _ := s.hub.subscribe()
@@ -265,7 +265,7 @@ func TestReadyRequests(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	s.instrDir = t.TempDir()
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, _, _ := newPrompt(st, f.ID, "A cat.")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	must(t, c.get("/"+q), 200, `id="aimenu"`, "Fix contradictions</button>", `data-href="/?settings=requests"`)
@@ -274,8 +274,8 @@ func TestReadyRequests(t *testing.T) {
 	if body := must(t, c.get("/?settings=requests"), 200); strings.Contains(body, "oops") {
 		t.Error("the broken text was saved")
 	}
-	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Day\nMake it day."}}), 200, `id="setreq"`, "Saved.", "# Day")
-	must(t, c.get("/?settings=requests"), 200, "# Day\nMake it day.</textarea>")
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Prompts\n## Day\nMake it day."}}), 200, `id="setreq"`, "Saved.", "## Day")
+	must(t, c.get("/?settings=requests"), 200, "## Day\nMake it day.</textarea>")
 	must(t, c.get("/?settings=requests"), 200, `name="show" value="1" hx-post="/settings/builtin" hx-trigger="change" hx-swap="none" checked`, "# Fix contradictions")
 	s.cfg().HideBuiltin = true
 	if body := must(t, c.get("/"+q), 200, "My AI requests"); strings.Contains(body, "Fix contradictions</button>") {
@@ -283,7 +283,7 @@ func TestReadyRequests(t *testing.T) {
 	}
 	s.cfg().HideBuiltin = false
 	must(t, c.get("/"+q), 200, "Fix contradictions</button>")
-	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Night <3\r\nMake it \"night\".\r\nKeep the rest."}}), 200, "Saved.")
+	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Prompts\r\n## Night <3\r\nMake it \"night\".\r\nKeep the rest."}}), 200, "Saved.")
 	must(t, c.get("/"+q), 200, `Night &lt;3</button>`, "Make it &#34;night&#34;.\nKeep the rest.")
 	// Each kind of prompt has its own; those for edits are for the editor.
 	e, err := st.CreateEditPrompt(f.ID)
@@ -318,7 +318,7 @@ func TestReadyRequests(t *testing.T) {
 func TestAINoChange(t *testing.T) {
 	_, st, c, _ := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "A cat.\nA dog.\n", "edit")
+	p, _, _ := newPrompt(st, f.ID, "A cat.\nA dog.\n")
 	url := "/col/aibar?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	meta := store.ProposalMeta{Task: "improve", Request: "Fix contradictions.\nGo through", BaseText: "A cat.\nA dog.\n"}
 	st.SetProposal(p.ID, "A cat.\nA dog.", meta)
@@ -335,7 +335,7 @@ func TestAINoChange(t *testing.T) {
 func TestAIUndo(t *testing.T) {
 	_, st, c, _ := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, _, _ := newPrompt(st, f.ID, "A cat.")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	meta := store.ProposalMeta{Task: "improve", Request: "at night", BaseText: "A cat."}

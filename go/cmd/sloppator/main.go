@@ -251,11 +251,6 @@ func run(args []string) error {
 
 // withStore loads the config and opens the database for fn.
 func withStore(fn func(*config.Config, *store.Store) error) error {
-	if stashDir == "" {
-		if err := moveOldHome(); err != nil {
-			return err
-		}
-	}
 	dir, err := home()
 	if err != nil {
 		return err

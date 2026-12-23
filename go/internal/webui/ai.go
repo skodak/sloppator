@@ -1,10 +1,9 @@
 package webui
 
-// The AI bar above the editor: Ask (write a prompt from an idea, or
-// improve the text as asked) and Describe (an image of the prompt, or an
-// uploaded file). Answers to Ask are proposals shown as a diff with
-// Accept/Discard; a description becomes a new prompt after this one (or
-// a proposal on an empty prompt). The jobs run in the queue's chat lane.
+// The AI bar above the editor: Ask (write a prompt from an idea, or improve
+// the text as asked) and Describe (an image of the prompt, or an uploaded
+// file). Every answer is a proposal, shown as a diff, to accept or discard.
+// The jobs run in the queue's chat lane, as those of the chats do.
 
 import (
 	"context"
@@ -367,7 +366,6 @@ func (s *Server) handleRequestsSave(w http.ResponseWriter, r *http.Request) {
 		d.Error = capitalize(err.Error()) + "."
 	} else {
 		say(w, "Saved.")
-		d.Text = ai.TypedRequests(d.Text) // as it is in the file
 	}
 	v := s.baseView(r)
 	v.Set = &settingsView{Requests: d}
@@ -688,7 +686,6 @@ func (s *Server) handleAIRestore(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleAIRetry asks the same question again.
 func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {

@@ -236,8 +236,8 @@ document.addEventListener('keydown', function (e) {
 function proposal() { return document.querySelector('.aiprop'); }
 // The answer is seen, beside the text or in the panel over its line.
 function reviewing() { return !!proposal() && (fullPage() || peeking()); }
-// A prompt with nothing in the editor (an edit only beside an answer, else it asks) has nothing to generate,
-// unless an older revision is chosen: Ask is the way on, and looks it.
+// A prompt with nothing in the editor (an edit only beside an answer, else it asks) has
+// nothing to generate, unless an older revision is chosen: Ask is the way on, and looks it.
 function syncProposal() {
   var b = document.getElementById('genbtn');
   if (!b) return;
@@ -278,8 +278,8 @@ document.addEventListener('click', function (e) {
 document.addEventListener('click', function (e) { if (e.target.closest('[data-review]')) setFullPage(true); });
 // A quick look at the answer, also while it is written: a panel that slides up from the line
 // of Ask AI. Asking opens it, with the first words; closed by the user it stays closed for that
-// question. Each prompt has its own. The bar is replaced at every bit of text, so the panel is put back, with its place: at the end while
-// that is in view.
+// question. Each prompt has its own. The bar is replaced at every bit of text, so the panel is
+// put back, with its place: at the end while that is in view.
 var peeks = {}, peekAt = null, barWas = null;
 function peeking() { var bar = askBar(); return !!bar && bar.classList.contains('peek'); }
 function syncPeek() {
@@ -805,7 +805,7 @@ function sharpen() {
 });
 // A click on an image shows it; one more, slow or fast, on the image shown makes the stage
 // big (below), or small again. A double click on it counts as one, and does not go there
-// and back. An image that is hidden, or behind the page of a revision, is not shown yet.
+// and back. An image that is hidden, or behind a panel, is not shown yet.
 // While selecting a click picks, so there a double click does it, and leaves the picks as they were.
 var wasShown = false; // before the first click
 document.addEventListener('click', function (e) {
@@ -1337,7 +1337,7 @@ document.addEventListener('change', function (e) {
   f.forEach(function (i) { i.disabled = c.hidden; });
   if (!c.hidden) { f[0].focus(); f[0].select(); }
 });
-// Redraw or regenerate: the fields of the other one are hidden and not sent.
+// Redraw or Generate image: the fields of the other one are hidden and not sent.
 document.addEventListener('change', function (e) {
   if (!e.target.matches('input[name=how]')) return;
   e.target.form.querySelectorAll('[data-how]').forEach(function (x) {
@@ -1488,7 +1488,8 @@ document.addEventListener('keydown', function (e) {
 });
 // The big image: the stage covers everything but the history (.big on <html>),
 // which goes on working: clicks, arrows and swipes change the image. A click on
-// the picture opens it; a click anywhere on it, Esc or Space closes it. What it covers is hidden, so no key gets there.
+// the picture opens it; a click anywhere on it, Esc or Space closes it. What it covers is
+// hidden, so no key gets there.
 function big() { return document.documentElement.classList.contains('big'); }
 // What lies over everything but the history leaves it its width.
 function syncStripw() {
@@ -1582,13 +1583,14 @@ document.addEventListener('keydown', function (e) {
   e.preventDefault(); // no scrolling
   if (!e.repeat) setBig(!big());
 });
-// The last image is gone, or the page of a revision opened over it.
+// The last image is gone, or a panel opened over it.
 ['htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, function () {
     if (big() && (!document.querySelector('#stage .stage a') || covered())) setBig(false);
   });
 });
-// Dragging the image itself does the same: down is bigger, up smaller. A press that hardly moves stays a click, which makes it big.
+// Dragging the image itself resizes it, as the divider does: down is bigger, up smaller. A
+// press that hardly moves stays a click, which makes it big.
 // <html> takes the pointer, as the stage can be replaced meanwhile.
 // The link fills the stage; the white beside the picture is no part of it.
 var sized = false; // the click at the end of such a drag does nothing
@@ -1706,8 +1708,8 @@ function refillCount() {
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillCount); });
 refillCount();
 document.addEventListener('DOMContentLoaded', refillAdv);
-// Settings. The folder one came from opens with the prompt that was open in it; a form with changes asks before they
-// are lost (capture phase: before htmx follows a link).
+// Settings. The folder one came from opens with the prompt that was open in it; a form with
+// changes asks before they are lost (capture phase: before htmx follows a link).
 function keepPlace() {
   if (/[?&]settings=/.test(location.search)) return;
   try { sessionStorage.setItem('mig.back', location.pathname + location.search); } catch (_) {}
@@ -1958,10 +1960,8 @@ document.addEventListener('keydown', function (e) {
 });
 
 // Image navigation: ← newer, → older (the strip's order, newest first), ↑/↓ the revision
-// above or below,
-// and a horizontal swipe on the large image (Magic Mouse, trackpad): swipe
-// left for the next (older) image, right for the previous — like a photo
-// viewer. Keys are ignored while typing or with a dialog open.
+// above or below, and a horizontal swipe on the large image (below). Keys are ignored
+// while typing or with a dialog open.
 function stepImage(delta) {
   var thumbs = Array.prototype.slice.call(document.querySelectorAll('#strip .thumb'));
   if (!thumbs.length) return false;
@@ -2010,9 +2010,9 @@ document.addEventListener('keydown', function (e) {
 });
 // Up and down belong to the column whose item was clicked (or reached with Tab) last: in
 // the folders and in the list beside them they go through its items, and left and right
-// do nothing. Any other click,
-// also elsewhere in those columns, gives them back to the images, above. An item opens when the keys rest on it: one only passed is not
-// opened, as that would count its image as seen.
+// do nothing. Any other click, also elsewhere in those columns, gives them back to the
+// images, above. An item opens when the keys rest on it: one only passed is not opened,
+// as that would count its image as seen.
 var keyCol = '', keyTo = null, keyTimer = 0;
 function keyArea(e) {
   var t = e.target.closest ? e.target : document.body;
@@ -2063,8 +2063,8 @@ document.addEventListener('htmx:pushedIntoHistory', keyStop);
 // are clearly bigger than the ones before (momentum only decays; averaging
 // 8 events keeps its jitter from looking like a new swipe). Steps are at
 // least 300 ms apart. The selection follows the finger: swipe left goes to
-// the image on the left in the strip (newer), right to the older one. A collection reads forward, so there the
-// page follows the finger, as in a book: swipe left goes on.
+// the image on the left in the strip (newer), right to the older one. A collection reads
+// forward, so there the page follows the finger, as in a book: swipe left goes on.
 // The pointer position is checked, not the event target: the image under
 // the pointer is replaced by each step.
 var swipe = { acc: 0, locked: false, last: 0, stepAt: 0, dir: 0, buf: [] };
@@ -2112,8 +2112,8 @@ window.addEventListener('wheel', function (e) {
 // the stage. It plays the way of the button that started it, left to newer images or
 // right to older ones, as the arrow keys go everywhere; a collection only forward.
 // The images of the history are numbered by age, 1 is the oldest. The strip is read anew at
-// each step, so images that arrive meanwhile join in. The bar behaves like
-// mod_mudeck's: shown at the start, then when the pointer nears the bottom.
+// each step, so images that arrive meanwhile join in. The bar shows at the start, then
+// when the pointer nears the bottom.
 var show = { id: null, timer: null, hide: null, dir: 1 }; // dir: 1 right, -1 left
 function inHistory() { return !!document.querySelector('#strip .thumb'); }
 function showOn() { var d = document.getElementById('show'); return !!(d && d.open); }
@@ -2503,8 +2503,9 @@ document.addEventListener('click', function (e) {
   var end = ed.selectionEnd, part = /\[[^\]\n]+\]/.exec(text);
   if (part) ed.setSelectionRange(end - text.length + part.index, end - text.length + part.index + part[0].length);
 });
-// Typing there suggests what was asked before with these words; arrow down shows them also in an empty field. Nothing is chosen until the arrows
-// do it, so that Enter still sends what is typed.
+// Typing there suggests what was asked before with these words; arrow down shows them also
+// in an empty field. Nothing is chosen until the arrows do it, so that Enter still sends
+// what is typed.
 var sugTimer = 0, sugFor = null;
 function sugList() { var l = document.getElementById('asksug'); return l && !l.hidden ? l : null; }
 function closeSug() {
@@ -2754,7 +2755,7 @@ document.addEventListener('paste', function (e) {
   }
 });
 // What became of an AI job: tell about an error (an answer shows in the bar).
-// (app.js is deferred: <body> exists; the mig:* events do not bubble.)
+// (On <body>, as the mig:* events do not bubble.)
 document.body.addEventListener('mig:ai', function (e) {
   var n;
   try { n = JSON.parse(e.detail.data || '{}'); } catch (_) { return; }
@@ -2822,7 +2823,7 @@ var imgKeeper = new MutationObserver(function (records) {
 });
 imgKeeper.observe(document.body, { childList: true, subtree: true });
 
-// Token field (after tool_mulib's autocompletemany): the ticked things are
+// Token field: the ticked things are
 // pills in front of a text input; typing, a click or an arrow lists the
 // others. Each pill holds its checkbox, so the form needs nothing from here.
 function tokInput(box) { return box.querySelector('input[type=text]'); }

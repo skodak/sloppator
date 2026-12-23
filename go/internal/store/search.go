@@ -9,8 +9,9 @@ import (
 	"unicode"
 )
 
-// Search finds prompts by the text or note (what Ask AI was asked) of any of their revisions and by title, and folders,
-// collections, archives and archive items by name, in the full-text index (table search).
+// Search finds prompts by title and by the text or note (what Ask AI was asked) of any
+// of their revisions, folders, collections, archives and archive items by name, and
+// chats by title and messages, in the full-text index (table search).
 
 // Marks around the matched words in a Snippet: control characters, which no indexed
 // text has, so that the caller can escape the rest and turn only these into markup.
@@ -55,7 +56,6 @@ type SearchResults struct {
 	Prompts, Folders, Collections, Archives, ArchiveFiles, Chats []SearchHit
 }
 
-// Empty tells that nothing was found.
 func (r SearchResults) Empty() bool {
 	return len(r.Prompts)+len(r.Folders)+len(r.Collections)+len(r.Archives)+len(r.ArchiveFiles)+len(r.Chats) == 0
 }

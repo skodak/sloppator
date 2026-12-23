@@ -92,7 +92,7 @@ func TestEditAnImage(t *testing.T) {
 	// An edit: exactly what is sent.
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {" "}}), 400, "Write first what to change")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Remove the hand."}, "seeds": {"7"}, "asap": {"1"}}), 200, "rev1 saved")
-	must(t, c.get("/dlg/queue"), 200, "edit #"+itoa(start.ID)+" with default 2048x512 seed 7")
+	must(t, c.get("/?queue"), 200, "edit #"+itoa(start.ID)+" with default 2048x512 seed 7")
 	drain(s)
 	if len(fake.reqs) != 1 {
 		t.Fatalf("%d requests", len(fake.reqs))
@@ -156,8 +156,8 @@ func TestEditInNewPrompt(t *testing.T) {
 	s, st, c, _ := aiServer(t)
 	s.cfg().Configs["fast"] = config.Preset{Model: "fast"}
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "A cook.", "edit")
-	st.CreatePrompt(f.ID, "other", "edit")
+	p, v, _ := newPrompt(st, f.ID, "A cook.")
+	newPrompt(st, f.ID, "other")
 	st.SetPromptConfig(p.ID, "fast")
 	img := store.Image{PromptID: p.ID, VersionID: v.ID, Origin: "generate", Size: "16x16", Request: []byte("{}")}
 	if err := st.AddImage(&img, pngBytes(t)); err != nil {
@@ -258,7 +258,7 @@ func TestModelThatCannotEdit(t *testing.T) {
 	fake.fail = mlx.ErrNoEdit
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"x"}}), 200)
 	drain(s)
-	must(t, c.get("/dlg/queue"), 200, "cannot edit images. Qwen-Image 2.1 and FLUX.2 klein can")
+	must(t, c.get("/?queue"), 200, "cannot edit images. Qwen-Image 2.1 and FLUX.2 klein can")
 }
 
 func TestSizes(t *testing.T) {
@@ -353,7 +353,7 @@ func TestAwaitedImage(t *testing.T) {
 	must(t, c.get("/jobs/999999/result"), 204)
 
 	// The same for Generate.
-	g, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	g, _, _ := newPrompt(st, f.ID, "A cat.")
 	rec := c.act("/prompts/"+itoa(g.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(g.ID), url.Values{"text": {"A cat."}})
 	if must(t, rec, 200); !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:await") {
 		t.Error("Generate: " + rec.Header().Get("HX-Trigger"))

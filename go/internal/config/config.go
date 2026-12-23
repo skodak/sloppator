@@ -1,4 +1,4 @@
-// Package config loads ~/.sloppator/config.json.
+// Package config reads and changes config.json, the settings of a stash.
 package config
 
 import (
@@ -62,8 +62,7 @@ var Colors = []string{"red", "orange", "yellow", "green", "teal", "blue", "purpl
 
 // Web configures `sloppator --web`.
 type Web struct {
-	// Listen is the address the web UI binds; default 127.0.0.1:8090 (the
-	// port MPD_HTTP_PORT in mpd.env must name for the mpd front door).
+	// Listen is the address the web UI binds; default DefaultListen.
 	Listen string `json:"listen,omitempty"`
 	// Hosts are the extra Host names the web UI answers to, besides IP
 	// literals and localhost: exact names, or "*.suffix" for any name under
@@ -80,18 +79,10 @@ type Chat struct {
 	Thinking bool `json:"thinking,omitempty"`
 }
 
-// Config is the whole config file.
 type Config struct {
 	Endpoint string `json:"endpoint"`
 	APIKey   string `json:"api_key,omitempty"`
-	// DataDir is no longer a setting: everything is in the folder of
-	// config.json (--stash). Read only to refuse one that says otherwise.
-	DataDir string `json:"data_dir,omitempty"`
-	// OldLoRADir was the folder of LoRAs given by name only. Reading turns them
-	// into full paths, and the setting goes.
-	OldLoRADir string `json:"lora_dir,omitempty"`
-	// Chat is the text model (vision-capable for image-to-text) used to
-	// write, improve and describe prompts.
+	// Chat is the model of Ask AI and of the chats. To describe images it has to see.
 	Chat Chat `json:"chat"`
 	// HideBuiltin leaves the built-in requests out of the menu of Ask AI.
 	HideBuiltin bool `json:"hide_builtin_requests,omitempty"`
@@ -181,8 +172,8 @@ func Dir() (string, error) {
 	return filepath.Join(home, ".sloppator"), nil
 }
 
-// Load reads config.json in dir, writing one with just the usual address of
-// mlx-serve first if it is missing: package setup chooses the models. created reports whether the default was just written.
+// Load reads config.json in dir. A missing one is written first (created), with just
+// the usual address of mlx-serve: package setup chooses the models.
 func Load(dir string) (cfg *Config, created bool, err error) {
 	path := filepath.Join(dir, "config.json")
 	data, err := os.ReadFile(path)
@@ -207,18 +198,8 @@ func Load(dir string) (cfg *Config, created bool, err error) {
 		return nil, false, fmt.Errorf("%s: %w", path, err)
 	}
 	cfg.path = path
-	if err := cfg.checkDataDir(dir); err != nil {
-		return nil, false, err
-	}
-	old := cfg.OldLoRADir != ""
-	cfg.fullLoRAPaths()
 	if err := cfg.validate(); err != nil {
 		return nil, false, err
-	}
-	if old { // write the full paths; when that fails, the next save does it
-		if n, err := cfg.Update(func(*Config) error { return nil }); err == nil {
-			cfg = n
-		}
 	}
 	return cfg, false, nil
 }
@@ -255,26 +236,6 @@ func (c *Config) validate() error {
 		}
 	}
 	return nil
-}
-
-// fullLoRAPaths applies an old lora_dir, if there is one. The paths are of a
-// Mac, so package path and not filepath.
-func (c *Config) fullLoRAPaths() {
-	if c.OldLoRADir == "" {
-		return // the paths are full, or aliases (LoRAAlias)
-	}
-	for _, p := range c.Configs {
-		for i, l := range p.LoRAs {
-			if !strings.HasSuffix(strings.ToLower(l.Path), ".safetensors") {
-				l.Path += ".safetensors"
-			}
-			if !path.IsAbs(l.Path) {
-				l.Path = path.Join(c.OldLoRADir, l.Path)
-			}
-			p.LoRAs[i].Path = l.Path // shared with the preset in the map
-		}
-	}
-	c.OldLoRADir = ""
 }
 
 // ValidSize reports whether s looks like "WxH" with positive integers.
@@ -340,29 +301,7 @@ func validHost(h string) bool {
 	return strings.TrimPrefix(h, "*.") != "" && !strings.ContainsAny(h, "/: ")
 }
 
-// Path is the config file's location.
 func (c *Config) Path() string { return c.path }
-
-// checkDataDir refuses a data_dir that points to another folder: ignoring it
-// would hide the images kept there. The old default means nothing: it stays
-// in the file when the folder is moved and opened with --stash.
-func (c *Config) checkDataDir(dir string) error {
-	if c.DataDir == "" {
-		return nil
-	}
-	d, err := ExpandHome(c.DataDir)
-	if err != nil {
-		return err
-	}
-	def, err := Dir()
-	if err != nil {
-		return err
-	}
-	if d == def || d == filepath.Clean(dir) {
-		return nil
-	}
-	return fmt.Errorf("%s: data_dir (%s) is no longer a setting: put config.json and the data in one folder, remove the line, and start with --stash=FOLDER", c.path, c.DataDir)
-}
 
 // ExpandHome makes a path absolute, with a leading ~ as the home folder.
 func ExpandHome(d string) (string, error) {
@@ -376,7 +315,6 @@ func ExpandHome(d string) (string, error) {
 	return filepath.Abs(d)
 }
 
-// Preset returns the named configuration.
 func (c *Config) Preset(name string) (Preset, error) {
 	p, ok := c.Configs[name]
 	if !ok && len(c.Configs) == 0 {

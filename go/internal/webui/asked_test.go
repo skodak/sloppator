@@ -15,7 +15,7 @@ import (
 func TestAsked(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, _, _ := newPrompt(st, f.ID, "A cat.")
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	must(t, c.get("/?settings=requests"), 200, "Nothing yet.")

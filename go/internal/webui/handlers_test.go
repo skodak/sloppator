@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,9 +62,17 @@ func TestBrowseAndEdit(t *testing.T) {
 	if rec.Code != 204 || !strings.HasPrefix(rec.Header().Get("HX-Redirect"), "/?folder=") {
 		t.Fatalf("create folder: %d %v", rec.Code, rec.Header())
 	}
-	comic, _ := st.FolderByPath("Comic")
+	folder := func(name string) store.Folder {
+		fs, _ := st.AllFolders()
+		i := slices.IndexFunc(fs, func(f store.Folder) bool { return f.Name == name })
+		if i < 0 {
+			t.Fatalf("no folder %q", name)
+		}
+		return fs[i]
+	}
+	comic := folder("Comic")
 	must(t, c.act("/folders", url.Values{"name": {"ch1"}, "parent": {itoa(comic.ID)}}), 204)
-	ch1, _ := st.FolderByPath("Comic/ch1")
+	ch1 := folder("ch1")
 	must(t, c.get("/dlg/folder?parent="+itoa(ch1.ID)), 200, "  ch1")
 	// Rename + config.
 	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "config": {"fast"}}), 204)
@@ -221,8 +230,8 @@ func TestBrowseAndEdit(t *testing.T) {
 
 func TestSelectionURLsNotEscaped(t *testing.T) {
 	s, st := newTestServer(t)
-	f, _ := st.MakeFolderPath("A")
-	p, _, _ := st.CreatePrompt(f.ID, "one", "edit")
+	f, _ := st.CreateFolder(0, "A")
+	p, _, _ := newPrompt(st, f.ID, "one")
 	st.SaveText(p.ID, "two", "edit", "")
 	c := newClient(t, s.Handler())
 	c.login(t)
@@ -240,7 +249,7 @@ func TestDeleteVersion(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v1, _ := newPrompt(st, f.ID, "one")
 	must(t, c.get("/dlg/version/"+itoa(v1.ID)+"/delete"), 200, "The prompt stays and is empty then.")
 	if rec := c.act("/versions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 204 {
 		t.Errorf("deleting the only version: %d", rec.Code)
@@ -276,7 +285,7 @@ func TestBulkImageDelete(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	var ids []string
 	for i := 0; i < 3; i++ {
 		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16", Seed: int64(i)}
@@ -337,7 +346,7 @@ func TestDiscardDraft(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "saved text", "edit")
+	p, _, _ := newPrompt(st, f.ID, "saved text")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/draft"+q, url.Values{"text": {"edited"}}), 200, `class="edstatus dirty"`, "Unsaved changes")
 	// The dialog compares the editor's text, not the draft; whitespace counts.
@@ -365,7 +374,7 @@ func TestDeleteMovesToNextImage(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v1, _ := newPrompt(st, f.ID, "one")
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	add := func(v int64) string {
 		img := &store.Image{PromptID: p.ID, VersionID: v, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
@@ -399,7 +408,7 @@ func TestAutoShownImageStaysNew(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "16x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -429,7 +438,7 @@ func TestDiffAny(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v1, _ := newPrompt(st, f.ID, "one")
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	v3, _, _ := st.SaveText(p.ID, "three", "edit", "")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)

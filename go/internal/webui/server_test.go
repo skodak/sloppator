@@ -162,11 +162,12 @@ func TestLoginFlow(t *testing.T) {
 
 func TestColumns(t *testing.T) {
 	s, st := newTestServer(t)
-	f, err := st.MakeFolderPath("Comic/ch1")
+	comic, _ := st.CreateFolder(0, "Comic")
+	f, err := st.CreateFolder(comic.ID, "ch1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.CreatePrompt(f.ID, "A <b>lighthouse</b>", "cli"); err != nil {
+	if _, _, err := newPrompt(st, f.ID, "A <b>lighthouse</b>"); err != nil {
 		t.Fatal(err)
 	}
 	c := newClient(t, s.Handler())
@@ -216,7 +217,7 @@ func TestEventsStream(t *testing.T) {
 	sc.Scan() // blank
 
 	// A change made by another process reaches the stream through the watcher.
-	if _, err := st.MakeFolderPath("New"); err != nil {
+	if _, err := st.CreateFolder(0, "New"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 50 && len(s.hub.subs) == 0; i++ {
@@ -348,4 +349,14 @@ func TestStop(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("still running")
 	}
+}
+
+// newPrompt makes a prompt with text as its rev1.
+func newPrompt(st *store.Store, folderID int64, text string) (store.Prompt, store.Version, error) {
+	p, err := st.CreateEmptyPrompt(folderID)
+	if err != nil {
+		return p, store.Version{}, err
+	}
+	v, err := st.AddVersion(p.ID, text, "edit", "")
+	return p, v, err
 }

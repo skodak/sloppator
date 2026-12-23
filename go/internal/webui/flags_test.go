@@ -21,7 +21,7 @@ func TestFlagged(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "a cook", "edit")
+	p, _, _ := newPrompt(st, f.ID, "a cook")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cook"}, "config": {"draft"}, "seeds": {"7, 8, 9"}, "size": {"512x384"}}), 200)
 	drain(s)

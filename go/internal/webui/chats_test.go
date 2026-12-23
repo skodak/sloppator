@@ -31,7 +31,7 @@ func TestChats(t *testing.T) {
 	if strings.Contains(body, `class="strip`) {
 		t.Error("the history strip on the chat page")
 	}
-	must(t, c.get("/dlg/queue"), 200, "How do raccoons wash food?")
+	must(t, c.get("/?queue"), 200, "How do raccoons wash food?")
 	must(t, c.act("/chats/"+id+"/send", url.Values{"text": {"More?"}}), 409, "Wait for the answer first.")
 
 	// The answer comes whole, as Markdown.

@@ -13,7 +13,7 @@ import (
 
 // The schema of firstVersion, frozen: every upgrade path starts here.
 //
-//go:embed testdata/schema-v6.sql
+//go:embed testdata/schema-v13.sql
 var firstSchema string
 
 func openRaw(t *testing.T, path string) *sql.DB {

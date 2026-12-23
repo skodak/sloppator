@@ -132,7 +132,6 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 }
 
-// handleImageBase makes the next edits start from this image.
 func (s *Server) handleImageBase(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {

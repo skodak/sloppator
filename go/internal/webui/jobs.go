@@ -113,21 +113,20 @@ func (j jobItem) What() string {
 	return s
 }
 
-// queueView is the status indicator and the queue dialog.
+// queueView is the queue as the status indicator, the queue page and the history show it.
 type queueView struct {
-	Running  []jobItem // an image, a chat job or both, in this order
-	Queued   []jobItem
-	Recent   []jobItem
-	Counts   map[string]int
-	Total    int
-	Hidden   int // queued jobs beyond what is listed
-	Prompt   []jobItem
-	Waiting  int // how many of the prompt's are queued, also those not in Prompt
-	Older    int // how many of those draw an older revision than the latest
-	More     int // how many of them are not in Prompt
-	Failures int // recent failures shown
-	Flagged  int // flagged images, shown beside the queue
-	Left     int // images still to make: waiting, and the running one
+	Running []jobItem // an image, a chat job or both, in this order
+	Queued  []jobItem
+	Recent  []jobItem
+	Counts  map[string]int
+	Total   int
+	Hidden  int // queued jobs beyond what is listed
+	Prompt  []jobItem
+	Waiting int // how many of the prompt's are queued, also those not in Prompt
+	Older   int // how many of those draw an older revision than the latest
+	More    int // how many of them are not in Prompt
+	Flagged int // flagged images, shown beside the queue
+	Left    int // images still to make: waiting, and the running one
 }
 
 // jobItems labels jobs with their prompts (one lookup per prompt).
@@ -862,7 +861,7 @@ func sameGuidance(a, b *float64) bool {
 }
 
 // handleImageUpscale queues what the panel "Make again" asks for: image-to-image from the
-// stored PNG, with the image's own settings or other configs, or a regeneration.
+// stored PNG, with the image's own settings or other configs, or its request again (Generate image).
 func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -915,7 +914,7 @@ func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
 type estimate struct{ ID, Text string }
 
 // handleRedrawEstimate answers the panel "Make again" as it is filled in: how many
-// images each card makes and how long that took before.
+// images each kind of variation makes and how long that took before.
 func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -931,7 +930,7 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	// The numbers of a card not chosen are not sent.
+	// The numbers of a kind not chosen are not sent.
 	if r.Form.Get("vcount") == "" {
 		r.Form.Set("vcount", "5")
 	}
@@ -1038,9 +1037,10 @@ func roughly(d time.Duration) string {
 	}
 }
 
-// ---- queue dialog and actions
+// ---- queue actions
 
-func (s *Server) handleQueueDialog(w http.ResponseWriter, r *http.Request) {
+// handleQueueList is the list of the queue page, which refreshes itself with it.
+func (s *Server) handleQueueList(w http.ResponseWriter, r *http.Request) {
 	v := s.baseView(r)
 	q, err := s.queue(true, 0)
 	if err != nil {
@@ -1048,11 +1048,7 @@ func (s *Server) handleQueueDialog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Queue = q
-	name := "queuedialog"
-	if r.URL.Query().Get("inner") == "1" {
-		name = "queuelist"
-	}
-	s.render(w, http.StatusOK, name, v)
+	s.render(w, http.StatusOK, "queuelist", v)
 }
 
 func (s *Server) jobAction(do func(id int64) error) http.HandlerFunc {
@@ -1129,7 +1125,6 @@ func (s *Server) handleQueueClear(w http.ResponseWriter, r *http.Request) {
 	s.cancelled(w, n)
 }
 
-// handleQueueHistoryClear forgets the finished jobs.
 func (s *Server) handleQueueHistoryClear(w http.ResponseWriter, r *http.Request) {
 	n, err := s.st.ClearFinished()
 	if err != nil {

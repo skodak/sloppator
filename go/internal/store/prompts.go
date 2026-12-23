@@ -82,7 +82,6 @@ func scanVersion(r interface{ Scan(...any) error }) (Version, error) {
 	return v, err
 }
 
-// Prompt returns a prompt by id.
 func (s *Store) Prompt(id int64) (Prompt, error) {
 	return scanPrompt(s.DB.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
 }
@@ -95,42 +94,6 @@ func (s *Store) LatestVersion(promptID int64) (Version, error) {
 func latestVersion(q querier, promptID int64) (Version, error) {
 	return scanVersion(q.QueryRow(`SELECT `+versionCols+` FROM prompt_versions
 		WHERE prompt_id = ? ORDER BY number DESC LIMIT 1`, promptID))
-}
-
-// CreatePrompt appends a prompt to a folder with text as its v1.
-func (s *Store) CreatePrompt(folderID int64, text, source string) (Prompt, Version, error) {
-	tx, err := s.DB.Begin()
-	if err != nil {
-		return Prompt{}, Version{}, err
-	}
-	defer tx.Rollback()
-	p, v, err := createPrompt(tx, folderID, text, source)
-	if err != nil {
-		return Prompt{}, Version{}, err
-	}
-	return p, v, tx.Commit()
-}
-
-func createPrompt(tx querier, folderID int64, text, source string) (Prompt, Version, error) {
-	pos, err := nextPosition(tx, folderID)
-	if err != nil {
-		return Prompt{}, Version{}, err
-	}
-	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, created_at, updated_at)
-		VALUES (?, ?, ?, ?)`, folderID, pos, t, t)
-	if err != nil {
-		return Prompt{}, Version{}, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Prompt{}, Version{}, err
-	}
-	v, err := addVersion(tx, id, text, source, "")
-	if err != nil {
-		return Prompt{}, Version{}, err
-	}
-	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate}, v, nil
 }
 
 // AddVersion appends a new version to a prompt.

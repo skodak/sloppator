@@ -164,7 +164,7 @@ func TestImageModels(t *testing.T) {
 	srv := modelServer(t, "", "x/pic", "x/chat", "x/voice")
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.")
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "A cat.", "edit")
+	p, v, _ := newPrompt(st, f.ID, "A cat.")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 
 	// Adding: a model in use needs a name, a copy too, another one does not.

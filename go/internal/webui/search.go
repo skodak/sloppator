@@ -18,7 +18,6 @@ import (
 // searchLimit is how many hits each group shows at most.
 const searchLimit = 100
 
-// searchView is the search page.
 type searchView struct {
 	Groups []searchGroup
 	// Missing is a uuid that names nothing (the search was for an image file).
@@ -56,7 +55,6 @@ func revisionURL(folder, prompt, version, image int64) string {
 	return to.URL()
 }
 
-// searchView loads the results.
 func (s *Server) searchView(v *view) error {
 	v.Found = &searchView{}
 	q := v.Sel.Search

@@ -176,10 +176,3 @@ func (s *Store) MarkViewed(id int64) error {
 	_, err := s.DB.Exec(`UPDATE images SET viewed_at = ? WHERE id = ?`, now(), id)
 	return err
 }
-
-// LastViewed lists the images looked at last, and then the newest others. Start
-// images are left out: they are copies.
-func (s *Store) LastViewed(limit int) ([]Image, error) {
-	return s.images(`SELECT `+imageCols+` FROM images WHERE origin <> 'start'
-		ORDER BY viewed_at DESC NULLS LAST, id DESC LIMIT ?`, limit)
-}

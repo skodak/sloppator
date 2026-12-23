@@ -29,7 +29,6 @@ func (s *Store) SessionValid(token string) (bool, error) {
 	return n > 0, err
 }
 
-// DeleteSession logs token out.
 func (s *Store) DeleteSession(token string) error {
 	_, err := s.DB.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenHash(token))
 	return err
@@ -66,7 +65,6 @@ type Stamp struct {
 	ArchivesEdited string
 }
 
-// Stamp reads the current fingerprint.
 func (s *Store) Stamp() (Stamp, error) {
 	var st Stamp
 	err := s.DB.QueryRow(`SELECT

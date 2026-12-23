@@ -3,13 +3,13 @@ package webui
 // The queue runners: one goroutine for images and one for chat, each sending
 // mlx-serve one request at a time. mlx-serve answers chat between the steps
 // of an image, but makes images one after another. When it has no memory for
-// both models, the refused job is sent again alone (gate.go). Jobs live in SQLite, so a
-// batch survives a restart; a job left running by a stopped process is
-// queued again at startup (store.RecoverJobs).
+// both models, the refused job is sent again alone (gate.go). Jobs live in
+// SQLite, so a batch survives a restart; a job left running by a stopped
+// process is queued again at startup (store.RecoverJobs).
 //
 // Order of images: lanes priority, background; within a lane, a waiting job on
-// the model that ran last goes first (fewer model loads — a hint only: the
-// queue cannot see what mlx-serve has loaded). A running job can be
+// the model that ran last goes first, for fewer model loads (a guess: another
+// program may have made mlx-serve load something else). A running job can be
 // stopped (stop): its request is dropped, and mlx-serve aborts the render
 // when the connection closes.
 

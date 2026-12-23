@@ -29,8 +29,8 @@ func fileOf(st *Store, img Image) string { return filepath.Join(st.Dir, filepath
 func TestEditPrompt(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	a, av, _ := st.CreatePrompt(f.ID, "A cook.", "edit")
-	st.CreatePrompt(f.ID, "last", "edit")
+	a, av, _ := newPrompt(st, f.ID, "A cook.")
+	newPrompt(st, f.ID, "last")
 	src := Image{PromptID: a.ID, VersionID: av.ID, Origin: "generate", Size: "64x32", Request: []byte("{}")}
 	if err := st.AddImage(&src, grayPNG(t, 64, 32, 9)); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestCopyEmptyEdit(t *testing.T) {
 func TestLastViewed(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "x", "edit")
+	p, v, _ := newPrompt(st, f.ID, "x")
 	var ids []int64
 	for range 4 {
 		img := Image{PromptID: p.ID, VersionID: v.ID, Origin: "generate", Size: "8x8", Request: []byte("{}")}
@@ -192,7 +192,7 @@ func TestLastViewed(t *testing.T) {
 	if after, _ := st.Stamp(); after != before {
 		t.Error("looking refreshes the other tabs")
 	}
-	ims, err := st.LastViewed(3)
+	ims, err := st.LastViewedPictures(3)
 	if err != nil || len(ims) != 3 || ims[0].ID != ids[0] || ims[1].ID != ids[2] || ims[2].ID != ids[3] {
 		t.Fatalf("%+v %v", ims, err)
 	}

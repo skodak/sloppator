@@ -20,9 +20,8 @@ const DefaultEndpoint = "http://127.0.0.1:11234"
 
 // Update changes config.json: edit gets what the file says now, and only the
 // settings that the UI has are written back, so anything else in the file
-// stays. The file before is kept as config.json.bak. It returns the new
-// config to use; c
-// itself does not change, as jobs may be reading it.
+// stays. The file before is kept as config.json.bak. It returns the new config to
+// use; c itself does not change, as jobs may be reading it.
 func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 	if c.path == "" { // tests: nothing on disk
 		n := *c
@@ -51,8 +50,6 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 		}
 	}
 	n.fillEndpoint()
-	n.fullLoRAPaths()
-	delete(raw, "lora_dir")
 	was := n.Web
 	if err := edit(n); err != nil {
 		return nil, err
@@ -192,8 +189,8 @@ func CheckName(name string) error {
 
 // CleanLoRA turns what people paste into a full path: with quotes, as
 // file://, or with the backslashes the Terminal puts in. Or it is an alias
-// (LoRAAlias), kept as it is. The file is on the
-// machine of mlx-serve, so nothing here can check that it exists.
+// (LoRAAlias), kept as it is. The file is on the machine of mlx-serve, so
+// nothing here can check that it exists.
 func CleanLoRA(s string) (string, error) {
 	p := strings.TrimSpace(s)
 	if len(p) > 1 && (p[0] == '"' || p[0] == '\'') && p[len(p)-1] == p[0] {

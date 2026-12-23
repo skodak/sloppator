@@ -98,7 +98,7 @@ func TestGenerateQueue(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 
-	f, _ := st.MakeFolderPath("F")
+	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
@@ -288,7 +288,7 @@ func TestGenerateQueue(t *testing.T) {
 	fake.fail = errors.New("503 Service Unavailable: Not enough memory to load model")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"1"}}), 200)
 	drain(s)
-	dlg := must(t, c.get("/dlg/queue"), 200, "Not enough memory", "Retry")
+	dlg := must(t, c.get("/?queue"), 200, "Not enough memory", "Retry")
 	_ = dlg
 	recent, _ := st.RecentJobs(1)
 	fake.fail = nil
@@ -305,7 +305,7 @@ func TestGenerateQueue(t *testing.T) {
 	if queued[0].Lane != store.LanePriority {
 		t.Errorf("moved %+v", queued[0])
 	}
-	must(t, c.get("/dlg/queue"), 200, "Waiting (2)", ">prio<", ">bg<")
+	must(t, c.get("/?queue"), 200, "Waiting (2)", ">prio<", ">bg<")
 	must(t, c.act("/jobs/"+itoa(queued[0].ID)+"/cancel", nil), 200, "Cancelled 1 waiting image.", `"ids":"`+itoa(queued[0].ID)+`"`)
 	must(t, c.act("/jobs/"+itoa(queued[0].ID)+"/cancel", nil), 400, "not waiting any more")
 	must(t, c.act("/queue/clear", url.Values{"lane": {"background"}}), 204)
@@ -326,7 +326,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Error("offered with no history")
 	}
 	// Cancel this prompt's waiting jobs only.
-	other, _, _ := st.CreatePrompt(f.ID, "other", "edit")
+	other, _, _ := newPrompt(st, f.ID, "other")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"3"}}), 200)
 	must(t, c.act("/prompts/"+itoa(other.ID)+"/generate?prompt="+itoa(other.ID), url.Values{"asap": {"1"}, "text": {"other"}, "count": {"1"}}), 200)
 	before, _ := st.QueuedJobs()
@@ -357,7 +357,8 @@ func TestGenerateQueue(t *testing.T) {
 	// Cancel all waiting, every lane.
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"2"}}), 200)
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"3"}}), 200)
-	must(t, c.get("/dlg/queue"), 200, "Cancel all waiting")
+	must(t, c.get("/?queue"), 200, "Cancel all waiting")
+	must(t, c.get("/col/queuelist"), 200, `id="queuelist"`, "Waiting (") // how the page refreshes itself
 	rec = c.act("/queue/clear", nil)
 	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cancelled 5 waiting jobs.") {
 		t.Errorf("clear all: %d %v", rec.Code, rec.Header())
@@ -377,11 +378,11 @@ func TestBatch(t *testing.T) {
 	s.SetClient(fake)
 	c := newClient(t, s.Handler())
 	c.login(t)
-	a, _ := st.MakeFolderPath("A")
-	b, _ := st.MakeFolderPath("A/B")
+	a, _ := st.CreateFolder(0, "A")
+	b, _ := st.CreateFolder(a.ID, "B")
 	st.UpdateFolder(b.ID, "B", "other")
-	p1, _, _ := st.CreatePrompt(a.ID, "one", "edit")
-	st.CreatePrompt(b.ID, "two", "edit")
+	p1, _, _ := newPrompt(st, a.ID, "one")
+	newPrompt(st, b.ID, "two")
 
 	must(t, c.get("/dlg/folder/"+itoa(a.ID)+"/batch"), 200, "2 prompts with text")
 	must(t, c.act("/folders/"+itoa(a.ID)+"/batch", url.Values{"recursive": {"1"}, "count": {"2"}, "size": {"512x512"}}), 204)
@@ -418,8 +419,8 @@ func TestGenerateLane(t *testing.T) {
 	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("F")
-	p, _, _ := st.CreatePrompt(f.ID, "x", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	p, _, _ := newPrompt(st, f.ID, "x")
 	q := "?prompt=" + itoa(p.ID)
 	must(t, c.get("/"+q), 200, `name="asap" value="1" checked`)
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"x"}}), 200)
@@ -435,9 +436,9 @@ func TestGenerateOldRevision(t *testing.T) {
 	s.cfg().Configs = map[string]config.Preset{"default": {Model: "qwen"}}
 	c := newClient(t, s.Handler())
 	c.login(t)
-	f, _ := st.MakeFolderPath("F")
-	p, v1, _ := st.CreatePrompt(f.ID, "one", "edit")
-	_, foreign, _ := st.CreatePrompt(f.ID, "other", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	p, v1, _ := newPrompt(st, f.ID, "one")
+	_, foreign, _ := newPrompt(st, f.ID, "other")
 	q := "?prompt=" + itoa(p.ID)
 	if strings.Contains(c.get("/"+q).Body.String(), `id="grev"`) {
 		t.Error("a choice of one revision")
@@ -473,8 +474,8 @@ func TestStopRunningJob(t *testing.T) {
 		s.SetClient(fake)
 		c := newClient(t, s.Handler())
 		c.login(t)
-		f, _ := st.MakeFolderPath("F")
-		p, _, _ := st.CreatePrompt(f.ID, "a cat", "edit")
+		f, _ := st.CreateFolder(0, "F")
+		p, _, _ := newPrompt(st, f.ID, "a cat")
 		q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cat"}, "size": {"512x512"}, "count": {"1"}, "asap": {"1"}}), 200)
 		js, _ := st.QueuedJobs()
@@ -517,7 +518,7 @@ func TestDeleteWhileRunning(t *testing.T) {
 			c := newClient(t, s.Handler())
 			c.login(t)
 			f, _ := st.CreateFolder(0, "f")
-			p, v, _ := st.CreatePrompt(f.ID, "a cat", "edit")
+			p, v, _ := newPrompt(st, f.ID, "a cat")
 			job := gen.Spec{VersionID: v.ID, ConfigName: "default", Size: "512x512"}
 			url := "/" + what + "/" + itoa(map[string]int64{"versions": v.ID, "redraw": v.ID, "prompts": p.ID, "folders": f.ID}[what]) + "/delete"
 			if what == "redraw" {
@@ -567,7 +568,7 @@ func TestRedrawEstimate(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, v, _ := st.CreatePrompt(f.ID, "one", "edit")
+	p, v, _ := newPrompt(st, f.ID, "one")
 	add := func(origin string, secs int) *store.Image {
 		img := &store.Image{PromptID: p.ID, VersionID: v.ID, Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Model: "qwen", Steps: 8,
 			Size: "1024x1024", Origin: origin, Duration: time.Duration(secs) * time.Second}
@@ -597,7 +598,7 @@ func TestRegenerate(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
-	p, _, _ := st.CreatePrompt(f.ID, "a cook", "edit")
+	p, _, _ := newPrompt(st, f.ID, "a cook")
 	gen := func(cfg string) store.Image {
 		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"a cook"}, "config": {cfg}, "seeds": {"7"}, "size": {"512x512"}}), 200)
 		drain(s)

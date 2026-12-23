@@ -53,7 +53,6 @@ func archivePath(archiveID int64, uuid string) string {
 	return "archive/" + strconv.FormatInt(archiveID, 10) + "/" + uuid + ".png"
 }
 
-// Size is "WxH".
 func (f ArchiveFile) Size() string { return strconv.Itoa(f.Width) + "x" + strconv.Itoa(f.Height) }
 
 const archiveCols = `id, folder_id, position, title`
@@ -77,7 +76,6 @@ func scanArchiveFile(r interface{ Scan(...any) error }) (ArchiveFile, error) {
 	return f, err
 }
 
-// Archive returns one by id.
 func (s *Store) Archive(id int64) (Archive, error) { return archiveByID(s.DB, id) }
 
 func archiveByID(q querier, id int64) (Archive, error) {
@@ -214,12 +212,10 @@ func (s *Store) archiveFiles(query string, args ...any) ([]ArchiveFile, error) {
 	return out, rows.Err()
 }
 
-// ArchiveFile returns one by id.
 func (s *Store) ArchiveFile(id int64) (ArchiveFile, error) {
 	return scanArchiveFile(s.DB.QueryRow(`SELECT `+archiveFileCols+` FROM archive_files WHERE id = ?`, id))
 }
 
-// ArchiveFileByUUID returns one by its uuid.
 func (s *Store) ArchiveFileByUUID(id string) (ArchiveFile, error) {
 	return scanArchiveFile(s.DB.QueryRow(`SELECT `+archiveFileCols+` FROM archive_files WHERE uuid = ?`, id))
 }
@@ -311,7 +307,6 @@ func (s *Store) RenameArchiveFile(id int64, name string) error {
 
 // ImageLabel names an image for a copy of it: the title of its prompt, else the first
 // words of its revision, else the prompt's number; and the revision, as "Hero rev3".
-// The upgrade to version 12 names older copies much the same in SQL.
 func (s *Store) ImageLabel(id int64) (string, error) {
 	var title, text string
 	var promptID int64

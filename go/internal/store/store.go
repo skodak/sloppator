@@ -2,6 +2,7 @@
 //
 //	<data>/database.sqlite
 //	<data>/images/YYYYMMDD/<uuid>.png        (+ <uuid>.thumb.jpg)
+//	<data>/archive/<archive id>/<uuid>.png   (the same)
 //
 // The schema is schema.sql. A database made by an older build is upgraded
 // when it is opened (upgrade.go), after a backup; one made by a newer build
@@ -23,10 +24,9 @@ import (
 //go:embed schema.sql
 var schema string
 
-// ErrNotFound is returned when a looked-up row does not exist.
 var ErrNotFound = errors.New("not found")
 
-// Store is the open database plus the data directory.
+// Store is the open database and the stash it is in.
 type Store struct {
 	DB  *sql.DB
 	Dir string

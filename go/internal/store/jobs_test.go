@@ -24,8 +24,8 @@ func eqIDs(a, b []int64) bool {
 
 func TestJobQueue(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	p, _, _ := st.CreatePrompt(f.ID, "x", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	p, _, _ := newPrompt(st, f.ID, "x")
 	bg, err := st.Enqueue(LaneBackground, []NewJob{{PromptID: p.ID, Params: map[string]int{"seed": 1}}, {PromptID: p.ID, Params: map[string]int{"seed": 2}}})
 	if err != nil {
 		t.Fatal(err)
@@ -66,10 +66,10 @@ func TestJobQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Cancel, retry, fail.
-	if err := st.CancelJob(pr[0]); err != nil {
-		t.Fatal(err)
+	if done, err := st.CancelJobs(pr[:1]); err != nil || len(done) != 1 {
+		t.Fatal(done, err)
 	}
-	if err := st.CancelJob(pr[0]); err == nil {
+	if done, _ := st.CancelJobs(pr[:1]); len(done) != 0 {
 		t.Error("cancelled twice")
 	}
 	if err := st.RetryJob(pr[0]); err != nil {
@@ -104,10 +104,10 @@ func (e errString) Error() string { return string(e) }
 
 func TestBatchPrompts(t *testing.T) {
 	st := openTest(t)
-	a, _ := st.MakeFolderPath("A")
-	b, _ := st.MakeFolderPath("A/B")
-	p1, _, _ := st.CreatePrompt(a.ID, "one", "edit")
-	p2, _, _ := st.CreatePrompt(b.ID, "two", "edit")
+	a, _ := st.CreateFolder(0, "A")
+	b, _ := st.CreateFolder(a.ID, "B")
+	p1, _, _ := newPrompt(st, a.ID, "one")
+	p2, _, _ := newPrompt(st, b.ID, "two")
 	st.CreateEmptyPrompt(b.ID)
 	all, _ := st.BatchPrompts(a.ID, true)
 	if len(all) != 2 || all[0].ID != p1.ID || all[1].ID != p2.ID {
@@ -121,9 +121,9 @@ func TestBatchPrompts(t *testing.T) {
 
 func TestPromptsTellTheirQueue(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	a, _, _ := st.CreatePrompt(f.ID, "a", "edit")
-	b, _, _ := st.CreatePrompt(f.ID, "b", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	a, _, _ := newPrompt(st, f.ID, "a")
+	b, _, _ := newPrompt(st, f.ID, "b")
 	job := func(id int64) NewJob { return NewJob{PromptID: id, Params: map[string]any{}} }
 	ids, err := st.Enqueue("priority", []NewJob{job(a.ID), job(a.ID), job(a.ID)})
 	if err != nil {
@@ -149,14 +149,14 @@ func TestPromptsTellTheirQueue(t *testing.T) {
 	st.StartJob(ids[0])
 	check(3, true)
 	st.FinishJob(ids[0], nil)
-	st.CancelJob(ids[1])
+	st.CancelJobs([]int64{ids[1]})
 	check(2, false)
 }
 
 func TestPromptsTellTheirAI(t *testing.T) {
 	st := openTest(t)
-	f, _ := st.MakeFolderPath("F")
-	a, _, _ := st.CreatePrompt(f.ID, "a", "edit")
+	f, _ := st.CreateFolder(0, "F")
+	a, _, _ := newPrompt(st, f.ID, "a")
 	ids, err := st.Enqueue("chat", []NewJob{{PromptID: a.ID, Params: map[string]any{}}})
 	if err != nil {
 		t.Fatal(err)
