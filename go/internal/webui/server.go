@@ -49,6 +49,7 @@ type Server struct {
 	hosts          []string
 	passwordFile   string
 	loopback       bool // only this machine can connect; set by Serve
+	Sandbox        bool // in the sandbox of mlx-serve, where only its Mac can connect
 	limiter        loginLimiter
 	undo           undoList[*store.DeletedImage]
 	arcUndo        undoList[store.ArchiveFile]
@@ -152,8 +153,8 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 		return err
 	}
 	defer ln.Close()
-	tcp, ok := ln.Addr().(*net.TCPAddr)
-	s.loopback = ok && tcp.IP.IsLoopback()
+	tcp := ln.Addr().(*net.TCPAddr) // net.Listen("tcp") has no other
+	s.loopback = tcp.IP.IsLoopback()
 	if !s.noPassword() {
 		if _, err := readPasswordHash(s.passwordFile); err != nil {
 			return err
@@ -200,13 +201,27 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	if s.noPassword() {
 		fmt.Fprintln(out, "no password: open to everyone on this machine (set one with --password)")
 	}
-	if !s.loopback {
+	switch {
+	case s.loopback:
+	case s.Sandbox:
+		fmt.Fprintln(out, "in the sandbox of mlx-serve: only your Mac can connect")
+	default:
 		fmt.Fprintln(out, "warning: other machines can connect, and without an HTTPS proxy the password and images travel unencrypted")
 	}
+	fmt.Fprintf(out, "\n%s\n", browserURL(tcp))
 	if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+// browserURL is what to open on this machine, or on the Mac around the sandbox.
+func browserURL(a *net.TCPAddr) string {
+	host := "localhost"
+	if !a.IP.IsUnspecified() && !a.IP.Equal(net.IPv4(127, 0, 0, 1)) {
+		host = a.IP.String()
+	}
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(a.Port)) + "/"
 }
 
 // atomicString is a string read and written from several goroutines.

@@ -74,7 +74,6 @@ func setUpSandbox(out io.Writer, cfg *config.Config) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(out, "This is the sandbox of mlx-serve, so the new stash is set up for it: mlx-serve at %s,\n"+
-		"and Sloppator will be at http://localhost:8090 on your Mac.\n", n.Endpoint)
+	fmt.Fprintf(out, "This is the sandbox of mlx-serve, so the new stash uses mlx-serve at %s\n", n.Endpoint)
 	return n, nil
 }

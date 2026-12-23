@@ -135,7 +135,11 @@ func runStash(set settings, web bool) error {
 			return err
 		}
 		if webui.NeedsPassword(cfg.Web.Listen, pwFile) {
-			fmt.Fprintf(os.Stderr, "Other machines can connect to %s, so it needs a password.\n", cfg.Web.Listen)
+			who := "Other machines"
+			if inSandbox() {
+				who = "All programs on your Mac"
+			}
+			fmt.Fprintf(os.Stderr, "%s can connect to %s, so it needs a password.\n", who, cfg.Web.Listen)
 			password, err := askNewPassword("New web password: ", false)
 			if err != nil {
 				return err
@@ -144,7 +148,9 @@ func runStash(set settings, web bool) error {
 				return err
 			}
 		}
-		return webui.New(cfg, st, version, pwFile).Serve(os.Stderr, cfg.Web.Listen)
+		s := webui.New(cfg, st, version, pwFile)
+		s.Sandbox = inSandbox()
+		return s.Serve(os.Stderr, cfg.Web.Listen)
 	})
 }
 
