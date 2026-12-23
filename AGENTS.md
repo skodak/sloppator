@@ -136,7 +136,9 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   folders (`?chats`, `?chat=ID`), the list on the left. A question is stored at once and
   queued in the chat lane as `{"task":"chat","chat_id"}` (no text in the job); the answer
   comes whole as the next message, no streaming (the user finds text typing itself out
-  annoying): a spinner with counting seconds and Stop instead. Sent: the chat instructions,
+  annoying): a spinner with counting seconds and Stop instead. Sent: the chat instructions (a middle-aged
+  New Zealander in a pub, in on the joke; only here, as jokes and slang in the other instructions would end up in pictures;
+  with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true),
   a line Sloppator adds after them, also after the user's own (`ai.About`: the model, "served by
   mlx-serve" when its `owned_by` says so, and where it runs as its address tells, `mlx.Place`:
   this computer, the local network or the internet, and so whether the talk leaves it),

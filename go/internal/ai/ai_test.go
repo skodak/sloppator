@@ -141,7 +141,7 @@ func TestRunChat(t *testing.T) {
 		t.Fatalf("%q %v", text, err)
 	}
 	ms := f.req.Messages
-	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "through Sloppator") || !strings.HasSuffix(ms[0].Content.(string), "facts, names or sources.\n\nABOUT.") ||
+	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "through Sloppator") || !strings.HasSuffix(ms[0].Content.(string), "unless they asked for it.\n\nABOUT.") ||
 		ms[2].Content != "Hello." || ms[3].Role != "user" || f.req.MaxTokens != 4096 {
 		t.Errorf("%+v", f.req)
 	}

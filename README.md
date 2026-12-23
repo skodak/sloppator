@@ -9,7 +9,7 @@ first sight.
 
 ## Install
 
-You need an Apple Silicon Mac; an old M2 MacBook Air with 24 GB is enough to start.
+You need a Mac with Apple silicon; an old M2 MacBook Air with 24 GB is enough to start.
 
 ### Install mlx-serve on your Mac
 
@@ -90,9 +90,10 @@ Written with AI, with lots of human swearing involved.
 
 ## Note from the author
 
-Please do not tell anybody about Sloppator, and make sure nobody can see you when using it.
+Please do not tell anybody about Sloppator, and make sure nobody can see you using it.
 And most of all: no stars on GitHub! You would not want to ruin my professional career, right?
 
-The real Sloppator does not use social media. If you see one there, it is slop.
+The real Sloppator lives only here on GitHub. It has no web site and does not use social
+media. If you see one there, it is slop.
 
 What you make in your stash is your business. Just do not share your slop.
