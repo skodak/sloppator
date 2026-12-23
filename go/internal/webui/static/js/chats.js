@@ -28,6 +28,15 @@ document.addEventListener('input', function (e) {
   var f = e.target.closest && e.target.closest('[data-chatform]');
   if (f) { try { sessionStorage.setItem(chatKey(f), e.target.value); } catch (_) {} }
 });
+// The field grows with the text: the end of the log stays in view, if it was.
+var logAtEnd = false;
+document.addEventListener('beforeinput', function (e) {
+  var log = document.getElementById('chatlog');
+  logAtEnd = !!(log && e.target.closest('[data-chatform]') && log.scrollHeight - log.clientHeight - log.scrollTop < 4);
+});
+document.addEventListener('input', function (e) {
+  if (logAtEnd && e.target.closest('[data-chatform]')) document.getElementById('chatlog').scrollTop = 1e9;
+});
 // Forgotten as it is sent: a new chat answers with a redirect, which comes first.
 document.addEventListener('htmx:beforeRequest', function (e) {
   var f = e.detail.elt;

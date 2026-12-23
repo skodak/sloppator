@@ -12,6 +12,7 @@
   </form>{{else}}<div class="top"><span class="namelabel">New chat</span></div>{{end}}
   {{/* Chosen with the first question (form), then it stays: the model would copy how the one before talked. */}}
   <div class="chatwarn"><span>Do not trust any of the guys here, they are not entirely sane.</span>
+    <span class="chatmodel{{if not .Chat.Model}} none{{end}}" title="The chat model that answers: LLM API endpoint in Settings">{{with .Chat.Model}}{{.}}{{else}}no chat model: choose one in Settings{{end}}</span>
     {{if .Chat.Chat}}<span title="You picked him, now he's your mate.">Personality: {{.Chat.Voice}}</span>{{else}}<label>Personality <select name="personality" autocomplete="off" title="Who answers in this chat. Your own ones: About in Settings" form="chatin-0">
       {{- range .Chat.Voices}}<option{{if eq . $.Chat.Voice}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}</div>
   {{template "chatlog" .}}
@@ -74,8 +75,7 @@
 {{define "chatcompose"}}{{$id := 0}}{{with .Chat.Chat}}{{$id = .ID}}{{end}}
 <form id="chatin-{{$id}}" class="chatcompose" hx-preserve="true" data-chatform="{{$id}}"
   {{- if $id}} hx-post="/chats/{{$id}}/send" hx-target="#chatlog" hx-swap="outerHTML"{{else}} hx-post="/chats" hx-swap="none"{{end}}>
-  <span class="chatbox"><textarea name="text" rows="3" placeholder="Ask anything… (Ctrl/Cmd+Enter sends)" aria-label="Your message" autofocus></textarea>
-    <span class="chatmodel{{if not .Chat.Model}} none{{end}}" title="The chat model that answers: LLM API endpoint in Settings">{{with .Chat.Model}}{{.}}{{else}}no chat model: choose one in Settings{{end}}</span></span>
+  <textarea name="text" rows="5" placeholder="Ask anything… (Ctrl/Cmd+Enter sends)" aria-label="Your message" autofocus></textarea>
   <button class="go" data-chatsend>Send</button>
 </form>{{end}}
 
