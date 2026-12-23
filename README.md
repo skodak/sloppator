@@ -97,8 +97,7 @@ MIT, see [LICENSE](LICENSE). The libraries in it: [NOTICE](NOTICE). 0% Python, 1
 To David Dalcu for [mlx-serve](https://github.com/ddalcu/mlx-serve), which does
 all the actual work behind the scenes, for the ideas, and above all for the motivation: the
 prompt box in its app is so bad that you cannot even search in it. One Cmd+F
-would have made me abandon this project while waiting for the first prototype to be created
-by an AI agent.
+would have made me abandon this project while waiting for Claude to create the first prototype.
 
 Written with AI, with lots of human swearing involved.
 
