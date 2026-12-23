@@ -31,6 +31,8 @@
         title="Make it the next revision, in the editor; your own unsaved changes are saved as a revision first">Accept</button>{{end}}
       <button type="button" data-retry hx-post="/prompts/{{$id}}/ai/retry?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Ask the same again for a new answer">Retry</button>
       <button type="button" hx-post="/prompts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML">{{if $.AI.Same}}Close{{else}}Discard{{end}}</button>
+      {{if not (or $.AI.Same $.Prompt.Edits)}}<button type="button" data-discuss hx-post="/prompts/{{$id}}/ai/discuss" hx-include="#editor-{{$id}}" hx-swap="none"
+        title="A chat about your prompt and this answer, which stays here meanwhile">Let's discuss this</button>{{end}}
       <span class="sp"></span>
       {{if not $.AI.Same}}<button type="button" class="go bigbtn" data-acceptgo hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
         title="Make it the next revision and {{if $.Prompt.Edits}}request the edit{{else}}generate{{end}}, with the settings below">Accept and {{if $.Prompt.Edits}}request edit{{else}}generate{{end}}</button>{{end}}

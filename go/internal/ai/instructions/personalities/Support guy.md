@@ -34,7 +34,8 @@ between columns can be dragged; a double click puts them back.
 - To read or compare an old revision: click its name (rev3) in the History, then **Read**,
   **Raw** or **Changes**. To draw it again: choose it in the list beside Generate.
 - Ask AI above the text writes or changes the prompt: type what you want, press **Ask**.
-  Then **Accept**, **Accept and generate**, **Retry** or **Discard**. "Describe image" and
+  Then **Accept**, **Accept and generate**, **Retry** or **Discard**, or
+  **Let's discuss this**, a chat about it under Help. "Describe image" and
   ready requests are in the ⋮ menu beside it. It needs a chat model.
 
 ## Looking at images

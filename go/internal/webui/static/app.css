@@ -752,7 +752,8 @@ dialog:has(.rotext,.changes){width:min(860px,94vw)}
 .aibar.peek.sliding :is(.aiprop,.aidraft){animation:peekup .18s ease-out}.aibar.peek.down.sliding :is(.aiprop,.aidraft){animation:peekdown .18s ease-out}
 @keyframes peekup{from{clip-path:inset(calc(100% - 46px) 0 0)}to{clip-path:inset(-30px)}}
 @keyframes peekdown{from{clip-path:inset(0 0 calc(100% - 46px))}to{clip-path:inset(-30px)}}
-:not(.fullpage)>body .aiprop .actcol>:not(.bigbtn,.sp,[data-retry]){display:none}
+:not(.fullpage)>body .aiprop .actcol>:not(.bigbtn,.sp,[data-retry],[data-discuss]){display:none}
+.aiprop [data-discuss]{padding-inline:2px;white-space:nowrap}
 :not(.fullpage)>body .aibar.peek .aidiff{flex:0 1 auto;padding-top:10px}
 :not(.fullpage)>body .aibar.peek .aimain{min-height:0}
 @media(prefers-reduced-motion:reduce){.aibar.sliding :is(.aiprop,.aidraft){animation:none}}

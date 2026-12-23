@@ -165,3 +165,39 @@ func TestPromptFromChat(t *testing.T) {
 	}
 	must(t, c.act("/prompts", url.Values{"folder": {"99"}, "text": {"x"}}), 404)
 }
+
+// "Let's discuss this": a chat that begins with the prompt and what the AI made of it.
+func TestDiscuss(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _, _ := newPrompt(st, f.ID, "A possum.")
+	pid := itoa(p.ID)
+	path := "/prompts/" + pid + "/ai/discuss"
+	must(t, c.act(path, url.Values{"text": {"A possum."}}), 404) // no answer yet
+	must(t, c.act("/prompts/"+pid+"/ai/ask", url.Values{"text": {"A possum."}, "request": {"at night\nin a pub"}}), 200)
+	fake.answer = "A possum at night."
+	drain(s)
+	must(t, c.get("/col/aibar?prompt="+pid), 200, "Let's discuss this")
+	for range 2 { // as often as one likes
+		rec := c.act(path, url.Values{"text": {"A possum,\r\n with a hat."}})
+		must(t, rec, 204)
+		list, _ := st.Chats()
+		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "chat="+itoa(list[0].ID)) || list[0].Personality != "Chat bloke" || list[0].Title != "A possum," {
+			t.Fatalf("%q %+v", q, list[0])
+		}
+		ms, _ := st.ChatMessages(list[0].ID)
+		body := must(t, c.get("/?chat="+itoa(list[0].ID)), 200, "<code>A possum,\n with a hat.</code>", "at night<br>in a pub", "<code>A possum at night.</code>", `id="made`+itoa(ms[0].ID)+`-0"`, "prompt="+pid)
+		if strings.Contains(body, "data-busy") || len(ms) != 1 {
+			t.Error("it asks the model already")
+		}
+	}
+	if d, _ := st.Prompt(p.ID); !d.Proposal.Valid || d.DraftText.String != "A possum,\n with a hat." {
+		t.Errorf("%+v", d)
+	}
+	list, _ := st.Chats()
+	must(t, c.act("/chats/"+itoa(list[0].ID)+"/send", url.Values{"text": {"Two hats"}}), 200)
+	drain(s)
+	if ms := fake.chats[len(fake.chats)-1].Messages; len(ms) != 4 || ms[1].Role != "user" || ms[2].Role != "assistant" || ms[3].Content != "Two hats" {
+		t.Errorf("%+v", ms)
+	}
+}

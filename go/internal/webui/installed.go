@@ -12,11 +12,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/mlx"
 )
 
-// givesSupport tells whether a personality is told what is installed: any with "support"
-// in its name, also the user's own.
-func givesSupport(name string) bool { return strings.Contains(strings.ToLower(name), "support") }
-
-// installed tells the chat model what there is: the model presets, and the models and LoRAs
+// installed tells a chat model that gives support what there is: the model presets, and the models and LoRAs
 // of the server as they are now.
 func (s *Server) installed(ctx context.Context) string {
 	info, why := s.askInfo(ctx)

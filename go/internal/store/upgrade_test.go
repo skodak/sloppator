@@ -320,3 +320,28 @@ func TestUpgradePersonality(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+// Step 19: what the chats show stays.
+func TestUpgradeChatPrompts(t *testing.T) {
+	db, path := oldest(t)
+	if err := initSchema(db, path, schema, upgrades[:18-firstVersion]); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO folders (id, name, position, created_at, updated_at) VALUES (900, 'x', 9, 'x', 'x')`,
+		`INSERT INTO prompts (id, folder_id, position, created_at, updated_at) VALUES (901, 900, 0, 'x', 'x')`,
+		`INSERT INTO chats (id, created_at, updated_at) VALUES (3, 'x', 'x')`,
+		`INSERT INTO chat_messages (id, chat_id, role, text, created_at) VALUES (4, 3, 'assistant', 'x', 'x')`,
+		`INSERT INTO chat_prompts (prompt_id, message_id, block) VALUES (901, 4, 2)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if err := initSchema(db, path, schema, upgrades); err != nil {
+		t.Fatal(err)
+	}
+	if s := scan[string](t, db, `SELECT message_id || ',' || block || ',' || prompt_id FROM chat_prompts`); s != "4,2,901" {
+		t.Error(s)
+	}
+}

@@ -200,14 +200,14 @@ func (s *Store) LastChatJob(chatID int64) (Job, error) {
 	return scanJob(s.DB.QueryRow(`SELECT `+jobCols+` FROM jobs WHERE `+chatJob+` ORDER BY id DESC LIMIT 1`, chatID))
 }
 
-// ChatPrompt is a prompt made from a code block of a chat message.
+// ChatPrompt is a prompt shown under a code block of a chat message, mostly made from it.
 type ChatPrompt struct {
 	PromptSummary
 	MessageID int64
 	Block     int // from 0
 }
 
-// ChatPrompts lists the prompts made from the messages of a chat, in the order they were made.
+// ChatPrompts lists the prompts shown in the messages of a chat, in the order they were made.
 func (s *Store) ChatPrompts(chatID int64) ([]ChatPrompt, error) {
 	ps, err := s.promptsWhere(`p.id IN (SELECT c.prompt_id FROM chat_prompts c JOIN chat_messages m ON m.id = c.message_id WHERE m.chat_id = ?)`, chatID)
 	if err != nil || len(ps) == 0 {
@@ -236,4 +236,10 @@ func (s *Store) ChatPrompts(chatID int64) ([]ChatPrompt, error) {
 		}
 	}
 	return out, rows.Err()
+}
+
+// ShowPrompt shows an existing prompt under a code block (from 0) of a chat message.
+func (s *Store) ShowPrompt(messageID int64, block int, promptID int64) error {
+	_, err := s.DB.Exec(`INSERT INTO chat_prompts (message_id, block, prompt_id) VALUES (?, ?, ?)`, messageID, block, promptID)
+	return err
 }

@@ -88,6 +88,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/ai/accept", s.handleAIAccept)
 	p("POST /prompts/{id}/ai/discard", s.handleAIDiscard)
 	p("POST /prompts/{id}/ai/retry", s.handleAIRetry)
+	p("POST /prompts/{id}/ai/discuss", s.handleAIDiscuss)
 	p("POST /prompts/{id}/ai/restore", s.handleAIRestore)
 	p("GET /dlg/prompt/{id}/move", s.handlePromptMoveDialog)
 	p("POST /prompts/{id}/move", s.handlePromptMove)

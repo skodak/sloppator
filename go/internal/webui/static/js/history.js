@@ -85,23 +85,34 @@ function eachCol(f) {
     if (c) f(id, c, c.querySelector('.row.on, .pitem.on'));
   });
 }
-function showSelected() { eachCol(function (id, c, on) { if (on) on.scrollIntoView({ block: 'nearest' }); }); }
+function showSelected() {
+  eachCol(function (id, c, on) { if (on) on.scrollIntoView({ block: 'nearest' }); });
+  showFresh();
+}
+// A folder opened without a prompt shows its first one with fresh drips.
+function showFresh() {
+  var c = document.getElementById('prompts'), s = c && !c.querySelector('.pitem.on') && c.querySelector('.ptile .splash');
+  if (!s) return;
+  var item = s.closest('.pitem');
+  if (item.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom || item.offsetTop < c.scrollTop) item.scrollIntoView({ block: 'center' });
+}
 document.addEventListener('htmx:beforeSwap', function () {
   colWas = {};
   eachCol(function (id, c, on) {
-    colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.kind + on.dataset.id, folder: on && on.dataset.folder };
+    colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.kind + on.dataset.id, folder: (c.querySelector('.pitem') || c).dataset.folder };
   });
 });
-document.addEventListener('htmx:afterSwap', function () {
+document.addEventListener('htmx:afterSwap', function (e) {
   eachCol(function (id, c, on) {
     var was = colWas[id];
     if (!was || was.col === c) return;
     var item = c.querySelector('.pitem');
     // Prompts of another folder start at the top.
-    if (!item || !was.folder || item.dataset.folder === was.folder) c.scrollTop = was.top;
+    if (!item || item.dataset.folder === was.folder) c.scrollTop = was.top;
     if (on && on.dataset.kind + on.dataset.id !== was.on) on.scrollIntoView({ block: 'nearest' });
   });
   colWas = {};
+  if (e.detail.target === document.body) showFresh();
 });
 document.addEventListener('DOMContentLoaded', showSelected);
 document.addEventListener('htmx:historyRestore', showSelected);

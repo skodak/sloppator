@@ -175,6 +175,9 @@ func TestPersonalities(t *testing.T) {
 		if s := f.req.Messages[0].Content.(string); !strings.HasSuffix(s, want) || !strings.Contains(s, "nowhere else") {
 			t.Errorf("%q: %q", name, s)
 		}
+		if s := f.req.Messages[0].Content.(string); strings.Contains(s, "A picture says it better") == (name == "Support guy") {
+			t.Errorf("%q: show.md is for all who do not give support", name)
+		}
 	}
 }
 

@@ -5,6 +5,7 @@ package webui
 // once and queued in the chat lane; the whole answer comes as the next message.
 
 import (
+	"cmp"
 	"errors"
 	"html/template"
 	"net/http"
@@ -359,4 +360,81 @@ func (s *Server) chatPart(name string) http.HandlerFunc {
 		}
 		s.render(w, http.StatusOK, name, v)
 	}
+}
+
+// fenced is text as a code block. Its lines stay as they are.
+func fenced(text string) string {
+	fence := "```"
+	if strings.Contains(text, fence) {
+		fence = "~~~"
+	}
+	return fence + "\n" + text + "\n" + fence
+}
+
+// discussOpening is how the chat bloke begins a chat about a prompt and what the AI made of
+// it: said at once, not by the model, which reads it as its own words. An empty prompt has
+// no block.
+func discussOpening(text string, p store.Proposal) string {
+	var b strings.Builder
+	b.WriteString("Righto, let's have a look at this one.")
+	if text != "" {
+		b.WriteString(" Your prompt:\n\n" + fenced(text))
+	}
+	if q := strings.TrimSpace(p.Meta.Request); q != "" {
+		b.WriteString("\n\nYou asked for this:\n\n> " + strings.ReplaceAll(q, "\n", "\n> "))
+	}
+	b.WriteString("\n\nAnd the AI came up with:\n\n" + fenced(p.Text) + "\n\nWhat do you want to change then?")
+	return b.String()
+}
+
+// handleAIDiscuss begins a chat about a prompt and the answer that waits there, which stays.
+func (s *Server) handleAIDiscuss(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.st.Prompt(id)
+	var answer store.Proposal
+	if err == nil {
+		answer, err = s.st.GetProposal(id)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if p.Edits() {
+		http.Error(w, "The text of an edit does not describe a picture.", http.StatusBadRequest)
+		return
+	}
+	text := answer.Meta.BaseText
+	if edited := formText(r); r.PostForm.Has("text") {
+		text = edited
+		if _, err := s.st.SaveDraft(id, text); err != nil { // the page goes away
+			serverError(w, err)
+			return
+		}
+	}
+	if strings.TrimSpace(text) == "" {
+		text = ""
+	}
+	title := p.Title
+	if title == "" {
+		title = firstWords(ai.Title(cmp.Or(text, answer.Text)), 60)
+	}
+	c, err := s.st.CreateChat(title, ai.DefaultPersonality)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	m, err := s.st.AddChatMessage(c.ID, store.RoleAssistant, discussOpening(text, answer))
+	if err == nil && text != "" {
+		err = s.st.ShowPrompt(m.ID, 0, id)
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	s.hub.notify(event{Topic: evAI, Data: "{}"}) // the list
+	navigate(w, sel{Chats: true, Chat: c.ID})
 }

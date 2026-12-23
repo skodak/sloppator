@@ -153,7 +153,7 @@ func (r *runner) chatTurns(ctx context.Context, chatID int64) (string, error) {
 	err = r.fit(ctx, "Waiting for the image", func() (err error) {
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
 		var about string
-		if givesSupport(ai.PersonalityName(r.s.instrDir, chat.Personality)) {
+		if ai.GivesSupport(ai.PersonalityName(r.s.instrDir, chat.Personality)) {
 			about = r.s.installed(ctx) + "\n"
 		}
 		about += r.s.chatAbout(ctx, c.Model)

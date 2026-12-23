@@ -71,3 +71,4 @@ It's not magic. It's slop.
 Even slopping may need a pause.
 Sloppator is certified 100% organic.
 Need support? Sloppator has you covered.
+Vim commands included (kind of).

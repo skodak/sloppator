@@ -217,13 +217,15 @@ CREATE TABLE chat_messages (
     created_at  TEXT    NOT NULL
 );
 CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
--- Prompts made from a code block of an answer ("New prompt from this"), shown under it.
+-- Prompts shown under a code block of a message: made from it ("New prompt from this"), or
+-- the one a chat is about ("Let's discuss this").
 CREATE TABLE chat_prompts (
-    prompt_id   INTEGER PRIMARY KEY REFERENCES prompts(id) ON DELETE CASCADE,
     message_id  INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
-    block       INTEGER NOT NULL            -- which code block of the message, from 0
-);
-CREATE INDEX chat_prompts_message ON chat_prompts(message_id);
+    block       INTEGER NOT NULL,           -- which code block of the message, from 0
+    prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+    PRIMARY KEY (message_id, block, prompt_id)
+) WITHOUT ROWID;
+CREATE INDEX chat_prompts_prompt ON chat_prompts(prompt_id);
 
 -- Login sessions (the password hash lives in ~/.sloppator/password).
 CREATE TABLE sessions (

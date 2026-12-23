@@ -91,6 +91,18 @@ UPDATE jobs SET params = json_remove(json_set(params, '$.preset_name', json_extr
     block       INTEGER NOT NULL            -- which code block of the message, from 0
 );
 CREATE INDEX chat_prompts_message ON chat_prompts(message_id);`,
+	// 19: a prompt can be shown in more than one chat.
+	`CREATE TEMP TABLE chat_prompts_18 AS SELECT message_id, block, prompt_id FROM chat_prompts;
+DROP TABLE chat_prompts;
+CREATE TABLE chat_prompts (
+    message_id  INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    block       INTEGER NOT NULL,           -- which code block of the message, from 0
+    prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+    PRIMARY KEY (message_id, block, prompt_id)
+) WITHOUT ROWID;
+CREATE INDEX chat_prompts_prompt ON chat_prompts(prompt_id);
+INSERT INTO chat_prompts (message_id, block, prompt_id) SELECT message_id, block, prompt_id FROM temp.chat_prompts_18;
+DROP TABLE temp.chat_prompts_18;`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

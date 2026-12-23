@@ -143,7 +143,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   visited last and its model preset are chosen already. "Generate now" makes the prompt and one image and stays in the chat; "Open prompt" goes there, to change things first. The text is exactly the prompt's first revision.
   The block then shows the prompts made from it (`chat_prompts`, `madeprompts`), each with its tile picture (starred, else newest), folder and state, kept up to date;
   a click on the picture shows it big, on the text opens the prompt. Deleting either side only takes the link. The instructions
-  ask for image prompts in such blocks. Sent: the chat instructions (`chat.md`,
+  ask for image prompts in such blocks. "What does a horse look like?" is answered with one (`show.md`), but not by who has "support" in the name: he is there to support, and does not get that file. Sent: the chat instructions (`chat.md`,
   with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true), the **personality** of the chat,
   a line Sloppator adds after them, also after the user's own (`ai.About`: the model, "served by
   mlx-serve" when its `owned_by` says so, and where it runs as its address tells, `mlx.Place`:
@@ -227,7 +227,7 @@ it in folders, prompts and waiting jobs; images keep the old name.
 nothing up, as an answer can take a whole day behind a long queue: the Ask field becomes one line
 (`.aislot`) with the question, how long it waits and Cancel, then "Answer ready" with × and Review.
 The answer slides up from the line over the picture by itself with its first words, as who waits for it does not want to
-click (`.peek`, `setPeek` in `ask.js`): plain text while it is written, then the diff, with Retry and "Accept and generate". A click on the line, its chevron or Esc
+click (`.peek`, `setPeek` in `ask.js`): plain text while it is written, then the diff, with Retry, "Let's discuss this" and "Accept and generate". A click on the line, its chevron or Esc
 closes it, and it stays closed for that question, also after a visit to another prompt; a page loaded anew begins with it closed.
 Review is the full page, to edit or to copy parts: the text at the left, still to be edited, and the answer
 at the right (above it in narrow windows), as a diff against the text as it is now, with a note when that changed since asking.
@@ -235,7 +235,9 @@ Its crossed-out words cannot be selected, so that a copy of a part gives only ne
 answer as the next one; "Accept and generate" ("Accept and request edit") then also does that with the bar as it is.
 The other choice is "Generate my text" ("Request my edit") in the corner (`dropai`): the editor's text goes to the queue, the answer goes.
 Leaving the full page or closing the panel rejects nothing. While neither shows, Generate leaves the answer alone. Discard, Accept (with the text before it) and Generate my text have
-Undo (`aiUndo`, in memory). In edits, Request edit before the first
+Undo (`aiUndo`, in memory). "Let's discuss this" (not in edits; `handleAIDiscuss`) leaves the
+answer where it is and opens a new, normal chat with the chat bloke, begun by a message of his that is made here, not by the model: the text as it is in the editor, with the card of its prompt,
+what was asked, the answer, and "What do you want to change then?". In edits, Request edit before the first
 instruction, with the editor empty and only the Ask field filled, asks. In a
 prompt with an empty editor (and "latest" beside Generate) Generate is off and Ask is the primary
 button. Calls
@@ -361,7 +363,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 
 - The tree of folders (`folders.js`): the chevron of a folder with others inside folds it, its name only opens it; ← and → fold too when the
   keys are the column's. What is folded is kept per browser (`mig.folded`, by id). A folded folder counts the fresh drips of all in it, an open one
-  only its own, so that the splash is on the folder to go to. Opening a folder unfolds what it is in. The two icons at the top expand or
+  only its own, so that the splash is on the folder to go to. Opening a folder unfolds what it is in, and scrolls its prompts to the first one with fresh drips. The two icons at the top expand or
   collapse all, also what the open folder is in: it is for going somewhere else. A drop on a folded one goes into it.
   The divider at its right makes the column wider (`mig.foldw`), 200 px is the least and the default (double click); the middle gives the room.
 - The divider at the left of the history sets its width: a share of the window, kept per browser
@@ -444,6 +446,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
   step for the browser's Back; so that deletes do not break it, they replace the address instead of adding one.
 - F and J are the keys with the markers: flag with one index finger, next fresh drip with the other, without looking. Keep
   them there.
+- Secrets (`secrets` in `keys.js`, for vim users) are for people to find. They only say something and never do anything, so that nobody loses work by a joke.
 - Other adding and rare actions live in ⋮ menus, not in headings. A menu is the
   `<template>` inside its button, shown in the shared `#menu` popover, so that a
   refresh of the column does not close it. A click that closes a menu does
@@ -546,6 +549,13 @@ Tested 2026-12-18 with Qwen-Image 2.1 Turbo 8-bit:
   say exactly which one, and try a few seeds. 16 s at 768x768, 92 s at 2048x1536. There is no
   mask, mlx-serve refuses one.
 
+Instructions for a small chat model (2026-12-23, Bonsai 2 27B 2-bit):
+
+- What is left out counts more than what is put in, as in prompts for turbo models. Told "answer with an image prompt" in one file and "but
+  you do not" in the next, the Support guy still painted castles; not given the first one, he stopped.
+- Several characters with one job each do better than one that is told everything.
+- An example of the answer works where a rule does not, and what is said last wins.
+
 ## Plan
 
 Data model, web shell, browsing and editing, queue and generation, AI and
@@ -564,6 +574,13 @@ collections, search, chats and a new look of the middle panel are done. Next:
 
 Maybe later: captions in collections, two pages of them at once, dragging images from the history onto a
 collection; filter and compare as modes of the history.
+
+Ask AI and the chats both have their own uses: Ask AI for careful work (one line of a long prompt, the diff, edits of images), a chat to
+find out by talking what one wants. "Let's discuss this" leads from one to the other; maybe later also from a prompt without an answer.
+
+Experts: personalities that know one thing, such as painting or manga (ink lines, screentone, speech bubbles), set on a folder and inherited
+like its model preset, so that "Let's discuss this" goes to the one of the folder. A folder with a manga model, its LoRA and the guy who
+knows its trigger words is a small studio, set up with two choices. First write one or two by hand (a file is enough) and see if they beat the chat bloke.
 
 Also later: chats with hands, done safely. The model only proposes, with markers in the text of its answer, which Sloppator shows
 as chips in the sentence; Sloppator acts, and only after a click. Markers are easier for a small model than tool calls (test that first).
