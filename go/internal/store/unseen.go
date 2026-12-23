@@ -14,7 +14,7 @@ type NewImage struct {
 	Prompt   string // its title
 }
 
-const newImageQuery = `SELECT i.id, i.uuid, p.id, p.folder_id, p.title FROM images i JOIN prompts p ON p.id = i.prompt_id `
+const newImageQuery = `SELECT i.id, i.uuid, p.id, p.folder_id, p.title FROM drips i JOIN prompts p ON p.id = i.prompt_id `
 
 func scanNewImage(r interface{ Scan(...any) error }) (n NewImage, err error) {
 	err = r.Scan(&n.ID, &n.UUID, &n.PromptID, &n.FolderID, &n.Prompt)
@@ -55,7 +55,7 @@ func (s *Store) ImagePlace(id int64) (NewImage, error) {
 
 // MarkAllSeen marks every new image as seen and returns them, for MarkNew.
 func (s *Store) MarkAllSeen() ([]int64, error) {
-	rows, err := s.DB.Query(`UPDATE images SET seen = 1 WHERE seen = 0 RETURNING id`)
+	rows, err := s.DB.Query(`UPDATE drips SET seen = 1 WHERE seen = 0 RETURNING id`)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (s *Store) MarkNew(ids []int64) error {
 	}
 	defer tx.Rollback()
 	for _, id := range ids {
-		if _, err := tx.Exec(`UPDATE images SET seen = 0 WHERE id = ? AND id NOT IN (SELECT image_id FROM flags)`, id); err != nil {
+		if _, err := tx.Exec(`UPDATE drips SET seen = 0 WHERE id = ? AND id NOT IN (SELECT drip_id FROM flags)`, id); err != nil {
 			return err
 		}
 	}

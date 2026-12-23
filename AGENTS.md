@@ -10,7 +10,8 @@ the plan; keep it true when you change something it describes.
 
 - **Never lose the user's data.** A stash (below) is never wiped. A change of
   `schema.sql` needs a step in `go/internal/store/upgrade.go`; a released step
-  is never edited.
+  is never edited. The versions began again at 1 on 2026-12-23, with a mark in the database (`appID`): one from before, without it, is refused and left as it is.
+  A column that holds one of a few words gets no CHECK if words may be added later: they are listed in `words` of `store/doctor.go`, a new one goes there.
 - **A database in use is never copied as a file**: `VACUUM INTO`, as `--backup` does.
 - **Never test on the default stash.** Use `--stash=` with a scratch folder, or
   a scratch `HOME`, its own `web.listen` port and a fake mlx-serve. Try schema
@@ -75,7 +76,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 ## Words
 
 - **Stash**: one folder with everything: `config.json`, `password`,
-  `instructions/`, `database.sqlite`, `images/`, `archive/`. Default `~/.sloppator`, another
+  `instructions/`, `database.sqlite`, `prompts/`, `archives/`. Default `~/.sloppator`, another
   with `--stash=DIR` on any command (and see Sandbox). Stashes are independent; cookies are named
   after the port and a mark from the password hash, so that logins do not replace
   each other and the name tells nothing about the stash.
@@ -91,16 +92,17 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   means "no text yet". Both go only with the prompt. `base_image_id` is the image the
   next edits start from, NULL the start image.
 - **Revision** ("rev7"; "version" is only for the program and the database): immutable text with a source (`edit`, `ai`, `describe`,
-  `restore`, `cli`, `copy`; the history says "edited", "by AI" and so on, as `edit` would pass
+  `copy`; the history says "edited", "by AI" and so on, as `edit` would pass
   for an edit of an image) and a note. Made by "Save changes", by Generate when
-  the text differs and by Accept (`restore` and `cli` are from older builds). An old one is
+  the text differs and by Accept. An old one is
   generated with the selector beside Generate, or copied with "Copy to clipboard". Typing only autosaves the draft.
 - **Image**: belongs to one prompt and the revision it was made from. Named by a
-  UUIDv7: `images/YYYYMMDD/<uuid>.png` and `.thumb.jpg`. Nothing is written into
+  UUIDv7: `prompts/<prompt id>/<uuid>.png` and `.thumb.jpg`; the folder goes with the prompt, and no id is given twice. Nothing is written into
   the PNG; the uuid is the link back. One star per prompt picks its tile.
 - **Drip**: slang of our own for anything a model made, an image now, a video later. A **fresh drip** is one nobody has
   looked at yet, a **flagged drip** one with a flag (below). For talk, slogans, and the tooltip and notices of the slop pit;
-  buttons, menus, Settings and the code say "image", as they must be clear at once.
+  buttons, menus, Settings and the Go code say "image", as they must be clear at once. In the database it is the plain name of what is made,
+  of any `media`: the table `drips`, with `drip_id` in what points to it.
 - **Slop drip**: the shape of the slop in the corner of a drip, its own for each (`slopdrip.go`): green at the top left of a fresh one,
   dark at the top right of a flagged one, an outline there while one is pointed at.
 - **Splash**: thrown slop, one shape for all (`splash` in `icons.html`): with the number of fresh drips at the top left of a prompt's tile
@@ -127,7 +129,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   something by accident. An item of a folder like a collection (`store/archive.go`,
   `webui/archive.go`), but it owns copies: an upload (cleaned and shrunk like an edit's
   start) or "Copy to archive…" (beside the picture, and for the images selected in the
-  history) makes a new file under a new uuid, in `archive/<archive id>/`, so that one
+  history) makes a new file under a new uuid, in `archives/<archive id>/`, so that one
   archive can be taken from the stash without Sloppator. A file never moves: another
   archive gets a copy of its own. Deleting a prompt keeps them; deleting an item asks (it is
   the safety copy) and has Undo, joined as image deletes are (later for videos too), deleting the archive or its folder asks and takes the files.
@@ -587,7 +589,9 @@ collections, search, chats and a new look of the middle panel are done. Next:
    draft in the database instead of the browser.
 2. Edits: more reference images ("the hat from image 2"), making a finished edit
    bigger.
-3. Video, also as items of archives.
+3. Sound (effects first), then video, also as items of archives. The database has the place for it, unused so far: `media` ("image", "video", "audio")
+   on prompts, images, archive items and questions, a model preset of a folder for each (`folder_presets`), a second text for lyrics, and what a revision
+   refers to (`revision_refs`): only items of archives, by uuid. The text says it as the model reads it (`<Picture 1>`), never with an id.
 4. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
    image, several times; what makes them stop and think gets fixed.
 

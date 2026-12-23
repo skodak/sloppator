@@ -105,7 +105,7 @@ func TestEditAnImage(t *testing.T) {
 	}
 	ims, _ := st.Images(p.ID)
 	res := ims[0]
-	if res.Origin != "edit" || res.SourceImageID.Int64 != start.ID || !strings.Contains(string(res.Request), `"image":{"image_id":`+itoa(start.ID)+`}`) || !strings.Contains(string(res.Request), `"mode":"edit"`) {
+	if res.Origin != "edit" || res.SourceImageID.Int64 != start.ID || !strings.Contains(string(res.Request), `"image":{"drip_id":`+itoa(start.ID)+`}`) || !strings.Contains(string(res.Request), `"mode":"edit"`) {
 		t.Errorf("%+v %s", res, res.Request)
 	}
 	body = must(t, c.get("/"+q), 200, "Edit this one next", "Edit this image in a new prompt", `class="del"`)

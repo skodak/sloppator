@@ -49,7 +49,7 @@ func TestArchive(t *testing.T) {
 
 	// An upload and a copy: files of their own, without metadata.
 	up, err := st.AddArchiveFile(a.ID, testPNG(t, 30, 20), "holiday.png", 0)
-	if err != nil || up.Size() != "30x20" || up.Name != "holiday.png" || up.SourceImageID.Valid || !strings.HasPrefix(up.File, "archive/") {
+	if err != nil || up.Size() != "30x20" || up.Name != "holiday.png" || up.SourceImageID.Valid || !strings.HasPrefix(up.File, "archives/") {
 		t.Fatalf("%+v %v", up, err)
 	}
 	img := addTestImage(t, st, p, v)
@@ -137,10 +137,10 @@ func TestDeleteArchive(t *testing.T) {
 	if err := st.DeleteArchive(a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if want := fmt.Sprintf("archive/%d/%s.png", a.ID, up.UUID); up.File != want {
+	if want := fmt.Sprintf("archives/%d/%s.png", a.ID, up.UUID); up.File != want {
 		t.Errorf("file %s, want %s", up.File, want)
 	}
-	if exists(st, up.File) || exists(st, fmt.Sprintf("archive/%d", a.ID)) {
+	if exists(st, up.File) || exists(st, fmt.Sprintf("archives/%d", a.ID)) {
 		t.Error("file or its folder left")
 	}
 	if _, err := st.ArchiveFile(up.ID); err != ErrNotFound {

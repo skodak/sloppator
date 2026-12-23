@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,7 +56,13 @@ type Image struct {
 }
 
 // ThumbFile is the thumbnail path for an image file path.
-func ThumbFile(file string) string { return strings.TrimSuffix(file, ".png") + ".thumb.jpg" }
+func ThumbFile(file string) string {
+	return strings.TrimSuffix(file, filepath.Ext(file)) + ".thumb.jpg"
+}
+
+// promptDir is the folder with all that was made of a prompt. It stays when the prompt
+// moves, and goes only with it.
+func promptDir(promptID int64) string { return "prompts/" + strconv.FormatInt(promptID, 10) + "/" }
 
 // AddImage records img and writes the PNG plus its thumbnail, in one
 // transaction: a failed write leaves no row, a failed commit no files. It
@@ -99,7 +106,7 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 		img.Origin = "generate"
 	}
 	img.UUID = id.String()
-	img.File = filepath.ToSlash(filepath.Join("images", img.CreatedAt.Format("20060102"), img.UUID+".png"))
+	img.File = promptDir(img.PromptID) + img.UUID + ".png"
 
 	loras := img.LoRAs
 	if loras == nil {
@@ -114,11 +121,11 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	}
 
 	// The source may have been deleted while this one was made from it.
-	res, err := tx.Exec(`INSERT INTO images
-		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_image_id, created_at, file,
+	res, err := tx.Exec(`INSERT INTO drips
+		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 		 preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
 		 loras, request, duration_ms, favorite, seen)
-		VALUES (?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.PresetName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
@@ -130,7 +137,7 @@ func (s *Store) addImage(tx querier, img *Image, pngData []byte) (undo func(), e
 	if img.ID, err = res.LastInsertId(); err != nil {
 		return nil, err
 	}
-	if err := indexSearch(tx, "image", img.ID, img.Prompt); err != nil {
+	if err := indexSearch(tx, "drip", img.ID, img.Prompt); err != nil {
 		return nil, err
 	}
 
@@ -187,7 +194,7 @@ func (s *Store) Timings(model string, steps int, guidance *float64, redrawn bool
 	if redrawn {
 		origin = "redraw"
 	}
-	rows, err := s.DB.Query(`SELECT size, duration_ms FROM images
+	rows, err := s.DB.Query(`SELECT size, duration_ms FROM drips
 		WHERE model = ? AND steps = ? AND guidance_scale IS ? AND origin = ? AND duration_ms > 0
 		ORDER BY id DESC LIMIT 200`, model, steps, guidance, origin)
 	if err != nil {

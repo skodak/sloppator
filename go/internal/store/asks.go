@@ -43,8 +43,8 @@ func (s *Store) AddAsk(a Ask) (int64, error) {
 		kind = "edit"
 	}
 	// The image may have been deleted while the question waited.
-	res, err := s.DB.Exec(`INSERT INTO asks (prompt_id, kind, task, request, base_text, answer, error, image_id, model, outcome, asked_at, answered_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?, ?, ?, ?)`,
+	res, err := s.DB.Exec(`INSERT INTO asks (prompt_id, kind, task, request, base_text, answer, error, drip_id, model, outcome, asked_at, answered_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?)`,
 		a.PromptID, kind, a.Task, a.Request, a.BaseText, a.Answer, a.Error, a.ImageID, a.Model, a.Outcome, a.Asked, now())
 	if err != nil {
 		return 0, err
@@ -97,7 +97,7 @@ const sameAsk = `(kind, request) = (SELECT kind, request FROM asks WHERE id = ?)
 // AskUses returns the times the question of ask id was asked, the latest first.
 func (s *Store) AskUses(id int64, limit int) ([]Ask, error) {
 	rows, err := s.DB.Query(`SELECT a.id, a.prompt_id, a.kind = 'edit', a.task, a.request, a.base_text, a.answer, a.error,
-		ifnull(a.image_id, 0), a.model, a.outcome, a.asked_at, a.answered_at, ifnull(p.folder_id, 0), ifnull(p.title, ''), ifnull(v.number, 0)
+		ifnull(a.drip_id, 0), a.model, a.outcome, a.asked_at, a.answered_at, ifnull(p.folder_id, 0), ifnull(p.title, ''), ifnull(v.number, 0)
 		FROM asks a LEFT JOIN prompts p ON p.id = a.prompt_id LEFT JOIN prompt_revisions v ON v.id = a.revision_id
 		WHERE (a.kind, a.request) = (SELECT kind, request FROM asks WHERE id = ?) ORDER BY a.id DESC LIMIT ?`, id, limit)
 	if err != nil {

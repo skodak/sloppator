@@ -43,7 +43,7 @@ type ImageRequest struct {
 
 // StoredJSON is the request as recorded with an image: exactly the body
 // sent, minus the transport-only fields, and with an image-to-image source
-// replaced by a reference to it, {"image_id": sourceImageID}, instead of
+// replaced by a reference to it, {"drip_id": sourceImageID}, instead of
 // megabytes of base64.
 func (r ImageRequest) StoredJSON(sourceImageID int64) ([]byte, error) {
 	r.Stream, r.Preview, r.PreviewMaxSide = false, false, 0
@@ -57,7 +57,7 @@ func (r ImageRequest) StoredJSON(sourceImageID int64) ([]byte, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, err
 	}
-	m["image"] = map[string]int64{"image_id": sourceImageID}
+	m["image"] = map[string]int64{"drip_id": sourceImageID}
 	return json.Marshal(m)
 }
 
@@ -71,7 +71,7 @@ func ParseStored(stored []byte) (req ImageRequest, sourceImageID int64, err erro
 	}
 	if raw, ok := m["image"]; ok {
 		var ref struct {
-			ImageID int64 `json:"image_id"`
+			ImageID int64 `json:"drip_id"`
 		}
 		if err := json.Unmarshal(raw, &ref); err != nil || ref.ImageID == 0 {
 			return req, 0, fmt.Errorf("stored request has an image that is not a reference: %.40s", raw)

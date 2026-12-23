@@ -38,7 +38,7 @@ func TestArchivePages(t *testing.T) {
 	if len(files) != 2 || files[0].Size() != "2048x682" || files[0].Name != "pan.png" {
 		t.Fatalf("files %+v", files)
 	}
-	if !strings.HasPrefix(files[0].File, "archive/"+a+"/") {
+	if !strings.HasPrefix(files[0].File, "archives/"+a+"/") {
 		t.Errorf("file %s", files[0].File)
 	}
 

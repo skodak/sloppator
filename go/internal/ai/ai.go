@@ -52,7 +52,7 @@ type Spec struct {
 	// Edit: the text is an instruction to change an image, and ImageID is that image,
 	// to look at if the model can.
 	Edit    bool   `json:"edit,omitempty"`
-	ImageID int64  `json:"image_id,omitempty"`
+	ImageID int64  `json:"drip_id,omitempty"`
 	Upload  string `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the revision note.
 	UploadName string `json:"upload_name,omitempty"`

@@ -300,14 +300,15 @@ func withStore(fn func(*config.Config, *store.Store) error) error {
 			return err
 		}
 	}
-	// Not worth failing: the same sizes are used either way.
-	if n, err := cfg.KeepSizes(); err == nil {
-		cfg = n
-	}
 	st, err := store.Open(dir)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	// Only now, as nothing is written to a stash that is refused.
+	// Not worth failing: the same sizes are used either way.
+	if n, err := cfg.KeepSizes(); err == nil {
+		cfg = n
+	}
 	return fn(cfg, st)
 }

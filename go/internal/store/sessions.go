@@ -68,8 +68,8 @@ type Stamp struct {
 func (s *Store) Stamp() (Stamp, error) {
 	var st Stamp
 	err := s.DB.QueryRow(`SELECT
-		(SELECT count(*) FROM images), (SELECT ifnull(max(id), 0) FROM images),
-		(SELECT ifnull(sum(id * favorite), 0) FROM images), (SELECT count(*) FROM images WHERE seen = 0),
+		(SELECT count(*) FROM drips), (SELECT ifnull(max(id), 0) FROM drips),
+		(SELECT ifnull(sum(id * favorite), 0) FROM drips), (SELECT count(*) FROM drips WHERE seen = 0),
 		(SELECT ifnull(max(id), 0) FROM prompt_revisions),
 		(SELECT count(*) FROM prompts), (SELECT count(*) FROM folders),
 		(SELECT ifnull(max(updated_at), '') FROM prompts), (SELECT ifnull(max(updated_at), '') FROM folders),

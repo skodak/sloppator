@@ -36,11 +36,11 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	}
 	// The files first: an image saved meanwhile is then in both lists or only
 	// in the database, where its file is looked for again.
-	files, err := imageFiles(dir, "images")
+	files, err := imageFiles(dir, "prompts")
 	if err != nil {
 		return nil, err
 	}
-	archived, err := imageFiles(dir, "archive")
+	archived, err := imageFiles(dir, "archives")
 	if err != nil {
 		return nil, err
 	}
@@ -58,12 +58,12 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	for _, d := range damage {
 		r.add("database: %s", d)
 	}
-	var version int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+	var version, mark int
+	if err := db.QueryRow(`SELECT user_version, application_id FROM pragma_user_version, pragma_application_id`).Scan(&version, &mark); err != nil {
 		return nil, err
 	}
-	if version > 0 && version < firstVersion {
-		r.add("database: version %d is too old for this sloppator, which upgrades from %d; the rest was not checked", version, firstVersion)
+	if version > 0 && mark != appID {
+		r.add("database: %v; the rest was not checked", errOldBuild)
 		return r, nil
 	}
 	if version != SchemaVersion {
@@ -73,7 +73,7 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	if err := r.rows(db, hasPreset); err != nil {
 		return nil, err
 	}
-	if err := r.images(db, dir, files, "images", "prompt"); err != nil {
+	if err := r.images(db, dir, files, "drips", "prompt"); err != nil {
 		return nil, err
 	}
 	return r, r.images(db, dir, archived, "archive_files", "archive")
@@ -89,10 +89,30 @@ func (s *Store) Check() error {
 	return err
 }
 
+// words are the columns that hold one of a few words, with the words known. They have no CHECK
+// in schema.sql, as a new word would then mean to rebuild the table: it only gets added here.
+var words = []struct{ table, column, known string }{
+	{"prompts", "kind", "generate edit"},
+	{"asks", "kind", "generate edit"},
+	{"asks", "task", "write improve describe"},
+	{"asks", "outcome", strings.Join([]string{AskWaiting, AskAccepted, AskDiscarded, AskRetried, AskOwn, AskFailed}, " ")},
+	{"prompt_revisions", "source", "edit ai describe copy"},
+	{"drips", "origin", "generate regenerate redraw edit start"},
+	{"search", "kind", "revision note drip title folder collection archive archivefile chat chattitle"},
+	{"folder_presets", "media", mediaWords},
+	{"prompts", "media", mediaWords},
+	{"revision_refs", "media", mediaWords},
+	{"drips", "media", mediaWords},
+	{"archive_files", "media", mediaWords},
+	{"asks", "media", mediaWords},
+}
+
+const mediaWords = "image video audio"
+
 // rows checks what the rows of the database say about each other.
 func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM folders), (SELECT count(*) FROM prompts),
-		(SELECT count(*) FROM prompt_revisions), (SELECT count(*) FROM images),
+		(SELECT count(*) FROM prompt_revisions), (SELECT count(*) FROM drips),
 		(SELECT count(*) FROM jobs WHERE state = 'queued')`).
 		Scan(&r.Folders, &r.Prompts, &r.Revisions, &r.Images, &r.Waiting); err != nil {
 		return err
@@ -103,11 +123,11 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			UNION SELECT f.id FROM folders f JOIN seen ON f.parent_id = seen.id)
 			SELECT '#' || id || ' ' || name FROM folders WHERE id NOT IN seen`},
 		{"waiting job %s: the image it starts from is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
-			AND json_extract(params, '$.source_image_id') NOT IN (SELECT id FROM images)`},
+			AND json_extract(params, '$.source_drip_id') NOT IN (SELECT id FROM drips)`},
 		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
 			WHERE CASE kind WHEN 'revision' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
 				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
-				WHEN 'image' THEN ref_id NOT IN (SELECT id FROM images)
+				WHEN 'drip' THEN ref_id NOT IN (SELECT id FROM drips)
 				WHEN 'title' THEN ref_id NOT IN (SELECT id FROM prompts)
 				WHEN 'folder' THEN ref_id NOT IN (SELECT id FROM folders)
 				WHEN 'collection' THEN ref_id NOT IN (SELECT id FROM collections)
@@ -139,7 +159,18 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 		}
 	}
 
-	rows, err := db.Query(`SELECT 'folder ' || name, preset_name FROM folders WHERE preset_name <> ''
+	for _, w := range words {
+		found, err := stringList(db, `SELECT count(*) || ' × "' || ifnull(`+w.column+`, '') || '"' FROM `+w.table+`
+			WHERE instr(' `+w.known+` ', ' ' || `+w.column+` || ' ') = 0 GROUP BY `+w.column)
+		if err != nil {
+			return err
+		}
+		for _, f := range found {
+			r.add("database: unknown word in %s.%s: %s; a bug of sloppator, please report it", w.table, w.column, f)
+		}
+	}
+
+	rows, err := db.Query(`SELECT 'folder ' || f.name, p.preset_name FROM folder_presets p JOIN folders f ON f.id = p.folder_id
 		UNION ALL SELECT 'prompt #' || id, preset_name FROM prompts WHERE preset_name <> ''
 		UNION ALL SELECT 'waiting job #' || id, json_extract(params, '$.preset_name') FROM jobs
 			WHERE state = 'queued' AND json_extract(params, '$.preset_name') <> ''`)
@@ -159,7 +190,7 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 	return rows.Err()
 }
 
-// imageFiles lists the files under top (images/ or archive/), as the rows name them.
+// imageFiles lists the files under top (prompts/ or archives/), as the rows name them.
 func imageFiles(dir, top string) (map[string]time.Time, error) {
 	files := map[string]time.Time{}
 	err := filepath.WalkDir(filepath.Join(dir, top), func(p string, d fs.DirEntry, err error) error {

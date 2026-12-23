@@ -26,7 +26,9 @@ func ValidName(s string) bool {
 		!strings.Contains(s, "/") && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
-const folderCols = `id, parent_id, position, name, preset_name`
+// folderCols has the model preset for images; those for the rest are not used yet.
+const folderCols = `id, parent_id, position, name,
+	(SELECT preset_name FROM folder_presets WHERE folder_id = folders.id AND media = 'image')`
 
 func scanFolder(r interface{ Scan(...any) error }) (Folder, error) {
 	var f Folder
@@ -167,8 +169,16 @@ func (s *Store) UpdateFolder(id int64, name, presetName string) error {
 	if err := nameFree(tx, f.ParentID, name, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE folders SET name = ?, preset_name = ?, updated_at = ? WHERE id = ?`,
-		name, nullString(presetName), now(), id); err != nil {
+	if _, err := tx.Exec(`UPDATE folders SET name = ?, updated_at = ? WHERE id = ?`, name, now(), id); err != nil {
+		return err
+	}
+	if presetName == "" {
+		_, err = tx.Exec(`DELETE FROM folder_presets WHERE folder_id = ? AND media = 'image'`, id)
+	} else {
+		_, err = tx.Exec(`INSERT INTO folder_presets (folder_id, media, preset_name) VALUES (?, 'image', ?)
+			ON CONFLICT DO UPDATE SET preset_name = excluded.preset_name`, id, presetName)
+	}
+	if err != nil {
 		return err
 	}
 	if err := reindexSearch(tx, "folder", id, name); err != nil {
@@ -236,12 +246,12 @@ func (s *Store) FolderContents(id int64) (Contents, error) {
 	err := s.DB.QueryRow(subtreeCTE+` SELECT
 		(SELECT count(*) - 1 FROM sub),
 		(SELECT count(*) FROM prompts WHERE folder_id IN sub),
-		(SELECT count(*) FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)),
+		(SELECT count(*) FROM drips WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)),
 		(SELECT count(*) FROM collections WHERE folder_id IN sub),
 		(SELECT count(*) FROM archives WHERE folder_id IN sub),
 		(SELECT count(*) FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)),
-		(SELECT count(DISTINCT ci.image_id) FROM collection_images ci
-			JOIN images i ON i.id = ci.image_id JOIN prompts p ON p.id = i.prompt_id
+		(SELECT count(DISTINCT ci.drip_id) FROM collection_drips ci
+			JOIN drips i ON i.id = ci.drip_id JOIN prompts p ON p.id = i.prompt_id
 			JOIN collections c ON c.id = ci.collection_id
 			WHERE p.folder_id IN sub AND c.folder_id NOT IN sub)`,
 		id).Scan(&c.Folders, &c.Prompts, &c.Images, &c.Collections, &c.Archives, &c.ArchiveFiles, &c.Placed)
@@ -253,12 +263,14 @@ func (s *Store) DeleteFolder(id int64) error {
 	if _, err := s.Folder(id); err != nil {
 		return err
 	}
-	return s.deleteWithImages(subtreeCTE+` SELECT file FROM images
+	return s.deleteWithImages(subtreeCTE+` SELECT file FROM drips
 		WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)
-		UNION ALL SELECT file FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)`, id, func(tx querier) error {
+		UNION ALL SELECT file FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)
+		UNION ALL SELECT 'prompts/' || id || '/' FROM prompts WHERE folder_id IN sub
+		UNION ALL SELECT 'archives/' || id || '/' FROM archives WHERE folder_id IN sub`, id, func(tx querier) error {
 		for _, q := range []string{
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'image' AND ref_id IN
-				(SELECT id FROM images WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
+			subtreeCTE + ` DELETE FROM search WHERE kind = 'drip' AND ref_id IN
+				(SELECT id FROM drips WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
 			subtreeCTE + ` DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN
 				(SELECT id FROM prompt_revisions WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
 			subtreeCTE + ` DELETE FROM search WHERE kind = 'title' AND ref_id IN
@@ -281,7 +293,8 @@ func (s *Store) DeleteFolder(id int64) error {
 }
 
 // deleteWithImages lists image files with listQ, runs del in a transaction,
-// and removes the files once the rows are gone.
+// and removes the files once the rows are gone. A name that ends with / is a folder, removed
+// if nothing is left in it.
 func (s *Store) deleteWithImages(listQ string, arg any, del func(querier) error) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -298,13 +311,18 @@ func (s *Store) deleteWithImages(listQ string, arg any, del func(querier) error)
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	var folders []string
 	for _, f := range files {
 		abs := filepath.Join(s.Dir, filepath.FromSlash(f))
+		if strings.HasSuffix(f, "/") {
+			folders = append(folders, abs)
+			continue
+		}
 		os.Remove(abs)
 		os.Remove(ThumbFile(abs))
-		if strings.HasPrefix(f, "archive/") {
-			os.Remove(filepath.Dir(abs)) // the archive's folder, once empty
-		}
+	}
+	for _, f := range folders {
+		os.Remove(f)
 	}
 	return nil
 }
@@ -317,7 +335,7 @@ type FolderCounts struct {
 
 // AllFolderCounts returns the direct counts of every folder that has any.
 func (s *Store) AllFolderCounts() (map[int64]FolderCounts, error) {
-	rows, err := s.DB.Query(`SELECT p.folder_id, count(*) FROM images i JOIN prompts p ON p.id = i.prompt_id
+	rows, err := s.DB.Query(`SELECT p.folder_id, count(*) FROM drips i JOIN prompts p ON p.id = i.prompt_id
 		WHERE i.seen = 0 GROUP BY p.folder_id`)
 	if err != nil {
 		return nil, err

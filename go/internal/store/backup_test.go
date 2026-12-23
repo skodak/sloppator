@@ -62,7 +62,7 @@ func TestBackup(t *testing.T) {
 	if _, err := st.CreateFolder(0, "Comic"); err != nil {
 		t.Fatal(err)
 	}
-	disk := t.TempDir() // the images of a day on another disk
+	disk := t.TempDir() // the images of a prompt on another disk
 	for path, text := range map[string]string{
 		filepath.Join(dir, "password"): "hash", filepath.Join(dir, "config.json"): "{}", filepath.Join(disk, "a.png"): "picture",
 	} {
@@ -70,7 +70,10 @@ func TestBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(disk, filepath.Join(dir, "images", "20261220")); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "prompts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(disk, filepath.Join(dir, "prompts", "12")); err != nil {
 		t.Fatal(err)
 	}
 	ctx, outDir := context.Background(), t.TempDir()
@@ -83,7 +86,7 @@ func TestBackup(t *testing.T) {
 		t.Errorf("others may read it: %v", info.Mode())
 	}
 	got := filepath.Join(unpack(t, file), "my stash")
-	for path, want := range map[string]string{"password": "hash", "config.json": "{}", "images/20261220/a.png": "picture"} {
+	for path, want := range map[string]string{"password": "hash", "config.json": "{}", "prompts/12/a.png": "picture"} {
 		if b, err := os.ReadFile(filepath.Join(got, path)); string(b) != want {
 			t.Errorf("%s: %q, %v", path, b, err)
 		}
@@ -112,7 +115,7 @@ func TestBackup(t *testing.T) {
 	if err := os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Backup(ctx, dir, filepath.Join(link, "images", "b.tgz")); err == nil || !strings.Contains(err.Error(), "inside") {
+	if _, err := Backup(ctx, dir, filepath.Join(link, "prompts", "b.tgz")); err == nil || !strings.Contains(err.Error(), "inside") {
 		t.Errorf("into the stash: %v", err)
 	}
 	none := filepath.Join(outDir, "none")
@@ -127,7 +130,7 @@ func TestBackup(t *testing.T) {
 	if _, err := Backup(stopped, dir, filepath.Join(outDir, "c.tgz")); !errors.Is(err, context.Canceled) {
 		t.Errorf("stopped: %v", err)
 	}
-	if err := os.Symlink(dir, filepath.Join(dir, "images", "loop")); err != nil {
+	if err := os.Symlink(dir, filepath.Join(dir, "prompts", "loop")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Backup(ctx, dir, filepath.Join(outDir, "c.tgz")); err == nil || !strings.Contains(err.Error(), "leads back") {

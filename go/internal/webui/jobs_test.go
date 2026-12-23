@@ -185,7 +185,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("redraw %+v", up.Size)
 	}
 	imgs, _ = st.Images(p.ID)
-	if imgs[0].Origin != "redraw" || imgs[0].SourceImageID.Int64 != src.ID || !strings.Contains(string(imgs[0].Request), `"image":{"image_id":`+itoa(src.ID)+`}`) {
+	if imgs[0].Origin != "redraw" || imgs[0].SourceImageID.Int64 != src.ID || !strings.Contains(string(imgs[0].Request), `"image":{"drip_id":`+itoa(src.ID)+`}`) {
 		t.Errorf("redrawn image %+v %s", imgs[0].Origin, imgs[0].Request)
 	}
 	// With another model: its settings, the same revision and start image.
@@ -542,14 +542,14 @@ func TestDeleteWhileRunning(t *testing.T) {
 					t.Errorf("%s late=%v: not stopped", what, late)
 				}
 				if strings.HasPrefix(url, "/revisions/") {
-					if next, _, err := st.SaveText(p.ID, "a dog", "edit", ""); err != nil || next.ID != v.ID {
-						t.Errorf("%s: next revision has id %d, not %d again: %v", what, next.ID, v.ID, err)
+					if next, _, err := st.SaveText(p.ID, "a dog", "edit", ""); err != nil || next.ID == v.ID {
+						t.Errorf("%s: next revision has id %d, that of the deleted %d: %v", what, next.ID, v.ID, err)
 					}
 				}
 			}
 			drain(s)
 			var images int
-			st.DB.QueryRow(`SELECT count(*) FROM images`).Scan(&images)
+			st.DB.QueryRow(`SELECT count(*) FROM drips`).Scan(&images)
 			if js, _ := st.RecentJobs(9); !ran || images != 0 || len(js) != 0 || s.runner.current() != nil {
 				t.Errorf("%s late=%v: ran %v, %d images, jobs %+v", what, late, ran, images, js)
 			}

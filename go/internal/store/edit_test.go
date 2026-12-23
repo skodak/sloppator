@@ -272,7 +272,7 @@ func TestImageDeleteUndo(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "one")
 	a := addTestImage(t, st, p, v)
 	b := addTestImage(t, st, p, v)
-	st.DB.Exec(`UPDATE images SET source_image_id = ? WHERE id = ?`, a.ID, b.ID)
+	st.DB.Exec(`UPDATE drips SET source_drip_id = ? WHERE id = ?`, a.ID, b.ID)
 	st.SetFavorite(a.ID, true)
 
 	list, _ := st.Prompts(f.ID)

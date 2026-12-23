@@ -122,11 +122,15 @@ func TestInheritedPreset(t *testing.T) {
 	if err != nil || got != "" {
 		t.Fatalf("none set: %q %v", got, err)
 	}
-	st.DB.Exec(`UPDATE folders SET preset_name = 'top' WHERE name = 'a'`)
+	st.DB.Exec(`INSERT INTO folder_presets SELECT id, 'image', 'top' FROM folders WHERE name = 'a'`)
 	if got, _ = st.InheritedPreset(p.ID); got != "top" {
 		t.Fatalf("from grandparent: %q", got)
 	}
-	st.DB.Exec(`UPDATE folders SET preset_name = 'mid' WHERE name = 'b'`)
+	st.DB.Exec(`INSERT INTO folder_presets SELECT id, 'video', 'film' FROM folders WHERE name = 'b'`)
+	if got, _ = st.InheritedPreset(p.ID); got != "top" {
+		t.Fatalf("the preset for videos is not for images: %q", got)
+	}
+	st.DB.Exec(`INSERT INTO folder_presets SELECT id, 'image', 'mid' FROM folders WHERE name = 'b'`)
 	if got, _ = st.InheritedPreset(p.ID); got != "mid" {
 		t.Fatalf("nearest wins: %q", got)
 	}
@@ -169,7 +173,7 @@ func TestAddImage(t *testing.T) {
 	if !uuidV7.MatchString(img.UUID) {
 		t.Fatalf("uuid %q is not a v7", img.UUID)
 	}
-	if !regexp.MustCompile(`^images/\d{8}/` + img.UUID + `\.png$`).MatchString(img.File) {
+	if !regexp.MustCompile(`^prompts/` + itoa(p.ID) + `/` + img.UUID + `\.png$`).MatchString(img.File) {
 		t.Fatalf("file %q", img.File)
 	}
 	abs := filepath.Join(st.Dir, filepath.FromSlash(img.File))
@@ -186,7 +190,7 @@ func TestAddImage(t *testing.T) {
 		t.Fatalf("thumb %dx%d %v", cfg.Width, cfg.Height, err)
 	}
 	var req, loras, origin string
-	if err := st.DB.QueryRow(`SELECT request, loras, origin FROM images WHERE uuid = ?`, img.UUID).
+	if err := st.DB.QueryRow(`SELECT request, loras, origin FROM drips WHERE uuid = ?`, img.UUID).
 		Scan(&req, &loras, &origin); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +219,7 @@ func TestSearchIndex(t *testing.T) {
 	f, _ = st.CreateFolder(0, "x")
 	p, v, _ := newPrompt(st, f.ID, "Žena v pláštěnce u majáku")
 	st.AddImage(&Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "rendered lighthouse keeper", Request: []byte(`{}`)}, testPNG(t, 8, 8))
-	for q, want := range map[string]string{"zena": "revision", "lighthouse": "image"} {
+	for q, want := range map[string]string{"zena": "revision", "lighthouse": "drip"} {
 		var kind string
 		var ref sql.NullInt64
 		if err := st.DB.QueryRow(`SELECT kind, ref_id FROM search WHERE search MATCH ?`, q).Scan(&kind, &ref); err != nil || kind != want {
@@ -232,4 +236,39 @@ func newPrompt(st *Store, folderID int64, text string) (Prompt, Revision, error)
 	}
 	v, err := st.AddRevision(p.ID, text, "edit", "")
 	return p, v, err
+}
+
+// All of a prompt is in one folder, which goes with it, and its number is never given again.
+func TestPromptFolder(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	add := func() (Prompt, string) {
+		p, v, _ := newPrompt(st, f.ID, "t")
+		for range 2 {
+			if err := st.AddImage(&Image{PromptID: p.ID, RevisionID: v.ID, Size: "8x8", Request: []byte("{}")}, testPNG(t, 8, 8)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir := filepath.Join(st.Dir, "prompts", itoa(p.ID))
+		if e, _ := os.ReadDir(dir); len(e) != 4 {
+			t.Fatalf("%d files in %s", len(e), dir)
+		}
+		return p, dir
+	}
+	p, dir := add()
+	if err := st.DeletePrompt(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	q, dir2 := add()
+	if q.ID == p.ID {
+		t.Error("the number of a deleted prompt came again")
+	}
+	if err := st.DeleteFolder(f.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{dir, dir2} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Errorf("%s is still there: %v", d, err)
+		}
+	}
 }

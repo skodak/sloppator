@@ -17,18 +17,18 @@ func (s *Store) ToggleFlag(imageID int64) (flagged bool, err error) {
 		return false, err
 	}
 	defer tx.Rollback()
-	if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, imageID)); err != nil {
+	if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, imageID)); err != nil {
 		return false, err
 	}
-	res, err := tx.Exec(`DELETE FROM flags WHERE image_id = ?`, imageID)
+	res, err := tx.Exec(`DELETE FROM flags WHERE drip_id = ?`, imageID)
 	if err != nil {
 		return false, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := tx.Exec(`INSERT INTO flags (image_id, position) SELECT ?, ifnull(max(position), 0) + 1 FROM flags`, imageID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO flags (drip_id, position) SELECT ?, ifnull(max(position), 0) + 1 FROM flags`, imageID); err != nil {
 			return false, err
 		}
-		if _, err := tx.Exec(`UPDATE images SET seen = 1 WHERE id = ?`, imageID); err != nil {
+		if _, err := tx.Exec(`UPDATE drips SET seen = 1 WHERE id = ?`, imageID); err != nil {
 			return false, err
 		}
 		flagged = true
@@ -45,13 +45,13 @@ func (s *Store) SetFlags(ids []int64, on bool) error {
 	defer tx.Rollback()
 	for _, id := range ids {
 		if on {
-			_, err = tx.Exec(`INSERT OR IGNORE INTO flags (image_id, position)
-				SELECT id, (SELECT ifnull(max(position), 0) + 1 FROM flags) FROM images WHERE id = ?`, id)
+			_, err = tx.Exec(`INSERT OR IGNORE INTO flags (drip_id, position)
+				SELECT id, (SELECT ifnull(max(position), 0) + 1 FROM flags) FROM drips WHERE id = ?`, id)
 			if err == nil {
-				_, err = tx.Exec(`UPDATE images SET seen = 1 WHERE id = ?`, id)
+				_, err = tx.Exec(`UPDATE drips SET seen = 1 WHERE id = ?`, id)
 			}
 		} else {
-			_, err = tx.Exec(`DELETE FROM flags WHERE image_id = ?`, id)
+			_, err = tx.Exec(`DELETE FROM flags WHERE drip_id = ?`, id)
 		}
 		if err != nil {
 			return err
@@ -62,7 +62,7 @@ func (s *Store) SetFlags(ids []int64, on bool) error {
 
 // FlaggedIn lists the flagged images of a prompt.
 func (s *Store) FlaggedIn(promptID int64) (map[int64]bool, error) {
-	ids, err := idList(s.DB, `SELECT f.image_id FROM flags f JOIN images i ON i.id = f.image_id WHERE i.prompt_id = ?`, promptID)
+	ids, err := idList(s.DB, `SELECT f.drip_id FROM flags f JOIN drips i ON i.id = f.drip_id WHERE i.prompt_id = ?`, promptID)
 	out := map[int64]bool{}
 	for _, id := range ids {
 		out[id] = true
@@ -72,8 +72,8 @@ func (s *Store) FlaggedIn(promptID int64) (map[int64]bool, error) {
 
 // Flagged lists the flagged images in their order.
 func (s *Store) Flagged() ([]Image, error) {
-	return s.images(`SELECT ` + imageCols + ` FROM images WHERE id IN (SELECT image_id FROM flags)
-		ORDER BY (SELECT position FROM flags WHERE image_id = images.id), id`)
+	return s.images(`SELECT ` + imageCols + ` FROM drips WHERE id IN (SELECT drip_id FROM flags)
+		ORDER BY (SELECT position FROM flags WHERE drip_id = drips.id), id`)
 }
 
 func (s *Store) FlaggedCount() (n int, err error) {
@@ -88,7 +88,7 @@ func (s *Store) MoveFlag(imageID int64, index int) error {
 		return err
 	}
 	defer tx.Rollback()
-	ids, err := idList(tx, `SELECT image_id FROM flags ORDER BY position, image_id`)
+	ids, err := idList(tx, `SELECT drip_id FROM flags ORDER BY position, drip_id`)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (s *Store) MoveFlag(imageID int64, index int) error {
 // setFlags numbers the flags in this order.
 func setFlags(tx querier, order []int64) error {
 	for i, id := range order {
-		if _, err := tx.Exec(`UPDATE flags SET position = ? WHERE image_id = ?`, i+1, id); err != nil {
+		if _, err := tx.Exec(`UPDATE flags SET position = ? WHERE drip_id = ?`, i+1, id); err != nil {
 			return err
 		}
 	}
@@ -126,7 +126,7 @@ func (s *Store) ClearFlags() ([]int64, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	ids, err := idList(tx, `SELECT image_id FROM flags ORDER BY position, image_id`)
+	ids, err := idList(tx, `SELECT drip_id FROM flags ORDER BY position, drip_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (s *Store) FlagAgain(ids []int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	since, err := idList(tx, `SELECT image_id FROM flags ORDER BY position, image_id`)
+	since, err := idList(tx, `SELECT drip_id FROM flags ORDER BY position, drip_id`)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (s *Store) FlagAgain(ids []int64) error {
 			continue
 		}
 		seen[id] = true
-		res, err := tx.Exec(`INSERT OR IGNORE INTO flags (image_id, position) SELECT id, 0 FROM images WHERE id = ?`, id)
+		res, err := tx.Exec(`INSERT OR IGNORE INTO flags (drip_id, position) SELECT id, 0 FROM drips WHERE id = ?`, id)
 		if err != nil {
 			return err
 		}
@@ -182,8 +182,8 @@ func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error
 		return 0, err
 	}
 	defer tx.Rollback()
-	ids, err := idList(tx, `SELECT f.image_id FROM flags f JOIN images i ON i.id = f.image_id
-		WHERE i.origin NOT IN ('edit', 'start') ORDER BY f.position, f.image_id`)
+	ids, err := idList(tx, `SELECT f.drip_id FROM flags f JOIN drips i ON i.id = f.drip_id
+		WHERE i.origin NOT IN ('edit', 'start') ORDER BY f.position, f.drip_id`)
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
@@ -195,8 +195,8 @@ func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error
 	var group int64
 	for i, id := range ids {
 		res, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
-			SELECT ?, 'background', 'queued', ?, prompt_id, json_object('origin', 'regenerate', 'source_image_id', id, 'preset_name', ?), ?
-			FROM images WHERE id = ?`, group, last+1+float64(i), preset, t, id)
+			SELECT ?, 'background', 'queued', ?, prompt_id, json_object('origin', 'regenerate', 'source_drip_id', id, 'preset_name', ?), ?
+			FROM drips WHERE id = ?`, group, last+1+float64(i), preset, t, id)
 		if err != nil {
 			return 0, fmt.Errorf("make the flagged images again: %w", err)
 		}
@@ -209,7 +209,7 @@ func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error
 		if !unflag {
 			continue
 		}
-		if _, err := tx.Exec(`DELETE FROM flags WHERE image_id = ?`, id); err != nil {
+		if _, err := tx.Exec(`DELETE FROM flags WHERE drip_id = ?`, id); err != nil {
 			return 0, err
 		}
 	}

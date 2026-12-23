@@ -150,12 +150,12 @@ func (s *Store) PromptJobs(promptID int64) ([]Job, error) {
 }
 
 // LastSize is the size last asked for with a prompt, not counting redraws; "" if
-// none was. Images made by the CLI of older builds have no job.
+// none was. The images tell where "Clear history" took the jobs.
 func (s *Store) LastSize(promptID int64) (size string, err error) {
 	err = s.DB.QueryRow(`SELECT size FROM (
 			SELECT created_at, json_extract(params, '$.size') AS size FROM jobs
 				WHERE prompt_id = ?1 AND lane <> 'chat' AND ifnull(json_extract(params, '$.origin'), 'generate') = 'generate'
-			UNION ALL SELECT created_at, size FROM images WHERE prompt_id = ?1 AND origin = 'generate' AND job_id IS NULL)
+			UNION ALL SELECT created_at, size FROM drips WHERE prompt_id = ?1 AND origin = 'generate' AND job_id IS NULL)
 		WHERE size <> '' ORDER BY created_at DESC LIMIT 1`, promptID).Scan(&size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil

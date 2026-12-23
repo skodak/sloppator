@@ -125,9 +125,9 @@ func collection(q querier, id int64) (Collection, error) {
 // Collections lists those of a folder in order, or all (0) by folder.
 func (s *Store) Collections(folderID int64) ([]CollectionSummary, error) {
 	rows, err := s.DB.Query(`SELECT `+collectionCols+`,
-			updated_at, (SELECT count(*) FROM collection_images ci WHERE ci.collection_id = c.id),
-			ifnull((SELECT i.uuid FROM collection_images ci JOIN images i ON i.id = ci.image_id
-				WHERE ci.collection_id = c.id ORDER BY ci.cover DESC, ci.position, ci.image_id LIMIT 1), '')
+			updated_at, (SELECT count(*) FROM collection_drips ci WHERE ci.collection_id = c.id),
+			ifnull((SELECT i.uuid FROM collection_drips ci JOIN drips i ON i.id = ci.drip_id
+				WHERE ci.collection_id = c.id ORDER BY ci.cover DESC, ci.position, ci.drip_id LIMIT 1), '')
 		FROM collections c WHERE ?1 = 0 OR folder_id = ?1 ORDER BY folder_id, position, id`, folderID)
 	if err != nil {
 		return nil, err
@@ -228,13 +228,13 @@ func (s *Store) DeleteCollection(id int64) error {
 
 // CollectionImages lists the images in reading order.
 func (s *Store) CollectionImages(id int64) ([]CollectionImage, error) {
-	images, err := s.images(`SELECT `+imageCols+` FROM images JOIN (SELECT image_id, position AS place
-		FROM collection_images WHERE collection_id = ?) ON image_id = id ORDER BY place, id`, id)
+	images, err := s.images(`SELECT `+imageCols+` FROM drips JOIN (SELECT drip_id, position AS place
+		FROM collection_drips WHERE collection_id = ?) ON drip_id = id ORDER BY place, id`, id)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.Query(`SELECT ci.image_id, ci.cover, v.number, p.folder_id, p.title
-		FROM collection_images ci JOIN images i ON i.id = ci.image_id
+	rows, err := s.DB.Query(`SELECT ci.drip_id, ci.cover, v.number, p.folder_id, p.title
+		FROM collection_drips ci JOIN drips i ON i.id = ci.drip_id
 		JOIN prompts p ON p.id = i.prompt_id JOIN prompt_revisions v ON v.id = i.prompt_revision_id
 		WHERE ci.collection_id = ?`, id)
 	if err != nil {
@@ -264,9 +264,9 @@ func (s *Store) CollectionImages(id int64) ([]CollectionImage, error) {
 func (s *Store) AddToCollection(id int64, images []int64) (added int, err error) {
 	err = s.editCollection(id, func(tx querier) error {
 		for _, img := range images {
-			res, err := tx.Exec(`INSERT OR IGNORE INTO collection_images (collection_id, image_id, position)
-				SELECT ?1, id, (SELECT ifnull(max(position), -1) + 1 FROM collection_images WHERE collection_id = ?1)
-				FROM images WHERE id = ?2`, id, img)
+			res, err := tx.Exec(`INSERT OR IGNORE INTO collection_drips (collection_id, drip_id, position)
+				SELECT ?1, id, (SELECT ifnull(max(position), -1) + 1 FROM collection_drips WHERE collection_id = ?1)
+				FROM drips WHERE id = ?2`, id, img)
 			if err != nil {
 				return err
 			}
@@ -291,7 +291,7 @@ func (s *Store) RemoveFromCollection(id, image int64) (at Place, err error) {
 		for _, p := range places {
 			if p.CollectionID == id {
 				at = p
-				_, err := tx.Exec(`DELETE FROM collection_images WHERE collection_id = ? AND image_id = ?`, id, image)
+				_, err := tx.Exec(`DELETE FROM collection_drips WHERE collection_id = ? AND drip_id = ?`, id, image)
 				return err
 			}
 		}
@@ -303,7 +303,7 @@ func (s *Store) RemoveFromCollection(id, image int64) (at Place, err error) {
 // PutBack undoes RemoveFromCollection.
 func (s *Store) PutBack(image int64, at Place) error {
 	return s.editCollection(at.CollectionID, func(tx querier) error {
-		if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, image)); err != nil {
+		if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, image)); err != nil {
 			return err
 		}
 		return putBack(tx, image, []Place{at})
@@ -311,7 +311,7 @@ func (s *Store) PutBack(image int64, at Place) error {
 }
 
 func placesOf(q querier, image int64) ([]Place, error) {
-	rows, err := q.Query(`SELECT collection_id, position, cover FROM collection_images WHERE image_id = ?`, image)
+	rows, err := q.Query(`SELECT collection_id, position, cover FROM collection_drips WHERE drip_id = ?`, image)
 	if err != nil {
 		return nil, err
 	}
@@ -331,8 +331,8 @@ func placesOf(q querier, image int64) ([]Place, error) {
 // picked since stays.
 func putBack(tx querier, image int64, places []Place) error {
 	for _, p := range places {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO collection_images (collection_id, image_id, position, cover)
-			SELECT id, ?2, ?3, ?4 AND NOT EXISTS (SELECT 1 FROM collection_images WHERE collection_id = ?1 AND cover = 1)
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO collection_drips (collection_id, drip_id, position, cover)
+			SELECT id, ?2, ?3, ?4 AND NOT EXISTS (SELECT 1 FROM collection_drips WHERE collection_id = ?1 AND cover = 1)
 			FROM collections WHERE id = ?1`, p.CollectionID, image, p.Position, p.Cover); err != nil {
 			return err
 		}
@@ -349,7 +349,7 @@ func (s *Store) MoveInCollection(id, image int64, index int) error {
 // the collection yet.
 func (s *Store) PutInCollection(id, image int64, index int) error {
 	return s.editCollection(id, func(tx querier) error {
-		if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, image)); err != nil {
+		if _, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, image)); err != nil {
 			return err
 		}
 		return placeAt(tx, id, image, index, true)
@@ -357,7 +357,7 @@ func (s *Store) PutInCollection(id, image int64, index int) error {
 }
 
 func placeAt(tx querier, id, image int64, index int, add bool) error {
-	ids, err := idList(tx, `SELECT image_id FROM collection_images WHERE collection_id = ? ORDER BY position, image_id`, id)
+	ids, err := idList(tx, `SELECT drip_id FROM collection_drips WHERE collection_id = ? ORDER BY position, drip_id`, id)
 	if err != nil {
 		return err
 	}
@@ -371,12 +371,12 @@ func placeAt(tx querier, id, image int64, index int, add bool) error {
 		if !add {
 			return ErrNotFound
 		}
-		if _, err := tx.Exec(`INSERT INTO collection_images (collection_id, image_id, position) VALUES (?, ?, ?)`, id, image, len(ids)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO collection_drips (collection_id, drip_id, position) VALUES (?, ?, ?)`, id, image, len(ids)); err != nil {
 			return err
 		}
 	}
 	for i, x := range insertAt(others, index, image) {
-		if _, err := tx.Exec(`UPDATE collection_images SET position = ? WHERE collection_id = ? AND image_id = ?`, i, id, x); err != nil {
+		if _, err := tx.Exec(`UPDATE collection_drips SET position = ? WHERE collection_id = ? AND drip_id = ?`, i, id, x); err != nil {
 			return err
 		}
 	}
@@ -387,14 +387,14 @@ func placeAt(tx querier, id, image int64, index int, add bool) error {
 func (s *Store) SetCover(id, image int64, on bool) error {
 	return s.editCollection(id, func(tx querier) error {
 		var there bool
-		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_images WHERE collection_id = ? AND image_id = ?)`,
+		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_drips WHERE collection_id = ? AND drip_id = ?)`,
 			id, image).Scan(&there); err != nil {
 			return err
 		}
 		if !there {
 			return ErrNotFound
 		}
-		_, err := tx.Exec(`UPDATE collection_images SET cover = (image_id = ?2 AND ?3) WHERE collection_id = ?1`, id, image, on)
+		_, err := tx.Exec(`UPDATE collection_drips SET cover = (drip_id = ?2 AND ?3) WHERE collection_id = ?1`, id, image, on)
 		return err
 	})
 }
@@ -409,6 +409,6 @@ const (
 // InCollections counts the images of a prompt or revision (or the one image)
 // that are in any collection.
 func (s *Store) InCollections(by string, id int64) (n int, err error) {
-	err = s.DB.QueryRow(`SELECT count(*) FROM images WHERE `+by+` = ? AND id IN (SELECT image_id FROM collection_images)`, id).Scan(&n)
+	err = s.DB.QueryRow(`SELECT count(*) FROM drips WHERE `+by+` = ? AND id IN (SELECT drip_id FROM collection_drips)`, id).Scan(&n)
 	return
 }

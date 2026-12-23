@@ -122,7 +122,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 	// Images are left out: each has the text of the revision it was made from.
 	rows, err := s.DB.Query(`WITH m AS MATERIALIZED (
 			SELECT kind, ref_id, bm25(search) AS r, snippet(search, 2, char(1), char(2), '…', 16) AS sn
-			FROM search WHERE search MATCH ? AND kind <> 'image' ORDER BY rank LIMIT ?)
+			FROM search WHERE search MATCH ? AND kind <> 'drip' ORDER BY rank LIMIT ?)
 		SELECT 'revision', v.prompt_id, v.id, v.number, m.r, m.sn, m.kind = 'note' FROM m JOIN prompt_revisions v ON m.kind IN ('revision', 'note') AND v.id = m.ref_id
 		UNION ALL
 		SELECT 'chat', c.chat_id, c.id, 0, m.r, m.sn, 0 FROM m JOIN chat_messages c ON m.kind = 'chat' AND c.id = m.ref_id
@@ -224,7 +224,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		sort.Slice(hit.Others, func(i, j int) bool { return hit.Others[i].Number > hit.Others[j].Number })
 		for i := range hit.Others {
 			o := &hit.Others[i]
-			if err := s.DB.QueryRow(`SELECT ifnull((SELECT id FROM images WHERE prompt_revision_id = ? ORDER BY id DESC LIMIT 1), 0)`,
+			if err := s.DB.QueryRow(`SELECT ifnull((SELECT id FROM drips WHERE prompt_revision_id = ? ORDER BY id DESC LIMIT 1), 0)`,
 				o.RevisionID).Scan(&o.ImageID); err != nil {
 				return res, err
 			}
@@ -233,8 +233,8 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		var kind string
 		err := s.DB.QueryRow(`SELECT p.folder_id, p.title, p.kind,
 				ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = p.id ORDER BY number DESC LIMIT 1), ''),
-				ifnull((SELECT uuid FROM images i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
-				ifnull((SELECT id FROM images i WHERE i.prompt_revision_id = ? ORDER BY i.id DESC LIMIT 1), 0)
+				ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
+				ifnull((SELECT id FROM drips i WHERE i.prompt_revision_id = ? ORDER BY i.id DESC LIMIT 1), 0)
 			FROM prompts p WHERE p.id = ?`, hit.RevisionID, id).Scan(&hit.FolderID, &title, &kind, &latest, &hit.Thumb, &hit.ImageID)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue // deleted meanwhile
@@ -282,7 +282,7 @@ func (s *Store) addPlace(res *SearchResults, kind string, id int64, limit int, p
 	case "folder":
 		group, q = &res.Folders, `SELECT ifnull(parent_id, 0), name, '' FROM folders WHERE id = ?`
 	case "collection":
-		group, q = &res.Collections, `SELECT c.folder_id, c.title, ifnull((SELECT i.uuid FROM collection_images ci JOIN images i ON i.id = ci.image_id
+		group, q = &res.Collections, `SELECT c.folder_id, c.title, ifnull((SELECT i.uuid FROM collection_drips ci JOIN drips i ON i.id = ci.drip_id
 			WHERE ci.collection_id = c.id ORDER BY ci.cover DESC, ci.position LIMIT 1), '') FROM collections c WHERE c.id = ?`
 	case "archive":
 		group, q = &res.Archives, `SELECT a.folder_id, a.title, ifnull((SELECT uuid FROM archive_files f

@@ -172,7 +172,7 @@ func TestCollectionImages(t *testing.T) {
 	if imgs, _ := st.Images(p.ID); len(imgs) != 4 {
 		t.Errorf("%d images left", len(imgs))
 	}
-	if n := scan[int](t, st.DB, `SELECT (SELECT count(*) FROM collections) + (SELECT count(*) FROM collection_images)
+	if n := scan[int](t, st.DB, `SELECT (SELECT count(*) FROM collections) + (SELECT count(*) FROM collection_drips)
 		+ (SELECT count(*) FROM search WHERE kind = 'collection')`); n != 0 {
 		t.Errorf("%d rows left behind", n)
 	}

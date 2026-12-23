@@ -131,7 +131,7 @@ func (s *Store) copyStart(tx querier, from, to int64) (undo func(), err error) {
 }
 
 func startImage(q querier, promptID int64) (Image, error) {
-	return scanImage(q.QueryRow(`SELECT `+imageCols+` FROM images WHERE prompt_id = ? AND origin = 'start'`, promptID))
+	return scanImage(q.QueryRow(`SELECT `+imageCols+` FROM drips WHERE prompt_id = ? AND origin = 'start'`, promptID))
 }
 
 // BaseImage is the image the next edits of a prompt start from.
@@ -160,8 +160,8 @@ func (s *Store) StartSource(promptID int64) (Image, error) {
 // SetBase makes the next edits of the image's prompt start from it.
 func (s *Store) SetBase(imageID int64) error {
 	res, err := s.DB.Exec(`UPDATE prompts SET updated_at = ?2,
-			base_image_id = (SELECT nullif(?1, id) FROM images WHERE prompt_id = prompts.id AND origin = 'start')
-		WHERE kind = 'edit' AND id = (SELECT prompt_id FROM images WHERE id = ?1)`, imageID, now())
+			base_image_id = (SELECT nullif(?1, id) FROM drips WHERE prompt_id = prompts.id AND origin = 'start')
+		WHERE kind = 'edit' AND id = (SELECT prompt_id FROM drips WHERE id = ?1)`, imageID, now())
 	if err != nil {
 		return err
 	}
@@ -173,6 +173,6 @@ func (s *Store) SetBase(imageID int64) error {
 
 // MarkViewed notes that an image was looked at now.
 func (s *Store) MarkViewed(id int64) error {
-	_, err := s.DB.Exec(`UPDATE images SET viewed_at = ? WHERE id = ?`, now(), id)
+	_, err := s.DB.Exec(`UPDATE drips SET viewed_at = ? WHERE id = ?`, now(), id)
 	return err
 }

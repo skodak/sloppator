@@ -24,7 +24,7 @@ func TestStoredJSON(t *testing.T) {
 	if _, ok := m["preview"]; ok {
 		t.Error("preview stored")
 	}
-	if img, ok := m["image"].(map[string]any); !ok || img["image_id"] != float64(42) {
+	if img, ok := m["image"].(map[string]any); !ok || img["drip_id"] != float64(42) {
 		t.Errorf("image not a reference: %s", b)
 	}
 	back, src, err := ParseStored(b)

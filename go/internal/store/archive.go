@@ -42,7 +42,7 @@ type ArchiveFile struct {
 	ArchiveID     int64
 	Position      int
 	UUID          string
-	File          string // archive/<archive id>/<uuid>.png, relative to the stash
+	File          string // archives/<archive id>/<uuid>.png, relative to the stash
 	Name          string // the uploaded file's name, a label only
 	Width, Height int
 	SourceImageID sql.NullInt64 // copied from that image, while it exists
@@ -52,13 +52,13 @@ type ArchiveFile struct {
 // archivePath is where a file of an archive lives: one folder per archive, so that
 // an archive can be taken from the stash without Sloppator.
 func archivePath(archiveID int64, uuid string) string {
-	return "archive/" + strconv.FormatInt(archiveID, 10) + "/" + uuid + ".png"
+	return "archives/" + strconv.FormatInt(archiveID, 10) + "/" + uuid + ".png"
 }
 
 func (f ArchiveFile) Size() string { return strconv.Itoa(f.Width) + "x" + strconv.Itoa(f.Height) }
 
 const archiveCols = `id, folder_id, position, title`
-const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_image_id, created_at`
+const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at`
 
 func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 	var a Archive
@@ -178,7 +178,7 @@ func (s *Store) DeleteArchive(id int64) error {
 	if _, err := s.Archive(id); err != nil {
 		return err
 	}
-	return s.deleteWithImages(`SELECT file FROM archive_files WHERE archive_id = ?`, id, func(tx querier) error {
+	return s.deleteWithImages(`SELECT file FROM archive_files WHERE archive_id = ?1 UNION ALL SELECT 'archives/' || ?1 || '/'`, id, func(tx querier) error {
 		if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'archive' AND ref_id = ?`, id); err != nil {
 			return err
 		}
@@ -264,8 +264,8 @@ func (s *Store) AddArchiveFile(archiveID int64, pngData []byte, name string, fro
 		if err := tx.QueryRow(`SELECT ifnull(max(position), -1) + 1 FROM archive_files WHERE archive_id = ?`, archiveID).Scan(&f.Position); err != nil {
 			return err
 		}
-		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_image_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?)`,
+		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?)`,
 			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt)
 		if err != nil {
 			return err
@@ -313,7 +313,7 @@ func (s *Store) ImageLabel(id int64) (string, error) {
 	var title, text string
 	var promptID int64
 	var number int
-	err := s.DB.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM images i JOIN prompts p ON p.id = i.prompt_id
+	err := s.DB.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM drips i JOIN prompts p ON p.id = i.prompt_id
 		JOIN prompt_revisions v ON v.id = i.prompt_revision_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
@@ -415,8 +415,8 @@ func (s *Store) UndoArchiveFile(f ArchiveFile) error {
 		if _, err := tx.Exec(`UPDATE archive_files SET position = position + 1 WHERE archive_id = ? AND position >= ?`, f.ArchiveID, f.Position); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_image_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM images WHERE id = ?), ?)`,
+		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?)`,
 			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt)
 		if err != nil || f.Name == "" {
 			return err
@@ -455,7 +455,7 @@ type Picture struct {
 // LastViewedPictures lists the images and archive files looked at last, and then
 // the newest others. Start images are left out: they are copies.
 func (s *Store) LastViewedPictures(limit int) ([]Picture, error) {
-	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM images WHERE origin <> 'start'
+	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM drips WHERE origin <> 'start'
 		UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at FROM archive_files
 		ORDER BY 5 DESC NULLS LAST, 6 DESC LIMIT ?`, limit)
 	if err != nil {

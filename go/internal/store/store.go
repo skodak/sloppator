@@ -1,8 +1,8 @@
 // Package store keeps everything in one SQLite database plus image files:
 //
 //	<data>/database.sqlite
-//	<data>/images/YYYYMMDD/<uuid>.png        (+ <uuid>.thumb.jpg)
-//	<data>/archive/<archive id>/<uuid>.png   (the same)
+//	<data>/prompts/<prompt id>/<uuid>.png     (+ <uuid>.thumb.jpg)
+//	<data>/archives/<archive id>/<uuid>.png   (the same)
 //
 // The schema is schema.sql. A database made by an older build is upgraded
 // when it is opened (upgrade.go), after a backup; one made by a newer build
@@ -35,7 +35,7 @@ type Store struct {
 
 // Open opens (creating if needed) the database in dir.
 func Open(dir string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Join(dir, "images"), 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	path := filepath.Join(dir, "database.sqlite")
@@ -60,14 +60,19 @@ func Open(dir string) (*Store, error) {
 // steps an existing one still needs.
 func initSchema(db *sql.DB, path, schema string, steps []string) error {
 	target := firstVersion + len(steps)
-	var version, tables int
+	var version, tables, mark int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
 	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
 		return err
 	}
+	if err := db.QueryRow(`PRAGMA application_id`).Scan(&mark); err != nil {
+		return err
+	}
 	switch {
+	case version > 0 && mark != appID:
+		return fmt.Errorf("%s: %w; nothing was changed. Start a new stash with --stash=FOLDER, or rename the folder of this one", path, errOldBuild)
 	case version == target:
 		return nil
 	case version == 0 && tables == 0:
@@ -79,14 +84,12 @@ func initSchema(db *sql.DB, path, schema string, steps []string) error {
 		if _, err := tx.Exec(schema); err != nil {
 			return fmt.Errorf("schema: %w", err)
 		}
-		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, target)); err != nil {
+		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA application_id = %d; PRAGMA user_version = %d`, appID, target)); err != nil {
 			return err
 		}
 		return tx.Commit()
 	case version >= firstVersion && version < target:
 		return upgrade(db, path, version, steps)
-	case version >= 1 && version < firstVersion:
-		return fmt.Errorf("%s is too old (database version %d, this sloppator upgrades from %d); nothing was changed", path, version, firstVersion)
 	case version > target:
 		return fmt.Errorf("%s was made by a newer sloppator (database version %d, this one knows %d); update sloppator", path, version, target)
 	default:

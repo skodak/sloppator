@@ -14,7 +14,7 @@ type ProposalMeta struct {
 	Request  string `json:"request"`          // what the user asked for ("" for describe)
 	BaseText string `json:"base"`             // the editor text it was asked about
 	Source   string `json:"source"`           // what was described ("image #12", "upload x.jpg")
-	ImageID  int64  `json:"image_id"`         // describe: the image, for Try again
+	ImageID  int64  `json:"drip_id"`          // describe: the image, for Try again
 	AskID    int64  `json:"ask_id,omitempty"` // its row in asks
 }
 

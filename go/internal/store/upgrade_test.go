@@ -11,9 +11,10 @@ import (
 	"testing"
 )
 
-// The schema of firstVersion, frozen: every upgrade path starts here.
+// The schema of firstVersion, frozen: every upgrade path starts here. A test fails when
+// schema.sql changes without a step in upgrades.
 //
-//go:embed testdata/schema-v13.sql
+//go:embed testdata/schema-v1.sql
 var firstSchema string
 
 func openRaw(t *testing.T, path string) *sql.DB {
@@ -26,15 +27,15 @@ func openRaw(t *testing.T, path string) *sql.DB {
 	return db
 }
 
-// oldest makes a database of firstVersion with a folder, a prompt and a text version.
+// oldest makes a database of firstVersion with a folder, a prompt and a revision.
 func oldest(t *testing.T) (*sql.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "database.sqlite")
 	db := openRaw(t, path)
-	for _, q := range []string{firstSchema, fmt.Sprintf(`PRAGMA user_version = %d`, firstVersion),
+	for _, q := range []string{firstSchema, fmt.Sprintf(`PRAGMA application_id = %d; PRAGMA user_version = %d`, appID, firstVersion),
 		`INSERT INTO folders (id, position, name, created_at, updated_at) VALUES (1, 0, 'Comic', 'x', 'x')`,
 		`INSERT INTO prompts (id, folder_id, position, title, created_at, updated_at) VALUES (7, 1, 0, 'keeper', 'x', 'x')`,
-		`INSERT INTO prompt_versions (prompt_id, number, text, source, created_at) VALUES (7, 1, 'a lighthouse', 'edit', 'x')`,
+		`INSERT INTO prompt_revisions (prompt_id, number, text, source, created_at) VALUES (7, 1, 'a lighthouse', 'edit', 'x')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -114,21 +115,29 @@ func TestUpgradesMatchSchema(t *testing.T) {
 	}
 }
 
-// A database from before the first version is refused and left alone.
-func TestTooOld(t *testing.T) {
-	db, path := oldest(t)
-	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, firstVersion-1)); err != nil {
-		t.Fatal(err)
-	}
-	err := initSchema(db, path, schema, upgrades)
-	if err == nil || !strings.Contains(err.Error(), "too old") {
-		t.Fatalf("got %v", err)
-	}
-	if v := scan[int](t, db, `PRAGMA user_version`); v != firstVersion-1 || len(backups(t, path)) != 0 {
-		t.Errorf("version %d, backups %v", v, backups(t, path))
-	}
-	if n := scan[int](t, db, `SELECT count(*) FROM prompts`); n != 1 {
-		t.Error("prompt gone")
+// A stash of a private build has a version, perhaps one that is ours too by now, but not our
+// mark: it is refused and left alone.
+func TestOldBuild(t *testing.T) {
+	for _, version := range []int{firstVersion, 19} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "database.sqlite")
+		db := openRaw(t, path)
+		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE prompts (title TEXT); INSERT INTO prompts VALUES ('keeper'); PRAGMA user_version = %d`, version)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(dir); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+			t.Fatalf("got %v", err)
+		}
+		if v := scan[int](t, db, `PRAGMA user_version`); v != version || len(backups(t, path)) != 0 {
+			t.Errorf("version %d, backups %v", v, backups(t, path))
+		}
+		if s := scan[string](t, db, `SELECT title FROM prompts`); s != "keeper" {
+			t.Error("prompt gone")
+		}
+		r, err := Examine(dir, func(string) bool { return true })
+		if err != nil || len(r.Problems) != 1 || !strings.Contains(r.Problems[0], "before its first version") {
+			t.Errorf("doctor: %+v %v", r, err)
+		}
 	}
 }
 
@@ -138,7 +147,7 @@ func TestUpgradeKeepsDataAndBackup(t *testing.T) {
 		`ALTER TABLE prompts ADD COLUMN mood TEXT NOT NULL DEFAULT 'calm'`,
 		// A rebuilt parent table: with foreign keys on, the DROP would
 		// cascade and delete the prompt.
-		`CREATE TABLE f2 (id INTEGER PRIMARY KEY, parent_id INTEGER, position INTEGER, name TEXT, config_name TEXT, created_at TEXT, updated_at TEXT);
+		`CREATE TABLE f2 (id INTEGER PRIMARY KEY, parent_id INTEGER, position INTEGER, name TEXT, created_at TEXT, updated_at TEXT);
 		 INSERT INTO f2 SELECT * FROM folders; DROP TABLE folders; ALTER TABLE f2 RENAME TO folders`,
 	}
 	if err := initSchema(db, path, schema, steps); err != nil {
@@ -195,153 +204,5 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 				t.Error("folder gone")
 			}
 		})
-	}
-}
-
-// Step 14 rebuilds images: all of it stays, with what points at it, and any origin fits.
-func TestUpgradeOrigins(t *testing.T) {
-	db, path := oldest(t)
-	for _, q := range []string{
-		`INSERT INTO jobs (id, group_id, lane, position, prompt_id, params, created_at) VALUES
-			(1, 1, 'priority', 1, 7, '{"origin":"upscale","size":"8x8"}', 'x'), (2, 2, 'priority', 2, 7, '{"origin":"replay"}', 'x'),
-			(3, 3, 'priority', 3, 7, '{"version_id":1}', 'x'), (4, 4, 'chat', 4, 7, '{"origin":"replay"}', 'x')`,
-		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file, config_name, endpoint, model,
-			prompt, negative_prompt, size, seed, steps, guidance_scale, loras, request, duration_ms, favorite, seen, viewed_at) VALUES
-			(1, 'a', 7, 1, NULL, 'generate', NULL, 'x', 'fa', 'c', 'e', 'm', 'p', '', '8x8', 5, 0, NULL, '[]', '{}', 0, 0, 0, NULL),
-			(2, 'b', 7, 1, 1, 'upscale', 1, 'y', 'fb', 'c2', 'e2', 'm2', 'line' || char(10) || 'two', 'neg', '9x9', 6, 4, 1.5, '[{"path":"/l","scale":1}]', '{"a":1}', 77, 1, 1, 'v'),
-			(3, 'c', 7, 1, 2, 'replay', 2, 'x', 'fc', 'c', 'e', 'm', 'p', '', '8x8', 5, 0, NULL, '[]', '{}', 0, 0, 0, NULL)`,
-		`INSERT INTO flags VALUES (2, 1)`, `UPDATE prompts SET base_image_id = 2`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	all := `SELECT group_concat(concat_ws('|', id, uuid, prompt_id, prompt_version_id, ifnull(job_id, '-'), ifnull(source_image_id, '-'), created_at, file, config_name,
-		endpoint, model, prompt, negative_prompt, size, seed, steps, ifnull(guidance_scale, '-'), loras, request, duration_ms, favorite, seen, ifnull(viewed_at, '-')), ';') FROM images`
-	before := scan[string](t, db, all)
-	if err := initSchema(db, path, schema, upgrades[:1]); err != nil {
-		t.Fatal(err)
-	}
-	if after := scan[string](t, db, all); after != before || !strings.Contains(after, "line\ntwo") {
-		t.Errorf("before %q\nafter  %q", before, after)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(origin) FROM (SELECT origin FROM images ORDER BY id)`); s != "generate,redraw,regenerate" {
-		t.Error(s)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(ifnull(json_extract(params, '$.origin'), '-') || ifnull(json_extract(params, '$.size'), '')) FROM (SELECT params FROM jobs ORDER BY id)`); s != "redraw8x8,regenerate,-,replay" {
-		t.Error(s)
-	}
-	if n := scan[int](t, db, `SELECT count(*) FROM flags JOIN images i ON i.id = image_id JOIN prompts p ON p.base_image_id = i.id`); n != 1 {
-		t.Error("the flag or the next start image is gone")
-	}
-	if _, err := db.Exec(`UPDATE images SET origin = 'video' WHERE id = 1; DELETE FROM images WHERE id = 2`); err != nil {
-		t.Fatal(err)
-	}
-	if n := scan[int](t, db, `SELECT count(*) FROM flags`); n != 0 { // the references still work
-		t.Error("the flag of a deleted image stayed")
-	}
-}
-
-// Step 15 renames versions to revisions: in the tables, the waiting jobs and the search.
-func TestUpgradeRevisions(t *testing.T) {
-	db, path := oldest(t)
-	for _, q := range []string{
-		`INSERT INTO jobs (id, group_id, lane, position, prompt_id, params, created_at) VALUES
-			(1, 1, 'priority', 1, 7, '{"version_id":1,"size":"8x8"}', 'x'), (2, 2, 'priority', 2, 7, '{"origin":"upscale"}', 'x'), (3, 3, 'chat', 3, 7, '{"version_id":1}', 'x')`,
-		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, created_at, file, config_name, endpoint, model, prompt, size, seed, request)
-			VALUES (1, 'a', 7, 1, 'x', 'f', 'c', 'e', 'm', 'p', '8x8', 5, '{}')`,
-		`INSERT INTO asks (kind, task, request, base_text, answer, model, outcome, version_id, asked_at, answered_at)
-			VALUES ('generate', 'improve', 'r', 'b', 'a', 'm', 'accepted', 1, 'x', 'x')`,
-		`INSERT INTO search (kind, ref_id, text) VALUES ('version', 1, 'a lighthouse'), ('note', 1, 'a version')`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := initSchema(db, path, schema, upgrades); err != nil {
-		t.Fatal(err)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(params, ' ') FROM (SELECT params FROM jobs ORDER BY id)`); s != `{"size":"8x8","revision_id":1} {"origin":"redraw"} {"version_id":1}` {
-		t.Error(s)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(kind || ':' || text) FROM (SELECT kind, text FROM search ORDER BY rowid)`); s != "revision:a lighthouse,note:a version" {
-		t.Error(s)
-	}
-	if s := scan[string](t, db, `SELECT kind FROM search WHERE search MATCH 'lighthouse'`); s != "revision" {
-		t.Error(s)
-	}
-	if n := scan[int](t, db, `SELECT count(*) FROM asks a JOIN prompt_revisions r ON r.id = a.revision_id JOIN images i ON i.prompt_revision_id = r.id`); n != 1 {
-		t.Error("the links to the revision are gone")
-	}
-	if _, err := db.Exec(`DELETE FROM prompt_revisions`); err != nil {
-		t.Fatal(err)
-	}
-	if n := scan[int](t, db, `SELECT count(*) FROM images`); n != 0 { // the references follow the new name
-		t.Error("the image of a deleted revision stayed")
-	}
-}
-
-// Step 16 renames configs to presets.
-func TestUpgradePresets(t *testing.T) {
-	db, path := oldest(t)
-	for _, q := range []string{
-		`UPDATE folders SET config_name = 'draft'`,
-		`UPDATE prompts SET config_name = 'final'`,
-		`INSERT INTO jobs (id, group_id, lane, position, prompt_id, params, created_at) VALUES
-			(1, 1, 'priority', 1, 7, '{"version_id":1,"config_name":"final"}', 'x'), (2, 2, 'priority', 2, 7, '{"origin":"replay"}', 'x')`,
-		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, created_at, file, config_name, endpoint, model, prompt, size, seed, request)
-			VALUES (1, 'a', 7, 1, 'x', 'f', 'old one', 'e', 'm', 'p', '8x8', 5, '{}')`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := initSchema(db, path, schema, upgrades); err != nil {
-		t.Fatal(err)
-	}
-	if s := scan[string](t, db, `SELECT f.preset_name || ',' || p.preset_name || ',' || i.preset_name FROM folders f, prompts p, images i`); s != "draft,final,old one" {
-		t.Error(s)
-	}
-	if s := scan[string](t, db, `SELECT group_concat(params, ' ') FROM (SELECT params FROM jobs ORDER BY id)`); s != `{"revision_id":1,"preset_name":"final"} {"origin":"regenerate"}` {
-		t.Error(s)
-	}
-}
-
-// Step 17: chats of before talk as the default.
-func TestUpgradePersonality(t *testing.T) {
-	db, path := oldest(t)
-	if _, err := db.Exec(`INSERT INTO chats (id, title, created_at, updated_at) VALUES (3, 'Hi', 'x', 'x')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := initSchema(db, path, schema, upgrades); err != nil {
-		t.Fatal(err)
-	}
-	if s := scan[string](t, db, `SELECT title || '|' || personality FROM chats`); s != "Hi|" {
-		t.Error(s)
-	}
-}
-
-// Step 19: what the chats show stays.
-func TestUpgradeChatPrompts(t *testing.T) {
-	db, path := oldest(t)
-	if err := initSchema(db, path, schema, upgrades[:18-firstVersion]); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`INSERT INTO folders (id, name, position, created_at, updated_at) VALUES (900, 'x', 9, 'x', 'x')`,
-		`INSERT INTO prompts (id, folder_id, position, created_at, updated_at) VALUES (901, 900, 0, 'x', 'x')`,
-		`INSERT INTO chats (id, created_at, updated_at) VALUES (3, 'x', 'x')`,
-		`INSERT INTO chat_messages (id, chat_id, role, text, created_at) VALUES (4, 3, 'assistant', 'x', 'x')`,
-		`INSERT INTO chat_prompts (prompt_id, message_id, block) VALUES (901, 4, 2)`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(q, err)
-		}
-	}
-	if err := initSchema(db, path, schema, upgrades); err != nil {
-		t.Fatal(err)
-	}
-	if s := scan[string](t, db, `SELECT message_id || ',' || block || ',' || prompt_id FROM chat_prompts`); s != "4,2,901" {
-		t.Error(s)
 	}
 }

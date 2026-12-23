@@ -301,7 +301,7 @@ func (s *Store) PromptFromImage(img Image, preset string) (Prompt, error) {
 // PromptContents counts what deleting a prompt takes with it.
 func (s *Store) PromptContents(id int64) (revisions, images int, err error) {
 	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM prompt_revisions WHERE prompt_id = ?1),
-		(SELECT count(*) FROM images WHERE prompt_id = ?1)`, id).Scan(&revisions, &images)
+		(SELECT count(*) FROM drips WHERE prompt_id = ?1)`, id).Scan(&revisions, &images)
 	return
 }
 
@@ -310,9 +310,9 @@ func (s *Store) DeletePrompt(id int64) error {
 	if _, err := s.Prompt(id); err != nil {
 		return err
 	}
-	return s.deleteWithImages(`SELECT file FROM images WHERE prompt_id = ?`, id, func(tx querier) error {
+	return s.deleteWithImages(`SELECT file FROM drips WHERE prompt_id = ?1 UNION ALL SELECT 'prompts/' || ?1 || '/'`, id, func(tx querier) error {
 		for _, q := range []string{
-			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_id = ?1)`,
+			`DELETE FROM search WHERE kind = 'drip' AND ref_id IN (SELECT id FROM drips WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN (SELECT id FROM prompt_revisions WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind = 'title' AND ref_id = ?1`,
 			`DELETE FROM prompts WHERE id = ?1`,
@@ -349,7 +349,7 @@ func (s *Store) Revision(id int64) (Revision, error) {
 
 // MarkImageSeen marks one image as seen; n is 1 if it was new.
 func (s *Store) MarkImageSeen(id int64) (n int64, err error) {
-	res, err := s.DB.Exec(`UPDATE images SET seen = 1 WHERE id = ? AND seen = 0`, id)
+	res, err := s.DB.Exec(`UPDATE drips SET seen = 1 WHERE id = ? AND seen = 0`, id)
 	if err != nil {
 		return 0, err
 	}
@@ -358,7 +358,7 @@ func (s *Store) MarkImageSeen(id int64) (n int64, err error) {
 
 // UnseenTotal counts new images everywhere.
 func (s *Store) UnseenTotal() (n int, err error) {
-	err = s.DB.QueryRow(`SELECT count(*) FROM images WHERE seen = 0`).Scan(&n)
+	err = s.DB.QueryRow(`SELECT count(*) FROM drips WHERE seen = 0`).Scan(&n)
 	return
 }
 
@@ -367,12 +367,12 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 // revisionJobs matches the image jobs of revision ?1: those that draw its text
 // and those that start from one of its images.
 const revisionJobs = `(json_extract(params, '$.revision_id') = ?1
-	OR json_extract(params, '$.source_image_id') IN (SELECT id FROM images WHERE prompt_revision_id = ?1))`
+	OR json_extract(params, '$.source_drip_id') IN (SELECT id FROM drips WHERE prompt_revision_id = ?1))`
 
 // RevisionContents counts what deleting a revision takes with it: its images
 // and its jobs that wait or run.
 func (s *Store) RevisionContents(id int64) (images, jobs int, err error) {
-	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM images WHERE prompt_revision_id = ?1),
+	err = s.DB.QueryRow(`SELECT (SELECT count(*) FROM drips WHERE prompt_revision_id = ?1),
 		(SELECT count(*) FROM jobs WHERE state IN ('queued', 'running') AND `+revisionJobs+`)`, id).
 		Scan(&images, &jobs)
 	return
@@ -391,18 +391,16 @@ func (s *Store) DeleteRevision(id int64) (Revision, error) {
 	if v.Number == 0 {
 		return Revision{}, ErrStart
 	}
-	return v, s.deleteWithImages(`SELECT file FROM images WHERE prompt_revision_id = ?`, id, func(tx querier) error {
-		// Its jobs go too, whatever their state: SQLite may give the revision's
-		// id to the next one saved, and an old job would then belong to that
-		// text. Without its row a running one cannot save its image; the
-		// caller stops it.
+	return v, s.deleteWithImages(`SELECT file FROM drips WHERE prompt_revision_id = ?`, id, func(tx querier) error {
+		// Its jobs go too, whatever their state. Without its row a running one
+		// cannot save its image; the caller stops it.
 		if _, err := tx.Exec(`DELETE FROM jobs WHERE `+revisionJobs, id); err != nil {
 			return err
 		}
 		for _, q := range []string{
-			`DELETE FROM search WHERE kind = 'image' AND ref_id IN (SELECT id FROM images WHERE prompt_revision_id = ?1)`,
+			`DELETE FROM search WHERE kind = 'drip' AND ref_id IN (SELECT id FROM drips WHERE prompt_revision_id = ?1)`,
 			`DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id = ?1`,
-			`DELETE FROM images WHERE prompt_revision_id = ?1`,
+			`DELETE FROM drips WHERE prompt_revision_id = ?1`,
 			`DELETE FROM prompt_revisions WHERE id = ?1`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {

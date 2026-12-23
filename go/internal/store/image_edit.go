@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const imageCols = `id, uuid, prompt_id, prompt_revision_id, job_id, origin, source_image_id, created_at, file,
+const imageCols = `id, uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 	preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
 	loras, request, duration_ms, favorite, seen`
 
@@ -60,15 +60,15 @@ func (s *Store) images(query string, args ...any) ([]Image, error) {
 
 // Images lists a prompt's images, newest first.
 func (s *Store) Images(promptID int64) ([]Image, error) {
-	return s.images(`SELECT `+imageCols+` FROM images WHERE prompt_id = ? ORDER BY id DESC`, promptID)
+	return s.images(`SELECT `+imageCols+` FROM drips WHERE prompt_id = ? ORDER BY id DESC`, promptID)
 }
 
 func (s *Store) Image(id int64) (Image, error) {
-	return scanImage(s.DB.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, id))
+	return scanImage(s.DB.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, id))
 }
 
 func (s *Store) ImageByUUID(uuid string) (Image, error) {
-	return scanImage(s.DB.QueryRow(`SELECT `+imageCols+` FROM images WHERE uuid = ?`, uuid))
+	return scanImage(s.DB.QueryRow(`SELECT `+imageCols+` FROM drips WHERE uuid = ?`, uuid))
 }
 
 // SetFavorite stars an image, making it its prompt's tile, or takes the star
@@ -80,7 +80,7 @@ func (s *Store) SetFavorite(id int64, on bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE images SET favorite = ? WHERE id = ?`, on, id)
+	res, err := tx.Exec(`UPDATE drips SET favorite = ? WHERE id = ?`, on, id)
 	if err != nil {
 		return err
 	}
@@ -88,8 +88,8 @@ func (s *Store) SetFavorite(id int64, on bool) error {
 		return ErrNotFound
 	}
 	if on {
-		if _, err := tx.Exec(`UPDATE images SET favorite = 0
-			WHERE favorite = 1 AND id <> ?1 AND prompt_id = (SELECT prompt_id FROM images WHERE id = ?1)`, id); err != nil {
+		if _, err := tx.Exec(`UPDATE drips SET favorite = 0
+			WHERE favorite = 1 AND id <> ?1 AND prompt_id = (SELECT prompt_id FROM drips WHERE id = ?1)`, id); err != nil {
 			return err
 		}
 	}
@@ -100,7 +100,7 @@ func (s *Store) SetFavorite(id int64, on bool) error {
 // links that pointed at it, and its files parked under <data>/undo/.
 type DeletedImage struct {
 	Image
-	Sources []int64       // images whose source_image_id was this one
+	Sources []int64       // images whose source_drip_id was this one
 	Waiting []Job         // jobs that were to start from it
 	Places  []Place       // in collections
 	Base    bool          // the edits of its prompt were to start from it
@@ -124,7 +124,7 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM images WHERE id = ?`, id))
+	img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, id))
 	if err != nil {
 		return nil, err
 	}
@@ -135,29 +135,28 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	if err := tx.QueryRow(`SELECT ifnull(base_image_id = ?, 0) FROM prompts WHERE id = ?`, id, img.PromptID).Scan(&d.Base); err != nil {
 		return nil, err
 	}
-	if err := tx.QueryRow(`SELECT (SELECT position FROM flags WHERE image_id = ?)`, id).Scan(&d.Flag); err != nil {
+	if err := tx.QueryRow(`SELECT (SELECT position FROM flags WHERE drip_id = ?)`, id).Scan(&d.Flag); err != nil {
 		return nil, err
 	}
-	if d.Sources, err = idList(tx, `SELECT id FROM images WHERE source_image_id = ?`, id); err != nil {
+	if d.Sources, err = idList(tx, `SELECT id FROM drips WHERE source_drip_id = ?`, id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'image' AND ref_id = ?`, id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'drip' AND ref_id = ?`, id); err != nil {
 		return nil, err
 	}
 	if d.Places, err = placesOf(tx, id); err != nil {
 		return nil, err
 	}
 	// The jobs that start from it go too, also the failed ones, which could be
-	// sent again: SQLite may give the image's id to the next one saved. A
-	// running one has the picture already and may finish (AddImage).
-	const its = `json_extract(params, '$.source_image_id') = ?`
+	// sent again. A running one has the picture already and may finish (AddImage).
+	const its = `json_extract(params, '$.source_drip_id') = ?`
 	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`DELETE FROM jobs WHERE state IN ('queued', 'failed', 'cancelled') AND `+its, id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`DELETE FROM images WHERE id = ?`, id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM drips WHERE id = ?`, id); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(s.undoDir(), 0o700); err != nil {
@@ -178,7 +177,7 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 }
 
 // UndoDelete puts a deleted image back as it was, with its waiting jobs. The
-// uuid is the same; the id too, unless a newer image has taken it.
+// id and uuid are the same.
 func (s *Store) UndoDelete(d *DeletedImage) error {
 	img := d.Image
 	park := s.parked(img.File)
@@ -195,37 +194,30 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	if img.LoRAs == nil {
 		loras = []byte("[]")
 	}
-	var taken bool
-	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM images WHERE id = ?)`, img.ID).Scan(&taken); err != nil {
-		return err
-	}
-	res, err := tx.Exec(`INSERT INTO images (`+imageCols+`)
+	_, err = tx.Exec(`INSERT INTO drips (`+imageCols+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		sql.NullInt64{Int64: img.ID, Valid: !taken}, img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
+		img.ID, img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.PresetName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
 		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen)
 	if err != nil {
 		return err
 	}
-	if img.ID, err = res.LastInsertId(); err != nil {
-		return err
-	}
 	if d.Flag.Valid {
-		if _, err := tx.Exec(`INSERT INTO flags (image_id, position) VALUES (?, ?)`, img.ID, d.Flag.Int64); err != nil {
+		if _, err := tx.Exec(`INSERT INTO flags (drip_id, position) VALUES (?, ?)`, img.ID, d.Flag.Int64); err != nil {
 			return err
 		}
 	}
 	for _, j := range d.Waiting {
 		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
-			VALUES (?, ?, ?, ?, ?, json_set(?, '$.source_image_id', ?), ?)`,
+			VALUES (?, ?, ?, ?, ?, json_set(?, '$.source_drip_id', ?), ?)`,
 			j.GroupID, j.Lane, j.State, j.Position, j.PromptID, string(j.Params), img.ID, j.Created); err != nil {
 			return err
 		}
 	}
 	// Another image may have been starred since: that newer choice stays.
-	if _, err := tx.Exec(`UPDATE images SET favorite = 0 WHERE id = ?1 AND EXISTS
-		(SELECT 1 FROM images o WHERE o.prompt_id = images.prompt_id AND o.id <> ?1 AND o.favorite = 1)`, img.ID); err != nil {
+	if _, err := tx.Exec(`UPDATE drips SET favorite = 0 WHERE id = ?1 AND EXISTS
+		(SELECT 1 FROM drips o WHERE o.prompt_id = drips.prompt_id AND o.id <> ?1 AND o.favorite = 1)`, img.ID); err != nil {
 		return err
 	}
 	if err := putBack(tx, img.ID, d.Places); err != nil {
@@ -237,11 +229,11 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 		}
 	}
 	for _, src := range d.Sources {
-		if _, err := tx.Exec(`UPDATE images SET source_image_id = ? WHERE id = ? AND source_image_id IS NULL`, img.ID, src); err != nil {
+		if _, err := tx.Exec(`UPDATE drips SET source_drip_id = ? WHERE id = ? AND source_drip_id IS NULL`, img.ID, src); err != nil {
 			return err
 		}
 	}
-	if err := indexSearch(tx, "image", img.ID, img.Prompt); err != nil {
+	if err := indexSearch(tx, "drip", img.ID, img.Prompt); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {

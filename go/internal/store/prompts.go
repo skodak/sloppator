@@ -146,15 +146,16 @@ func addRevision(tx querier, promptID int64, text, source, note string) (Revisio
 // own, else the nearest folder's above it, else "".
 func (s *Store) InheritedPreset(promptID int64) (string, error) {
 	var name sql.NullString
-	err := s.DB.QueryRow(`WITH RECURSIVE up(id, parent_id, preset_name, depth) AS (
-			SELECT f.id, f.parent_id, f.preset_name, 1 FROM folders f
+	err := s.DB.QueryRow(`WITH RECURSIVE up(id, parent_id, depth) AS (
+			SELECT f.id, f.parent_id, 1 FROM folders f
 			JOIN prompts p ON p.folder_id = f.id WHERE p.id = ?1
 			UNION ALL
-			SELECT f.id, f.parent_id, f.preset_name, up.depth + 1 FROM folders f
+			SELECT f.id, f.parent_id, up.depth + 1 FROM folders f
 			JOIN up ON f.id = up.parent_id)
 		SELECT coalesce(
 			(SELECT preset_name FROM prompts WHERE id = ?1),
-			(SELECT preset_name FROM up WHERE preset_name IS NOT NULL ORDER BY depth LIMIT 1))`,
+			(SELECT fp.preset_name FROM up JOIN folder_presets fp ON fp.folder_id = up.id
+				WHERE fp.media = (SELECT media FROM prompts WHERE id = ?1) ORDER BY up.depth LIMIT 1))`,
 		promptID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
@@ -172,10 +173,10 @@ func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id AND r.number > 0),
-			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
-			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0),
-			ifnull((SELECT min(id) FROM images i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
-			ifnull((SELECT uuid FROM images i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
+			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id),
+			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0),
+			ifnull((SELECT min(id) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
+			ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), ''),
 			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0, ifnull(q.asking, 0) > 0
 		FROM prompts p
 		LEFT JOIN (SELECT prompt_id, sum(state = 'queued' AND lane <> 'chat') AS waiting, sum(state = 'running' AND lane <> 'chat') AS running,

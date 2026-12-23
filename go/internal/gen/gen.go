@@ -47,7 +47,7 @@ type Spec struct {
 	Override      *Override `json:"override,omitempty"`
 	Size          string    `json:"size,omitempty"`
 	Seed          *int64    `json:"seed,omitempty"`
-	SourceImageID int64     `json:"source_image_id,omitempty"`
+	SourceImageID int64     `json:"source_drip_id,omitempty"`
 	Strength      *float64  `json:"strength,omitempty"`
 	// LoRAs are all LoRAs of a Regenerate in their order, with their strengths; with
 	// NoLoRAs none at all. Else those of the image.
