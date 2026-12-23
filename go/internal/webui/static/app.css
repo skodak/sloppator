@@ -850,30 +850,56 @@ dialog:has(.rotext,.changes){width:min(860px,94vw)}
 /* Chats: the list, then the open chat; questions blue at the right, answers slop green at the left. */
 .chatpage{flex:1;min-height:0;display:flex}
 .chatlist{flex:none;width:240px;overflow:auto;border-right:1px solid var(--sep);padding:8px 0;display:flex;flex-direction:column;gap:1px}
-.chatlist .siderow{margin-bottom:6px}
+.chatlist .siderow{display:flex;align-items:center;gap:8px;margin-bottom:6px}.chatlist .siderow .ico{flex:none;width:16px;height:16px;stroke-width:2}
 .chatitem{display:block;margin:0 6px;padding:5px 8px;border-radius:6px;color:var(--ink)}
 .chatitem:hover{background:var(--ctl)}.chatitem.on{background:var(--sel)}
 .chatitem .ctitle{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chatitem small{color:var(--ink3);font-size:11px}
 .chatmain{flex:1;min-width:0;display:flex;flex-direction:column}
 .chatlog{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
-.chatintro{padding:0}
+.chatintro{padding:0}.chatwarn>span:first-child{color:light-dark(#707867,#7f8773)}.chatwarn select{margin-left:4px;padding:3px 6px;border:0;border-radius:6px;background:var(--ctl);color:var(--ink);font:inherit}.chatwarn{flex:none;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;padding:6px 18px;border-bottom:1px solid var(--sep);color:var(--ink2);font-size:12px}
 .cmsg{max-width:min(760px,88%);border-radius:10px;padding:8px 12px;line-height:1.5;scroll-margin:12px}
 .cmsg.user{align-self:flex-end;background:var(--ai)}
 .cmsg.user .ctext{white-space:pre-wrap;overflow-wrap:anywhere}
 .cmsg.assistant{align-self:flex-start;background:var(--slop)}
 .cmsg.hit{outline:2px solid var(--acc)}
-.cwait{color:var(--ink2)}.cwait .secs{font-variant-numeric:tabular-nums}
+.cstage{color:var(--ink2)}.cwait .md+.cstage{margin-top:6px;font-size:12px}.cwait .secs{font-variant-numeric:tabular-nums}
 .cwait .x{background:none;padding:0 4px;color:var(--ink2)}
 .cfail{color:var(--err)}.cfail button{margin-left:6px}
-.cacts{text-align:right;font-size:12px}.cacts button{background:none;padding:0}
+/* Beside the message, so that it takes no line; a tick for a moment once copied. */
+.cmsg{position:relative}.ccopy{position:absolute;bottom:4px;padding:4px;background:none;color:var(--ink3)}.ccopy:hover{color:var(--acc);filter:none}
+.cmsg.user .ccopy{right:calc(100% + 4px)}.cmsg.assistant .ccopy{left:calc(100% + 4px)}.ccopy .ico{width:17px;height:17px}
+.ccopy:not(.done) .tick,.ccopy.done .pages{display:none}.ccopy.done{color:var(--acc)}.ccopy.done .ico{stroke-width:2.6}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p,.md ul,.md ol,.md pre,.md table,.md blockquote{margin:0 0 8px}
 .md ul,.md ol{padding-left:22px}
 .md h3,.md h4,.md h5{margin:10px 0 6px;font-size:14px}.md h3{font-size:15px}
-.md code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:light-dark(#d5dfeb,#26364a);padding:0 3px;border-radius:3px}
-.md pre{background:light-dark(#d5dfeb,#26364a);padding:8px 10px;border-radius:6px;overflow:auto}
+.md code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:light-dark(#dcebb6,#3a4919);padding:0 3px;border-radius:3px}
+.md pre{background:light-dark(#dcebb6,#3a4919);padding:8px 10px;border-radius:6px;overflow:auto}
 .md pre code{background:none;padding:0}
+/* A code block of an answer, often a prompt: wrapped, with what can be done with it. */
+.mdcode{margin:0 0 8px}.mdcode pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mdacts{display:flex;align-items:center;gap:6px;margin-top:6px}.cmsg.assistant .mdacts .ccopy{position:static}.cwait .mdacts{display:none}
+.made{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.made:empty{display:none}
+.madep{display:flex;gap:10px;align-items:center;max-width:100%;padding:6px 12px 6px 6px;border-radius:8px;background:var(--win);color:var(--ink)}.madep a{color:inherit}.mtext:hover{text-decoration:underline}.mthumb:hover{outline:2px solid var(--acc)}
+.mlabel{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.mthumb{position:relative;flex:none;width:112px;height:112px;border-radius:6px;background:var(--ctl)}.mthumb .splash{position:absolute;top:-6px;left:-6px}.mthumb img{display:block;border-radius:6px;width:100%;height:100%;object-fit:cover}
+.mtext{max-width:260px;overflow-wrap:anywhere}.mtext small{display:block;color:var(--ink3)}
+.newfrom{position:fixed;z-index:4;top:0;right:0;bottom:0;width:50vw;display:flex;flex-direction:column;background:var(--win);border-left:1px solid var(--sep);box-shadow:0 0 28px rgb(0 0 0/.22)}.newfrom[hidden]{display:none}
+.nftext{flex:none;max-height:40%;overflow:auto;margin:14px 18px 0;padding:12px 14px;border-radius:8px;background:var(--slop);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.nffolders{flex:1;min-height:0;overflow:auto;padding:0 18px 18px}
+.nffolders h3{margin:16px 2px 6px;font-size:12px;font-weight:600;color:var(--ink2)}
+.nfcard{border:1px solid var(--sep);border-radius:10px;overflow:hidden;background:var(--side)}
+.nfrow{display:block;width:100%;padding-top:8px;padding-bottom:8px;border-radius:0;background:none;text-align:left;font-size:14px}.nfrow+.nfrow{border-top:1px solid var(--sep)}
+.nfrow.d0{padding-left:14px}.nfrow.d1{padding-left:34px}.nfrow.d2{padding-left:54px}.nfrow.d3{padding-left:74px}.nfrow.d4{padding-left:94px}
+.nfrow:hover{background:var(--hov);filter:none}
+.nfrow[aria-pressed=true]{background:var(--sel);font-weight:600}.nfrow[aria-pressed=true]::after{content:"✓";float:right;color:var(--acc)}
+.nfgo{flex:none;padding:12px 18px 16px;border-top:1px solid var(--sep)}.nfmodels{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.nfmodels button{border-radius:14px;padding:4px 12px;border:1px solid transparent}.nfmodels [aria-pressed=true]{border-color:var(--acc);background:var(--sel);font-weight:600}.nfmodels [aria-pressed=true]::before{content:"✓ ";color:var(--acc)}
+.nfsizes{align-items:center;gap:6px 18px}.nfsizes span{display:flex;gap:6px}.nfsizes small{color:var(--ink3);font-variant-numeric:tabular-nums}
+.nfsizes [data-nfshape]{display:flex;align-items:center;gap:7px;text-transform:capitalize}
+.shape{flex:none;border:1.7px solid currentColor;border-radius:2px;width:12px;height:12px}.shape.portrait{width:10px;height:14px}.shape.landscape{width:14px;height:10px}
+.nfgo .btns{display:flex;justify-content:flex-end;gap:12px}.nfgo .btns button{padding:11px 22px;font-size:15px}.nfrow:focus-visible{outline-offset:-2px;border-radius:9px}
 .md blockquote{border-left:3px solid var(--sep);padding-left:10px;color:var(--ink2)}
 .md table{border-collapse:collapse}.md th,.md td{border:1px solid var(--sep);padding:3px 8px;text-align:left}
 .md hr{border:0;border-top:1px solid var(--sep)}

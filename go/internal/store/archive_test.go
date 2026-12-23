@@ -157,7 +157,7 @@ func TestArchiveFileNames(t *testing.T) {
 	long := "A red motorbike on a wet mountain road at dusk, rain\nmore"
 	for _, c := range []struct{ title, text, want string }{
 		{"Hero", "x", "Hero rev1"},
-		{"", "A raccoon chef\nin a kitchen", "A raccoon chef rev1"},
+		{"", "A possum chef\nin a kitchen", "A possum chef rev1"},
 		{"", long, "A red motorbike on a wet mountain road a… rev1"},
 	} {
 		p, v, _ := newPrompt(st, f.ID, c.text)

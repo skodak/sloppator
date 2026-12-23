@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -16,6 +17,14 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if r.PostFormValue("kind") == store.KindEdit {
 		p, err = s.st.CreateEditPrompt(formID(r, "folder"))
+	} else if r.PostForm.Has("text") { // a code block of a chat
+		text := formText(r)
+		if strings.TrimSpace(text) == "" {
+			http.Error(w, "There is no text in it.", http.StatusBadRequest)
+			return
+		}
+		s.promptFromChat(w, r, text)
+		return
 	} else {
 		p, err = s.st.CreateEmptyPrompt(formID(r, "folder"))
 	}
@@ -25,6 +34,44 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+}
+
+// promptFromChat makes a prompt of a code block and opens it, or with "generate" makes its
+// first image at once; then the page stays.
+func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text string) {
+	preset := r.PostForm.Get("preset") // "" = that of the folder
+	if _, known := s.cfg().Presets[preset]; preset != "" && !known {
+		http.Error(w, "There is no such model preset any more.", http.StatusBadRequest)
+		return
+	}
+	size, err := sizeFrom(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if size == "" {
+		size = s.cfg().SizeList()[0]
+	}
+	p, err := s.st.CreatePromptFromChat(formID(r, "folder"), text, formID(r, "message"), int(formID(r, "block")))
+	if err == nil {
+		err = s.promptPreset(&p, preset)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if r.PostForm.Get("generate") != "1" {
+		s.settle()
+		navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+		return
+	}
+	r.PostForm.Set("size", size)
+	r.Form.Set("size", size)
+	r.PostForm.Set("asap", "1")
+	r.Form.Set("asap", "1")
+	r.SetPathValue("id", strconv.FormatInt(p.ID, 10))
+	s.handlePromptGenerate(w, r)
+	s.hub.notify(event{Topic: evAI, Data: "{}"}) // the chat shows it now
 }
 
 // promptPreset stores the preset chosen in the generate bar, if it is not

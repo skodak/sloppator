@@ -4,6 +4,7 @@
 // them by itself; a field that has a use of its own for Esc takes it first (preventDefault).
 // A new panel needs only a line here.
 var closable = [
+  { open: function () { return newFromOpen(); }, close: function () { closeNewFrom(); } },
   { open: function (e) { return info && !e.target.closest('input:not([type=range]), textarea, select, [contenteditable]'); }, close: function () { closeInfo(); } },
   { open: function () { return peeking() && !big() && !covered(); }, close: function () { setPeek(false); } },
   { open: function () { return selecting() && !big(); }, close: function () { setSelecting(false); } },

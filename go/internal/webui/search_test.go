@@ -15,7 +15,7 @@ func TestSearchPage(t *testing.T) {
 	c.login(t)
 	up, _ := st.CreateFolder(0, "Trips")
 	f, _ := st.CreateFolder(up.ID, "Kitchen")
-	p, v, _ := newPrompt(st, f.ID, "a raccoon chef with a <b>bold</b> hat")
+	p, v, _ := newPrompt(st, f.ID, "a possum chef with a <b>bold</b> hat")
 	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: v.Text, Request: []byte(`{}`), PresetName: "default", Size: "32x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -29,9 +29,9 @@ func TestSearchPage(t *testing.T) {
 	}
 
 	// Results: the prompt, its revision's image, the text escaped and the words marked.
-	page = must(t, c.get(q("racc")), 200, `id="srchpage"`, "Prompts", "Trips/Kitchen", "rev1",
+	page = must(t, c.get(q("poss")), 200, `id="srchpage"`, "Prompts", "Trips/Kitchen", "rev1",
 		"/?folder="+itoa(f.ID)+"&amp;image="+itoa(img.ID)+"&amp;prompt="+itoa(p.ID), "/img/"+img.UUID+".thumb",
-		"&lt;b&gt;bold&lt;/b&gt;", "<mark>raccoon</mark>")
+		"&lt;b&gt;bold&lt;/b&gt;", "<mark>possum</mark>")
 	if strings.Contains(page, "<b>bold") {
 		t.Error("prompt text as markup")
 	}
@@ -39,7 +39,7 @@ func TestSearchPage(t *testing.T) {
 	must(t, c.get(q("nothing here")), 200, "Nothing found")
 	must(t, c.get(q("")), 200, "All words must be there")
 	must(t, c.get(q(`" NEAR( * :`)), 200)
-	must(t, c.get("/col/search?search=racc"), 200, `id="srchpage"`, "<mark>raccoon</mark>")
+	must(t, c.get("/col/search?search=poss"), 200, `id="srchpage"`, "<mark>possum</mark>")
 
 	// An image file name goes to the image; an unknown uuid says so.
 	rec := c.get(q("images/x/" + img.UUID + ".png"))

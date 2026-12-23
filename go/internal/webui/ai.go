@@ -136,6 +136,10 @@ func (r *runner) chatTurns(ctx context.Context, chatID int64) (string, error) {
 	if c.Model == "" {
 		return "", errors.New("no chat model: choose one in Settings")
 	}
+	chat, err := r.s.st.Chat(chatID)
+	if err != nil {
+		return "", err
+	}
 	ms, err := r.s.st.ChatMessages(chatID)
 	if err != nil {
 		return "", err
@@ -144,17 +148,16 @@ func (r *runner) chatTurns(ctx context.Context, chatID int64) (string, error) {
 	for i, m := range ms {
 		turns[i] = ai.Turn{Role: m.Role, Text: m.Text}
 	}
-	word := slopWords[rand.IntN(len(slopWords))]
-	r.mu.Lock()
-	if r.cur != nil {
-		r.cur.Stage = word
-	}
-	r.mu.Unlock()
-	r.s.hub.notify(event{Topic: evJob})
+	onText := r.writing()
 	var text string
 	err = r.fit(ctx, "Waiting for the image", func() (err error) {
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
-		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, r.s.chatAbout(ctx, c.Model), turns)
+		var about string
+		if givesSupport(ai.PersonalityName(r.s.instrDir, chat.Personality)) {
+			about = r.s.installed(ctx) + "\n"
+		}
+		about += r.s.chatAbout(ctx, c.Model)
+		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, chat.Personality, about, turns, onText)
 		return err
 	})
 	return text, err
@@ -179,6 +182,37 @@ var slopWords = []string{
 	"Slopercolating", "Slopfermenting", "Slopstirring", "Slopnosticating", "Slopsplaining",
 	"Slopifying", "Slopimagining", "Slopbrewing", "Slopwrangling", "Slopinating",
 	"Sloptimizing", "Slopologizing", "Slopcrastinating", "Slopdiving", "Slopsmithing",
+}
+
+// writing gives the running job a slop word as its stage, and returns what puts the answer
+// so far into its progress.
+func (r *runner) writing() func(text string) {
+	word := slopWords[rand.IntN(len(slopWords))]
+	r.mu.Lock()
+	if r.cur != nil {
+		r.cur.Stage = word
+	}
+	r.mu.Unlock()
+	r.s.hub.notify(event{Topic: evJob})
+	return func(text string) {
+		r.mu.Lock()
+		if r.cur == nil {
+			r.mu.Unlock()
+			return
+		}
+		r.cur.Partial = text
+		if !r.stopped {
+			r.cur.Stage = word // it may have waited for memory
+		}
+		emit := time.Since(r.lastEvent) >= jobGap
+		if emit {
+			r.lastEvent = time.Now()
+		}
+		r.mu.Unlock()
+		if emit {
+			r.s.hub.notify(event{Topic: evJob})
+		}
+	}
 }
 
 // chat sends the job to the chat model, streaming the answer into the
@@ -206,32 +240,7 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 			return "", fmt.Errorf("the image to describe: %w", err)
 		}
 	}
-	word := slopWords[rand.IntN(len(slopWords))]
-	r.mu.Lock()
-	if r.cur != nil {
-		r.cur.Stage = word
-	}
-	r.mu.Unlock()
-	r.s.hub.notify(event{Topic: evJob})
-	onText := func(text string) {
-		r.mu.Lock()
-		if r.cur == nil {
-			r.mu.Unlock()
-			return
-		}
-		r.cur.Partial = text
-		if !r.stopped {
-			r.cur.Stage = word // it may have waited for memory
-		}
-		emit := time.Since(r.lastEvent) >= jobGap
-		if emit {
-			r.lastEvent = time.Now()
-		}
-		r.mu.Unlock()
-		if emit {
-			r.s.hub.notify(event{Topic: evJob})
-		}
-	}
+	onText := r.writing()
 	var text string
 	err := r.fit(ctx, "Waiting for the image", func() (err error) {
 		c := r.s.cfg().Chat

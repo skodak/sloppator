@@ -9,9 +9,9 @@ func TestFTSQuery(t *testing.T) {
 	for in, want := range map[string]string{
 		"":                  "",
 		"  ":                "",
-		"racc":              `"racc"*`,
-		"raccoon chef":      `"raccoon" "chef"*`,
-		"raccoon chef ":     `"raccoon" "chef"`,
+		"poss":              `"poss"*`,
+		"possum chef":       `"possum" "chef"*`,
+		"possum chef ":      `"possum" "chef"`,
 		`"red hat" chef`:    `"red hat" "chef"*`,
 		`"red hat`:          `"red hat"`,
 		`a"b`:               `"a" "b"`,
@@ -22,7 +22,7 @@ func TestFTSQuery(t *testing.T) {
 		`""quoted""`:        `"quoted"`,
 		"-- ** ::":          "",
 		"čaj":               `"čaj"*`,
-		"raccoon\tchef\n":   `"raccoon" "chef"`,
+		"possum\tchef\n":    `"possum" "chef"`,
 	} {
 		if got := ftsQuery(in); got != want {
 			t.Errorf("ftsQuery(%q) = %s, want %s", in, got, want)
@@ -33,9 +33,9 @@ func TestFTSQuery(t *testing.T) {
 func TestSearch(t *testing.T) {
 	st := openTest(t)
 	up, _ := st.CreateFolder(0, "Animals")
-	f, _ := st.CreateFolder(up.ID, "Raccoons")
-	p, v1, _ := newPrompt(st, f.ID, "A raccoon chef in a tiny kitchen")
-	v2, _ := st.AddRevision(p.ID, "A raccoon chef, café, <b>bold</b>", "edit", "")
+	f, _ := st.CreateFolder(up.ID, "Possums")
+	p, v1, _ := newPrompt(st, f.ID, "A possum chef in a tiny kitchen")
+	v2, _ := st.AddRevision(p.ID, "A possum chef, café, <b>bold</b>", "edit", "")
 	st.AddRevision(p.ID, "A sleeping cat", "ai", "Make it purple")
 	img := addTestImage(t, st, p, v1)
 	other, _, _ := newPrompt(st, f.ID, "Dog on a bike")
@@ -53,18 +53,18 @@ func TestSearch(t *testing.T) {
 	}
 
 	// Two revisions match: one row, the better match first, the other counted.
-	r := search("raccoon chef")
+	r := search("possum chef")
 	if len(r.Prompts) != 1 || r.Prompts[0].ID != p.ID {
 		t.Fatalf("%+v", r.Prompts)
 	}
 	h := r.Prompts[0]
-	if len(h.Others) != 1 || h.Path != "Animals/Raccoons" || h.Title != "A sleeping cat" || h.Thumb != img.UUID {
+	if len(h.Others) != 1 || h.Path != "Animals/Possums" || h.Title != "A sleeping cat" || h.Thumb != img.UUID {
 		t.Errorf("%+v", h)
 	}
 	if h.RevisionID == v1.ID && h.ImageID != img.ID || h.RevisionID == v2.ID && h.ImageID != 0 {
 		t.Errorf("image of the revision: %+v", h)
 	}
-	if !strings.Contains(h.Snippet, MarkOn+"raccoon"+MarkOff) {
+	if !strings.Contains(h.Snippet, MarkOn+"possum"+MarkOff) {
 		t.Errorf("snippet %q", h.Snippet)
 	}
 	// The title alone: its snippet.
@@ -83,7 +83,7 @@ func TestSearch(t *testing.T) {
 	}
 
 	// Prefix, diacritics, a phrase, names of places.
-	if r := search("racc"); len(r.Prompts) != 1 {
+	if r := search("poss"); len(r.Prompts) != 1 {
 		t.Errorf("prefix %+v", r)
 	}
 	if r := search("cafe"); len(r.Prompts) != 1 || r.Prompts[0].RevisionID != v2.ID {
@@ -92,13 +92,13 @@ func TestSearch(t *testing.T) {
 	if r := search(`"chef in a"`); len(r.Prompts) != 1 || r.Prompts[0].RevisionID != v1.ID {
 		t.Errorf("phrase %+v", r)
 	}
-	if r := search("chef"); len(r.Collections) != 1 || r.Collections[0].Title != "Chef stories" || r.Collections[0].Path != "Animals/Raccoons" {
+	if r := search("chef"); len(r.Collections) != 1 || r.Collections[0].Title != "Chef stories" || r.Collections[0].Path != "Animals/Possums" {
 		t.Errorf("collection %+v", r.Collections)
 	}
 	if r := search("kitchen"); len(r.Archives) != 1 || len(r.Prompts) != 1 {
 		t.Errorf("archive %+v", r)
 	}
-	if r := search("raccoons"); len(r.Folders) != 1 || r.Folders[0].ID != f.ID || r.Folders[0].Path != "Animals" {
+	if r := search("possums"); len(r.Folders) != 1 || r.Folders[0].ID != f.ID || r.Folders[0].Path != "Animals" {
 		t.Errorf("folder %+v", r.Folders)
 	}
 
@@ -109,7 +109,7 @@ func TestSearch(t *testing.T) {
 
 	// Renamed: only the new name. Deleted: gone.
 	st.UpdateFolder(f.ID, "Badgers", "")
-	if r := search("raccoons"); len(r.Folders) != 0 {
+	if r := search("possums"); len(r.Folders) != 0 {
 		t.Errorf("old name %+v", r.Folders)
 	}
 	if r := search("badgers"); len(r.Folders) != 1 {
@@ -118,7 +118,7 @@ func TestSearch(t *testing.T) {
 	if err := st.DeletePrompt(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if r := search("raccoon"); len(r.Prompts) != 0 {
+	if r := search("possum"); len(r.Prompts) != 0 {
 		t.Errorf("deleted %+v", r.Prompts)
 	}
 	if r := search("purple"); len(r.Prompts) != 0 {
@@ -136,7 +136,7 @@ func TestFindUUID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := st.FindUUID("raccoon"); ok {
+	if _, ok, _ := st.FindUUID("possum"); ok {
 		t.Error("no uuid")
 	}
 	if found, ok, err := st.FindUUID("images/20261221/" + strings.ToUpper(img.UUID) + ".thumb.jpg"); !ok || err != nil || found.Image == nil || found.Image.ID != img.ID {

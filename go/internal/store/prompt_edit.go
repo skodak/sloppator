@@ -12,18 +12,47 @@ func (s *Store) CreateEmptyPrompt(folderID int64) (Prompt, error) {
 	if _, err := s.Folder(folderID); err != nil {
 		return Prompt{}, err
 	}
-	pos, err := nextPosition(s.DB, folderID)
+	return createEmptyPrompt(s.DB, folderID)
+}
+
+func createEmptyPrompt(q querier, folderID int64) (Prompt, error) {
+	pos, err := nextPosition(q, folderID)
 	if err != nil {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := s.DB.Exec(`INSERT INTO prompts (folder_id, position, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+	res, err := q.Exec(`INSERT INTO prompts (folder_id, position, created_at, updated_at) VALUES (?, ?, ?, ?)`,
 		folderID, pos, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
 	id, err := res.LastInsertId()
 	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate}, err
+}
+
+// CreatePromptFromChat appends a prompt whose first revision is text, exactly as it is: a code
+// block (from 0) of a chat message, which then shows the prompt. The message may be gone.
+func (s *Store) CreatePromptFromChat(folderID int64, text string, messageID int64, block int) (Prompt, error) {
+	if _, err := s.Folder(folderID); err != nil {
+		return Prompt{}, err
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return Prompt{}, err
+	}
+	defer tx.Rollback()
+	p, err := createEmptyPrompt(tx, folderID)
+	if err != nil {
+		return Prompt{}, err
+	}
+	if _, err := addRevision(tx, p.ID, text, "ai", "from a chat"); err != nil {
+		return Prompt{}, err
+	}
+	if _, err := tx.Exec(`INSERT INTO chat_prompts (prompt_id, message_id, block) SELECT ?, id, ? FROM chat_messages WHERE id = ?`,
+		p.ID, block, messageID); err != nil {
+		return Prompt{}, err
+	}
+	return p, tx.Commit()
 }
 
 // latestText is the prompt's current revision text ("" with no revision).

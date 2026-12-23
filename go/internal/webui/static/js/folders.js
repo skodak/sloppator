@@ -28,6 +28,7 @@ function syncFolded() {
     keepFolded();
   }
   if (path) foldPath = path;
+  if (on) visited(on.dataset.id);
   rows.forEach(function (r) { // parents come before what is in them
     var id = r.dataset.id, b = r.querySelector('[data-fold]'), f = !!b && !!folded[id];
     r.hidden = !!shut[r.dataset.parent];
@@ -37,6 +38,22 @@ function syncFolded() {
     b.setAttribute('aria-expanded', String(!f));
     b.title = f ? 'Expand (→)' : 'Collapse (←)';
   });
+}
+// The folders opened last, newest first, per browser: "New prompt from this" in the chats
+// offers them (chats.js).
+function visitedFolders() {
+  try { return (localStorage.getItem('mig.visited') || '').split(',').filter(Boolean); } catch (_) { return []; }
+}
+function visited(id) {
+  var was = visitedFolders();
+  if (was[0] === id) return;
+  try { localStorage.setItem('mig.visited', [id].concat(was.filter(function (x) { return x !== id; })).slice(0, 12).join()); } catch (_) {}
+}
+// The names from the top level down to a folder.
+function folderNames(row) {
+  var names = [], rows = foldRows(), at = function (id) { return rows.find(function (r) { return r.dataset.id === id; }); };
+  for (; row; row = at(row.dataset.parent)) names.unshift(row.querySelector('.n').textContent);
+  return names;
 }
 function keepFolded() {
   var ids = foldRows().filter(canFold).map(function (r) { return r.dataset.id; }).filter(function (id) { return folded[id]; });

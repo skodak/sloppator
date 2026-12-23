@@ -13,6 +13,8 @@ type Chat struct {
 	CreatedAt string
 	UpdatedAt string // the last message
 	Messages  int    // in listings
+	// Personality is how the model talks in it, a name; "" = the default.
+	Personality string
 }
 
 // ChatMessage is one message of a chat: the user's or the model's answer.
@@ -34,7 +36,7 @@ const (
 const chatJob = `lane = 'chat' AND json_extract(params, '$.task') = 'chat' AND json_extract(params, '$.chat_id') = ?`
 
 // CreateChat starts a chat with a title (only for show).
-func (s *Store) CreateChat(title string) (Chat, error) {
+func (s *Store) CreateChat(title, personality string) (Chat, error) {
 	title = strings.TrimSpace(title)
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -42,7 +44,7 @@ func (s *Store) CreateChat(title string) (Chat, error) {
 	}
 	defer tx.Rollback()
 	t := now()
-	res, err := tx.Exec(`INSERT INTO chats (title, created_at, updated_at) VALUES (?, ?, ?)`, title, t, t)
+	res, err := tx.Exec(`INSERT INTO chats (title, created_at, updated_at, personality) VALUES (?, ?, ?, ?)`, title, t, t, personality)
 	if err != nil {
 		return Chat{}, err
 	}
@@ -55,12 +57,12 @@ func (s *Store) CreateChat(title string) (Chat, error) {
 	if err := tx.Commit(); err != nil {
 		return Chat{}, err
 	}
-	return Chat{ID: id, Title: title, CreatedAt: t, UpdatedAt: t}, nil
+	return Chat{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, Personality: personality}, nil
 }
 
 // Chats lists all chats, the one with the newest message first.
 func (s *Store) Chats() ([]Chat, error) {
-	rows, err := s.DB.Query(`SELECT c.id, c.title, c.created_at, c.updated_at,
+	rows, err := s.DB.Query(`SELECT c.id, c.title, c.created_at, c.updated_at, c.personality,
 		(SELECT count(*) FROM chat_messages m WHERE m.chat_id = c.id)
 		FROM chats c ORDER BY c.updated_at DESC, c.id DESC`)
 	if err != nil {
@@ -70,7 +72,7 @@ func (s *Store) Chats() ([]Chat, error) {
 	var out []Chat
 	for rows.Next() {
 		var c Chat
-		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Messages); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Personality, &c.Messages); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -81,9 +83,9 @@ func (s *Store) Chats() ([]Chat, error) {
 // Chat is one chat, without its messages.
 func (s *Store) Chat(id int64) (Chat, error) {
 	var c Chat
-	err := s.DB.QueryRow(`SELECT id, title, created_at, updated_at,
+	err := s.DB.QueryRow(`SELECT id, title, created_at, updated_at, personality,
 		(SELECT count(*) FROM chat_messages m WHERE m.chat_id = chats.id)
-		FROM chats WHERE id = ?`, id).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Messages)
+		FROM chats WHERE id = ?`, id).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Personality, &c.Messages)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -196,4 +198,42 @@ func (s *Store) DeleteChat(id int64) error {
 // the last one ended. ErrNotFound if it has none.
 func (s *Store) LastChatJob(chatID int64) (Job, error) {
 	return scanJob(s.DB.QueryRow(`SELECT `+jobCols+` FROM jobs WHERE `+chatJob+` ORDER BY id DESC LIMIT 1`, chatID))
+}
+
+// ChatPrompt is a prompt made from a code block of a chat message.
+type ChatPrompt struct {
+	PromptSummary
+	MessageID int64
+	Block     int // from 0
+}
+
+// ChatPrompts lists the prompts made from the messages of a chat, in the order they were made.
+func (s *Store) ChatPrompts(chatID int64) ([]ChatPrompt, error) {
+	ps, err := s.promptsWhere(`p.id IN (SELECT c.prompt_id FROM chat_prompts c JOIN chat_messages m ON m.id = c.message_id WHERE m.chat_id = ?)`, chatID)
+	if err != nil || len(ps) == 0 {
+		return nil, err
+	}
+	byID := map[int64]PromptSummary{}
+	for _, p := range ps {
+		byID[p.ID] = p
+	}
+	rows, err := s.DB.Query(`SELECT c.prompt_id, c.message_id, c.block FROM chat_prompts c JOIN chat_messages m ON m.id = c.message_id
+		WHERE m.chat_id = ? ORDER BY c.prompt_id`, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ChatPrompt
+	for rows.Next() {
+		var id int64
+		var c ChatPrompt
+		if err := rows.Scan(&id, &c.MessageID, &c.Block); err != nil {
+			return nil, err
+		}
+		if p, ok := byID[id]; ok {
+			c.PromptSummary = p
+			out = append(out, c)
+		}
+	}
+	return out, rows.Err()
 }

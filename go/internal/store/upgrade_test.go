@@ -306,3 +306,17 @@ func TestUpgradePresets(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+// Step 17: chats of before talk as the default.
+func TestUpgradePersonality(t *testing.T) {
+	db, path := oldest(t)
+	if _, err := db.Exec(`INSERT INTO chats (id, title, created_at, updated_at) VALUES (3, 'Hi', 'x', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := initSchema(db, path, schema, upgrades); err != nil {
+		t.Fatal(err)
+	}
+	if s := scan[string](t, db, `SELECT title || '|' || personality FROM chats`); s != "Hi|" {
+		t.Error(s)
+	}
+}

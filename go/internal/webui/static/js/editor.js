@@ -65,7 +65,15 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-copytext]');
   if (!b) return;
   var box = b.closest('.revpage, .dlgform, .cmsg, .imginfo');
-  var text = (box.querySelector('.copytext') || box.querySelector('.rotext')).textContent;
+  var code = b.closest('.mdcode'); // a block in an answer: only that
+  var text = (code ? code.querySelector('code') : box.querySelector('.copytext') || box.querySelector('.rotext')).textContent;
+  if (b.matches('.ccopy')) { // an icon: a tick instead of words
+    copyText(text, b).then(function () {
+      b.classList.add('done');
+      setTimeout(function () { b.classList.remove('done'); }, 2000);
+    }, function () { toast('Could not copy.'); });
+    return;
+  }
   var label = b.dataset.label || (b.dataset.label = b.textContent);
   function say(what) { // on the button: a toast would be under the dialog
     b.textContent = what;

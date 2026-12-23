@@ -27,7 +27,7 @@ func TestSourceWithoutMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := st.AddRevision(p.ID, "a raccoon chef", "edit", "")
+	v, err := st.AddRevision(p.ID, "a possum chef", "edit", "")
 	if err != nil {
 		t.Fatal(err)
 	}

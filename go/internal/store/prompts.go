@@ -163,6 +163,10 @@ func (s *Store) InheritedPreset(promptID int64) (string, error) {
 // Prompts lists a folder's prompts in their manual order, each with its
 // current revision (if any), image counts and thumbnail.
 func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
+	return s.promptsWhere(`p.folder_id = ?`, folderID)
+}
+
+func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_image_id,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM images i WHERE i.prompt_id = p.id),
@@ -175,8 +179,8 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 			sum(lane = 'chat') AS asking FROM jobs WHERE state IN ('queued','running') GROUP BY prompt_id) q ON q.prompt_id = p.id
 		LEFT JOIN prompt_revisions v ON v.prompt_id = p.id
 		  AND v.number = (SELECT max(number) FROM prompt_revisions WHERE prompt_id = p.id)
-		WHERE p.folder_id = ?
-		ORDER BY p.position, p.id`, folderID)
+		WHERE `+cond+`
+		ORDER BY p.position, p.id`, arg)
 	if err != nil {
 		return nil, err
 	}

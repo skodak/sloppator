@@ -114,10 +114,10 @@ func (s *Server) lastInfo() (info mlx.Info, why string, at time.Time) {
 }
 
 // askInfo asks and keeps the answer. It does not hold the lock meanwhile.
-func (s *Server) askInfo(r *http.Request) (mlx.Info, string) {
+func (s *Server) askInfo(ctx context.Context) (mlx.Info, string) {
 	c, l := s.cfg(), &s.models
-	info, why := s.serverInfo(r)
-	if r.Context().Err() != nil { // the browser went away: that says nothing
+	info, why := s.serverInfo(ctx)
+	if ctx.Err() != nil { // the browser went away: that says nothing
 		return info, why
 	}
 	l.Lock()
@@ -127,8 +127,8 @@ func (s *Server) askInfo(r *http.Request) (mlx.Info, string) {
 }
 
 // serverInfo asks mlx-serve for its models; why says in words what failed.
-func (s *Server) serverInfo(r *http.Request) (info mlx.Info, why string) {
-	ctx, cancel := context.WithTimeout(r.Context(), setup.Timeout)
+func (s *Server) serverInfo(ctx context.Context) (info mlx.Info, why string) {
+	ctx, cancel := context.WithTimeout(ctx, setup.Timeout)
 	defer cancel()
 	client := s.mlx()
 	info, err := client.Info(ctx)
@@ -325,7 +325,7 @@ func (s *Server) handleSettingsCheck(w http.ResponseWriter, r *http.Request) {
 // firstModels asks the server. While there is no model preset, and the server has
 // some, the first choice is made without any question.
 func (s *Server) firstModels(r *http.Request) (note, problem string) {
-	info, why := s.askInfo(r)
+	info, why := s.askInfo(r.Context())
 	if why != "" || len(s.cfg().Presets) > 0 {
 		return "", ""
 	}

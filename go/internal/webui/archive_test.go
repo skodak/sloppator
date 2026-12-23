@@ -13,7 +13,7 @@ func TestArchivePages(t *testing.T) {
 	c := newClient(t, s.Handler())
 	c.login(t)
 	f, _ := st.CreateFolder(0, "Trips")
-	p, v, _ := newPrompt(st, f.ID, "a raccoon chef")
+	p, v, _ := newPrompt(st, f.ID, "a possum chef")
 	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "32x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)

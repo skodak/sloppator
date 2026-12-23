@@ -152,6 +152,8 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/flagged", s.pagePart("flagged"))
 	p("GET /col/search", s.pagePart("search"))
 	p("GET /col/chatlog", s.chatPart("chatlog"))
+	p("GET /col/chatwait", s.chatPart("chatwait"))
+	p("GET /col/chatmade", s.handleChatMade)
 	p("GET /col/chatlist", s.chatPart("chatlist"))
 	p("POST /chats", s.handleChatNew)
 	p("POST /chats/{id}/send", s.handleChatSend)
@@ -793,6 +795,7 @@ var funcs = template.FuncMap{
 	"colors":   func() []string { return config.Colors },
 	"snippet":  snippet,
 	"markdown": markdown,
+	"copyIcon": func() template.HTML { return copyIcon },
 	// whenText is when for a stored time (RFC 3339).
 	"whenText": func(s string) string {
 		t, err := time.Parse(time.RFC3339Nano, s)

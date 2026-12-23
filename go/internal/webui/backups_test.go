@@ -39,7 +39,7 @@ func TestPurgeHistory(t *testing.T) {
 
 	// A deleted image waits for Undo; purging ends that, with its parked files.
 	f, _ := st.CreateFolder(0, "F")
-	p, v, _ := newPrompt(st, f.ID, "a raccoon")
+	p, v, _ := newPrompt(st, f.ID, "a possum")
 	img := &store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "32x16"}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)

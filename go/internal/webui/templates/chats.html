@@ -10,31 +10,66 @@
     <span class="sp"></span>
     <button type="button" hx-get="/dlg/chat/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete chat</button>
   </form>{{else}}<div class="top"><span class="namelabel">New chat</span></div>{{end}}
+  {{/* Chosen with the first question (form), then it stays: the model would copy how the one before talked. */}}
+  <div class="chatwarn"><span>Do not trust any of the guys here, they are not entirely sane.</span>
+    {{if .Chat.Chat}}<span title="You picked him, now he's your mate.">Personality: {{.Chat.Voice}}</span>{{else}}<label>Personality <select name="personality" autocomplete="off" title="Who answers in this chat. Your own ones: About in Settings" form="chatin-0">
+      {{- range .Chat.Voices}}<option{{if eq . $.Chat.Voice}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}</div>
   {{template "chatlog" .}}
   {{template "chatcompose" .}}
   </section>
+  {{/* "New prompt from this" of a code block: filled by chats.js, outside the log, which is replaced at any moment. */}}
+  <aside id="newfrom" class="newfrom" aria-label="New prompt from this" hidden>
+    <div class="diffhead"><h2>New prompt from this</h2><span class="sp"></span>
+      <button type="button" class="hbtn close" data-newfromclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+    <div class="nftext" tabindex="0" role="region" aria-label="Text of the prompt"></div>
+    <div class="nffolders"></div>
+    {{/* No settings here but model and shape: generate as things are, or open the prompt for all else. */}}
+    <div class="nfgo">{{if .Presets}}<div class="nfmodels" role="group" aria-label="Model preset" data-default="{{.Chat.Default}}">
+      {{range .Presets}}<button type="button" data-nfpreset="{{.}}" aria-pressed="false">{{.}}</button>{{end}}</div>{{end}}
+      <div class="nfmodels nfsizes"><span role="group" aria-label="Shape">
+        {{- range .Chat.Sizes}}<button type="button" data-nfshape="{{.Shape}}" data-small="{{.Small}}" data-big="{{.Big}}" aria-pressed="false"><i class="shape {{.Shape}}"></i>{{.Shape}}</button>{{end}}</span>
+        <span role="group" aria-label="Size"><button type="button" data-nfbig="small" aria-pressed="false">Small</button><button type="button" data-nfbig="big" aria-pressed="false">Big</button></span>
+        <small></small></div>
+      <div class="btns"><button type="button" data-nfgo="open" title="Put it into the folder and open it there, to change it first">Open prompt</button>
+      {{if .Presets}}<button type="button" class="go" data-nfgo="generate" title="Put it into the folder and make one image; the chat shows it">Generate now</button>{{end}}</div></div>
+  </aside>
 </div>{{end}}
 
 {{define "chatlist"}}<nav id="chatlist" class="chatlist" aria-label="Chats" hx-get="/col/chatlist?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML">
-  <a class="siderow{{if not .Sel.Chat}} on{{end}}" href="/?chats" hx-boost="true">+ New chat</a>
+  <a class="siderow{{if not .Sel.Chat}} on{{end}}" href="/?chats" hx-boost="true">{{template "ico-plus"}} New chat</a>
   {{range .Chat.List}}<a class="chatitem{{if eq .ID $.Sel.Chat}} on{{end}}" href="/?chat={{.ID}}" hx-boost="true">
     <span class="ctitle">{{with .Title}}{{.}}{{else}}(untitled chat){{end}}</span>
     <small>{{whenText .UpdatedAt}} · {{.Messages}} message{{if ne .Messages 1}}s{{end}}</small></a>{{end}}
 </nav>{{end}}
 
-{{define "chatlog"}}{{$busy := and .Chat.Wait .Chat.Wait.Busy}}<div id="chatlog" class="chatlog" hx-get="/col/chatlog?{{.Sel.Query}}" hx-trigger="mig:ai from:body{{if $busy}}, mig:job from:body throttle:1s{{end}}" hx-swap="outerHTML"{{if $busy}} data-busy{{end}}>
-  {{if not .Chat.Chat}}<p class="hint chatintro">Talk with the chat model about anything: it runs in mlx-serve on your computer, nothing leaves it. The answer comes whole when it is done.</p>{{end}}
+{{define "chatlog"}}{{$busy := and .Chat.Wait .Chat.Wait.Busy}}<div id="chatlog" class="chatlog" hx-get="/col/chatlog?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML"{{if $busy}} data-busy{{end}}>
+  {{if not .Chat.Chat}}<p class="hint chatintro">Talk with the chat model about anything: it runs in mlx-serve on your computer, nothing leaves it.</p>{{end}}
   {{range .Chat.Messages}}<div class="cmsg {{.Role}}" id="m{{.ID}}">
-    {{- if eq .Role "user"}}<div class="ctext">{{.Text}}</div>
-    {{- else}}<div class="md">{{markdown .Text}}</div>
-    <div class="cacts"><button type="button" class="link" data-copytext title="Copy this answer as it came, in Markdown">Copy</button></div><div class="copytext" hidden>{{.Text}}</div>{{end}}</div>
+    {{- if eq .Role "user"}}<div class="ctext copytext">{{.Text}}</div>
+    <button type="button" class="ccopy" data-copytext title="Copy this question" aria-label="Copy this question">{{template "ico-copy"}}</button>    {{- else}}<div class="md">{{range .Parts}}{{.HTML}}{{with .Made}}{{template "madeprompts" .}}{{end}}{{end}}</div>
+    <button type="button" class="ccopy" data-copytext title="Copy this answer as it came, in Markdown" aria-label="Copy this answer">{{template "ico-copy"}}</button><div class="copytext" hidden>{{.Text}}</div>{{end}}</div>
   {{end}}
-  {{with .Chat.Wait}}{{if .Busy}}<div class="cmsg assistant cwait" data-started="{{.Started}}"><span class="spinner" aria-hidden="true"></span> {{.Stage}}… <span class="secs"></span>
-    <button type="button" class="x" data-stopjob="{{.JobID}}" title="Stop" aria-label="Stop">×</button>{{if ge .LoadPct 0}}
-    <progress max="100" value="{{.LoadPct}}" title="Loading the model"></progress>{{end}}</div>
-  {{else}}<div class="cmsg assistant cfail">{{if .Stopped}}Stopped before it answered.{{else}}No answer: {{.Failed}}{{end}}
+  {{if $busy}}{{template "chatwait" .}}{{end}}
+  {{with .Chat.Wait}}{{if not .Busy}}<div class="cmsg assistant cfail">{{if .Stopped}}Stopped before it answered.{{else}}No answer: {{.Failed}}{{end}}
     <button type="button" hx-post="/chats/{{$.Chat.Chat.ID}}/retry" hx-target="#chatlog" hx-swap="outerHTML">Try again</button></div>{{end}}{{end}}
 </div>{{end}}
+
+{{/* The prompts made from a code block, with the starred image, else the newest. */}}
+{{define "chatmade"}}{{template "madeprompts" .Dialog}}{{end}}
+{{define "madeprompts"}}<div class="made" id="made{{.Message}}-{{.Block}}" hx-get="/col/chatmade?chat={{.Chat}}&amp;message={{.Message}}&amp;block={{.Block}}" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
+  {{- range .Prompts}}<div class="madep">{{$url := printf "/?folder=%d&prompt=%d" .FolderID .ID}}
+    {{/* The picture opens big, the rest the prompt. */}}
+    <a class="mthumb" {{if .Image}}href="{{$url}}&amp;image={{.Image}}" data-madepic title="Show it big"{{else}}href="{{$url}}" hx-boost="true" title="Open the prompt"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="Image of the prompt">{{else}}<span class="noimg"></span>{{end}}{{with .Unseen}}{{template "splash" .}}{{end}}
+      {{- if or .Making .Waiting}}<span class="cband">{{if .Making}}<span class="spinner" role="img" aria-label="Making an image"></span>{{end}}{{if .Waiting}}{{.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</a>
+    <a class="mtext" href="{{$url}}{{with .FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true" title="Open the prompt"><span class="mlabel">{{label .PromptSummary}}</span><small>{{.Path}}</small><small>{{if .Images}}{{.Images}} image{{if ne .Images 1}}s{{end}}{{else}}no image yet{{end}}</small></a></div>{{end}}</div>{{end}}
+
+{{/* The answer while it is written: a region of its own, so that the messages above stay
+     as they are (a selection, a click). */}}
+{{define "chatwait"}}{{with .Chat.Wait}}<div id="chatwait" class="cmsg assistant cwait" data-started="{{.Started}}" hx-get="/col/chatwait?{{$.Sel.Query}}" hx-trigger="mig:job from:body" hx-swap="outerHTML">
+  {{with .Partial}}<div class="md">{{markdown .}}</div>{{end}}
+  <div class="cstage"><span class="spinner" aria-hidden="true"></span> {{.Stage}}… <span class="secs"></span>
+    <button type="button" class="x" data-stopjob="{{.JobID}}" title="Stop" aria-label="Stop">×</button>{{if ge .LoadPct 0}}
+    <progress max="100" value="{{.LoadPct}}" title="Loading the model"></progress>{{end}}</div></div>{{end}}{{end}}
 
 {{define "chatcompose"}}{{$id := 0}}{{with .Chat.Chat}}{{$id = .ID}}{{end}}
 <form id="chatin-{{$id}}" class="chatcompose" hx-preserve="true" data-chatform="{{$id}}"

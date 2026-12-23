@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -136,21 +137,44 @@ func TestImageDataURL(t *testing.T) {
 func TestRunChat(t *testing.T) {
 	f := &fake{answer: "\n```go\nx := 1\n```\n"}
 	turns := []Turn{{"user", "Hi"}, {"assistant", "Hello."}, {"user", "Code?"}}
-	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), "ABOUT.", turns)
+	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), "", "ABOUT.", turns, nil)
 	if err != nil || text != "```go\nx := 1\n```" { // trimmed only, the fence stays
 		t.Fatalf("%q %v", text, err)
 	}
 	ms := f.req.Messages
-	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "through Sloppator") || !strings.HasSuffix(ms[0].Content.(string), "unless they asked for it.\n\nABOUT.") ||
+	if len(ms) != 4 || ms[0].Role != "system" || !strings.Contains(ms[0].Content.(string), "through Sloppator") || !strings.HasSuffix(ms[0].Content.(string), "knows every button.\"\n\nABOUT.") ||
 		ms[2].Content != "Hello." || ms[3].Role != "user" || f.req.MaxTokens != 4096 {
 		t.Errorf("%+v", f.req)
 	}
-	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", turns[:2]); err == nil {
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", "", turns[:2], nil); err == nil {
 		t.Error("answered an answer")
 	}
 	f.answer = "  "
-	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", turns); err == nil {
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", "", turns, nil); err == nil {
 		t.Error("empty answer")
+	}
+}
+
+func TestPersonalities(t *testing.T) {
+	dir := t.TempDir()
+	if got := Personalities(dir); !slices.Equal(got, []string{"Chat bloke", "Bro", "Support guy"}) {
+		t.Errorf("%q", got)
+	}
+	os.Mkdir(filepath.Join(dir, "personalities"), 0o700)
+	for name, text := range map[string]string{"Grumpy.md": "BAH.\n", "Support guy.md": "DRIER.", "Empty.md": " ", ".hidden.md": "x", "notes.txt": "x"} {
+		os.WriteFile(filepath.Join(dir, "personalities", name), []byte(text), 0o600)
+	}
+	if got := Personalities(dir); !slices.Equal(got, []string{"Chat bloke", "Bro", "Grumpy", "Support guy"}) {
+		t.Errorf("%q", got)
+	}
+	f := &fake{answer: "x"}
+	for name, want := range map[string]string{"Grumpy": "BAH.\n\nABOUT.", "Support guy": "DRIER.\n\nABOUT.", "": "knows every button.\"\n\nABOUT.", "gone": "knows every button.\"\n\nABOUT.", "../Grumpy": "knows every button.\"\n\nABOUT."} {
+		if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, name, "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if s := f.req.Messages[0].Content.(string); !strings.HasSuffix(s, want) || !strings.Contains(s, "nowhere else") {
+			t.Errorf("%q: %q", name, s)
+		}
 	}
 }
 

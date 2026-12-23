@@ -27,7 +27,7 @@ func TestCleanPNG(t *testing.T) {
 	// Metadata after IHDR (13 bytes of data, 25 with length, type and CRC).
 	at := len(pngSignature) + 25
 	dirty := append([]byte{}, plain[:at]...)
-	dirty = append(dirty, pngChunk("tEXt", []byte("parameters\x00a raccoon chef, Seed: 7"))...)
+	dirty = append(dirty, pngChunk("tEXt", []byte("parameters\x00a possum chef, Seed: 7"))...)
 	dirty = append(dirty, pngChunk("sRGB", []byte{0})...)
 	dirty = append(dirty, pngChunk("eXIf", []byte("MM\x00*"))...)
 	dirty = append(dirty, pngChunk("coMf", []byte(`{"workflow":1}`))...)
@@ -42,7 +42,7 @@ func TestCleanPNG(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Errorf("cleaned:\n%q\nwant\n%q", got, want)
 	}
-	for _, s := range []string{"raccoon", "eXIf", "workflow", "junk"} {
+	for _, s := range []string{"possum", "eXIf", "workflow", "junk"} {
 		if bytes.Contains(got, []byte(s)) {
 			t.Errorf("%s kept", s)
 		}

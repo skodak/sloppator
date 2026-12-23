@@ -10,7 +10,20 @@ function chatSync() {
   var log = document.getElementById('chatlog');
   f.querySelector('[data-chatsend]').disabled = !!(log && log.hasAttribute('data-busy'));
   chatSecs();
+  // The chat Help comes back to, while it is there.
+  try {
+    var last = f.dataset.chatform;
+    if (last !== '0') sessionStorage.setItem('mig.chat', last);
+    else if ((last = sessionStorage.getItem('mig.chat')) && !document.querySelector('#chatlist a[href="/?chat=' + last + '"]')) sessionStorage.removeItem('mig.chat');
+  } catch (_) {}
 }
+// "Help" opens the chat used last in this browser tab; "+ New chat" there a new one.
+document.addEventListener('htmx:configRequest', function (e) {
+  if (!e.detail.elt.matches('[data-help]')) return;
+  var last = null;
+  try { last = sessionStorage.getItem('mig.chat'); } catch (_) {}
+  if (last) e.detail.path = '/?chat=' + last;
+});
 document.addEventListener('input', function (e) {
   var f = e.target.closest && e.target.closest('[data-chatform]');
   if (f) { try { sessionStorage.setItem(chatKey(f), e.target.value); } catch (_) {} }
@@ -40,7 +53,19 @@ document.addEventListener('htmx:afterSwap', chatSecs);
 setInterval(chatSecs, 1000);
 // Scrolling: a new chat opens at its end, or at the message a search found (#m<id>); a
 // refresh keeps the place, but a new message shows: its start, if it is longer than the view.
-var chatScroll = null;
+var chatScroll = null, chatLeft = null;
+// While an answer is written the end stays in view, unless the user scrolled up to read.
+var chatEnd = false;
+document.addEventListener('htmx:beforeSwap', function (e) {
+  if (!e.detail.target || e.detail.target.id !== 'chatwait') return;
+  var log = document.getElementById('chatlog');
+  chatEnd = !!log && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+});
+document.addEventListener('htmx:afterSwap', function (e) {
+  if (!chatEnd || !e.detail.target || e.detail.target.id !== 'chatwait') return;
+  var log = document.getElementById('chatlog');
+  if (log) log.scrollTop = log.scrollHeight;
+});
 document.addEventListener('htmx:beforeSwap', function (e) {
   var log = e.detail.target;
   if (!log || log.id !== 'chatlog') return;
@@ -59,14 +84,147 @@ function chatPlace(first) {
     return;
   }
   var all = log.querySelectorAll('.cmsg'), last = all[all.length - 1];
+  if (first && chatLeft && chatLeft.chat === chatForm().dataset.chatform && chatLeft.n === all.length) {
+    log.scrollTop = chatLeft.top;
+    return;
+  }
   if (!was || was.end || all.length > was.n) {
     if (last && was && all.length > was.n && last.offsetHeight > log.clientHeight) log.scrollTop = last.offsetTop - log.offsetTop - 12;
     else log.scrollTop = log.scrollHeight;
   } else log.scrollTop = was.top;
 }
 document.addEventListener('htmx:afterSettle', function (e) {
-  if (e.detail.target && e.detail.target.id === 'chatlog') chatPlace(false);
-  else if (document.getElementById('chatlog') && (e.detail.target === document.body || e.detail.target.id === 'main')) chatPlace(true);
+  var t = e.detail.target; // none after the browser's Back: see historyRestore
+  if (t && t.id === 'chatlog') chatPlace(false);
+  else if (t && document.getElementById('chatlog') && (t === document.body || t.id === 'main')) chatPlace(true);
   chatSync();
 });
 document.addEventListener('DOMContentLoaded', function () { chatPlace(true); chatSync(); });
+document.addEventListener('htmx:historyRestore', function () { chatPlace(true); chatSync(); });
+// Who looks at a prompt or picture made from an answer comes back to that place.
+document.addEventListener('click', function (e) {
+  var log = document.getElementById('chatlog');
+  if (log && e.target.closest('.made a')) chatLeft = { chat: chatForm().dataset.chatform, top: log.scrollTop, n: log.querySelectorAll('.cmsg').length };
+}, true);
+
+// "New prompt from this" on a code block of an answer opens a panel over the right half of
+// the window: the text, the folder (the one visited last is chosen) and the model preset
+// (that of the folder, until another is clicked), and the shape and size used last there. The text goes as it is.
+var nf = null; // while it is open: { text, message, block, folder, preset: the one clicked or null }
+function newFrom() { return document.getElementById('newfrom'); }
+function newFromOpen() { var p = newFrom(); return !!p && !p.hidden; }
+function closeNewFrom() {
+  if (!newFromOpen()) return;
+  var p = newFrom(), b = document.querySelector('[data-newfrom][aria-expanded="true"]'), had = p.contains(document.activeElement);
+  p.hidden = true;
+  if (!b) return;
+  b.setAttribute('aria-expanded', 'false');
+  if (had) b.focus({ preventScroll: true });
+}
+// The model preset of a folder: the nearest one set, going up, else the default.
+function folderPreset(id) {
+  var rows = foldRows(), models = newFrom().querySelector('.nfmodels');
+  for (var r; (r = rows.find(function (x) { return x.dataset.id === id; })); id = r.dataset.parent) {
+    var tag = r.querySelector('.tag');
+    if (tag) return tag.textContent;
+  }
+  return models ? models.dataset.default : '';
+}
+function syncNewFrom() {
+  var p = newFrom(), preset = nf.preset || folderPreset(nf.folder);
+  p.querySelectorAll('.nfrow').forEach(function (x) { x.setAttribute('aria-pressed', String(x === nf.row)); });
+  p.querySelectorAll('[data-nfpreset]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfpreset === preset)); });
+}
+// "square small": which of the shapes of the server, kept per browser.
+var nfSize = 'square small';
+try { nfSize = localStorage.getItem('mig.nfsize') || nfSize; } catch (_) {}
+function syncNfSize(shape, big) {
+  var p = newFrom(), was = nfSize.split(' ');
+  nfSize = (shape || was[0]) + ' ' + (big || was[1]);
+  if (shape || big) try { localStorage.setItem('mig.nfsize', nfSize); } catch (_) {}
+  was = nfSize.split(' ');
+  p.querySelectorAll('[data-nfshape]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfshape === was[0])); });
+  p.querySelectorAll('[data-nfbig]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfbig === was[1])); });
+  nf.size = p.querySelector('[data-nfshape="' + was[0] + '"]').dataset[was[1]];
+  p.querySelector('.nfsizes small').textContent = nf.size.replace('x', ' × ');
+}
+function openNewFrom(b) {
+  var rows = foldRows(), p = newFrom(), code = b.closest('.mdcode'), msg = b.closest('.cmsg'), last = [], card;
+  if (!rows.length) { toast('There is no folder yet: add one first.'); return; }
+  var list = p.querySelector('.nffolders');
+  nf = { text: code.querySelector('code').textContent, message: msg.id.slice(1), block: Array.prototype.indexOf.call(msg.querySelectorAll('.mdcode'), code), preset: null };
+  p.querySelector('.nftext').textContent = nf.text;
+  list.textContent = '';
+  function head(what) { // and the card for the folders that follow
+    var h = document.createElement('h3');
+    h.textContent = what;
+    card = document.createElement('div');
+    card.className = 'nfcard';
+    list.append(h, card);
+  }
+  function add(row, name, title, depth) {
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'nfrow d' + Math.min(depth, 4);
+    x.textContent = name;
+    x.title = title;
+    x.dataset.folder = row.dataset.id;
+    card.appendChild(x);
+  }
+  visitedFolders().forEach(function (id) {
+    var r = rows.find(function (r) { return r.dataset.id === id; });
+    if (r && last.length < 4) last.push(r);
+  });
+  if (last.length) head('Folders visited last');
+  last.forEach(function (r) { var n = folderNames(r); add(r, n.slice(-2).join(' / '), n.join(' / '), 0); });
+  head('All folders');
+  rows.forEach(function (r) { var n = folderNames(r); add(r, n[n.length - 1], n.join(' / '), n.length - 1); });
+  b.setAttribute('aria-expanded', 'true');
+  p.hidden = false;
+  list.scrollTop = 0;
+  nf.row = list.querySelector('.nfrow');
+  nf.folder = nf.row.dataset.folder;
+  syncNewFrom();
+  syncNfSize();
+  (p.querySelector('.go') || p.querySelector('[data-nfgo]')).focus({ preventScroll: true });
+}
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-newfromclose]')) closeNewFrom();
+  var row = e.target.closest('.nfrow'), chip = e.target.closest('[data-nfpreset]'), go = e.target.closest('[data-nfgo]'), b = e.target.closest('[data-newfrom]');
+  if (row) { nf.row = row; nf.folder = row.dataset.folder; syncNewFrom(); }
+  if (chip) { nf.preset = chip.dataset.nfpreset; syncNewFrom(); }
+  var shape = e.target.closest('[data-nfshape]'), big = e.target.closest('[data-nfbig]');
+  if (shape || big) syncNfSize(shape && shape.dataset.nfshape, big && big.dataset.nfbig);
+  if (go) {
+    var gos = document.querySelectorAll('[data-nfgo]'), now = go.dataset.nfgo === 'generate';
+    var v = { folder: nf.folder, text: nf.text, message: nf.message, block: nf.block, size: nf.size, generate: now ? '1' : '' };
+    v.preset = nf.preset && nf.preset !== folderPreset(nf.folder) ? nf.preset : ''; // else it follows the folder
+    gos.forEach(function (x) { x.disabled = true; });
+    var done = function (e) {
+      if (e.detail.elt !== newFrom()) return;
+      document.removeEventListener('htmx:afterRequest', done);
+      gos.forEach(function (x) { x.disabled = false; });
+      if (now && e.detail.successful) closeNewFrom();
+    };
+    document.addEventListener('htmx:afterRequest', done);
+    htmx.ajax('POST', '/prompts', { source: newFrom(), swap: 'none', values: v });
+  }
+  if (!b) return;
+  var was = b.getAttribute('aria-expanded') === 'true' && newFromOpen();
+  closeNewFrom();
+  if (!was) openNewFrom(b);
+});
+
+// "Open prompt": the prompt begins with the size chosen here.
+document.addEventListener('htmx:beforeOnLoad', function (e) {
+  var to = e.detail.elt === newFrom() && e.detail.xhr.getResponseHeader('HX-Redirect'), id = to && new URL(to, location.href).searchParams.get('prompt');
+  if (id) keepSize(id, nf.size);
+});
+
+// The picture of a prompt made from an answer opens big; the browser's Back leads to the chat.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('[data-madepic]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  jumpTo(a.getAttribute('href'), true);
+});

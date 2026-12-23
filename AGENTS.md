@@ -132,19 +132,33 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   The brush on an item makes a new edit of it, last in the archive's folder. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
 - **Chat**: a conversation with the chat model about anything, not tied to images
-  (`store/chats.go`, `webui/chats.go`): "Chats" above Settings opens a page beside the
-  folders (`?chats`, `?chat=ID`), the list on the left. A question is stored at once and
+  (`store/chats.go`, `webui/chats.go`): "Help" under Settings opens a page beside the
+  folders (`?chats`, `?chat=ID`), the list on the left; it opens the chat used last in this browser tab, if any. A question is stored at once and
   queued in the chat lane as `{"task":"chat","chat_id"}` (no text in the job); the answer
-  comes whole as the next message, no streaming (the user finds text typing itself out
-  annoying): a spinner with counting seconds and Stop instead. Sent: the chat instructions (a middle-aged
-  New Zealander in a pub, in on the joke; only here, as jokes and slang in the other instructions would end up in pictures;
-  with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true),
+  shows as it is written (`#chatwait`, a region of its own; the view follows it unless scrolled up), with a spinner, counting
+  seconds and Stop below, and is stored as the next message only when it is complete: stopped, it is gone. Any code block of an answer can be a prompt, whatever its label:
+  "New prompt from this" under it (`mdCode`, `openNewFrom`) opens a panel over the right half of the window: the text, the
+  four folders visited last (`mig.visited`, per browser) and then all of them as rows, the model presets as chips; no dropdown (the user finds those fiddly) and no
+  settings but the shape (portrait, landscape, square) and small or big (`quickSizes`, made of the list of sizes; kept per browser), only quick actions. The folder
+  visited last and its model preset are chosen already. "Generate now" makes the prompt and one image and stays in the chat; "Open prompt" goes there, to change things first. The text is exactly the prompt's first revision.
+  The block then shows the prompts made from it (`chat_prompts`, `madeprompts`), each with its tile picture (starred, else newest), folder and state, kept up to date;
+  a click on the picture shows it big, on the text opens the prompt. Deleting either side only takes the link. The instructions
+  ask for image prompts in such blocks. Sent: the chat instructions (`chat.md`,
+  with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true), the **personality** of the chat,
   a line Sloppator adds after them, also after the user's own (`ai.About`: the model, "served by
   mlx-serve" when its `owned_by` says so, and where it runs as its address tells, `mlx.Place`:
   this computer, the local network or the internet, and so whether the talk leaves it),
   then the whole conversation. Answers show as Markdown (`webui/markdown.go`, a small
   subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
   no Undo. Found by search.
+  A personality is how the model talks and nothing else, one file each in `instructions/personalities/`, built in or in the stash, the
+  file name is its name; chosen at the top of a new chat, which begins with that of the last one, and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Chat bloke" is
+  the default; the list does not tell where he is from, people are to find out. "Support guy" has a guide to Sloppator in his file, the only
+  user documentation there is: keep it true when a button, page or key changes, and short, as small models get lost in long texts.
+  Any personality with "support" in its name, also the user's own, is told what is installed (`installed.go`), asked anew for each answer: model presets with their
+  LoRAs and notes, the other models of the server, its LoRAs with what they fit and their trigger words. It stands after the personality, before the line about the model. The others send users with such questions to him; so the entry
+  in the folder column is "Help", while what is in it is a chat: the others give general help, he technical support. They are only for chats: jokes and slang in the
+  other instructions would end up in pictures, and even here the files say that an image prompt is work.
 - **Model preset** (`Preset`): a model with its settings under a name, an entry of `presets` in
   `config.json` (`configs` in older files, still read): model, LoRAs, steps, guidance, negative prompt.
   A LoRA in it is on (used for every image) or **optional** (only listed, to be switched on for a prompt), and can have a note. "Image model"
@@ -342,7 +356,7 @@ headed by its folder's path and ⋮ menu, the prompt by its name ("Prompt: …")
 The sidebar button, always in the top left corner, shows and hides the folders (kept per
 browser); dragging a prompt onto it shows them until the drop. "Queue" (the running image
 and the slopglass, an hourglass of slime that sticks before it flows, counting down the images still to make, while it works; a click on the image opens its prompt or chat, on the slopglass the queue) and "Flagged" (dripping slop and their number, only while there
-are some) stand above Chats and Settings in the folder column; the ads stand right above them.
+are some) stand above Settings and Help in the folder column; the ads stand right above them.
 They open a page beside the folders, in place of all to their right (`?flagged`, `?queue`, `?chats`).
 
 - The tree of folders (`folders.js`): the chevron of a folder with others inside folds it, its name only opens it; ← and → fold too when the
@@ -550,3 +564,19 @@ collections, search, chats and a new look of the middle panel are done. Next:
 
 Maybe later: captions in collections, two pages of them at once, dragging images from the history onto a
 collection; filter and compare as modes of the history.
+
+Also later: chats with hands, done safely. The model only proposes, with markers in the text of its answer, which Sloppator shows
+as chips in the sentence; Sloppator acts, and only after a click. Markers are easier for a small model than tool calls (test that first).
+In this order:
+
+1. "New prompt from this", done (see Chat).
+2. Looking: search the prompts and answer with chips that open them.
+3. Changing: make a folder, move, rename, flag, add to a collection. A click shows a preview below the line, with "Do it" and ×;
+   then the chip has a tick and Undo.
+
+- A short, fixed list of actions, each checked. A broken or unknown marker stays plain text.
+- Never deleting. Flagging is the most it can do; the user deletes.
+- Sloppator writes the chip and the preview, from the action itself, never the model: it could say one thing and do another.
+- Only markers in the model's answers count, not in questions or pasted text. A chip whose thing is gone says so.
+- Looking and changing are off until switched on for a chat, so that a personality file from a stranger cannot begin to ask for things.
+- No shell, no files, no internet, whatever is asked.

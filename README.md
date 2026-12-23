@@ -72,7 +72,7 @@ model at it.
 
 ## Found a bug?
 
-Hit reload first, sometimes the slop gets stuck in the DOM.
+Hit reload first, sometimes the slop gets stuck in the DOM. Then ask the Support guy, he lives under Help.
 
 ## License
 

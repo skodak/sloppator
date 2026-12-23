@@ -11,14 +11,14 @@ import (
 
 func TestChats(t *testing.T) {
 	s, st, c, fake := aiServer(t)
-	must(t, c.get("/?chats"), 200, `class="chatmodel"`, ">chat-model</span>", `id="chatpage"`, "+ New chat", `id="chatin-0"`, `hx-post="/chats"`, ">Chats</a>")
+	must(t, c.get("/?chats"), 200, `class="chatmodel"`, ">chat-model</span>", `id="chatpage"`, "</svg> New chat</a>", `id="chatin-0"`, `hx-post="/chats"`, ">Help</a>")
 	must(t, c.act("/chats", url.Values{"text": {"  \r\n"}}), 400, "Type a question first.")
 
 	// A new chat: the question at once, its title the first line, the answer queued.
-	rec := c.act("/chats", url.Values{"text": {"How do raccoons wash food?\r\nBriefly."}})
+	rec := c.act("/chats", url.Values{"text": {"How do possums wash food?\r\nBriefly."}})
 	must(t, rec, 204)
 	list, _ := st.Chats()
-	if len(list) != 1 || list[0].Title != "How do raccoons wash food?" || !strings.Contains(rec.Header().Get("HX-Redirect"), "chat="+itoa(list[0].ID)) {
+	if len(list) != 1 || list[0].Title != "How do possums wash food?" || !strings.Contains(rec.Header().Get("HX-Redirect"), "chat="+itoa(list[0].ID)) {
 		t.Fatalf("%+v %v", list, rec.Header())
 	}
 	id := itoa(list[0].ID)
@@ -27,22 +27,27 @@ func TestChats(t *testing.T) {
 	if j.PromptID.Valid || string(j.Params) != `{"task":"chat","chat_id":`+id+`}` {
 		t.Errorf("job %+v %s", j, j.Params)
 	}
-	body := must(t, c.get("/"+q), 200, "How do raccoons wash food?\nBriefly.", `class="cmsg assistant cwait"`, "data-busy", `data-stopjob="`+itoa(j.ID)+`"`, `id="chatin-`+id+`"`)
+	body := must(t, c.get("/"+q), 200, "How do possums wash food?\nBriefly.", `id="chatwait" class="cmsg assistant cwait"`, "data-busy", `data-stopjob="`+itoa(j.ID)+`"`, `id="chatin-`+id+`"`)
 	if strings.Contains(body, `class="strip`) {
 		t.Error("the history strip on the chat page")
 	}
-	must(t, c.get("/?queue"), 200, "How do raccoons wash food?")
+	must(t, c.get("/?queue"), 200, "How do possums wash food?")
 	must(t, c.act("/chats/"+id+"/send", url.Values{"text": {"More?"}}), 409, "Wait for the answer first.")
 
-	// The answer comes whole, as Markdown.
+	// The answer as it is written, then whole, as Markdown.
 	fake.answer = "They **dunk** it. <b>no</b>"
+	fake.during = func() {
+		must(t, c.get("/col/chatwait"+q), 200, `id="chatwait"`, "They <strong>dunk</strong>", "data-stopjob")
+	}
 	drain(s)
-	body = must(t, c.get("/col/chatlog"+q), 200, "They <strong>dunk</strong> it. &lt;b&gt;no&lt;/b&gt;", "data-copytext")
+	fake.during = nil
+	must(t, c.get("/col/chatwait"+q), 204)
+	body = must(t, c.get("/col/chatlog"+q), 200, "They <strong>dunk</strong> it. &lt;b&gt;no&lt;/b&gt;", "data-copytext", "<div class=\"ctext copytext\">How do possums wash food?\nBriefly.</div>")
 	if strings.Contains(body, "data-busy") || strings.Contains(body, "cwait") {
 		t.Error("still waiting")
 	}
 	sys := fake.chats[len(fake.chats)-1].Messages
-	if len(sys) != 2 || sys[0].Role != "system" || !strings.Contains(sys[0].Content.(string), "Sloppator") || sys[1].Content != "How do raccoons wash food?\nBriefly." {
+	if len(sys) != 2 || sys[0].Role != "system" || !strings.Contains(sys[0].Content.(string), "Sloppator") || sys[1].Content != "How do possums wash food?\nBriefly." {
 		t.Errorf("sent %+v", sys)
 	}
 
@@ -77,4 +82,86 @@ func TestChats(t *testing.T) {
 	}
 	must(t, c.get("/"+q), 200, `id="chatin-0"`) // gone: a new one
 	must(t, c.act("/chats/"+id+"/send", url.Values{"text": {"x"}}), 404)
+}
+
+// How the model talks is chosen for a new chat and stays; the next one begins with that of the last.
+func TestChatPersonality(t *testing.T) {
+	_, st, c, _ := aiServer(t)
+	must(t, c.get("/?chats"), 200, `form="chatin-0"`, "<option selected>Chat bloke</option>", "<option>Bro</option>", "<option>Support guy</option>")
+	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {"Support guy"}}), 204)
+	list, _ := st.Chats()
+	id := itoa(list[0].ID)
+	if body := must(t, c.get("/?chat="+id), 200, "Personality: Support guy"); strings.Contains(body, "<option") {
+		t.Error("it can be changed later")
+	}
+	must(t, c.get("/?chats"), 200, "<option selected>Support guy</option>")
+}
+
+// A code block of an answer becomes a prompt, its text exactly as it is.
+func TestPromptFromChat(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	f, _ := st.CreateFolder(0, "Possums")
+	id := itoa(f.ID)
+	must(t, c.act("/prompts", url.Values{"folder": {id}, "text": {" A possum,\r\n\r\n  at night \n"}}), 204)
+	ps, err := st.Prompts(f.ID)
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("%+v %v", ps, err)
+	}
+	if v, _ := st.LatestRevision(ps[0].ID); v.Text != " A possum,\n\n  at night \n" || v.Source != "ai" || v.Number != 1 {
+		t.Errorf("%+v", v)
+	}
+	must(t, c.act("/prompts", url.Values{"folder": {id}, "text": {" \n"}}), 400, "no text")
+
+	// The answer shows it under the block it came from.
+	must(t, c.act("/chats", url.Values{"text": {"Two prompts"}}), 204)
+	fake.answer = "One:\n```\nA possum\n```\nTwo:\n```\nA pub\n```\nCheers."
+	drain(s)
+	list, _ := st.Chats()
+	ms, _ := st.ChatMessages(list[0].ID)
+	chat, msg := itoa(list[0].ID), itoa(ms[1].ID)
+	if body := must(t, c.get("/?chat="+chat), 200, "A pub"); strings.Contains(body, `class="made"`) {
+		t.Error("nothing was made yet")
+	}
+	must(t, c.act("/prompts", url.Values{"folder": {id}, "text": {"A pub"}, "message": {msg}, "block": {"1"}}), 204)
+	body := must(t, c.get("/?chat="+chat), 200, `id="made`+msg+`-1"`, "no image yet", "<small>Possums</small>")
+	if i := strings.Index(body, `class="made"`); i < strings.Index(body, "Two:") || i > strings.Index(body, "Cheers.") {
+		t.Error("under the wrong block")
+	}
+	ps, _ = st.Prompts(f.ID)
+	made := "/col/chatmade?chat=" + chat + "&message=" + msg + "&block=1"
+	must(t, c.get(made), 200, "prompt="+itoa(ps[1].ID))
+
+	// Generate now: one image, and the chat stays.
+	now := url.Values{"folder": {id}, "text": {"A pub\n"}, "message": {msg}, "block": {"1"}, "generate": {"1"}, "preset": {"default"}, "size": {"608x800"}}
+	if rec := c.act("/prompts", now); rec.Code != 200 || rec.Header().Get("HX-Redirect") != "" {
+		t.Errorf("%d %v", rec.Code, rec.Header())
+	}
+	js, _ := st.QueuedJobs()
+	if len(js) != 1 || js[0].Lane != store.LanePriority || !strings.Contains(string(js[0].Params), `"size":"608x800"`) {
+		t.Errorf("%+v", js)
+	}
+	ps, _ = st.Prompts(f.ID)
+	if n := len(ps); n != 3 || ps[2].Latest.Number != 1 || ps[2].Latest.Source != "ai" || ps[2].PresetName.String != "default" {
+		t.Errorf("%d %+v", n, ps[n-1])
+	}
+	drain(s)
+	must(t, c.get(made), 200, "1 image<", "data-madepic")
+	now.Set("preset", "gone")
+	must(t, c.act("/prompts", now), 400, "no such model preset")
+	if err := st.DeletePrompt(ps[2].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeletePrompt(ps[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if body := must(t, c.get(made), 200, `class="made"`); strings.Contains(body, "madep") {
+		t.Error("it is gone")
+	}
+	// The chat goes, the prompt stays.
+	must(t, c.act("/prompts", url.Values{"folder": {id}, "text": {"A pub"}, "message": {msg}, "block": {"1"}}), 204)
+	must(t, c.act("/chats/"+chat+"/delete", nil), 204)
+	if ps, _ = st.Prompts(f.ID); len(ps) != 2 {
+		t.Errorf("%d prompts", len(ps))
+	}
+	must(t, c.act("/prompts", url.Values{"folder": {"99"}, "text": {"x"}}), 404)
 }

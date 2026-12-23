@@ -23,6 +23,9 @@ var (
 	mdLink     = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`)
 )
 
+// copyIcon is ico-copy of icons.html, which code blocks need too.
+const copyIcon template.HTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g class="pages"><rect x="8.5" y="8.5" width="12" height="12.5" rx="2"/><path d="M5 15.5A1.8 1.8 0 0 1 3.5 13.7V5.3A2.3 2.3 0 0 1 5.8 3h7.9a1.8 1.8 0 0 1 1.8 1.5"/></g><path class="tick" d="M5 12.8l4.6 4.7L19 7"/></svg>`
+
 // markdown renders text as HTML.
 func markdown(text string) template.HTML {
 	var b strings.Builder
@@ -47,12 +50,7 @@ func markdown(text string) template.HTML {
 		switch {
 		case strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~"):
 			flush()
-			fence := trimmed[:3]
-			var code []string
-			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), fence); i++ {
-				code = append(code, lines[i])
-			}
-			b.WriteString("<pre><code>" + html.EscapeString(strings.Join(code, "\n")) + "</code></pre>\n")
+			i = mdCode(&b, lines, i)
 		case trimmed == "":
 			flush()
 		case mdHeading.MatchString(trimmed):
@@ -65,7 +63,7 @@ func markdown(text string) template.HTML {
 			b.WriteString("<hr>\n")
 		case mdBullet.MatchString(line) || mdNumber.MatchString(line):
 			flush()
-			i = mdList(&b, lines, i, mdInline) - 1
+			i = mdList(&b, lines, i, mdInline, true) - 1
 		case strings.HasPrefix(trimmed, ">"):
 			flush()
 			var quote []string
@@ -85,9 +83,41 @@ func markdown(text string) template.HTML {
 	return template.HTML(b.String())
 }
 
+// mdCodeEnd ends each code block and stands nowhere else, as all text is escaped.
+const mdCodeEnd = "</button></div></div>\n"
+
+// markdownBlocks is markdown cut after each code block, so that something can stand there.
+func markdownBlocks(text string) []template.HTML {
+	var out []template.HTML
+	for _, p := range strings.SplitAfter(string(markdown(text)), mdCodeEnd) {
+		out = append(out, template.HTML(p))
+	}
+	return out
+}
+
+// mdCode writes the code block whose fence is lines[i] and returns the line of its end. Its
+// text is exact, but for the indent of the fence (in a list). Any block can be a prompt the
+// model wrote, whatever its label says, so each has the buttons for that (chats.js).
+func mdCode(b *strings.Builder, lines []string, i int) int {
+	line := strings.TrimLeft(lines[i], " \t")
+	fence, indent := line[:3], len(lines[i])-len(line)
+	var code []string
+	for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), fence); i++ {
+		l := lines[i]
+		for n := 0; n < indent && l != "" && (l[0] == ' ' || l[0] == '\t'); n++ {
+			l = l[1:]
+		}
+		code = append(code, l)
+	}
+	b.WriteString(`<div class="mdcode"><pre><code>` + html.EscapeString(strings.Join(code, "\n")) + `</code></pre><div class="mdacts">` +
+		`<button type="button" data-newfrom aria-expanded="false">New prompt from this</button>` +
+		`<button type="button" class="ccopy" data-copytext title="Copy this text" aria-label="Copy this text">` + string(copyIcon) + mdCodeEnd)
+	return i
+}
+
 // mdList writes the list that starts at lines[i] (bullets or numbers, items by
 // their marker, deeper ones indented) and returns the line after it.
-func mdList(b *strings.Builder, lines []string, i int, inline func(string) string) int {
+func mdList(b *strings.Builder, lines []string, i int, inline func(string) string, code bool) int {
 	type open struct {
 		tag    string
 		indent int
@@ -121,6 +151,10 @@ func mdList(b *strings.Builder, lines []string, i int, inline func(string) strin
 		} else if m := mdNumber.FindStringSubmatch(line); m != nil {
 			indent, text, tag, start = m[1], m[3], "ol", strings.TrimLeft(m[2], "0")
 		} else if strings.TrimSpace(line) != "" && len(stack) > 0 && strings.HasPrefix(line, " ") {
+			if t := strings.TrimSpace(line); code && (strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")) {
+				i = mdCode(b, lines, i)
+				continue
+			}
 			b.WriteString("<br>" + inline(strings.TrimSpace(line))) // an item's next line
 			continue
 		} else {
@@ -226,7 +260,7 @@ func promptMarkdown(text string) template.HTML {
 			b.WriteString("<" + tag + ">" + inline(m[2]) + "</" + tag + ">\n")
 		} else if (mdBullet.MatchString(line) || mdNumber.MatchString(line)) && !mdRule.MatchString(line) {
 			flush()
-			i = mdList(&b, lines, i, inline) - 1
+			i = mdList(&b, lines, i, inline, false) - 1
 		} else if strings.TrimSpace(line) == "" {
 			flush()
 		} else {

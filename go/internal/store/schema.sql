@@ -206,7 +206,8 @@ CREATE TABLE chats (
     id          INTEGER PRIMARY KEY,
     title       TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
-    updated_at  TEXT    NOT NULL           -- the last message: the list is newest first
+    updated_at  TEXT    NOT NULL,          -- the last message: the list is newest first
+    personality TEXT    NOT NULL DEFAULT '' -- how the model talks: a name (ai.Personalities), '' = the default
 );
 CREATE TABLE chat_messages (
     id          INTEGER PRIMARY KEY,
@@ -216,6 +217,13 @@ CREATE TABLE chat_messages (
     created_at  TEXT    NOT NULL
 );
 CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
+-- Prompts made from a code block of an answer ("New prompt from this"), shown under it.
+CREATE TABLE chat_prompts (
+    prompt_id   INTEGER PRIMARY KEY REFERENCES prompts(id) ON DELETE CASCADE,
+    message_id  INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    block       INTEGER NOT NULL            -- which code block of the message, from 0
+);
+CREATE INDEX chat_prompts_message ON chat_prompts(message_id);
 
 -- Login sessions (the password hash lives in ~/.sloppator/password).
 CREATE TABLE sessions (

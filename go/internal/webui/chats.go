@@ -6,7 +6,9 @@ package webui
 
 import (
 	"errors"
+	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/ai"
@@ -16,9 +18,86 @@ import (
 type chatView struct {
 	List     []store.Chat
 	Chat     *store.Chat // nil: a new one
-	Messages []store.ChatMessage
-	Wait     *chatWait // an answer waited for, or how the last one failed
-	Model    string    // the chat model that answers now
+	Messages []chatMessage
+	Wait     *chatWait   // an answer waited for, or how the last one failed
+	Model    string      // the chat model that answers now
+	Default  string      // the model preset of folders without one
+	Sizes    []quickSize // for "Generate now"
+	Voices   []string    // the personalities to choose from
+	Voice    string      // the one of this chat; for a new one that of the last chat
+}
+
+// chatMessage is a message, an answer cut after each of its code blocks.
+type chatMessage struct {
+	store.ChatMessage
+	Parts []chatPart
+}
+
+type chatPart struct {
+	HTML template.HTML
+	Made *chatMade // the prompts made from the block at its end, nil = none
+}
+
+// chatMade are the prompts made from one code block, a region of its own on the page.
+type chatMade struct {
+	Chat, Message int64
+	Block         int
+	Prompts       []madePrompt
+}
+
+type madePrompt struct {
+	store.PromptSummary
+	Path  string // of its folder
+	Image int64  // the one of Thumb, 0 = none
+}
+
+// chatMade finds what was made from the code blocks of a chat, by message and block.
+func (s *Server) chatMade(chatID int64) (map[[2]int64]*chatMade, error) {
+	ps, err := s.st.ChatPrompts(chatID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[[2]int64]*chatMade{}
+	for _, p := range ps {
+		path, err := s.st.FolderPath(p.FolderID)
+		if err != nil {
+			return nil, err
+		}
+		k := [2]int64{p.MessageID, int64(p.Block)}
+		if out[k] == nil {
+			out[k] = &chatMade{Chat: chatID, Message: p.MessageID, Block: p.Block}
+		}
+		m := madePrompt{PromptSummary: p.PromptSummary, Path: path}
+		if p.Thumb != "" {
+			img, err := s.st.ImageByUUID(p.Thumb)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return nil, err
+			}
+			m.Image = img.ID
+		}
+		out[k].Prompts = append(out[k].Prompts, m)
+	}
+	return out, nil
+}
+
+// handleChatMade refreshes the prompts under one code block.
+func (s *Server) handleChatMade(w http.ResponseWriter, r *http.Request) {
+	n := func(name string) int64 {
+		id, _ := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
+		return id
+	}
+	all, err := s.chatMade(n("chat"))
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	m := all[[2]int64{n("message"), n("block")}]
+	if m == nil { // all deleted
+		m = &chatMade{Chat: n("chat"), Message: n("message"), Block: int(n("block"))}
+	}
+	v := s.baseView(r)
+	v.Dialog = m
+	s.render(w, http.StatusOK, "chatmade", v)
 }
 
 // chatWait is the state of the answer to the last question.
@@ -26,6 +105,7 @@ type chatWait struct {
 	JobID   int64
 	Busy    bool   // waiting or running: Send waits
 	Stage   string // the slop word while it runs
+	Partial string // the answer so far
 	LoadPct int    // the chat model's load, 0-100; -1 = none
 	Started string // when it was queued or started, for the counting seconds
 	Failed  string // the error of the last try
@@ -33,12 +113,17 @@ type chatWait struct {
 }
 
 func (s *Server) chatView(v *view) error {
-	cv := &chatView{Model: s.cfg().Chat.Model}
+	cv := &chatView{Model: s.cfg().Chat.Model, Default: s.cfg().DefaultName(), Sizes: quickSizes(s.cfg().SizeList())}
 	var err error
 	if cv.List, err = s.st.Chats(); err != nil {
 		return err
 	}
 	v.Chat = cv
+	cv.Voices = ai.Personalities(s.instrDir)
+	if len(cv.List) > 0 {
+		cv.Voice = cv.List[0].Personality
+	}
+	cv.Voice = ai.PersonalityName(s.instrDir, cv.Voice)
 	if v.Sel.Chat == 0 {
 		return nil
 	}
@@ -50,10 +135,25 @@ func (s *Server) chatView(v *view) error {
 		return err
 	}
 	cv.Chat = &c
-	if cv.Messages, err = s.st.ChatMessages(c.ID); err != nil {
+	cv.Voice = ai.PersonalityName(s.instrDir, c.Personality)
+	ms, err := s.st.ChatMessages(c.ID)
+	if err != nil {
 		return err
 	}
-	cv.Wait, err = s.chatWaitOf(c.ID, cv.Messages)
+	made, err := s.chatMade(c.ID)
+	if err != nil {
+		return err
+	}
+	for _, m := range ms {
+		cm := chatMessage{ChatMessage: m}
+		if m.Role == store.RoleAssistant {
+			for i, h := range markdownBlocks(m.Text) {
+				cm.Parts = append(cm.Parts, chatPart{h, made[[2]int64{m.ID, int64(i)}]})
+			}
+		}
+		cv.Messages = append(cv.Messages, cm)
+	}
+	cv.Wait, err = s.chatWaitOf(c.ID, ms)
 	return err
 }
 
@@ -73,7 +173,7 @@ func (s *Server) chatWaitOf(chatID int64, ms []store.ChatMessage) (*chatWait, er
 	case store.JobRunning:
 		w.Busy, w.Stage, w.Started = true, "Starting", j.Started
 		if run := s.runningItem(s.chatRunner); run != nil && run.ID == j.ID && run.Stage != "" {
-			w.Stage, w.LoadPct = run.Stage, run.LoadPct
+			w.Stage, w.LoadPct, w.Partial = run.Stage, run.LoadPct, run.Partial
 		}
 	case store.JobFailed:
 		if !asked {
@@ -120,7 +220,7 @@ func (s *Server) handleChatNew(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	c, err := s.st.CreateChat(firstWords(ai.Title(text), 60))
+	c, err := s.st.CreateChat(firstWords(ai.Title(text), 60), ai.PersonalityName(s.instrDir, r.PostFormValue("personality")))
 	if err == nil {
 		_, err = s.st.AddChatMessage(c.ID, store.RoleUser, text)
 	}
@@ -251,6 +351,10 @@ func (s *Server) chatPart(name string) http.HandlerFunc {
 		}
 		if err := s.chatView(&v); err != nil {
 			serverError(w, err)
+			return
+		}
+		if name == "chatwait" && (v.Chat.Wait == nil || !v.Chat.Wait.Busy) {
+			w.WriteHeader(http.StatusNoContent) // done: it stays until the log brings the answer
 			return
 		}
 		s.render(w, http.StatusOK, name, v)

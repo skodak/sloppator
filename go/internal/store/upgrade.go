@@ -82,6 +82,15 @@ ALTER TABLE prompts RENAME COLUMN config_name TO preset_name;
 ALTER TABLE images RENAME COLUMN config_name TO preset_name;
 UPDATE jobs SET params = json_remove(json_set(params, '$.preset_name', json_extract(params, '$.config_name')), '$.config_name')
 	WHERE lane <> 'chat' AND json_type(params, '$.config_name') IS NOT NULL;`,
+	// 17: how the chat model talks is chosen for each chat.
+	`ALTER TABLE chats ADD COLUMN personality TEXT NOT NULL DEFAULT '';`,
+	// 18: a chat shows the prompts made from its answers.
+	`CREATE TABLE chat_prompts (
+    prompt_id   INTEGER PRIMARY KEY REFERENCES prompts(id) ON DELETE CASCADE,
+    message_id  INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    block       INTEGER NOT NULL            -- which code block of the message, from 0
+);
+CREATE INDEX chat_prompts_message ON chat_prompts(message_id);`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

@@ -260,7 +260,7 @@ document.addEventListener('htmx:beforeOnLoad', function (e) {
   if (to && /^\/(prompts|prompts\/\d+\/copy|images\/\d+\/edit)(\?|$)/.test(e.detail.requestConfig.path)) { keepAsk(to[1], ''); keepSeeds(to[1], ''); delete advs[to[1]]; keepAdv(to[1]); }
 });
 document.addEventListener('submit', function (e) {
-  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.size'); sessionStorage.removeItem('mig.count'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
+  if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.chat'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.size'); sessionStorage.removeItem('mig.count'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
 });
 // The cursor outlives a refresh of the bar, which any AI job can cause.
 var typed = null;
