@@ -85,6 +85,7 @@ func TestSetPassword(t *testing.T) {
 	if c := load(); c.Endpoint != "http://10.0.0.2:11234" || c.APIKey != "sesame" {
 		t.Errorf("%s %q", c.Endpoint, c.APIKey)
 	}
+	set("--api-key")                        // not asked again
 	set("--endpoint=http://10.0.0.2:11234") // the same one keeps the key
 	if c := load(); c.APIKey != "sesame" {
 		t.Error("the key is gone")

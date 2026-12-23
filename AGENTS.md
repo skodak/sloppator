@@ -349,7 +349,7 @@ program (`/stop`), the same as Ctrl+C: the running job is queued again at the ne
 checks, a Host allow-list (`web.hosts`), strict CSP. Listens on loopback
 (`web.listen`), also behind a local HTTPS proxy. `--listen`, `--hosts`, `--endpoint`, `--api-key` and `--password`
 save to the stash, alone or before `--web` starts; without a value they ask in the terminal
-and fail where there is none, and an empty answer is the default, no key or no password. Nothing is
+and fail where there is none, and an empty answer is the default, no key or no password (`--api-key` asks only when none is saved; Settings changes it). Nothing is
 for one run only. A password is required
 beyond loopback: `--web` asks for one when there is none. On loopback it is optional: without a `password` file there is
 no login, but only `localhost` and loopback addresses are answered and proxied

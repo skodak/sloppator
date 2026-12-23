@@ -42,7 +42,7 @@ Settings, saved in the stash. Without a value they ask. Also together with --web
   --listen[=ADDR[:PORT]]           where to listen (default 127.0.0.1:8090)
   --hosts[=NAME,NAME]              DNS names to answer to, such as mymac.local
   --endpoint[=ADDR[:PORT]]         where mlx-serve is (default 127.0.0.1:11234)
-  --api-key[=KEY]                  its API key; better asked, or the shell remembers it
+  --api-key[=KEY]                  its API key; asks only when none is saved
 
 With any of them:
   --stash=DIR                      use another stash folder (default ~/.sloppator/)
@@ -187,6 +187,11 @@ func saveSettings(cfg *config.Config, st *store.Store, set settings, pwFile stri
 			continue
 		}
 		v := *o.value
+		// The first command comes back with arrow up: a key that is there is not asked for again.
+		if v == "" && o.value == set.apiKey && cfg.APIKey != "" {
+			fmt.Fprintln(os.Stderr, "the API key is saved already; to change it: Settings, LLM API endpoint")
+			continue
+		}
 		if v == "" {
 			var err error
 			if v, err = o.read("Now: " + o.now(cfg) + "\n" + o.ask); err != nil {
