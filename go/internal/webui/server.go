@@ -193,6 +193,7 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	go s.chatRunner.run(ctx)
 	go func() {
 		<-ctx.Done()
+		fmt.Fprintln(out, "stopping…")
 		shut, c := context.WithTimeout(context.Background(), 3*time.Second)
 		defer c()
 		_ = server.Shutdown(shut)
@@ -208,7 +209,7 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	default:
 		fmt.Fprintln(out, "warning: other machines can connect, and without an HTTPS proxy the password and images travel unencrypted")
 	}
-	fmt.Fprintf(out, "\n%s\n", browserURL(tcp))
+	fmt.Fprintf(out, "Ctrl+C stops it\n\n  %s\n\n", browserURL(tcp))
 	if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
