@@ -56,7 +56,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
     go/internal/mlx/     HTTP client of mlx-serve (images, chat)
-    go/internal/gen/     one image: config + prompt to request, replay, upscale
+    go/internal/gen/     one image: config + prompt to request, redraw, regenerate
     go/internal/ai/      chat tasks and their instruction files
     go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
 
@@ -108,7 +108,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   (`?flagged`, `webui/flags.go`) shows them as numbered tiles to drag into order, and acts on
   all at once: add to a collection (in that order), "Clear all flags" (Undo; the images stay), or "Regenerate…"
   with another image model (a dialog; the model and "Clear their flags", on by default, are
-  remembered per browser): `replay` with `config_name`, the image's text, seed, size and
+  remembered per browser): `gen.Regenerate` with `config_name`, the image's text, seed, size and
   LoRAs, the model's model, steps, guidance and negative prompt, all in their order at the
   end of the background lane, to run overnight; unwanted ones are taken out of the queue. Edits are left out of that, as their text does not describe the picture.
   Deleting an image takes its flag (Undo puts it back in its place). Meant to grow: more
@@ -173,6 +173,10 @@ own ×), its waiting images scroll away; each cancel gives a toast with Undo, wh
 back in their places. The running card is redrawn at every step, so it is a region of its
 own: a list redrawn under the pointer loses clicks. Deleting an image drops the waiting jobs that start from it (Undo brings
 them back); a running one finishes.
+Pause (❚❚ beside the running image, also on the Queue page; ▶ resumes) stops making images, for a restart that loses nothing
+or to have the Mac for something else: the running one is finished ("pausing…", then "paused" with the slopglass frozen and no ads),
+new ones only wait, chat jobs go on. It is `queue_paused` in `config.json`, so it stays over a restart until resumed. The button
+acts on press, as its region is redrawn at every step.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a
 restart (`Config.Update`, which keeps what it does not know, the file before as
@@ -265,8 +269,7 @@ all its details and its text at the left, the settings at the right, in two halv
 results come in beside it and the next try is one change away; Esc, × or a click on an image closes it. No jokes in it: it is for work.
 The new images belong to the image's revision, so they pile up beside it in the history, however old it is.
 
-**Redraw** (`upscale` in code
-and database; the slot machine beside the picture, or a click on an image's size or model) is image-to-image from the
+**Redraw** (`gen.Redraw`; the slot machine beside the picture, or a click on an image's size or model) is image-to-image from the
 stored PNG, in another size, with other models (one image each)
 or both. Its sizes are the same list; in another shape
 mlx-serve keeps the middle and cuts off the edges, it never stretches.
@@ -280,12 +283,12 @@ mlx-serve keeps the middle and cuts off the edges, it never stretches.
   expressions, hair and other small details: the most rewarding to watch. Qwen-Image snaps sizes to 32 pixels, so smaller steps repeat images.
 - "New seeds" is a row of random seeds, which the user finds often give rubbish.
 
-**Generate image** (`replay` in code and database, `gen.Settings`, `gen/shuffle.go`; a click on "LoRA ×…", the steps, guidance or "negative" opens
+**Generate image** (`gen.Regenerate`, `gen.Settings`, `gen/shuffle.go`; a click on "LoRA ×…", the steps, guidance or "negative" opens
 it, with one try and the same seed; for an edit it is all there is) is the stored request from
 scratch, with the same seed or a new one for each try, LoRA strengths up to ±0.4 away (never in
 another order), and other steps, guidance or negative prompt, or with another image model ("(same)" is the image's
 own request): choosing one puts its steps, guidance and negative prompt into the fields and unticks Same seed ("(same)" ticks it), and its LoRAs
-replace the image's unless they are the same ones (`replayLoRAs`). The strengths of the LoRAs used are
+replace the image's unless they are the same ones (`againLoRAs`). The strengths of the LoRAs used are
 fields of their own; the ± spread is there only when there are LoRAs. It refuses what
 would only repeat the picture. LoRAs, tested 2026-12-20: the composition holds even
 at ±0.2; for the user ±0.1 changed a smile and ±0.4 gave another person in a similar pose; another order alone changes about as much as ±0.02.
@@ -297,8 +300,8 @@ does something else is not interrupted.
 
 **Editing.** The request of Generate with `mode: "edit"` and the image. The size is like
 that of the image (`gen.SizeLike`) unless one is chosen. Edits are not redrawn or
-regenerated with another model, as their text does not describe the picture, nor made by "generate many".
-The slot machine makes one again (`replay`): the same change of the same image, still an edit, under its
+regenerated with another model, as their text does not describe the picture.
+The slot machine makes one again (`gen.Regenerate`): the same change of the same image, still an edit, under its
 revision, while that image is there.
 Uploaded files are turned upright, into sRGB from a wider colour space (Display P3 of
 phones, Adobe RGB: `pic/color.go`), and shrunk to 2048 pixels, the most a model

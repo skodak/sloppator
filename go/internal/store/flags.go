@@ -195,7 +195,7 @@ func (s *Store) MakeFlaggedAgain(config string, unflag bool) (n int64, err error
 	var group int64
 	for i, id := range ids {
 		res, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
-			SELECT ?, 'background', 'queued', ?, prompt_id, json_object('origin', 'replay', 'source_image_id', id, 'config_name', ?), ?
+			SELECT ?, 'background', 'queued', ?, prompt_id, json_object('origin', 'regenerate', 'source_image_id', id, 'config_name', ?), ?
 			FROM images WHERE id = ?`, group, last+1+float64(i), config, t, id)
 		if err != nil {
 			return 0, fmt.Errorf("make the flagged images again: %w", err)

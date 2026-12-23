@@ -81,7 +81,7 @@ func TestDeleteImageJobs(t *testing.T) {
 	other := addTestImage(t, st, p, v)
 	src := addTestImage(t, st, p, v)
 	from := func(img Image) NewJob {
-		return NewJob{PromptID: p.ID, Params: map[string]any{"source_image_id": img.ID, "origin": "upscale"}}
+		return NewJob{PromptID: p.ID, Params: map[string]any{"source_image_id": img.ID, "origin": "redraw"}}
 	}
 	ids, err := st.Enqueue(LanePriority, []NewJob{from(src), from(other), from(src), from(src)})
 	if err != nil {
@@ -101,7 +101,7 @@ func TestDeleteImageJobs(t *testing.T) {
 	}
 
 	// The running job saves its image, with no source, under the deleted id.
-	made := Image{PromptID: p.ID, VersionID: v.ID, Origin: "upscale", Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
+	made := Image{PromptID: p.ID, VersionID: v.ID, Origin: "redraw", Prompt: "x", Request: []byte(`{}`), ConfigName: "default", Size: "8x8"}
 	made.JobID.Int64, made.JobID.Valid = ids[0], true
 	made.SourceImageID.Int64, made.SourceImageID.Valid = src.ID, true
 	if err := st.AddImage(&made, testPNG(t, 8, 8)); err != nil {

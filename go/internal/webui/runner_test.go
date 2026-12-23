@@ -197,3 +197,40 @@ func TestNeverFits(t *testing.T) {
 		t.Errorf("tries: %s", f.seen())
 	}
 }
+
+// Paused, the running image is finished and no other starts; the AI goes on.
+func TestPause(t *testing.T) {
+	f := &busyMLX{}
+	s, st, c, pid, q := both(t, f)
+	until(t, "chat beside the image", func() bool { return f.seen() == "image, chat" })
+	must(t, c.get("/col/status"), 200, `data-qpause="1"`)
+	must(t, c.act("/queue/pause", url.Values{"on": {"1"}}), 204)
+	s.cfg().Web.Listen = "" // the test client knows the cookies without a port
+	must(t, c.get("/col/status"), 200, `data-qpause="0"`, "pausing…")
+	f.hold["image"] <- struct{}{}
+	f.hold["chat"] <- struct{}{}
+	until(t, "both done", func() bool {
+		js, _ := st.RecentJobs(9)
+		return len(js) == 2 && s.runner.current() == nil && s.chatRunner.current() == nil
+	})
+	must(t, c.get("/col/status"), 200, "1 waiting", "<small>paused</small>", "frozen")
+	must(t, c.get("/?queue"), 200, "Resume images", "images are paused")
+
+	// More images wait too, a question does not.
+	rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"3"}})
+	if must(t, rec, 200); !strings.Contains(rec.Header().Get("HX-Trigger"), "The queue is paused.") {
+		t.Error("the notice does not say so")
+	}
+	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"by day"}}), 200)
+	f.hold["chat"] <- struct{}{}
+	until(t, "the second answer", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
+	if f.seen() != "image, chat, chat" {
+		t.Error(f.seen())
+	}
+	must(t, c.act("/queue/pause", url.Values{"on": {"0"}}), 204)
+	if s.cfg().Paused {
+		t.Error("still paused")
+	}
+	close(f.hold["image"])
+	until(t, "the images", func() bool { js, _ := st.RecentJobs(9); return len(js) == 5 })
+}

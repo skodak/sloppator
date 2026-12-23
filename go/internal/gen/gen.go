@@ -1,5 +1,5 @@
 // Package gen turns what the user asks for (a prompt version with a config,
-// size and seed; a replay; an upscale) into an mlx-serve request, runs it,
+// size and seed; an image made again; a redraw) into an mlx-serve request, runs it,
 // and records the image. The queue of the web UI uses it.
 package gen
 
@@ -22,24 +22,24 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// DefaultStrength is the image-to-image strength of an upscale: 0.5 keeps the
+// DefaultStrength is the image-to-image strength of a redraw: 0.5 keeps the
 // composition and adds detail (tested 2026-12-18; 0.3 was visibly softer).
 const DefaultStrength = 0.5
 
 const (
-	Generate = "generate"
-	Replay   = "replay"
-	Upscale  = "upscale"
-	Edit     = "edit"
+	Generate   = "generate"
+	Regenerate = "regenerate" // "Generate image" in the UI
+	Redraw     = "redraw"
+	Edit       = "edit"
 )
 
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: VersionID, ConfigName, Override, Size, Seed;
 //   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
-//   - replay: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
+//   - Regenerate: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
 //     ConfigName (none = as in the stored request). The UI calls it "Generate image";
-//   - upscale: SourceImageID, Size, Strength, Seed (nil = the source's own),
-//     ConfigName ("" = the source's own settings). The UI calls it "redraw"; the size may stay the same.
+//   - Redraw: SourceImageID, Size, Strength, Seed (nil = the source's own),
+//     ConfigName ("" = the source's own settings). The size may stay the same.
 type Spec struct {
 	Origin        string    `json:"origin,omitempty"` // "" = generate
 	VersionID     int64     `json:"version_id,omitempty"`
@@ -49,11 +49,11 @@ type Spec struct {
 	Seed          *int64    `json:"seed,omitempty"`
 	SourceImageID int64     `json:"source_image_id,omitempty"`
 	Strength      *float64  `json:"strength,omitempty"`
-	// LoRAs are all LoRAs of a replay in their order, with their strengths; with
+	// LoRAs are all LoRAs of a Regenerate in their order, with their strengths; with
 	// NoLoRAs none at all. Else those of the image.
 	LoRAs   []config.LoRA `json:"loras,omitempty"`
 	NoLoRAs bool          `json:"no_loras,omitempty"`
-	// Settings replace those of the stored request in a replay.
+	// Settings replace those of the stored request in a Regenerate.
 	Settings *Settings `json:"settings,omitempty"`
 }
 
@@ -81,12 +81,12 @@ type Job struct {
 }
 
 // Prepare resolves a spec against today's config (generate) or the source
-// image's stored request (replay, upscale). Nothing is sent.
+// image's stored request (Regenerate, Redraw). Nothing is sent.
 func Prepare(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
 	switch sp.Origin {
 	case "", Generate, Edit:
 		return prepareGenerate(cfg, st, sp)
-	case Replay, Upscale:
+	case Regenerate, Redraw:
 		return prepareFromImage(cfg, st, sp)
 	}
 	return nil, fmt.Errorf("unknown origin %q", sp.Origin)
@@ -184,8 +184,8 @@ func (j *Job) usePreset(name string, p config.Preset) {
 }
 
 // prepareFromImage resends a stored request: as is with maybe another seed
-// (replay), or as image-to-image from the image's own PNG at another size
-// (upscale). Today's config.json plays no part, unless the spec names a config.
+// (Regenerate), or as image-to-image from the image's own PNG at another size
+// (Redraw). Today's config.json plays no part, unless the spec names a config.
 func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
 	src, err := st.Image(sp.SourceImageID)
 	if err != nil {
@@ -193,7 +193,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	}
 	// An edit's text does not describe the picture: it is only made again as it was,
 	// the same change of the same image, with its own model.
-	again := src.Origin == Edit && sp.Origin == Replay && sp.ConfigName == ""
+	again := src.Origin == Edit && sp.Origin == Regenerate && sp.ConfigName == ""
 	if src.Origin == "start" || src.Origin == Edit && !again {
 		return nil, errors.New("only an image made from a description can be redrawn")
 	}
@@ -213,8 +213,8 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	}
 
 	switch sp.Origin {
-	case Replay:
-		if refID != 0 { // replaying an upscale: the same source again
+	case Regenerate:
+		if refID != 0 { // regenerating a redraw: the same source again
 			if req.Image, err = pngBase64(st, refID); err != nil {
 				return nil, err
 			}
@@ -246,7 +246,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 			req.Steps, req.GuidanceScale, req.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
 			img.Steps, img.GuidanceScale, img.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
 		}
-	case Upscale:
+	case Redraw:
 		if !config.ValidSize(sp.Size) {
 			return nil, fmt.Errorf("bad size %q: expected WxH, e.g. 1024x1024", sp.Size)
 		}
@@ -266,7 +266,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	img.Seed, img.Size = req.Seed, req.Size
 	img.Endpoint = cfg.Endpoint
 	j := &Job{Req: req, Image: img}
-	if sp.Origin == Upscale && sp.ConfigName != "" {
+	if sp.Origin == Redraw && sp.ConfigName != "" {
 		preset, err := cfg.Preset(sp.ConfigName)
 		if err != nil {
 			return nil, err

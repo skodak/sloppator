@@ -319,28 +319,3 @@ func (s *Store) QueueCounts() (map[string]int, error) {
 	}
 	return out, rows.Err()
 }
-
-// BatchPrompts lists the prompts with saved text in a folder (and below
-// when recursive), but no edits, in tree order.
-func (s *Store) BatchPrompts(folderID int64, recursive bool) ([]PromptSummary, error) {
-	ids := []int64{folderID}
-	if recursive {
-		var err error
-		if ids, err = idList(s.DB, subtreeCTE+` SELECT id FROM sub`, folderID); err != nil {
-			return nil, err
-		}
-	}
-	var out []PromptSummary
-	for _, id := range ids {
-		ps, err := s.Prompts(id)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range ps {
-			if p.Latest.Number > 0 && !p.Edits() {
-				out = append(out, p)
-			}
-		}
-	}
-	return out, nil
-}

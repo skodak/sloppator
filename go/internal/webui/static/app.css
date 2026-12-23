@@ -534,7 +534,6 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
   font-size:10px;font-style:normal;font-weight:700;line-height:15px;pointer-events:none}
 .ad button{position:absolute;top:2px;right:2px;width:18px;height:18px;padding:0;background:none;color:inherit;line-height:16px;opacity:.75}
 .ad button:hover{opacity:1}
-.statusbtn.idle{background:none;border-color:transparent;color:var(--ink3)}
 .statusbtn img,.statusbtn .noprev{width:36px;height:36px;border-radius:4px;object-fit:cover;flex:none;background:var(--ctl)}
 .statusbtn .st{display:grid;overflow:hidden}
 .statusbtn b{font-weight:500;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -571,6 +570,10 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 @keyframes fill{0%,16.4%{transform:scale(0)}17.25%{transform:scale(.4);animation-timing-function:cubic-bezier(.2,.5,.5,1)}83.33%,100%{transform:scale(1)}}
 @keyframes fill2{0%,19%{transform:scale(0);animation-timing-function:cubic-bezier(.2,.5,.5,1)}83.33%,100%{transform:scale(1)}}
 @keyframes fill3{0%,22%{transform:scale(0);animation-timing-function:cubic-bezier(.2,.5,.5,1)}83.33%,100%{transform:scale(1)}}
+.statusbtn.frozen .qleft .ico *{animation-play-state:paused}
+.statusbtn .qpause{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 -4px;padding:0;border-radius:6px;background:none;color:var(--ink2)}
+.statusbtn .qpause:hover{background:var(--hov);color:var(--ink)}.statusbtn .qpause .ico{width:16px;height:16px}
+.pagehead .pagepause{margin-left:auto}
 @media(prefers-reduced-motion:reduce){.statusbtn .qleft :is(.turn,.sand,.stream,.hang){animation:none}}
 
 /* generate controls */

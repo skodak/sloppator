@@ -4,7 +4,7 @@ package webui
 // mlx-serve one request at a time. mlx-serve answers chat between the steps
 // of an image, but makes images one after another. When it has no memory for
 // both models, the refused job is sent again alone (gate.go). Jobs live in
-// SQLite, so a batch survives a restart; a job left running by a stopped
+// SQLite, so the queue survives a restart; a job left running by a stopped
 // process is queued again at startup (store.RecoverJobs).
 //
 // Order of images: lanes priority, background; within a lane, a waiting job on
@@ -180,8 +180,11 @@ func (r *runner) setStage(stage string) (old string) {
 }
 
 // next picks the job to run: the first lane with waiting jobs, preferring
-// the model that ran last.
+// the model that ran last. While the queue is paused there is no next image.
 func (r *runner) next() (store.Job, bool) {
+	if !r.chats && r.s.cfg().Paused {
+		return store.Job{}, false
+	}
 	jobs, err := r.s.st.QueuedJobs()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sloppator: queue:", err)

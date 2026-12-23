@@ -76,9 +76,9 @@
     <div class="delseed">seed <b>{{.Seed}}</b></div>
     <div>Prompt #{{.PromptID}} <b>rev{{.Ver}}</b>{{with .Title}} ({{.}}){{end}}</div>
     <div><b>{{.ConfigName}}</b> <span class="hint">{{.Model}}</span></div>
-    <div>{{.Size}}{{if eq .Origin "upscale"}}, redrawn from another image{{end}}</div>
+    <div>{{.Size}}{{if eq .Origin "redraw"}}, redrawn from another image{{end}}</div>
     <input type="hidden" name="id" value="{{.ID}}"></div></div>{{end}}
-  {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Ver}} {{$img.ConfigName}}<br>{{$img.Size}}{{if eq $img.Origin "upscale"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
+  {{else}}<div class="delthumbs">{{range $i, $img := .Images}}{{if lt $i 24}}<figure><img src="/img/{{$img.UUID}}.thumb" alt=""><figcaption><b>{{$img.Seed}}</b><br>rev{{$img.Ver}} {{$img.ConfigName}}<br>{{$img.Size}}{{if eq $img.Origin "redraw"}} redrawn{{end}}</figcaption></figure>{{end}}<input type="hidden" name="id" value="{{$img.ID}}">{{end}}
     {{if gt $n 24}}<span class="hint">and {{len (slice .Images 24)}} more</span>{{end}}</div>{{end}}
   {{if .Placed}}<p><b>{{if eq $n 1}}It is in a collection and goes from there too.{{else}}{{.Placed}} of them {{if eq .Placed 1}}is in a collection and goes{{else}}are in collections and go{{end}} from there too.{{end}}</b></p>{{end}}
   {{if .Kept}}<p>The start image stays: it goes only with its whole prompt.</p>{{end}}
@@ -143,7 +143,7 @@
 {{define "leavedialog"}}<form class="dlgform" method="post" action="/logout">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <h2>{{if .Open}}Stop Sloppator?{{else}}Log out?{{end}}</h2>
-  <p>{{if not .Open}}You can also stop Sloppator, for all browsers. {{end}}Once stopped, it has to be started again in the terminal.{{with .Queue}}{{if or .Running .Total}} The queue goes on then; an image being made now starts over.{{end}}{{end}}</p>
+  <p>{{if not .Open}}You can also stop Sloppator, for all browsers. {{end}}Once stopped, it has to be started again in the terminal.{{with .Queue}}{{if .Pausing}} The image being made now starts over: wait until the queue is paused, to keep it.{{else if .Paused}} The queue stays paused.{{else if or .Running .Total}} The queue goes on then; an image being made now starts over. Pause the queue first to finish it.{{end}}{{end}}</p>
   <div class="btns">
     {{if not .Open}}<button type="button" class="danger" data-stop hx-post="/stop" hx-swap="none">Stop Sloppator</button>{{end}}
     <span class="sp"></span>

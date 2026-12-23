@@ -33,7 +33,7 @@ type Image struct {
 	PromptID       int64
 	VersionID      int64
 	JobID          sql.NullInt64
-	Origin         string // generate | replay | upscale | start | edit
+	Origin         string // generate | regenerate | redraw | start | edit
 	SourceImageID  sql.NullInt64
 	CreatedAt      time.Time
 	File           string // relative to the stash, slash-separated
@@ -203,7 +203,7 @@ type Timing struct {
 func (s *Store) Timings(model string, steps int, guidance *float64, redrawn bool) ([]Timing, error) {
 	origin := "generate"
 	if redrawn {
-		origin = "upscale"
+		origin = "redraw"
 	}
 	rows, err := s.DB.Query(`SELECT size, duration_ms FROM images
 		WHERE model = ? AND steps = ? AND guidance_scale IS ? AND origin = ? AND duration_ms > 0

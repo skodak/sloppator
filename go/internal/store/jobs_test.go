@@ -102,23 +102,6 @@ type errString string
 
 func (e errString) Error() string { return string(e) }
 
-func TestBatchPrompts(t *testing.T) {
-	st := openTest(t)
-	a, _ := st.CreateFolder(0, "A")
-	b, _ := st.CreateFolder(a.ID, "B")
-	p1, _, _ := newPrompt(st, a.ID, "one")
-	p2, _, _ := newPrompt(st, b.ID, "two")
-	st.CreateEmptyPrompt(b.ID)
-	all, _ := st.BatchPrompts(a.ID, true)
-	if len(all) != 2 || all[0].ID != p1.ID || all[1].ID != p2.ID {
-		t.Errorf("all %v", all)
-	}
-	top, _ := st.BatchPrompts(a.ID, false)
-	if len(top) != 1 {
-		t.Errorf("not recursive %v", top)
-	}
-}
-
 func TestPromptsTellTheirQueue(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "F")

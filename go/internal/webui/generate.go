@@ -16,9 +16,6 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// maxBatch bounds one click, prompts × seeds, against a slip of the finger.
-const maxBatch = 10000
-
 // queued tells the page what was queued: a toast, and the queue topic.
 func (s *Server) queued(w http.ResponseWriter, n int, lane string) {
 	s.poke()
@@ -30,7 +27,15 @@ func (s *Server) queued(w http.ResponseWriter, n int, lane string) {
 	if lane == store.LaneBackground {
 		what += " in the background"
 	}
-	trigger(w, "mig:toast", map[string]string{"text": "Queued " + what + "."})
+	say(w, "Queued "+what+"."+s.pausedNote())
+}
+
+// pausedNote tells who queues images that they have to wait.
+func (s *Server) pausedNote() string {
+	if s.cfg().Paused {
+		return " The queue is paused."
+	}
+	return ""
 }
 
 // effectiveConfig is the config a prompt generates with.
@@ -195,7 +200,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// ASAP (ticked by default) is the priority lane; unticked queues
-	// behind it, in the background lane with batches.
+	// behind it, in the background lane.
 	lane := store.LaneBackground
 	if r.PostFormValue("asap") == "1" {
 		lane = store.LanePriority

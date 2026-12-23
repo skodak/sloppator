@@ -23,7 +23,51 @@ const firstVersion = 13
 //
 // Foreign keys are off while the steps run, so a step may rebuild a table
 // (create new, copy, drop old, rename); they are checked before the commit.
-var upgrades = []string{}
+var upgrades = []string{
+	// 14: images.origin may be any word, and upscale and replay became redraw and
+	// regenerate, as in the UI. The columns are named, as old stashes have them in another order.
+	`CREATE TABLE images_new (
+    id                INTEGER PRIMARY KEY,
+    uuid              TEXT    NOT NULL UNIQUE,
+    prompt_id         INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+    prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
+    job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+    origin            TEXT    NOT NULL DEFAULT 'generate',
+    source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
+    created_at        TEXT    NOT NULL,
+    file              TEXT    NOT NULL,
+    config_name       TEXT    NOT NULL,
+    endpoint          TEXT    NOT NULL,
+    model             TEXT    NOT NULL,
+    prompt            TEXT    NOT NULL,
+    negative_prompt   TEXT    NOT NULL DEFAULT '',
+    size              TEXT    NOT NULL,
+    seed              INTEGER NOT NULL,
+    steps             INTEGER NOT NULL DEFAULT 0,
+    guidance_scale    REAL,
+    loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),
+    request           TEXT    NOT NULL CHECK (json_valid(request)),
+    duration_ms       INTEGER NOT NULL DEFAULT 0,
+    favorite          INTEGER NOT NULL DEFAULT 0,
+    seen              INTEGER NOT NULL DEFAULT 0,
+    viewed_at         TEXT
+);
+INSERT INTO images_new (id, uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file,
+	config_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
+	loras, request, duration_ms, favorite, seen, viewed_at)
+	SELECT id, uuid, prompt_id, prompt_version_id, job_id,
+	CASE origin WHEN 'upscale' THEN 'redraw' WHEN 'replay' THEN 'regenerate' ELSE origin END,
+	source_image_id, created_at, file, config_name, endpoint, model, prompt, negative_prompt,
+	size, seed, steps, guidance_scale, loras, request, duration_ms, favorite, seen, viewed_at
+	FROM images;
+DROP TABLE images;
+ALTER TABLE images_new RENAME TO images;
+CREATE INDEX images_prompt  ON images(prompt_id, id);
+CREATE INDEX images_version ON images(prompt_version_id);
+CREATE INDEX images_unseen  ON images(prompt_id) WHERE seen = 0;
+UPDATE jobs SET params = json_set(params, '$.origin', 'redraw') WHERE lane <> 'chat' AND json_extract(params, '$.origin') = 'upscale';
+UPDATE jobs SET params = json_set(params, '$.origin', 'regenerate') WHERE lane <> 'chat' AND json_extract(params, '$.origin') = 'replay';`,
+}
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.
 var SchemaVersion = firstVersion + len(upgrades)

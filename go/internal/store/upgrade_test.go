@@ -197,3 +197,47 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 		})
 	}
 }
+
+// Step 14 rebuilds images: all of it stays, with what points at it, and any origin fits.
+func TestUpgradeOrigins(t *testing.T) {
+	db, path := oldest(t)
+	for _, q := range []string{
+		`INSERT INTO jobs (id, group_id, lane, position, prompt_id, params, created_at) VALUES
+			(1, 1, 'priority', 1, 7, '{"origin":"upscale","size":"8x8"}', 'x'), (2, 2, 'priority', 2, 7, '{"origin":"replay"}', 'x'),
+			(3, 3, 'priority', 3, 7, '{"version_id":1}', 'x'), (4, 4, 'chat', 4, 7, '{"origin":"replay"}', 'x')`,
+		`INSERT INTO images (id, uuid, prompt_id, prompt_version_id, job_id, origin, source_image_id, created_at, file, config_name, endpoint, model,
+			prompt, negative_prompt, size, seed, steps, guidance_scale, loras, request, duration_ms, favorite, seen, viewed_at) VALUES
+			(1, 'a', 7, 1, NULL, 'generate', NULL, 'x', 'fa', 'c', 'e', 'm', 'p', '', '8x8', 5, 0, NULL, '[]', '{}', 0, 0, 0, NULL),
+			(2, 'b', 7, 1, 1, 'upscale', 1, 'y', 'fb', 'c2', 'e2', 'm2', 'line' || char(10) || 'two', 'neg', '9x9', 6, 4, 1.5, '[{"path":"/l","scale":1}]', '{"a":1}', 77, 1, 1, 'v'),
+			(3, 'c', 7, 1, 2, 'replay', 2, 'x', 'fc', 'c', 'e', 'm', 'p', '', '8x8', 5, 0, NULL, '[]', '{}', 0, 0, 0, NULL)`,
+		`INSERT INTO flags VALUES (2, 1)`, `UPDATE prompts SET base_image_id = 2`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := `SELECT group_concat(concat_ws('|', id, uuid, prompt_id, prompt_version_id, ifnull(job_id, '-'), ifnull(source_image_id, '-'), created_at, file, config_name,
+		endpoint, model, prompt, negative_prompt, size, seed, steps, ifnull(guidance_scale, '-'), loras, request, duration_ms, favorite, seen, ifnull(viewed_at, '-')), ';') FROM images`
+	before := scan[string](t, db, all)
+	if err := initSchema(db, path, schema, upgrades); err != nil {
+		t.Fatal(err)
+	}
+	if after := scan[string](t, db, all); after != before || !strings.Contains(after, "line\ntwo") {
+		t.Errorf("before %q\nafter  %q", before, after)
+	}
+	if s := scan[string](t, db, `SELECT group_concat(origin) FROM (SELECT origin FROM images ORDER BY id)`); s != "generate,redraw,regenerate" {
+		t.Error(s)
+	}
+	if s := scan[string](t, db, `SELECT group_concat(ifnull(json_extract(params, '$.origin'), '-') || ifnull(json_extract(params, '$.size'), '')) FROM (SELECT params FROM jobs ORDER BY id)`); s != "redraw8x8,regenerate,-,replay" {
+		t.Error(s)
+	}
+	if n := scan[int](t, db, `SELECT count(*) FROM flags JOIN images i ON i.id = image_id JOIN prompts p ON p.base_image_id = i.id`); n != 1 {
+		t.Error("the flag or the next start image is gone")
+	}
+	if _, err := db.Exec(`UPDATE images SET origin = 'video' WHERE id = 1; DELETE FROM images WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if n := scan[int](t, db, `SELECT count(*) FROM flags`); n != 0 { // the references still work
+		t.Error("the flag of a deleted image stayed")
+	}
+}

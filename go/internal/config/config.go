@@ -88,6 +88,8 @@ type Config struct {
 	HideBuiltin bool `json:"hide_builtin_requests,omitempty"`
 	// HideAds: sloppator does not advertise itself while the queue works.
 	HideAds bool `json:"hide_ads,omitempty"`
+	// Paused: the queue makes no more images until resumed; chat jobs go on.
+	Paused bool `json:"queue_paused,omitempty"`
 	// Default names the config used where neither a folder nor a prompt sets
 	// one; see DefaultName.
 	Default string            `json:"default,omitempty"`

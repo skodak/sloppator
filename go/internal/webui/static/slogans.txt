@@ -32,7 +32,7 @@ All the slop, none of the shame (results may vary)
 Waiting for slop is still faster than learning to draw
 The hourglass is the best-looking thing here
 Every revision kept forever, even the ones you regret
-Rated "fine" by at least one raccoon
+Rated "fine" by at least one possum
 Sloppator: nobody asked for this
 See any bad jokes? Those were written by skodak
 Sorry to make you slop endlessly
@@ -40,7 +40,7 @@ Weather forecast: slopping levels expected high today
 Traffic report: heavy congestion in the queue, expect delays of 3 images
 Public service announcement: please blink occasionally
 Lost and found: one extra finger, last seen in rev7
-Breaking news: local raccoon still not drawn correctly
+Breaking news: local possum still not drawn correctly
 This is a test of the slop broadcast system. This is only a test
 Reminder: your other projects miss you
 Does anybody need any Pythons eradicated?
@@ -68,3 +68,4 @@ The best AI prompt tweak was two Retries ago.
 Fresh from the slop pit.
 Good slop drips slowly.
 It's not magic. It's slop.
+Even slopping may need a pause.

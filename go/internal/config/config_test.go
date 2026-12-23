@@ -138,10 +138,10 @@ func TestUpdateWeb(t *testing.T) {
 	if err != nil || n.Web.Listen != "0.0.0.0:8090" {
 		t.Fatal(n, err)
 	}
-	if n, err = c.Update(func(n *Config) error { n.HideAds = true; return nil }); err != nil || n.Web.Listen != DefaultListen {
+	if n, err = c.Update(func(n *Config) error { n.HideAds, n.Paused = true, true; return nil }); err != nil || n.Web.Listen != DefaultListen {
 		t.Fatal(n, err)
 	}
-	if c, _, err = Load(dir); err != nil || c.Web.Listen != "0.0.0.0:8090" || !slices.Equal(c.Web.Hosts, []string{"mymac.local"}) {
+	if c, _, err = Load(dir); err != nil || !c.Paused || c.Web.Listen != "0.0.0.0:8090" || !slices.Equal(c.Web.Hosts, []string{"mymac.local"}) {
 		t.Fatal(c, err)
 	}
 	if _, err = c.Update(func(n *Config) error { return errors.Join(n.SetListen(""), n.SetHosts("")) }); err != nil {

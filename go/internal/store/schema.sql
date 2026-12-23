@@ -67,11 +67,11 @@ CREATE TABLE images (
     prompt_version_id INTEGER NOT NULL REFERENCES prompt_versions(id) ON DELETE CASCADE,
     job_id            INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
     -- How it was made: 'generate' sends the version's text;
-    -- 'replay' ("Generate image") sends source_image's stored request again, with
-    -- the changes in the job; 'upscale' ("Redraw") is image-to-image from
+    -- 'regenerate' ("Generate image") sends source_image's stored request again, with
+    -- the changes in the job; 'redraw' is image-to-image from
     -- source_image's PNG. 'edit' changes source_image as the version's text says; 'start'
     -- is the image an edit prompt began with, a copy of source_image or of a file.
-    origin            TEXT    NOT NULL DEFAULT 'generate' CHECK (origin IN ('generate','replay','upscale','start','edit')),
+    origin            TEXT    NOT NULL DEFAULT 'generate',  -- no CHECK: a new word needs no upgrade
     source_image_id   INTEGER REFERENCES images(id) ON DELETE SET NULL,
     created_at        TEXT    NOT NULL,
     file              TEXT    NOT NULL,     -- images/YYYYMMDD/<uuid>.png; thumb = <uuid>.thumb.jpg beside it
@@ -89,7 +89,7 @@ CREATE TABLE images (
     loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),  -- [{"path","scale"}]
     -- The exact JSON body sent to /v1/images/generations (minus stream and
     -- preview; a base64 "image" is stored as {"image_id": N}):
-    -- the source of truth for replay. The columns above repeat
+    -- the source of truth for making it again. The columns above repeat
     -- parts of it for search and display.
     request           TEXT    NOT NULL CHECK (json_valid(request)),
     duration_ms       INTEGER NOT NULL DEFAULT 0,
@@ -159,7 +159,7 @@ CREATE INDEX archive_files_viewed ON archive_files(viewed_at);
 -- Jobs: the one queue in front of mlx-serve. One image job = one seed.
 CREATE TABLE jobs (
     id          INTEGER PRIMARY KEY,
-    group_id    INTEGER NOT NULL,           -- first job's id of one Generate/batch click
+    group_id    INTEGER NOT NULL,           -- first job's id of one click on Generate
     lane        TEXT    NOT NULL            -- what it is and where it queues, run in this order:
                 CHECK (lane IN ('chat','priority','background')),  -- chat = AI job; priority/background = image job
     state       TEXT    NOT NULL DEFAULT 'queued'

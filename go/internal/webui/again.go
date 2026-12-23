@@ -1,6 +1,6 @@
 package webui
 
-// The panel "Make this image again": Redraw (upscale) and Generate image (replay).
+// The panel "Make this image again": Redraw and Generate image (gen.Regenerate).
 
 import (
 	"errors"
@@ -35,18 +35,18 @@ func numPtr(f *float64) string {
 // redrawDialog fills the panel "Make again".
 type redrawDialog struct {
 	Image    store.Image
-	Info     infoDialog    // its details, shown beside the settings
-	Guidance string        // of the image, "" = the model's own
-	W, H     string        // of the image, to start a custom size from
-	Sizes    []redrawSize  // the list, without the image's own
-	Pick     string        // what was clicked: "model" and "again" (the strength) get the focus, "lora" and "settings" open Generate image
-	Edit     bool          // only Generate image: an edit is not redrawn
-	Models   []replayModel // for Generate image: the image's own first
+	Info     infoDialog   // its details, shown beside the settings
+	Guidance string       // of the image, "" = the model's own
+	W, H     string       // of the image, to start a custom size from
+	Sizes    []redrawSize // the list, without the image's own
+	Pick     string       // what was clicked: "model" and "again" (the strength) get the focus, "lora" and "settings" open Generate image
+	Edit     bool         // only Generate image: an edit is not redrawn
+	Models   []againModel // for Generate image: the image's own first
 }
 
-// replayModel is an image model to make an image again with, and what choosing it
+// againModel is an image model to make an image again with, and what choosing it
 // puts into the fields of Generate image.
-type replayModel struct {
+type againModel struct {
 	Name, Label               string // Name "": the image's own request, as it was
 	Steps, Guidance, Negative string
 	LoRAs                     []loraRow // that it would use, to change their strengths
@@ -68,9 +68,9 @@ func imageLoRAs(img store.Image) []config.LoRA {
 	return out
 }
 
-// replayLoRAs are the LoRAs of img made again with the image model p: the image's,
+// againLoRAs are the LoRAs of img made again with the image model p: the image's,
 // with their strengths, when p has the same ones; else p's own.
-func replayLoRAs(img store.Image, p config.Preset) []config.LoRA {
+func againLoRAs(img store.Image, p config.Preset) []config.LoRA {
 	own := imageLoRAs(img)
 	paths := func(ls []config.LoRA) []string {
 		var out []string
@@ -86,18 +86,18 @@ func replayLoRAs(img store.Image, p config.Preset) []config.LoRA {
 	return p.LoRAs
 }
 
-// replayModels are the choices of Generate image: the image's own request, then
+// againModels are the choices of Generate image: the image's own request, then
 // every image model, by name.
-func replayModels(cfg *config.Config, img store.Image) []replayModel {
+func againModels(cfg *config.Config, img store.Image) []againModel {
 	own := imageLoRAs(img)
-	out := []replayModel{{Label: img.ConfigName + " (same)", Guidance: numPtr(img.GuidanceScale), Negative: img.NegativePrompt, LoRAs: loraRows(own)}}
+	out := []againModel{{Label: img.ConfigName + " (same)", Guidance: numPtr(img.GuidanceScale), Negative: img.NegativePrompt, LoRAs: loraRows(own)}}
 	if img.Steps > 0 {
 		out[0].Steps = strconv.Itoa(img.Steps)
 	}
 	names := slices.Sorted(maps.Keys(cfg.Configs))
 	for _, name := range names {
 		p := cfg.Configs[name]
-		m := replayModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(replayLoRAs(img, p))}
+		m := againModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(againLoRAs(img, p))}
 		if p.Steps > 0 {
 			m.Steps = strconv.Itoa(p.Steps)
 		}
@@ -140,7 +140,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Dialog = redrawDialog{Image: img, Info: info, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick"), Edit: img.Origin == gen.Edit,
-		Models: replayModels(s.cfg(), img)}
+		Models: againModels(s.cfg(), img)}
 	s.render(w, http.StatusOK, "redrawpanel", v)
 }
 
@@ -204,7 +204,7 @@ func (s *Server) redrawSpecs(r *http.Request, img store.Image, vary string) ([]g
 			}
 		}
 		for _, sp := range specs { // the same seeds for every model, to compare
-			sp.Origin, sp.SourceImageID, sp.ConfigName = gen.Upscale, img.ID, name
+			sp.Origin, sp.SourceImageID, sp.ConfigName = gen.Redraw, img.ID, name
 			out = append(out, sp)
 		}
 	}
@@ -237,7 +237,7 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 		if err != nil {
 			return nil, errors.New("There is no image model " + name + " any more.")
 		}
-		own = replayLoRAs(img, p)
+		own = againLoRAs(img, p)
 	}
 	settings := &set
 	if name == "" && set.Steps == img.Steps && set.NegativePrompt == img.NegativePrompt && sameGuidance(set.GuidanceScale, img.GuidanceScale) {
@@ -290,7 +290,7 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 	}
 	var out []gen.Spec
 	for _, ls := range loras {
-		sp := gen.Spec{Origin: gen.Replay, SourceImageID: img.ID, LoRAs: ls, NoLoRAs: name != "" && len(ls) == 0, Settings: settings, ConfigName: name}
+		sp := gen.Spec{Origin: gen.Regenerate, SourceImageID: img.ID, LoRAs: ls, NoLoRAs: name != "" && len(ls) == 0, Settings: settings, ConfigName: name}
 		if !same {
 			seed := gen.RandomSeed()
 			sp.Seed = &seed
@@ -304,9 +304,9 @@ func sameGuidance(a, b *float64) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-// handleImageUpscale queues what the panel "Make again" asks for: image-to-image from the
+// handleImageAgain queues what the panel "Make again" asks for: image-to-image from the
 // stored PNG, with the image's own settings or other configs, or its request again (Generate image).
-func (s *Server) handleImageUpscale(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleImageAgain(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -438,7 +438,7 @@ func (s *Server) handleRedrawEstimate(w http.ResponseWriter, r *http.Request) {
 			if p, err := s.cfg().Preset(specs[0].ConfigName); err == nil && specs[0].ConfigName != "" {
 				model = p.Model
 			}
-			ts, err := s.st.Timings(model, steps, guidance, img.Origin == gen.Upscale)
+			ts, err := s.st.Timings(model, steps, guidance, img.Origin == gen.Redraw)
 			if err != nil {
 				serverError(w, err)
 				return

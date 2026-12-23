@@ -74,6 +74,7 @@ func (c *Config) Update(edit func(*Config) error) (*Config, error) {
 		set("chat", n.Chat, n.Chat == Chat{}),
 		set("hide_builtin_requests", true, !n.HideBuiltin),
 		set("hide_ads", true, !n.HideAds),
+		set("queue_paused", true, !n.Paused),
 		set("default", n.Default, n.Default == ""),
 		set("sizes", n.Sizes, len(n.Sizes) == 0),
 		set("configs", n.Configs, len(n.Configs) == 0),

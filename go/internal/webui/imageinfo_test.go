@@ -51,7 +51,7 @@ func TestImageInfo(t *testing.T) {
 	s.cfg().Configs["styled"] = config.Preset{Model: "qwen", Steps: 40}
 	must(t, c.get(path), 200, `<dd>3.5 <span class="infonow">(styled now: model&#39;s own)`, "(styled now: 40)", "(styled now: none)")
 	// A redraw tells where it is from.
-	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/upscale", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
+	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/again", url.Values{"size": {"1024x1024"}, "config": {""}}), 204)
 	drain(s)
 	imgs, _ = st.Images(p.ID)
 	from := "image #" + itoa(imgs[1].ID)

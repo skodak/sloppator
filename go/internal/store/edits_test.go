@@ -146,10 +146,6 @@ func TestEditPrompt(t *testing.T) {
 	if ims, _ := st.Images(cp.ID); len(ims) != 1 {
 		t.Fatalf("%d images", len(ims))
 	}
-	// Edits are not drawn with the folder.
-	if ps, _ := st.BatchPrompts(f.ID, true); len(ps) != 2 {
-		t.Fatalf("%d prompts in a batch", len(ps))
-	}
 	if err := st.DeletePrompt(p.ID); err != nil {
 		t.Fatal(err)
 	}

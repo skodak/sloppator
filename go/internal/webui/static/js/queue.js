@@ -1,11 +1,12 @@
-// The queue while it works: the slopglass, Stop, and the ads.
+// The queue while it works: the slopglass, Stop, Pause, and the ads.
 
 // The queue's slopglass (the hourglass of slop) goes by the clock: each of its animations
 // is put at the moment of the 12 s cycle that the clock says, after every redraw of its
 // region. The element stays (hx-preserve), but a browser may still start its animations
 // over when it is moved; where it does not, this is a seek of a few milliseconds.
 function syncGlass() {
-  var t = Date.now() % 12000;
+  // Paused, the slime is frozen (.frozen in app.css), always in the middle of its flow.
+  var t = document.querySelector('.statusbtn.frozen') ? 4500 : Date.now() % 12000;
   document.querySelectorAll('#slopglass svg, #slopglass svg *').forEach(function (e) {
     e.getAnimations().forEach(function (a) { a.currentTime = t; });
   });
@@ -29,13 +30,22 @@ function stopJob(b) {
   if (b.closest('#aibar')) keepAsk(askBar().dataset.prompt, ''); // done with that question
   htmx.ajax('POST', '/jobs/' + b.dataset.stopjob + '/cancel', { source: b, swap: 'none' });
 }
+// Pause and resume, beside the running image: redrawn as often, so on press too.
+function pauseQueue(b) {
+  if (b.disabled) return;
+  b.disabled = true;
+  htmx.ajax('POST', '/queue/pause', { source: b, swap: 'none', values: { on: b.dataset.qpause } });
+}
 document.addEventListener('pointerdown', function (e) {
+  var p = e.target.closest('[data-qpause]');
+  if (p && e.button === 0) { e.preventDefault(); pauseQueue(p); }
   var b = e.target.closest('[data-stopjob]');
   if (b && e.button === 0) { e.preventDefault(); stopJob(b); }
 });
 document.addEventListener('click', function (e) {
-  var b = e.target.closest('[data-stopjob]');
+  var b = e.target.closest('[data-stopjob]'), p = e.target.closest('[data-qpause]');
   if (b && e.detail === 0) stopJob(b);
+  if (p && e.detail === 0) pauseQueue(p);
 });
 
 // Sloppator advertises itself under the progress while the queue works: the lines of
@@ -97,7 +107,7 @@ function adNext() {
 function adTick() {
   var box = document.getElementById('ad'), now = Date.now();
   if (!box || document.hidden) return;
-  if (document.querySelector('#status .statusbtn:not(.idle)')) ad.busy = now;
+  if (document.querySelector('#status .statusbtn:not(.frozen)')) ad.busy = now;
   // A few seconds longer, so that it does not blink between two images.
   if (adsOff() || now - ad.busy > 3000) { box.hidden = true; return; }
   if (!ad.all) {

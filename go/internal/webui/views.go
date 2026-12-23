@@ -146,7 +146,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/image/{id}/info", s.handleImageInfo)
 	p("GET /dlg/image/{id}/redraw", s.handleRedrawDialog)
 	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
-	p("POST /images/{id}/upscale", s.handleImageUpscale)
+	p("POST /images/{id}/again", s.handleImageAgain)
 	p("GET /col/queuelist", s.handleQueueList)
 	p("GET /col/flagged", s.pagePart("flagged"))
 	p("GET /col/search", s.pagePart("search"))
@@ -172,11 +172,10 @@ func (s *Server) Handler() http.Handler {
 	p("POST /jobs/{id}/retry", s.handleJobRetry)
 	p("POST /jobs/{id}/move", s.handleJobMove)
 	p("POST /queue/clear", s.handleQueueClear)
+	p("POST /queue/pause", s.handleQueuePause)
 	p("POST /queue/history/clear", s.handleQueueHistoryClear)
 	p("POST /prompts/{id}/cancel-queued", s.handlePromptCancelQueued)
 	p("POST /jobs/requeue", s.handleJobsRequeue)
-	p("GET /dlg/folder/{id}/batch", s.handleBatchDialog)
-	p("POST /folders/{id}/batch", s.handleBatch)
 
 	p("POST /images/{id}/favorite", s.handleImageFavorite)
 	p("GET /dlg/images/delete", s.handleImagesDeleteDialog)
@@ -734,7 +733,7 @@ func (s *Server) section(name string) http.HandlerFunc {
 		// page's strip drops the dot itself (history.js).
 		// A stage that refreshes itself (HX-Trigger names the element) and
 		// shows a new image only because it is the newest does not count:
-		// nobody opened it, and a batch would never show as new anywhere.
+		// nobody opened it, and many at once would never show as new anywhere.
 		auto := r.Header.Get("HX-Trigger") == "stage" && v.Sel.Image == 0
 		if name == "stage" && v.Image != nil && r.Header.Get("HX-Trigger") != "stage" {
 			_ = s.st.MarkViewed(v.Image.ID)

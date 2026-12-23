@@ -2,7 +2,7 @@
      stays open after Generate or Redraw, to change something and go on. */}}
 {{define "redrawpanel"}}{{with .Dialog}}{{$d := .}}
 {{$again := eq .Pick "again"}}{{$re := or .Edit (eq .Pick "lora") (eq .Pick "settings")}}{{$set := eq .Pick "settings"}}
-<form class="againform" hx-post="/images/{{.Image.ID}}/upscale" hx-swap="none" data-image="{{.Image.ID}}">
+<form class="againform" hx-post="/images/{{.Image.ID}}/again" hx-swap="none" data-image="{{.Image.ID}}">
   <div class="diffhead">
   <h2>{{if .Edit}}Make this edit again{{else}}Make this image again{{end}}</h2>
   {{/* An edit's text does not describe the picture: it is only made again, never redrawn. */}}
@@ -74,7 +74,7 @@
   </fieldset>{{end}}
   </div>
   <div class="btns"><span class="sp"></span>
-    <label class="chk" title="Ahead of background work (batches); untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
+    <label class="chk" title="Ahead of background work; untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
     <button class="go"><span data-how="redraw"{{if $re}} hidden{{end}}>Redraw</span><span data-how="regenerate"{{if not $re}} hidden{{end}}>Generate</span></button>
   </div>
   </div>

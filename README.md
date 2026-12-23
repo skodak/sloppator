@@ -39,56 +39,40 @@ Install the latest Go from [go.dev](https://go.dev/dl/), and:
 It runs on Linux too, even in an Apple container, if it can reach mlx-serve. To reach
 Sloppator from outside: `sloppator --web --listen=0.0.0.0` (it asks for a password).
 
-## Features
+## How to speak Sloppator
 
-### Image prompts
+It's like English, eh, but with more slime.
 
-Your prompt was better three edits ago? Every change is kept as a revision, and every
-image remembers the revision, seed and model it was made from. Generate twenty at once,
-keep the good ones. "Ask AI" can make any lame prompt shine with unique details. Flag the
-winners and regenerate them overnight with a bigger model. Almost perfect? Pull the slot
-machine beside it.
+**Slop**: everything you will ever make with Sloppator, no offence.
 
-### Search
+**Stash**: the whole shebang, in `~/.sloppator/`. One is not enough?
+`sloppator --stash=~/tax-returns --web`
 
-Lost the raccoon somewhere in 400 revisions? The field above the folders finds words in any
-revision, and an image's file name takes you straight to the image.
+**Prompt**: what you begged for. Forgot an old one? Sloppator remembers, unless you beat it senseless.
 
-### Collections
+**Ask AI**: tired of begging? Get some cheats. Half an idea in, a sweet as prompt out.
 
-Got a hero, a villain and 400 pictures of both? "Add collection" makes a list of
-images from any prompts. Drag them into order, star the front page, press Read,
-and Space turns the pages. Or press Scroll, for one long strip.
+**Drip**: what you got: an image. Sloppator keeps the recipe, so you can cook another batch.
 
-### Archives
+**Fresh drip**: one you waited ages for, and still have not had a perv at.
 
-Afraid you will delete the one good picture with its prompt? "Add archive" keeps copies
-of its own: drop your photos there, or copy images in. It forgets only what you tell it to.
+**Slop pit**: where fresh drips land. Eager for a look? Press J.
 
-### Editing
+**Flagged drip**: finally, a keeper! Press F. Then "finetune" the lot overnight, or just throw
+a bigger model at it.
 
-One good picture in twenty, and it has three hands? Click the brush beside it,
-then "Remove the extra hand on the left. Keep everything else." Sometimes it takes the
-right hand. "Edit image" does the same with your own pictures.
+**Slot machine**: nearly a keeper? Yeah, nah. Have another go on the pokies.
 
-**Upload images of real people only with their permission!!!** Raccoons do not mind.
+**Brush**: three hands? Ask it to remove one. She'll be right. Works on own photos too, but ask
+your mates first.
 
-### Chats
+**Collection**: line up your drips and spin a good yarn.
 
-Need a recipe while the raccoons render? "Chats" talks with your chat model about anything,
-on your own machine. The answer comes whole when it is done, so you are not forced to
-watch it type.
-
-### Stashes
-
-Everything Sloppator makes lives in one folder, your stash. The default one is
-`~/.sloppator`. Want another one for the things you do not show people?
-
-    sloppator --stash=~/tax-returns --web
+**Chat**: yap with AI about anything. Nobody else gives a slop.
 
 ## Found a bug?
 
-Reload the page in the browser first: sometimes the slop gets stuck in the browser DOM.
+Hit reload first, sometimes the slop gets stuck in the DOM.
 
 ## License
 

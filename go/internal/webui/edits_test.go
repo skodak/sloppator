@@ -117,12 +117,12 @@ func TestEditAnImage(t *testing.T) {
 	if strings.Contains(dlg, "Redraw this picture") || strings.Contains(dlg, `name="config"`) {
 		t.Error("an edit can be redrawn in the panel")
 	}
-	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"config": {""}}), 400, "cannot be redrawn")
+	must(t, c.act("/images/"+itoa(res.ID)+"/again", url.Values{"config": {""}}), 400, "cannot be redrawn")
 	must(t, c.get("/dlg/image/"+itoa(start.ID)+"/redraw?pick=again"), 400)
 
 	// The slot machine icon: the same change of the same image, new seeds, under rev1.
 	fake.reqs = nil
-	must(t, c.act("/images/"+itoa(res.ID)+"/upscale", url.Values{"how": {"regenerate"}, "rcount": {"2"}, "asap": {"1"}}), 204)
+	must(t, c.act("/images/"+itoa(res.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"2"}, "asap": {"1"}}), 204)
 	drain(s)
 	if len(fake.reqs) != 2 {
 		t.Fatalf("%d requests", len(fake.reqs))
@@ -297,7 +297,7 @@ func TestSizes(t *testing.T) {
 	}
 	// A redraw is not what the prompt is drawn at.
 	ims, _ := st.Images(p.ID)
-	must(t, c.act("/images/"+itoa(ims[0].ID)+"/upscale", url.Values{"size": {"640x480"}, "config": {""}}), 204)
+	must(t, c.act("/images/"+itoa(ims[0].ID)+"/again", url.Values{"size": {"640x480"}, "config": {""}}), 204)
 	drain(s)
 	must(t, c.get("/"+q), 200, `value="96x64"`)
 	if size, err := st.LastSize(p.ID); err != nil || size != "96x64" {

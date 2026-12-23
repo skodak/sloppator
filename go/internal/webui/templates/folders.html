@@ -43,7 +43,6 @@
 {{template "folderedit" .}}{{end}}
 
 {{define "folderedit"}}
-      <button type="button" role="menuitem" hx-get="/dlg/folder/{{.}}/batch" hx-target="#dlgbody" hx-swap="innerHTML">Generate many images…</button>
       <button type="button" role="menuitem" hx-get="/dlg/folder?id={{.}}" hx-target="#dlgbody" hx-swap="innerHTML">Settings…</button>
       <hr>
       <button type="button" role="menuitem" class="bad" hx-get="/dlg/folder/{{.}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete folder…</button>

@@ -1,16 +1,17 @@
 {{/* In the folder column: the queue, an entry like Settings while it is idle, the
      running image and what waits while it works; then the flagged images, if any. */}}
 {{define "status"}}<div id="status" class="status" hx-get="/col/status?{{.Sel.Query}}" hx-trigger="mig:job from:body, mig:queue from:body, mig:flags from:body" hx-swap="outerHTML">
-{{- with .Queue}}{{if not (or .Running .Total)}}
+{{- with .Queue}}{{if not (or .Running .Total .Paused)}}
   <a class="siderow{{if $.Sel.Queue}} on{{end}}" href="/?queue" hx-boost="true">Queue</a>
 {{- else}}
-  <div class="statusbtn{{if $.Sel.Queue}} on{{end}}">
+  <div class="statusbtn{{if $.Sel.Queue}} on{{end}}{{if and .Paused (not .Pausing)}} frozen{{end}}">
   {{- if .Running}}{{$run := index .Running 0}}
     <a class="qgo" href="{{$run.Href}}" hx-boost="true" title="Open {{$run.Label}}">
     {{- with $run.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
-    <span class="st"><b>{{$run.Label}}</b><small>{{$run.Stage}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}</small></span></a>
-  {{- else if .Total}}<a class="qgo" href="/?queue" hx-boost="true" title="Queue"><span class="st"><b>{{.Total}} waiting</b><small>starting…</small></span></a>
-  {{- end}}<a class="qleft" href="/?queue" hx-boost="true" title="Queue{{with .Left}}: {{.}} image{{if ne . 1}}s{{end}} to make, with the running one{{end}}"><span id="slopglass" hx-preserve="true">{{template "ico-slopglass"}}</span>{{with .Left}}{{.}}{{end}}</a>
+    <span class="st"><b>{{$run.Label}}</b><small>{{if .Pausing}}pausing…{{else}}{{$run.Stage}}{{end}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}</small></span></a>
+  {{- else}}<a class="qgo" href="/?queue" hx-boost="true" title="Queue"><span class="st"><b>{{if .Total}}{{.Total}} waiting{{else}}Queue{{end}}</b><small>{{if .Paused}}paused{{else}}starting…{{end}}</small></span></a>
+  {{- end}}{{if or .Paused .Left}}<button type="button" id="qpause" class="qpause" data-qpause="{{if .Paused}}0{{else}}1{{end}}" {{if .Paused}}title="Go on making images" aria-label="Resume images">{{template "ico-play"}}{{else}}title="Make no more images after this one; Ask AI and Chats go on" aria-label="Pause images">{{template "ico-pause"}}{{end}}</button>{{end}}
+  <a class="qleft" href="/?queue" hx-boost="true" title="Queue{{with .Left}}: {{.}} image{{if ne . 1}}s{{end}} to make, with the running one{{end}}"><span id="slopglass" hx-preserve="true">{{template "ico-slopglass"}}</span>{{with .Left}}{{.}}{{end}}</a>
   </div>
 {{- end}}{{if .Flagged}}
   <a class="siderow{{if $.Sel.Flagged}} on{{end}}" href="/?flagged" hx-boost="true">Flagged<span class="qflags" title="{{.Flagged}} flagged image{{if ne .Flagged 1}}s{{end}}"><i class="flagi" aria-hidden="true"></i>{{.Flagged}}</span></a>{{end}}{{end}}
@@ -44,7 +45,7 @@
 {{define "pjwait"}}<div id="pjwait" class="pjobs" hx-get="/col/pjwait" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
 {{- with .Queue}}{{range .Prompt}}{{if and (ne .Lane "chat") (ne .State "running")}}
   <div class="pjob">
-    <div class="pjinfo"><span>{{with .Rev}}<b>rev{{.}}</b> - {{end}}waiting{{if eq .Lane "background"}} (bg){{end}}</span>
+    <div class="pjinfo"><span>{{with .Rev}}<b>rev{{.}}</b> - {{end}}{{if $.Queue.Paused}}paused{{else}}waiting{{end}}{{if eq .Lane "background"}} (bg){{end}}</span>
       <small>{{.What}}</small></div>
     {{if eq .State "queued"}}<button type="button" class="stopjob" hx-post="/jobs/{{.ID}}/cancel" hx-target="#toast" hx-swap="innerHTML" title="Cancel this waiting image" aria-label="Cancel">×</button>{{end}}
   </div>{{end}}
@@ -61,7 +62,7 @@
     <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
     <span class="sp"></span><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
     <button type="button" data-stopjob="{{.ID}}" title="Stop this job now (nothing is saved)">Stop</button></div>{{end}}
-  <h3>Waiting{{if .Total}} ({{.Total}}){{end}}</h3>
+  <h3>Waiting{{if .Total}} ({{.Total}}){{end}}{{if .Paused}}, images {{if .Pausing}}pause after the running one{{else}}are paused{{end}}{{end}}</h3>
   {{range .Queued}}<div class="qrow">
     <span class="lane {{.Lane}}">{{.Lane}}</span>
     <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
@@ -82,23 +83,10 @@
 {{- end}}
 </div>{{end}}
 
-{{define "batchdialog"}}{{with .Dialog}}
-<form class="dlgform" hx-post="/folders/{{.FolderID}}/batch" hx-swap="none">
-  <h2>Batch: {{.Path}}</h2>
-  <p>{{.All}} prompt{{if ne .All 1}}s{{end}} with text here and below. Each uses its own config and current revision; the jobs run in the background lane.</p>
-  <label class="chk"><input type="checkbox" name="recursive" value="1" checked> Include subfolders</label>
-  <label>Images per prompt <input type="number" name="count" value="2" min="1" max="10000" required></label>
-  <label>Size <select name="size">{{range .Sizes}}<option>{{.}}</option>{{end}}</select></label>
-  <div class="btns"><span class="sp"></span>
-    <button type="button" data-dlgclose>Cancel</button>
-    <button class="go">Queue</button>
-  </div>
-</form>
-{{end}}{{end}}
-
 {{/* The queue page, beside the folders in place of all to their right. */}}
 {{define "qpage"}}<div id="qpage" class="setpage" hx-get="/col/qpage?queue" hx-trigger="mig:queue from:body" hx-swap="outerHTML"><div class="dlgform settings wide2">
   <div class="pagehead"><h2>Queue</h2>
+    {{with .Queue}}{{if or .Paused .Left}}<button type="button" class="pagepause" hx-post="/queue/pause" hx-vals='{"on":"{{if .Paused}}0{{else}}1{{end}}"}' hx-swap="none" title="{{if .Paused}}Go on making images{{else}}The running image is finished, Ask AI and Chats go on{{end}}">{{if .Paused}}Resume images{{else}}Pause images{{end}}</button>{{end}}{{end}}
     {{if .Queue.Recent}}<button type="button" hx-post="/queue/history/clear" hx-swap="none" title="Forget the finished jobs listed under Recent; images and prompts stay, and what AI was asked, on the page My AI requests">Clear history</button>{{end}}</div>
   {{template "queuelist" .}}
   {{if .Queue.Total}}<div class="btns">

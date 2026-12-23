@@ -162,7 +162,7 @@ func (s *Server) handleFlagsRemake(w http.ResponseWriter, r *http.Request) {
 		what = "1 image"
 	}
 	w.Header().Set("HX-Trigger", headerJSON(map[string]any{
-		"mig:toast": map[string]string{"text": "Queued " + what + " in the background."}, "mig:dlgclose": ""}))
+		"mig:toast": map[string]string{"text": "Queued " + what + " in the background." + s.pausedNote()}, "mig:dlgclose": ""}))
 	w.WriteHeader(http.StatusNoContent)
 }
 

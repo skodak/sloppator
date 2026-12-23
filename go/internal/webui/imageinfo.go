@@ -171,7 +171,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		}
 		d.Rows = append(d.Rows, row)
 	}
-	if img.Origin == gen.Replay && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
+	if img.Origin == gen.Regenerate && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
 		row, err := s.sourceRow("Regenerated from", img.SourceImageID.Int64, "")
 		if err != nil {
 			return d, err

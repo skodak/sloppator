@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -53,7 +54,7 @@ func (j jobItem) What() string {
 	}
 	sp := j.Spec
 	switch sp.Origin {
-	case gen.Replay:
+	case gen.Regenerate:
 		if sp.ConfigName != "" {
 			return fmt.Sprintf("make #%d again with %s", sp.SourceImageID, sp.ConfigName)
 		}
@@ -77,10 +78,10 @@ func (j jobItem) What() string {
 			return s
 		}
 		if sp.Seed != nil {
-			return fmt.Sprintf("replay #%d, seed %d", sp.SourceImageID, *sp.Seed)
+			return fmt.Sprintf("regenerate #%d, seed %d", sp.SourceImageID, *sp.Seed)
 		}
-		return fmt.Sprintf("replay #%d", sp.SourceImageID)
-	case gen.Upscale:
+		return fmt.Sprintf("regenerate #%d", sp.SourceImageID)
+	case gen.Redraw:
 		s := fmt.Sprintf("redraw #%d at %s", sp.SourceImageID, sp.Size)
 		if sp.ConfigName != "" {
 			s += " with " + sp.ConfigName
@@ -115,11 +116,13 @@ type queueView struct {
 	Total   int
 	Hidden  int // queued jobs beyond what is listed
 	Prompt  []jobItem
-	Waiting int // how many of the prompt's are queued, also those not in Prompt
-	Older   int // how many of those draw an older revision than the latest
-	More    int // how many of them are not in Prompt
-	Flagged int // flagged images, shown beside the queue
-	Left    int // images still to make: waiting, and the running one
+	Waiting int  // how many of the prompt's are queued, also those not in Prompt
+	Older   int  // how many of those draw an older revision than the latest
+	More    int  // how many of them are not in Prompt
+	Flagged int  // flagged images, shown beside the queue
+	Left    int  // images still to make: waiting, and the running one
+	Paused  bool // no more images are started
+	Pausing bool // but one is still being made
 }
 
 // jobItems labels jobs with their prompts (one lookup per prompt).
@@ -193,7 +196,7 @@ func (s *Server) runningItem(r *runner) *jobItem {
 
 // queue loads the queue; full adds the waiting list and recent jobs.
 func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
-	q := &queueView{}
+	q := &queueView{Paused: s.cfg().Paused}
 	for _, r := range []*runner{s.runner, s.chatRunner} {
 		if it := s.runningItem(r); it != nil {
 			q.Running = append(q.Running, *it)
@@ -210,6 +213,7 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	for _, r := range q.Running {
 		if r.Lane != store.LaneChat {
 			q.Left++
+			q.Pausing = q.Paused
 		}
 	}
 	if q.Flagged, err = s.st.FlaggedCount(); err != nil {
@@ -384,6 +388,22 @@ func (s *Server) handleQueueClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cancelled(w, n)
+}
+
+// handleQueuePause pauses (on=1) or resumes making images. The running image is finished,
+// Ask AI and the chats go on, and it stays so over a restart.
+func (s *Server) handleQueuePause(w http.ResponseWriter, r *http.Request) {
+	on := r.PostFormValue("on") == "1"
+	err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error { n.Paused = on; return nil })
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.poke()
+	s.hub.notify(event{Topic: evQueue})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleQueueHistoryClear(w http.ResponseWriter, r *http.Request) {
