@@ -83,8 +83,6 @@ model at it.
 
 **Collection**: line up your drips and spin a good yarn.
 
-**Chat**: yap with AI about anything. Nobody else gives a slop.
-
 **Mate**: a helpful friend to get you slopping faster. 4 included for free, plus the Support guy.
 
 ## Found a bug?
