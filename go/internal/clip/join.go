@@ -139,9 +139,6 @@ func Join(w io.Writer, a, b *Clip, end, begin int, t Transition) error {
 	if a.W != b.W || a.H != b.H || a.FPS != b.FPS {
 		return errors.New("the videos must have the same size")
 	}
-	if a.Sound != nil && b.Sound != nil && (a.Rate != b.Rate || a.Channels != b.Channels) {
-		return errors.New("the sounds of the videos do not fit together")
-	}
 	if end < 1 || end > len(a.Frames) || begin < 1 || begin > len(b.Frames) {
 		return errors.New("a video has no such frame")
 	}
@@ -168,6 +165,7 @@ func Join(w io.Writer, a, b *Clip, end, begin int, t Transition) error {
 	var sound *FLAC
 	if a.Sound != nil || b.Sound != nil {
 		rate, channels := max(a.Rate, b.Rate), max(a.Channels, b.Channels)
+		a, b = a.withSound(rate, channels), b.withSound(rate, channels)
 		if sound, err = NewFLAC(joinSound(a, b, end, begin, rate, channels, t), rate, channels); err != nil {
 			return err
 		}
@@ -250,6 +248,32 @@ func Cut(w io.Writer, c *Clip, pieces []Piece) error {
 		}
 	}
 	return e.MP4(w, frames, sound)
+}
+
+// withSound is c with its sound in another rate, never a lower one, and as many channels: LTX makes 16 kHz,
+// MiniMax 32. What is between two samples lies on the line from one to the other.
+func (c *Clip) withSound(rate, channels int) *Clip {
+	if c.Sound == nil || c.Rate == rate && c.Channels == channels {
+		return c
+	}
+	have := len(c.Sound) / 2 / c.Channels
+	at := func(i, ch int) int64 {
+		k := (min(i, have-1)*c.Channels + min(ch, c.Channels-1)) * 2
+		return int64(int16(binary.LittleEndian.Uint16(c.Sound[k:])))
+	}
+	out := *c
+	out.Rate, out.Channels = rate, channels
+	n := int(int64(have) * int64(rate) / int64(c.Rate))
+	out.Sound = make([]byte, 0, n*channels*2)
+	for i := range n {
+		pos := int64(i) * int64(c.Rate)
+		k, rest := int(pos/int64(rate)), pos%int64(rate)
+		for ch := range channels {
+			v := (at(k, ch)*(int64(rate)-rest) + at(k+1, ch)*rest) / int64(rate)
+			out.Sound = binary.LittleEndian.AppendUint16(out.Sound, uint16(int16(v)))
+		}
+	}
+	return &out
 }
 
 // joinSound cuts the sounds where the pictures are cut. What a still has after its cut fades out while b fades

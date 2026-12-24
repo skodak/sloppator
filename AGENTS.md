@@ -221,6 +221,9 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   to compare when the two are stitched. With 10 the hands were too often still moving.
 - ▶ in the history plays all videos from old to new as a film, each only to the frame from which the next one
   goes on (`watchCut`). So a history with the bad tries deleted is a film.
+- MiniMax-H3 is supported from reading the source of mlx-serve, never tried: its license forbids the use in the EU, UK, USA and
+  South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
+  REF2VA and FastH3 have no first and last picture: "Begin" and "End" are sent as `<Picture 1>` and `<Picture 2>` (`h3Refs`).
 - Not yet, hidden and refused: Ask AI, making it again, an edit from it, the settings of the next ones.
 
 ## Archives

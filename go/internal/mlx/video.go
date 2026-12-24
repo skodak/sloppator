@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// VideoRequest is the JSON body of POST /v1/video/generations, as far as LTX takes it.
+// VideoRequest is the JSON body of POST /v1/video/generations, as far as LTX takes it, with the pictures of MiniMax.
 type VideoRequest struct {
 	Model  string `json:"model"`
 	Prompt string `json:"prompt"`
@@ -27,6 +27,8 @@ type VideoRequest struct {
 	// The pictures it begins and ends with: PNG or JPEG as plain base64.
 	First string `json:"first_frame_image,omitempty"`
 	Last  string `json:"last_frame_image,omitempty"`
+	// Refs are pictures to follow instead, for models that begin with none: "<Picture 1>" in the prompt is the first.
+	Refs []string `json:"ref_images,omitempty"`
 	// Transport only.
 	Stream         bool `json:"stream,omitempty"`
 	Preview        bool `json:"preview,omitempty"`
@@ -44,9 +46,18 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64) ([]byte, error) {
 	if r.Last != "" {
 		refs["last_frame_image"] = lastID
 	}
-	r.First, r.Last = "", ""
+	var pictures []map[string]int64
+	for i, id := range []int64{firstID, lastID} {
+		if i < len(r.Refs) {
+			if id == 0 { // only the last one is there
+				id = lastID
+			}
+			pictures = append(pictures, map[string]int64{"drip_id": id})
+		}
+	}
+	r.First, r.Last, r.Refs = "", "", nil
 	b, err := json.Marshal(r)
-	if err != nil || len(refs) == 0 {
+	if err != nil || len(refs) == 0 && len(pictures) == 0 {
 		return b, err
 	}
 	var m map[string]any
@@ -55,6 +66,9 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64) ([]byte, error) {
 	}
 	for k, id := range refs {
 		m[k] = map[string]int64{"drip_id": id}
+	}
+	if len(pictures) > 0 {
+		m["ref_images"] = pictures
 	}
 	return json.Marshal(m)
 }
@@ -70,6 +84,20 @@ func VideoImages(stored []byte) (first, last int64) {
 	}
 	_ = json.Unmarshal(stored, &m)
 	return m.First.ID, m.Last.ID
+}
+
+// VideoRefs are the ids of the pictures that a stored request followed, in the order of their numbers.
+func VideoRefs(stored []byte) (ids []int64) {
+	var m struct {
+		Refs []struct {
+			ID int64 `json:"drip_id"`
+		} `json:"ref_images"`
+	}
+	_ = json.Unmarshal(stored, &m)
+	for _, r := range m.Refs {
+		ids = append(ids, r.ID)
+	}
+	return ids
 }
 
 // Video is what came: raw pictures, given away one by one, and raw sound.

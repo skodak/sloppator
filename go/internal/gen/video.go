@@ -9,6 +9,8 @@ import (
 	"image"
 	"image/png"
 	"math"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,8 +69,30 @@ func VideoSizeLike(size string, list []string) string {
 	return best
 }
 
-// videoFrames is the number of frames of a video that long: always 8n+1.
-func videoFrames(seconds int) int { return seconds*videoFPS + 1 }
+// h3 tells the MiniMax models by the last part of their ids (FastH3 is one of them). Written after the source
+// of mlx-serve and never run, as their license forbids the use where Sloppator is made.
+var h3 = regexp.MustCompile(`(?i)(?:^|/)(?:minimax-?h3|fast-?h3)[^/]*$`)
+
+// Two kinds of them have no first and last picture, but follow some that the prompt names: "Begin" is
+// <Picture 1> there and "End" <Picture 2>. FastH3 does nothing without.
+var (
+	h3Refs = regexp.MustCompile(`(?i)(?:^|/)(?:minimax-?h3-?ref|fast-?h3)[^/]*$`)
+	fastH3 = regexp.MustCompile(`(?i)(?:^|/)fast-?h3[^/]*$`)
+)
+
+// videoFrames is the number of frames of a video that long: 8n+1 for LTX. MiniMax makes 17n+5, and mlx-serve
+// takes the next higher one, which can be too much to send: so it is asked for the nearest that is not.
+func videoFrames(model string, w, h, seconds int) int {
+	n := seconds * videoFPS
+	if !h3.MatchString(model) {
+		return n + 1
+	}
+	n = (n-5+8)/17*17 + 5
+	for n > 22 && n*w*h*3 > maxVideoRGB {
+		n -= 17
+	}
+	return n
+}
 
 // CheckVideo tells what is wrong with the size and length of a video.
 func CheckVideo(size string, seconds int) error {
@@ -113,7 +137,7 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 	}
 	w, h, _ := dims(size)
 	j := &Job{
-		Video: &mlx.VideoRequest{Model: preset.Model, Prompt: v.Text, Width: w, Height: h, Frames: videoFrames(seconds), Seed: seed, Steps: preset.Steps},
+		Video: &mlx.VideoRequest{Model: preset.Model, Prompt: v.Text, Width: w, Height: h, Frames: videoFrames(preset.Model, w, h, seconds), Seed: seed, Steps: preset.Steps},
 		Image: store.Image{PromptID: v.PromptID, RevisionID: v.ID, Origin: Generate, Endpoint: cfg.Endpoint, Prompt: v.Text,
 			PresetName: sp.PresetName, Model: preset.Model, Steps: preset.Steps, Size: size, Seed: seed},
 	}
@@ -135,6 +159,17 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 	}
 	if j.Video.Last, err = picture(sp.LastImageID); err != nil {
 		return nil, err
+	}
+	if h3Refs.MatchString(preset.Model) {
+		for _, p := range []string{j.Video.First, j.Video.Last} {
+			if p != "" && !slices.Contains(j.Video.Refs, p) {
+				j.Video.Refs = append(j.Video.Refs, p)
+			}
+		}
+		j.Video.First, j.Video.Last = "", ""
+		if len(j.Video.Refs) == 0 && fastH3.MatchString(preset.Model) {
+			return nil, errors.New(`this model makes videos only from pictures: add a start image, mark it "Begin" and call it <Picture 1> in the text`)
+		}
 	}
 	j.Image.SourceImageID.Int64, j.Image.SourceImageID.Valid = sp.SourceImageID, sp.SourceImageID != 0
 	j.last = sp.LastImageID

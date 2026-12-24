@@ -188,10 +188,15 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		}
 		add("Length", length)
 		first, last := mlx.VideoImages(img.Request)
-		for _, x := range []struct {
+		type source struct {
 			label string
 			id    int64
-		}{{"Begins with", first}, {"Ends with", last}} {
+		}
+		from := []source{{"Begins with", first}, {"Ends with", last}}
+		for i, id := range mlx.VideoRefs(img.Request) {
+			from = append(from, source{fmt.Sprintf("Picture %d", i+1), id})
+		}
+		for _, x := range from {
 			if x.id == 0 {
 				continue
 			}

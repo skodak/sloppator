@@ -283,3 +283,42 @@ func TestCut(t *testing.T) {
 }
 
 func abs(n int) int { return max(n, -n) }
+
+// A clip of LTX and one of MiniMax: the sound of the first one is brought to the rate of the other.
+func TestJoinRates(t *testing.T) {
+	var ltx []byte // stereo, the left channel rising, the right one falling
+	for i := range 16000 * 30 / 24 {
+		ltx = binary.LittleEndian.AppendUint16(ltx, uint16(int16(i)))
+		ltx = binary.LittleEndian.AppendUint16(ltx, uint16(int16(-i)))
+	}
+	a := &Clip{Sound: ltx, Rate: 16000, Channels: 2}
+	up := a.withSound(32000, 2)
+	if len(up.Sound) != 2*len(ltx) || up.Rate != 32000 || a.Rate != 16000 {
+		t.Fatalf("%d bytes, %d Hz", len(up.Sound), up.Rate)
+	}
+	for i := range 1000 {
+		l, r := int16(binary.LittleEndian.Uint16(up.Sound[i*4:])), int16(binary.LittleEndian.Uint16(up.Sound[i*4+2:]))
+		if int(l) != i/2 || int(r) != -(i/2) {
+			t.Fatalf("sample %d: %d %d", i, l, r)
+		}
+	}
+	mono := &Clip{Sound: []byte{1, 0, 3, 0}, Rate: 8000, Channels: 1}
+	if got := mono.withSound(16000, 2).Sound; !bytes.Equal(got, []byte{1, 0, 1, 0, 2, 0, 2, 0, 3, 0, 3, 0, 3, 0, 3, 0}) {
+		t.Errorf("mono: %v", got)
+	}
+	first, err := Read(film(t, 0, 30, ltx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := *first
+	second.Rate, second.Sound = 32000, up.Sound
+	for _, c := range [][2]*Clip{{first, &second}, {&second, first}} {
+		var out bytes.Buffer
+		if err := Join(&out, c[0], c[1], 30, 1, Transition{}); err != nil {
+			t.Fatal(err)
+		}
+		if j, err := Read(out.Bytes()); err != nil || j.Rate != 32000 || len(j.Frames) != 60 || len(j.Sound) != 60*32000/24*4 {
+			t.Errorf("%+v %v", j.Rate, err)
+		}
+	}
+}

@@ -57,6 +57,9 @@ between columns can be dragged; a double click puts them back.
   and **Ghost view** shows both where they overlap. **Cut** just puts one after the other, also with a transition: fade, black, white, wipe or slime. The sliders change where, below is the result: **Play the joint**, **Play result**; **Stitch** makes a new video, with the name above it. The two stay. Stitch the new one again for a longer film.
 - To trim a video or take a part out: in an archive the scissors beside it, **Cut here** at a frame, click the pieces to leave out, **Make one video**
   or one of each piece.
+- MiniMax models also make videos: **+ Use** beside one in Settings, **LLM API endpoint**. Nobody tried them with Sloppator yet,
+  and their license forbids the use in the EU, UK, USA and South Korea. Best from 5 seconds on, and slow. FL2VA begins and ends with images as LTX does.
+  REF2VA and FastH3 follow pictures instead: the image marked **Begin** is `<Picture 1>` in the text, the one marked **End** `<Picture 2>`. FastH3 needs at least one.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask for help** beside the text of the video prompt and then the Video guy, marked "Best for this".
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
