@@ -116,7 +116,8 @@ CREATE TABLE drips (
     duration_ms       INTEGER NOT NULL DEFAULT 0,      -- how long it took to make
     favorite          INTEGER NOT NULL DEFAULT 0,  -- starred: the prompt's tile, at most one per prompt
     seen              INTEGER NOT NULL DEFAULT 0,
-    viewed_at         TEXT                  -- when it was last shown on the stage
+    viewed_at         TEXT,                 -- when it was last shown on the stage
+    lineagejson       TEXT    NOT NULL DEFAULT '{}'  -- what it was made from, and that in turn, only ids, uuids and numbers (origins.go): stays when that is deleted
 );
 CREATE INDEX drips_prompt  ON drips(prompt_id, id);
 CREATE INDEX drips_revision ON drips(prompt_revision_id);
@@ -174,7 +175,10 @@ CREATE TABLE archive_files (
     height          INTEGER NOT NULL,
     source_drip_id INTEGER REFERENCES drips(id) ON DELETE SET NULL,  -- copied from; a label only
     created_at      TEXT    NOT NULL,
-    viewed_at       TEXT                    -- looked at last: the "Last viewed" of new edits
+    viewed_at       TEXT,                   -- looked at last: the "Last viewed" of new edits
+    settingsjson    TEXT    NOT NULL DEFAULT '{}', -- what only some kinds have; nothing yet
+    lineagejson     TEXT    NOT NULL DEFAULT '{}', -- as that of drips; of a stitched video its two parts, their cuts and lineages
+    favorite        INTEGER NOT NULL DEFAULT 0  -- starred: the archive's tile, at most one; none = the first item
 );
 CREATE INDEX archive_files_order ON archive_files(archive_id, position);
 CREATE INDEX archive_files_viewed ON archive_files(viewed_at);
@@ -231,14 +235,16 @@ CREATE TABLE chats (
     title       TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL,          -- the last message: the list is newest first
-    personality TEXT    NOT NULL DEFAULT '' -- how the model talks: a name (ai.Personalities), '' = the default
+    personality TEXT    NOT NULL DEFAULT '', -- who answers: an id (ai.Mate), in old ones a name; '' = the default
+    pinned      INTEGER NOT NULL DEFAULT 0  -- 1: at the top of the list
 );
 CREATE TABLE chat_messages (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id     INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     role        TEXT    NOT NULL CHECK (role IN ('user','assistant')),
     text        TEXT    NOT NULL,
-    created_at  TEXT    NOT NULL
+    created_at  TEXT    NOT NULL,
+    model       TEXT    NOT NULL DEFAULT '' -- of an answer: the id of the model that wrote it, '' = not known, or made here
 );
 CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
 -- Prompts shown under a code block of a message: made from it ("New prompt from this"), or

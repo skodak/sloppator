@@ -62,7 +62,7 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	if err := db.QueryRow(`SELECT user_version, application_id FROM pragma_user_version, pragma_application_id`).Scan(&version, &mark); err != nil {
 		return nil, err
 	}
-	if version > 0 && mark != appID {
+	if version > 0 && (mark != appID || version < firstVersion) {
 		r.add("database: %v; the rest was not checked", errOldBuild)
 		return r, nil
 	}

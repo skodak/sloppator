@@ -71,7 +71,7 @@ func initSchema(db *sql.DB, path, schema string, steps []string) error {
 		return err
 	}
 	switch {
-	case version > 0 && mark != appID:
+	case version > 0 && (mark != appID || version < firstVersion):
 		return fmt.Errorf("%s: %w; nothing was changed. Start a new stash with --stash=FOLDER, or rename the folder of this one", path, errOldBuild)
 	case version == target:
 		return nil
@@ -88,7 +88,7 @@ func initSchema(db *sql.DB, path, schema string, steps []string) error {
 			return err
 		}
 		return tx.Commit()
-	case version >= firstVersion && version < target:
+	case version > 0 && version < target:
 		return upgrade(db, path, version, steps)
 	case version > target:
 		return fmt.Errorf("%s was made by a newer sloppator (database version %d, this one knows %d); update sloppator", path, version, target)
