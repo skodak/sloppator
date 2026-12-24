@@ -17,7 +17,7 @@ bottom of the folder column: Queue, Flagged (only while there are some), Setting
 (chats, this one too), Log out or Stop Sloppator. The personality of a chat is chosen in a new
 chat (+ New chat) before the first question, never later. Under a prompt that
 an answer here has in a box, **New prompt from this** asks for the folder,
-the model preset and the shape: **Generate now** makes an image and shows it in the chat, **Open prompt** goes there. The button in the top left corner hides the folders. The lines
+the model preset and the shape, and whether to make an image or a video: **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner hides the folders. The lines
 between columns can be dragged; a double click puts them back.
 
 ## Making images
@@ -48,7 +48,7 @@ between columns can be dragged; a double click puts them back.
 - **Start images** at the bottom of the History: **Add image…** for more, **Begin** and **End** under them say which the next
   video begins and ends with. Both on one: a loop.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
-  for images. No Ask AI or making it again for videos yet.
+  for images. No Ask AI or making it again for videos yet: to get a text for a video, ask the Video guy (**+ New chat**, Personality).
 
 ## Looking at images
 - Click: shows it. A second click: big. Esc: back. Arrow keys go through them.
@@ -92,7 +92,7 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 - **Image model presets**: a model with its steps, guidance, negative prompt and LoRAs. LoRAs are full
   paths on the Mac with mlx-serve; "On" is always used, "Optional" is switched on when
   wanted. **Duplicate…**, **Make default**, **Delete…** are at the bottom.
-- **General settings**: the list of sizes, one WIDTHxHEIGHT in a line, and the ads.
+- **General settings**: the list of sizes for images and videos, one WIDTHxHEIGHT in a line (videos need multiples of 64), and the ads.
 - **My AI requests**: requests of your own for the ⋮ menu of Ask AI, and what was asked.
 - **About**: version, where the stash is, **Purge history…** for old copies and jobs.
 

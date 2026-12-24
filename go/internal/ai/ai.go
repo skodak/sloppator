@@ -36,13 +36,20 @@ const (
 // edit names the instruction file of Write and Improve for prompts that edit an image.
 const edit = "edit"
 
-// show names what a chat is told, unless it gives support: to answer "what does it look
-// like?" with an image prompt.
-const show = "show"
+// What a chat is told only by some: show, to answer "what does it look like?" with an image
+// prompt (not by who gives support or makes videos), and video, to send people to the Video guy.
+const (
+	show  = "show"
+	video = "video"
+)
 
 // GivesSupport tells whether a personality is there for technical support: any with "support"
 // in its name, also the user's own.
 func GivesSupport(name string) bool { return strings.Contains(strings.ToLower(name), "support") }
+
+// MakesVideos tells whether the prompts a personality writes are for videos: any with "video"
+// in its name, also the user's own.
+func MakesVideos(name string) bool { return strings.Contains(strings.ToLower(name), "video") }
 
 // Spec is a chat job's parameters (jobs.params).
 type Spec struct {
@@ -107,7 +114,8 @@ type InstructionFile struct {
 func InstructionFiles(dir string) []InstructionFile {
 	var out []InstructionFile
 	for _, f := range []InstructionFile{{Name: Write, For: "Ask AI with an empty editor"}, {Name: Improve, For: "Ask AI about a prompt"},
-		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: Chat, For: "Chats"}, {Name: show, For: "Chats without support in the name: what things look like"}} {
+		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: Chat, For: "Chats"}, {Name: show, For: "Chats without support or video in the name: what things look like"},
+		{Name: video, For: "Chats without video in the name: where to ask for video prompts"}} {
 		b, err := os.ReadFile(filepath.Join(dir, f.Name+".md"))
 		f.Name += ".md"
 		f.Own = err == nil && len(bytes.TrimSpace(b)) > 0
@@ -279,8 +287,12 @@ func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir, voice
 		return "", errors.New("there is no question to answer")
 	}
 	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\n"
-	if !GivesSupport(PersonalityName(instrDir, voice)) {
-		system += strings.TrimRight(Instructions(instrDir, show), "\n") + "\n\n"
+	name := PersonalityName(instrDir, voice)
+	if !MakesVideos(name) {
+		if !GivesSupport(name) {
+			system += strings.TrimRight(Instructions(instrDir, show), "\n") + "\n\n"
+		}
+		system += strings.TrimRight(Instructions(instrDir, video), "\n") + "\n\n"
 	}
 	system += strings.TrimRight(personality(instrDir, voice), "\n") + "\n\n" + about
 	req.Messages = []mlx.ChatMessage{{Role: "system", Content: system}}

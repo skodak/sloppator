@@ -207,7 +207,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 			spec.LastImageID = last.ID
 		}
 		if size == "" {
-			spec.Size = videoSize(first, last)
+			spec.Size = s.videoSize(first, last)
 		}
 		if err := gen.CheckVideo(spec.Size, spec.Seconds); err != nil {
 			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
@@ -275,14 +275,15 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 }
 
 // videoSize fits the image a video begins with, else the one it ends with.
-func videoSize(first, last *store.Image) string {
+func (s *Server) videoSize(first, last *store.Image) string {
 	if first == nil {
 		first = last
 	}
-	if first == nil {
-		return gen.VideoSizes[0]
+	size := ""
+	if first != nil {
+		size = first.Size
 	}
-	return gen.VideoSizeLike(first.Size)
+	return gen.VideoSizeLike(size, s.cfg().SizeList())
 }
 
 // noOtherImages tells whether no image but that of job id is waiting or being made.

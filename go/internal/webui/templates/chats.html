@@ -19,20 +19,23 @@
   {{template "chatcompose" .}}
   </section>
   {{/* "New prompt from this" of a code block: filled by chats.js, outside the log, which is replaced at any moment. */}}
-  <aside id="newfrom" class="sidepanel" aria-label="New prompt from this" hidden>
+  <aside id="newfrom" class="sidepanel" aria-label="New prompt from this" data-media="{{.Chat.Media}}" hidden>
     <div class="diffhead"><h2>New prompt from this</h2><span class="sp"></span>
       <button type="button" class="hbtn close" data-newfromclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
     <div class="nftext" tabindex="0" role="region" aria-label="Text of the prompt"></div>
     <div class="nffolders"></div>
     {{/* No settings here but model and shape: generate as things are, or open the prompt for all else. */}}
-    <div class="nfgo">{{if .Presets}}<div class="nfmodels" role="group" aria-label="Model preset" data-default="{{.Chat.Default}}">
+    <div class="nfgo">{{if gt (len .Chat.Makes) 1}}<div class="nfmodels nfkinds" role="group" aria-label="What to make">
+      <button type="button" data-nfkind="image" aria-pressed="false">Image</button><button type="button" data-nfkind="video" aria-pressed="false">Video</button></div>{{end}}
+      {{$some := false}}{{range .Chat.Makes}}<div class="nfset" data-nfset="{{.Media}}" data-default="{{.Default}}">
+      {{if .Presets}}{{$some = true}}<div class="nfmodels" role="group" aria-label="Model preset">
       {{range .Presets}}<button type="button" data-nfpreset="{{.}}" aria-pressed="false">{{.}}</button>{{end}}</div>{{end}}
       <div class="nfmodels nfsizes"><span role="group" aria-label="Shape">
-        {{- range .Chat.Sizes}}<button type="button" data-nfshape="{{.Shape}}" data-small="{{.Small}}" data-big="{{.Big}}" aria-pressed="false"><i class="shape {{.Shape}}"></i>{{.Shape}}</button>{{end}}</span>
-        <span role="group" aria-label="Size"><button type="button" data-nfbig="small" aria-pressed="false">Small</button><button type="button" data-nfbig="big" aria-pressed="false">Big</button></span>
-        <small></small></div>
+        {{- range .Sizes}}<button type="button" data-nfshape="{{.Shape}}" aria-pressed="false"><i class="shape {{.Shape}}"></i>{{.Name}}</button>{{end}}</span>
+        {{range .Sizes}}<select data-nfsize="{{.Shape}}" aria-label="Size" autocomplete="off" hidden>{{range .Sizes}}<option>{{.}}</option>{{end}}</select>{{end}}</div>
+      {{with .Lengths}}<div class="nfmodels" role="group" aria-label="How long it plays">{{range .}}<button type="button" data-nfsecs="{{.}}" aria-pressed="false">{{.}} s</button>{{end}}</div>{{end}}</div>{{end}}
       <div class="btns"><button type="button" data-nfgo="open" title="Put it into the folder and open it there, to change it first">Open prompt</button>
-      {{if .Presets}}<button type="button" class="go" data-nfgo="generate" title="Put it into the folder and make one image; the chat shows it">Generate now</button>{{end}}</div></div>
+      {{if $some}}<button type="button" class="go" data-nfgo="generate" title="Put it into the folder and make it once; the chat shows it">Generate now</button>{{end}}</div></div>
   </aside>
 </div>{{end}}
 
@@ -60,9 +63,9 @@
 {{define "madeprompts"}}<div class="made" id="made{{.Message}}-{{.Block}}" hx-get="/col/chatmade?chat={{.Chat}}&amp;message={{.Message}}&amp;block={{.Block}}" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
   {{- range .Prompts}}<div class="madep">{{$url := printf "/?folder=%d&prompt=%d" .FolderID .ID}}
     {{/* The picture opens big, the rest the prompt. */}}
-    <a class="mthumb" {{if .Image}}href="{{$url}}&amp;image={{.Image}}" data-madepic title="Show it big"{{else}}href="{{$url}}" hx-boost="true" title="Open the prompt"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="Image of the prompt">{{else}}<span class="noimg"></span>{{end}}{{with .Unseen}}{{template "splash" .}}{{end}}
-      {{- if or .Making .Waiting}}<span class="cband">{{if .Making}}<span class="spinner" role="img" aria-label="Making an image"></span>{{end}}{{if .Waiting}}{{.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</a>
-    <a class="mtext" href="{{$url}}{{with .FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true" title="Open the prompt"><span class="mlabel">{{label .PromptSummary}}</span><small>{{.Path}}</small><small>{{if .Images}}{{.Images}} image{{if ne .Images 1}}s{{end}}{{else}}no image yet{{end}}</small></a></div>{{end}}</div>{{end}}
+    <a class="mthumb" {{if .Image}}href="{{$url}}&amp;image={{.Image}}" data-madepic title="Show it big"{{else}}href="{{$url}}" hx-boost="true" title="Open the prompt"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="Image of the prompt">{{with .Plays}}{{template "playmark" .}}{{end}}{{else}}<span class="noimg"></span>{{end}}{{with .Unseen}}{{template "splash" .}}{{end}}
+      {{- if or .Making .Waiting}}<span class="cband">{{if .Making}}<span class="spinner" role="img" aria-label="Making {{if .Video}}a video{{else}}an image{{end}}"></span>{{end}}{{if .Waiting}}{{.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</a>
+    <a class="mtext" href="{{$url}}{{with .FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true" title="Open the prompt"><span class="mlabel">{{label .PromptSummary}}</span><small>{{.Path}}</small><small>{{$w := "image"}}{{if .Video}}{{$w = "video"}}{{end}}{{if .Images}}{{.Images}} {{$w}}{{if ne .Images 1}}s{{end}}{{else}}no {{$w}} yet{{end}}</small></a></div>{{end}}</div>{{end}}
 
 {{/* The answer while it is written: a region of its own, so that the messages above stay
      as they are (a selection, a click). */}}

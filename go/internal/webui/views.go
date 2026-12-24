@@ -560,7 +560,7 @@ func (s *Server) promptView(v *view) error {
 	p := v.Prompt
 	var err error
 	if p.Video() {
-		v.Presets, v.Sizes = s.cfg().PresetsFor(config.Video), gen.VideoSizes
+		v.Presets, v.Sizes = s.cfg().PresetsFor(config.Video), gen.VideoSizes(s.cfg().SizeList())
 		if v.Seconds, err = s.st.LastSeconds(p.ID); err != nil {
 			return err
 		}
@@ -634,7 +634,7 @@ func (s *Server) promptView(v *view) error {
 			if _, v.Begins, v.Ends, err = s.st.StartImages(p.ID); err != nil {
 				return err
 			}
-			last = cmp.Or(last, videoSize(v.Begins, v.Ends))
+			last = cmp.Or(last, s.videoSize(v.Begins, v.Ends))
 		}
 		v.setSize(last, last)
 	} else {
@@ -677,7 +677,7 @@ func (v *view) setSize(size, custom string) {
 	switch {
 	case slices.Contains(v.Sizes, size) || size == "" && v.Prompt.Edits():
 		v.Size = size
-	case size == "" || v.Prompt.Video():
+	case size == "":
 		v.Size = v.Sizes[0]
 	default:
 		v.Size, v.CustomSize = "custom", custom
@@ -894,6 +894,7 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
+	"sizegroups": sizeGroups,
 	"dims": func(size string) []string { // "WxH", for width and height
 		w, h, ok := strings.Cut(size, "x")
 		if !ok {

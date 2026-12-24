@@ -52,7 +52,7 @@
   <div class="ro"><label for="redrawsize">Size</label><div class="sizebox">
     <select name="size" id="redrawsize" class="gsize"{{if eq .Pick ""}} autofocus{{end}}>
       <option value="{{.Image.Size}}">{{.Image.Size}} (same)</option>
-      {{range .Sizes}}<option value="{{.Size}}">{{.Size}}{{if .Crops}} (crops the edges){{end}}</option>{{end}}
+      {{range sizegroups .Sizes}}<optgroup label="{{.Name}}">{{range .Sizes}}<option value="{{.}}">{{.}}{{if $d.Crops .}} (crops the edges){{end}}</option>{{end}}</optgroup>{{end}}
       <option value="custom">Custom…</option>
     </select>
     <span class="gcustom" hidden><input type="number" name="cw" value="{{.W}}" min="16" max="8192" required disabled aria-label="Width"> ×

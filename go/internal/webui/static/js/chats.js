@@ -118,8 +118,9 @@ document.addEventListener('click', function (e) {
 
 // "New prompt from this" on a code block of an answer opens a panel over the right half of
 // the window: the text, the folder (the one visited last is chosen) and the model preset
-// (that of the folder, until another is clicked), and the shape and size used last there. The text goes as it is.
-var nf = null; // while it is open: { text, message, block, folder, preset: the one clicked or null }
+// (that of the folder, until another is clicked), and the shape, size and length used last there.
+// With model presets for both, it makes an image or a video, as the answer says. The text goes as it is.
+var nf = null; // while it is open: { text, message, block, folder, media, preset: the one clicked or null }
 function newFrom() { return document.getElementById('newfrom'); }
 function newFromOpen() { var p = newFrom(); return !!p && !p.hidden; }
 function closeNewFrom() {
@@ -130,38 +131,48 @@ function closeNewFrom() {
   b.setAttribute('aria-expanded', 'false');
   if (had) b.focus({ preventScroll: true });
 }
+function nfSet() { return newFrom().querySelector('[data-nfset="' + nf.media + '"]'); }
 // The model preset of a folder: the nearest one set, going up, else the default.
 function folderPreset(id) {
-  var rows = foldRows(), models = newFrom().querySelector('.nfmodels');
-  for (var r; (r = rows.find(function (x) { return x.dataset.id === id; })); id = r.dataset.parent) {
+  var rows = foldRows();
+  if (nf.media === 'image') for (var r; (r = rows.find(function (x) { return x.dataset.id === id; })); id = r.dataset.parent) {
     var tag = r.querySelector('.tag');
     if (tag) return tag.textContent;
   }
-  return models ? models.dataset.default : '';
+  return nfSet().dataset.default;
 }
 function syncNewFrom() {
   var p = newFrom(), preset = nf.preset || folderPreset(nf.folder);
   p.querySelectorAll('.nfrow').forEach(function (x) { x.setAttribute('aria-pressed', String(x === nf.row)); });
+  p.querySelectorAll('[data-nfkind]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfkind === nf.media)); });
+  p.querySelectorAll('[data-nfset]').forEach(function (x) { x.hidden = x.dataset.nfset !== nf.media; });
   p.querySelectorAll('[data-nfpreset]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfpreset === preset)); });
 }
-// "square small": which of the shapes of the server, kept per browser.
-var nfSize = 'square small';
-try { nfSize = localStorage.getItem('mig.nfsize') || nfSize; } catch (_) {}
-function syncNfSize(shape, big) {
-  var p = newFrom(), was = nfSize.split(' ');
-  nfSize = (shape || was[0]) + ' ' + (big || was[1]);
-  if (shape || big) try { localStorage.setItem('mig.nfsize', nfSize); } catch (_) {}
-  was = nfSize.split(' ');
-  p.querySelectorAll('[data-nfshape]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfshape === was[0])); });
-  p.querySelectorAll('[data-nfbig]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfbig === was[1])); });
-  nf.size = p.querySelector('[data-nfshape="' + was[0] + '"]').dataset[was[1]];
-  p.querySelector('.nfsizes small').textContent = nf.size.replace('x', ' × ');
+// "square 512x512": the shape and size chosen last, for a video also its seconds, kept per browser.
+var nfSizes = { image: 'square', video: 'landscape' }, nfKeys = { image: 'mig.nfsize', video: 'mig.nfvideo' };
+Object.keys(nfKeys).forEach(function (m) { try { nfSizes[m] = localStorage.getItem(nfKeys[m]) || nfSizes[m]; } catch (_) {} });
+function syncNfSize(change) { // { shape, size, secs }: what was chosen, else shows what is kept
+  var p = nfSet(), was = nfSizes[nf.media].split(' '), c = change || {}, shape = c.shape || was[0];
+  if (!p.querySelector('[data-nfsize="' + shape + '"]')) shape = p.querySelector('[data-nfsize]').dataset.nfsize;
+  var list = p.querySelector('[data-nfsize="' + shape + '"]');
+  if (!change && Array.prototype.some.call(list.options, function (o) { return o.value === was[1]; })) list.value = was[1];
+  nf.size = list.value;
+  nf.seconds = '';
+  if (p.querySelector('[data-nfsecs]')) nf.seconds = c.secs || (p.querySelector('[data-nfsecs="' + was[2] + '"]') ? was[2] : '4');
+  nfSizes[nf.media] = [shape, nf.size].concat(nf.seconds || []).join(' ');
+  if (change) try { localStorage.setItem(nfKeys[nf.media], nfSizes[nf.media]); } catch (_) {}
+  p.querySelectorAll('[data-nfshape]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfshape === shape)); });
+  p.querySelectorAll('[data-nfsize]').forEach(function (x) { x.hidden = x !== list; });
+  p.querySelectorAll('[data-nfsecs]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfsecs === nf.seconds)); });
 }
+document.addEventListener('change', function (e) { if (nf && e.target.matches('[data-nfsize]')) syncNfSize({}); });
 function openNewFrom(b) {
   var rows = foldRows(), p = newFrom(), code = b.closest('.mdcode'), msg = b.closest('.cmsg'), last = [], card;
   if (!rows.length) { toast('There is no folder yet: add one first.'); return; }
   var list = p.querySelector('.nffolders');
   nf = { text: code.querySelector('code').textContent, message: msg.id.slice(1), block: Array.prototype.indexOf.call(msg.querySelectorAll('.mdcode'), code), preset: null };
+  nf.media = b.dataset.media || p.dataset.media;
+  if (!nfSet()) nf.media = p.querySelector('[data-nfset]').dataset.nfset; // there is no model for that
   p.querySelector('.nftext').textContent = nf.text;
   list.textContent = '';
   function head(what) { // and the card for the folders that follow
@@ -202,11 +213,13 @@ document.addEventListener('click', function (e) {
   var row = e.target.closest('#newfrom .nfrow'), chip = e.target.closest('[data-nfpreset]'), go = e.target.closest('[data-nfgo]'), b = e.target.closest('[data-newfrom]');
   if (row) { nf.row = row; nf.folder = row.dataset.folder; syncNewFrom(); }
   if (chip) { nf.preset = chip.dataset.nfpreset; syncNewFrom(); }
-  var shape = e.target.closest('[data-nfshape]'), big = e.target.closest('[data-nfbig]');
-  if (shape || big) syncNfSize(shape && shape.dataset.nfshape, big && big.dataset.nfbig);
+  var kind = e.target.closest('[data-nfkind]');
+  if (kind && kind.dataset.nfkind !== nf.media) { nf.media = kind.dataset.nfkind; nf.preset = null; syncNewFrom(); syncNfSize(); }
+  var shape = e.target.closest('[data-nfshape]'), secs = e.target.closest('[data-nfsecs]');
+  if (shape || secs) syncNfSize({ shape: shape && shape.dataset.nfshape, secs: secs && secs.dataset.nfsecs });
   if (go) {
     var gos = document.querySelectorAll('[data-nfgo]'), now = go.dataset.nfgo === 'generate';
-    var v = { folder: nf.folder, text: nf.text, message: nf.message, block: nf.block, size: nf.size, generate: now ? '1' : '' };
+    var v = { folder: nf.folder, text: nf.text, message: nf.message, block: nf.block, media: nf.media, size: nf.size, seconds: nf.seconds, generate: now ? '1' : '' };
     v.preset = nf.preset && nf.preset !== folderPreset(nf.folder) ? nf.preset : ''; // else it follows the folder
     gos.forEach(function (x) { x.disabled = true; });
     var done = function (e) {
@@ -224,10 +237,10 @@ document.addEventListener('click', function (e) {
   if (!was) openNewFrom(b);
 });
 
-// "Open prompt": the prompt begins with the size chosen here.
+// "Open prompt": the prompt begins with the size and length chosen here.
 document.addEventListener('htmx:beforeOnLoad', function (e) {
   var to = e.detail.elt === newFrom() && e.detail.xhr.getResponseHeader('HX-Redirect'), id = to && new URL(to, location.href).searchParams.get('prompt');
-  if (id) keepSize(id, nf.size);
+  if (id) keepSize(id, nf.size, nf.seconds);
 });
 
 // The picture of a prompt made from an answer opens big; the browser's Back leads to the chat.

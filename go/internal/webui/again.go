@@ -37,7 +37,7 @@ type redrawDialog struct {
 	Info     infoDialog   // its details, shown beside the settings
 	Guidance string       // of the image, "" = the model's own
 	W, H     string       // of the image, to start a custom size from
-	Sizes    []redrawSize // the list, without the image's own
+	Sizes    []string     // the list, without the image's own
 	Pick     string       // what was clicked: "model" and "again" (the strength) get the focus, "lora" and "settings" open Generate image
 	Edit     bool         // only Generate image: an edit is not redrawn
 	Models   []againModel // for Generate image: the image's own first
@@ -150,11 +150,8 @@ func againModels(cfg *config.Config, img store.Image) []againModel {
 	return out
 }
 
-// redrawSize is a size to redraw in; one of another shape cuts off edges.
-type redrawSize struct {
-	Size  string
-	Crops bool
-}
+// Crops tells whether a redraw in this size cuts off edges, being of another shape.
+func (d redrawDialog) Crops(size string) bool { return !gen.SameShape(size, d.Image.Size) }
 
 func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -177,10 +174,10 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.baseView(r)
 	iw, ih, _ := strings.Cut(img.Size, "x")
-	var sizes []redrawSize
+	var sizes []string
 	for _, size := range s.cfg().SizeList() {
 		if size != img.Size {
-			sizes = append(sizes, redrawSize{size, !gen.SameShape(size, img.Size)})
+			sizes = append(sizes, size)
 		}
 	}
 	v.Dialog = redrawDialog{Image: img, Info: info, Guidance: numPtr(img.GuidanceScale), W: iw, H: ih, Sizes: sizes, Pick: r.URL.Query().Get("pick"), Edit: img.Origin == gen.Edit,

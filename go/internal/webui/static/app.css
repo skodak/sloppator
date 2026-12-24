@@ -923,7 +923,7 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .nfmodels label{position:relative;background:var(--ctl);cursor:pointer}.nfmodels label:hover{filter:brightness(.96)}.nfmodels input{position:absolute;opacity:0;pointer-events:none}.nfmodels label:focus-within{outline:2px solid var(--acc);outline-offset:1px}
 .nfmodels :is(button,label){border-radius:14px;padding:4px 12px;border:1px solid transparent}.nfmodels :is([aria-pressed=true],label:has(:checked)){border-color:var(--acc);background:var(--sel);font-weight:600}.nfmodels :is([aria-pressed=true],label:has(:checked))::before{content:"✓ ";color:var(--acc)}
 .nfsizes{align-items:center;gap:6px 18px}.nfsizes span{display:flex;gap:6px}.nfsizes small{color:var(--ink3);font-variant-numeric:tabular-nums}
-.nfsizes [data-nfshape]{display:flex;align-items:center;gap:7px;text-transform:capitalize}
+.nfsizes select{padding:5px 10px;font-size:14px}.nfsizes [data-nfshape]{display:flex;align-items:center;gap:7px;text-transform:capitalize}
 .shape{flex:none;border:1.7px solid currentColor;border-radius:2px;width:12px;height:12px}.shape.portrait{width:10px;height:14px}.shape.landscape{width:14px;height:10px}
 .nfgo .btns{display:flex;justify-content:flex-end;align-items:center;gap:12px}.nfgo .btns button{padding:11px 22px;font-size:15px}.nfrow:focus-visible{outline-offset:-2px;border-radius:9px}
 .md blockquote{border-left:3px solid var(--sep);padding-left:10px;color:var(--ink2)}

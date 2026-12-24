@@ -65,7 +65,7 @@ func TestVideo(t *testing.T) {
 	}
 	pid := itoa(ps[0].ID)
 	q := folder + "&prompt=" + pid
-	page = must(t, c.get("/"+q), 200, "Video:", `<option value="704x448" selected>`, `<option value="4" selected>4 s`, "LTX-Video (inherited)", "No videos yet.")
+	page = must(t, c.get("/"+q), 200, "Video:", `<option value="768x512" selected>`, `<option value="4" selected>4 s`, "LTX-Video (inherited)", "No videos yet.")
 	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `id="runadv"`) {
 		t.Error("a video prompt has what is only for images")
 	}
@@ -111,7 +111,7 @@ func TestVideo(t *testing.T) {
 		t.Error(csp)
 	}
 	at := q + "&image=" + itoa(v.ID)
-	page = must(t, c.get("/"+at), 200, `src="/vid/`+v.UUID, "playmark", "<span>2 s</span>", `<option value="448x704" selected>`, `<option value="2" selected>`)
+	page = must(t, c.get("/"+at), 200, `src="/vid/`+v.UUID, "playmark", "<span>2 s</span>", `<option value="custom" selected>`, `value="448x704"`, `<option value="2" selected>`)
 	for _, no := range []string{"/redraw", `href="/img/`, "/edit?", "data-show="} {
 		if strings.Contains(page, no) {
 			t.Errorf("a video offers %s", no)
@@ -388,5 +388,46 @@ func TestStartImages(t *testing.T) {
 	// The tile and the stage show what was made, not what it started from.
 	if ps, _ := st.Prompts(f.ID); slices.ContainsFunc(all, func(i store.Image) bool { return i.UUID == ps[0].Thumb }) {
 		t.Error("the tile shows a start image")
+	}
+}
+
+// "New prompt from this" in a chat makes videos too, as soon as there is a model preset for them.
+func TestVideoFromChat(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	f, _ := st.CreateFolder(0, "Possums")
+	must(t, c.act("/chats", url.Values{"text": {"A video"}, "personality": {"Video guy"}}), 204)
+	fake.answer = "Two:\n```video\nA possum runs.\n```\n```\nA possum sits.\n```\n```Image\nA possum.\n```"
+	drain(s)
+	list, _ := st.Chats()
+	ms, _ := st.ChatMessages(list[0].ID)
+	chat, msg := itoa(list[0].ID), itoa(ms[1].ID)
+	body := must(t, c.get("/?chat="+chat), 200, `data-newfrom data-media="video"`, `data-newfrom aria-expanded`, `data-newfrom data-media="image"`,
+		`aria-label="New prompt from this" data-media="video"`, `data-nfset="image"`)
+	if strings.Contains(body, "data-nfkind") || strings.Contains(body, `data-nfset="video"`) {
+		t.Error("nothing here can make a video")
+	}
+	s.cfg().Presets["LTX"] = config.Preset{Model: "ltx", Media: config.Video}
+	s.cfg().SetDefault(config.Video, "LTX")
+	must(t, c.get("/?chat="+chat), 200, `data-nfkind="video"`, `data-nfset="video" data-default="LTX"`, `<select data-nfsize="landscape"`, `data-nfsecs="8"`)
+
+	v := url.Values{"folder": {itoa(f.ID)}, "text": {"A possum runs."}, "message": {msg}, "block": {"0"}, "media": {"video"},
+		"size": {"640x640"}, "seconds": {"9"}, "preset": {"LTX"}, "generate": {"1"}}
+	must(t, c.act("/prompts", v), 400, "1 to 8 seconds")
+	if ps, _ := st.Prompts(f.ID); len(ps) != 0 {
+		t.Error("a prompt was made for a video that cannot be")
+	}
+	v.Set("seconds", "2")
+	must(t, c.act("/prompts", v), 200)
+	made := "/col/chatmade?chat=" + chat + "&message=" + msg + "&block=0"
+	must(t, c.get(made), 200, "no video yet", "1 waiting")
+	drain(s)
+	must(t, c.get(made), 200, "1 video<", "playmark", "data-madepic")
+	ps, _ := st.Prompts(f.ID)
+	if r, _ := st.LatestRevision(ps[0].ID); !ps[0].Video() || r.Text != "A possum runs." || r.Number != 1 {
+		t.Errorf("%+v %+v", ps[0], r)
+	}
+	v.Set("generate", "")
+	if rec := c.act("/prompts", v); !strings.Contains(rec.Header().Get("HX-Redirect"), "prompt=") {
+		t.Errorf("open: %d %v", rec.Code, rec.Header())
 	}
 }

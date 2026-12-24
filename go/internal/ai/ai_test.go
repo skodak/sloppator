@@ -160,26 +160,29 @@ func TestPersonalities(t *testing.T) {
 	if got := PersonalityName(dir, "Chat bloke"); got != "Good bloke" { // his name in older chats
 		t.Errorf("the old name: %s", got)
 	}
-	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Support guy"}) {
+	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Support guy", "Video guy"}) {
 		t.Errorf("%q", got)
 	}
 	os.Mkdir(filepath.Join(dir, "personalities"), 0o700)
 	for name, text := range map[string]string{"Grumpy.md": "BAH.\n", "Support guy.md": "DRIER.", "Empty.md": " ", ".hidden.md": "x", "notes.txt": "x"} {
 		os.WriteFile(filepath.Join(dir, "personalities", name), []byte(text), 0o600)
 	}
-	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Grumpy", "Support guy"}) {
+	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Grumpy", "Support guy", "Video guy"}) {
 		t.Errorf("%q", got)
 	}
 	f := &fake{answer: "x"}
-	for name, want := range map[string]string{"Grumpy": "BAH.\n\nABOUT.", "Support guy": "DRIER.\n\nABOUT.", "": "knows every button.\"\n\nABOUT.", "gone": "knows every button.\"\n\nABOUT.", "../Grumpy": "knows every button.\"\n\nABOUT."} {
+	for name, want := range map[string]string{"Grumpy": "BAH.\n\nABOUT.", "Support guy": "DRIER.\n\nABOUT.", "Video guy": "knows every button.\"\n\nABOUT.", "": "knows every button.\"\n\nABOUT.", "gone": "knows every button.\"\n\nABOUT.", "../Grumpy": "knows every button.\"\n\nABOUT."} {
 		if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, name, "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if s := f.req.Messages[0].Content.(string); !strings.HasSuffix(s, want) || !strings.Contains(s, "nowhere else") {
 			t.Errorf("%q: %q", name, s)
 		}
-		if s := f.req.Messages[0].Content.(string); strings.Contains(s, "A picture says it better") == (name == "Support guy") {
-			t.Errorf("%q: show.md is for all who do not give support", name)
+		if s := f.req.Messages[0].Content.(string); strings.Contains(s, "A picture says it better") == (name == "Support guy" || name == "Video guy") {
+			t.Errorf("%q: show.md is for all who do not give support or make videos", name)
+		}
+		if s := f.req.Messages[0].Content.(string); strings.Contains(s, "the Video guy does") == (name == "Video guy") {
+			t.Errorf("%q: video.md is for all but the Video guy", name)
 		}
 	}
 }

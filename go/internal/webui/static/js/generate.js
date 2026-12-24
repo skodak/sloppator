@@ -201,11 +201,11 @@ try { // said after the page changed
   sessionStorage.removeItem('mig.say');
   if (said) document.addEventListener('DOMContentLoaded', function () { toast(said, 15000); });
 } catch (_) {}
-// The size of such a prompt, until another is chosen or it has images: then it is the last one used.
+// The size of such a prompt (for a video with its seconds, "704x448 4"), until another is chosen or it has images: then it is the last one used.
 var sizes = {}; // by prompt id
 try { sizes = JSON.parse(sessionStorage.getItem('mig.size')) || {}; } catch (_) {}
-function keepSize(id, size) {
-  if (size) sizes[id] = size;
+function keepSize(id, size, seconds) {
+  if (size) sizes[id] = size + (seconds ? ' ' + seconds : '');
   else delete sizes[id];
   try { sessionStorage.setItem('mig.size', JSON.stringify(sizes)); } catch (_) {}
 }
@@ -213,12 +213,14 @@ function refillSize() {
   var id = seedPrompt(), s = document.querySelector('#runcfg .gsize'), c = document.querySelector('#runcfg .gcustom');
   if (!s || !id || !sizes[id]) return;
   if (document.querySelector('#strip .thumb')) { keepSize(id); return; }
-  var listed = Array.prototype.some.call(s.options, function (o) { return o.value === sizes[id]; });
-  s.value = listed ? sizes[id] : 'custom';
-  c.value = listed ? '' : sizes[id];
+  var kept = sizes[id].split(' '), secs = document.querySelector('#runcfg .gsecs');
+  if (secs && kept[1]) secs.value = kept[1];
+  var listed = Array.prototype.some.call(s.options, function (o) { return o.value === kept[0]; });
+  s.value = listed ? kept[0] : 'custom';
+  c.value = listed ? '' : kept[0];
   c.hidden = listed;
 }
-document.addEventListener('input', function (e) { if (e.target.matches('.gsize, .gcustom')) keepSize(seedPrompt()); });
+document.addEventListener('input', function (e) { if (e.target.matches('.gsize, .gcustom, .gsecs')) keepSize(seedPrompt()); });
 ['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSize); });
 // Enter in a field of the generate bar (seeds, custom size) generates.
 document.addEventListener('keydown', function (e) {

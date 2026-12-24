@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/skodak/sloppator/go/internal/ai"
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -23,10 +25,38 @@ type chatView struct {
 	Messages []chatMessage
 	Wait     *chatWait   // an answer waited for, or how the last one failed
 	Model    string      // the chat model that answers now
-	Default  string      // the model preset of folders without one
-	Sizes    []quickSize // for "Generate now"
+	Makes    []chatMakes // what "New prompt from this" can make
 	Voices   []string    // the personalities to choose from
-	Voice    string      // the one of this chat; for a new one the default
+	Voice    string      // the one of this chat; for a new one that of the last one started
+}
+
+// chatMakes is what the panel offers for images or for videos.
+type chatMakes struct {
+	Media   string
+	Presets []string
+	Default string // the model preset of folders without one
+	Sizes   []sizeGroup
+	Lengths []int // of a video, in seconds
+}
+
+func (s *Server) chatMakes() []chatMakes {
+	cfg := s.cfg()
+	image := chatMakes{config.Image, cfg.PresetsFor(config.Image), cfg.DefaultName(config.Image), sizeGroups(cfg.SizeList()), nil}
+	video := chatMakes{config.Video, cfg.PresetsFor(config.Video), cfg.DefaultName(config.Video), sizeGroups(gen.VideoSizes(cfg.SizeList())), view{}.Lengths()}
+	if len(video.Presets) == 0 {
+		return []chatMakes{image}
+	} else if len(image.Presets) == 0 {
+		return []chatMakes{video}
+	}
+	return []chatMakes{image, video}
+}
+
+// Media is what a prompt in an answer is for when the answer does not say.
+func (cv chatView) Media() string {
+	if ai.MakesVideos(cv.Voice) {
+		return config.Video
+	}
+	return config.Image
 }
 
 // chatMessage is a message, an answer cut after each of its code blocks.
@@ -49,8 +79,9 @@ type chatMade struct {
 
 type madePrompt struct {
 	store.PromptSummary
-	Path  string // of its folder
-	Image int64  // the one of Thumb, 0 = none
+	Path  string        // of its folder
+	Image int64         // the one of Thumb, 0 = none
+	Plays time.Duration // how long that plays, when it is a video
 }
 
 // chatMade finds what was made from the code blocks of a chat, by message and block.
@@ -75,7 +106,9 @@ func (s *Server) chatMade(chatID int64) (map[[2]int64]*chatMade, error) {
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return nil, err
 			}
-			m.Image = img.ID
+			if m.Image = img.ID; img.Video() {
+				m.Plays = img.Length
+			}
 		}
 		out[k].Prompts = append(out[k].Prompts, m)
 	}
@@ -115,14 +148,18 @@ type chatWait struct {
 }
 
 func (s *Server) chatView(v *view) error {
-	cv := &chatView{Model: s.cfg().Chat.Model, Default: s.cfg().DefaultName(config.Image), Sizes: quickSizes(s.cfg().SizeList())}
+	cv := &chatView{Model: s.cfg().Chat.Model, Makes: s.chatMakes()}
 	var err error
 	if cv.List, err = s.st.Chats(); err != nil {
 		return err
 	}
 	v.Chat = cv
 	cv.Voices = ai.Personalities(s.instrDir)
-	cv.Voice = ai.DefaultPersonality // of a new chat, whoever was in the last one
+	last, err := s.st.LastPersonality()
+	if err != nil {
+		return err
+	}
+	cv.Voice = ai.PersonalityName(s.instrDir, last) // of a new chat
 	if v.Sel.Chat == 0 {
 		return nil
 	}

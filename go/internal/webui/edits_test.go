@@ -271,7 +271,7 @@ func TestSizes(t *testing.T) {
 	}
 	fake := &fakeMLX{t: t, png: pngBytes(t)}
 	s.SetClient(fake)
-	must(t, c.get("/?settings=general"), 200, "Image sizes", "512x512\n1024x1024")
+	must(t, c.get("/?settings=general"), 200, "Image and video sizes", "512x512\n640x640")
 	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\nhuge"}}), 200, "Line 2: &#34;huge&#34; is not a size", "640x480\nhuge</textarea>", "changed")
 	must(t, c.act("/settings/sizes", url.Values{"text": {"640x480\r\n 512 X 768 \r\n"}}), 200, "Saved.", "640x480\n512x768\n</textarea>")
 	f, _ := st.CreateFolder(0, "f")
@@ -310,7 +310,7 @@ func TestSizes(t *testing.T) {
 	if r := fake.reqs[len(fake.reqs)-1]; r.Size != "640x480" {
 		t.Errorf("sent %q", r.Size)
 	}
-	must(t, c.act("/settings/sizes", url.Values{"text": {""}}), 200, "512x512\n1024x1024")
+	must(t, c.act("/settings/sizes", url.Values{"text": {""}}), 200, "512x512\n640x640")
 }
 
 func TestAwaitedImage(t *testing.T) {

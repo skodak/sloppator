@@ -72,7 +72,7 @@ func TestSizes(t *testing.T) {
 	var file struct {
 		Sizes [][2]int `json:"sizes"`
 	}
-	if err := json.Unmarshal(b, &file); err != nil || len(file.Sizes) != len(DefaultSizes) || file.Sizes[1] != [2]int{1024, 1024} {
+	if err := json.Unmarshal(b, &file); err != nil || len(file.Sizes) != len(DefaultSizes) || file.Sizes[1] != [2]int{640, 640} {
 		t.Errorf("file: %s %v", b, err)
 	}
 	for _, own := range []string{`["640x640", "512x768"]`, `[[640, 640], [512, 768]]`} {

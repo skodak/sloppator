@@ -20,8 +20,8 @@
   </select>
   <select name="size" class="gsize" title="Size">
     {{if .Prompt.Edits}}<option value="" title="The size of the image it starts from">Like the image</option>{{end}}
-    {{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}</option>{{end}}
-    {{if not .Prompt.Video}}<option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>{{end}}
+    {{range sizegroups .Sizes}}<optgroup label="{{.Name}}">{{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}</option>{{end}}</optgroup>{{end}}
+    <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
   </select>
   {{if .Prompt.Video}}<select name="seconds" class="gsecs" title="How long it plays">
     {{range .Lengths}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}

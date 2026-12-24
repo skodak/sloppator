@@ -153,11 +153,14 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   seconds and Stop below, and is stored as the next message only when it is complete: stopped, it is gone. Any code block of an answer can be a prompt, whatever its label:
   "New prompt from this" under it (`mdCode`, `openNewFrom`) opens a panel over the right half of the window: the text, the
   four folders visited last (`mig.visited`, per browser) and then all of them as rows, the model presets as chips; no dropdown (the user finds those fiddly) and no
-  settings but the shape (square, landscape, portrait) and small or big (`quickSizes`, made of the list of sizes; kept per browser), only quick actions. The folder
-  visited last and its model preset are chosen already. "Generate now" makes the prompt and one image and stays in the chat; "Open prompt" goes there, to change things first. The text is exactly the prompt's first revision.
+  settings but the shape (square, landscape, portrait) as chips and a dropdown with the sizes of that shape (kept per browser), only quick actions. With model presets for both kinds, two chips at the top say
+  Image or Video, and the rest follows, for a video also its length. The label of the block (```video, ```image) chooses, else the personality: a video with who has "video" in
+  the name (`ai.MakesVideos`), an image with all others. The folder
+  visited last and its model preset are chosen already. "Generate now" makes the prompt and one image or video and stays in the chat; "Open prompt" goes there, to change things first. The text is exactly the prompt's first revision.
   The block then shows the prompts made from it (`chat_prompts`, `madeprompts`), each with its tile picture (starred, else newest), folder and state, kept up to date;
   a click on the picture shows it big, on the text opens the prompt. Deleting either side only takes the link. The instructions
-  ask for image prompts in such blocks. "What does a horse look like?" is answered with one (`show.md`), but not by who has "support" in the name: he is there to support, and does not get that file. Sent: the chat instructions (`chat.md`,
+  ask for image prompts in such blocks. "What does a horse look like?" is answered with one (`show.md`), but not by who has "support" in the name: he is there to support, and does not get that file. Nor does who has "video" in the name; all others get `video.md`, which sends
+  people to "Video guy" for video prompts, as models guess wrong about LTX. Sent: the chat instructions (`chat.md`,
   with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true), the **personality** of the chat,
   a line Sloppator adds after them, also after the user's own (`ai.About`: the model, "served by
   mlx-serve" when its `owned_by` says so, and where it runs as its address tells, `mlx.Place`:
@@ -166,9 +169,10 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
   no Undo. Found by search.
   A personality is how the model talks and nothing else, one file each in `instructions/personalities/`, built in or in the stash, the
-  file name is its name; chosen at the top of a new chat, which always begins with the default one, and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Good bloke" is
-  the default; the list does not tell where he is from, people are to find out. "Support guy" has a guide to Sloppator in his file, the only
+  file name is its name; chosen at the top of a new chat, which begins with the one of the chat started last ("Let's discuss this" does not count), and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Good bloke" is
+  there in the first chat; the list does not tell where he is from, people are to find out. "Support guy" has a guide to Sloppator in his file, the only
   user documentation there is: keep it true when a button, page or key changes, and short, as small models get lost in long texts.
+  "Video guy", an eccentric from Wellington, writes prompts for LTX; the rules for them and one good example are in his file.
   Any personality with "support" in its name, also the user's own, is told what is installed (`installed.go`), asked anew for each answer: model presets with their
   LoRAs and notes, the other models of the server, its LoRAs with what they fit and their trigger words. It stands after the personality, before the line about the model. The others send users with such questions to him; so the entry
   in the folder column is "Help", while what is in it is a chat: the others give general help, he technical support. They are only for chats: jokes and slang in the
@@ -289,8 +293,10 @@ beside Generate. They apply also while closed (no checkbox: what shows is what i
 with the model's own value in brackets where another is set, and "Reset changes" among the fields puts all back (Undo). They go when another model is chosen, stay with the prompt
 as the seeds do, and can be saved as a new model preset.
 Presets have
-no size: there is one list for all (`sizes`, edited in General settings as lines `WxH`), written into a
-stash without one when it is opened, and never changed by an upgrade. A prompt opens with
+no size: there is one list for all, images and videos (`sizes`, edited in General settings as lines `WxH`), written into a
+stash without one when it is opened, and never changed by an upgrade; saved empty, it is the built-in list again, whose shapes are those of the videos, so that
+a video from an image cuts nothing off. The dropdowns group it by shape: square, landscape,
+portrait, each from small to big (`sizeGroups`). A prompt opens with
 the size used last in it, a new one with the first of the list; another model leaves it.
 
 **Image details.** (`imageinfo.go`, `#imginfo`) They list all an image was made from, what the image shown has where that
@@ -354,7 +360,7 @@ a model preset for video. There is one kind of video prompt; what is attached to
 ("Add image…": a file or one looked at last), and "Begin" and "End" under one say what the next videos do with it (`StartUse` in `settingsjson` of the image; both on one image make a loop, neither lets it wait).
 The first one added gets "Begin". Each video records the ids of those it was made from in its request, so changing the marks changes no history.
 The film icon beside an image or an archive picture makes a new video prompt with it in the folder chosen (`newFrom`), or adds it to one of the video prompts changed last (at the bottom of that panel). mlx-serve cuts the image to the shape of the video, so the nearest shape is chosen
-already (`VideoSizeLike`); the two squares in the list are ours, 640x640 works well (2026-12-24). Beside Generate are the sizes LTX is made for and the length, 2 to 8 seconds; mlx-serve sends 768 MB of raw picture at the most, so
+already (`VideoSizeLike`); the squares are not of LTX, but 640x640 works well (2026-12-24). Beside Generate are the sizes of the common list a video can have, multiples of 64 (`gen.VideoSizes`), and the length, 2 to 8 seconds; mlx-serve sends 768 MB of raw picture at the most, so
 the biggest sizes cannot be that long (`CheckVideo`). The file is made while the frames arrive. The stage has the browser's own player, without its download; Space plays and pauses,
 a second click in the history makes it big. Repeat is the top icon beside it (`mig.repeat`, per browser), off by default: a video plays once. It keeps playing while the stage is refreshed (`hx-preserve`). A video can be starred, flagged, deleted and copied to an archive. Collections stay for images, which are read at one's own pace: the order of clips is for a storyboard. Not yet, hidden and refused:
 Ask AI, making it again, an edit from it, the slideshow of the history and the settings of the next ones.
@@ -590,6 +596,9 @@ LTX 2.5 4-bit (2026-12-24, 704x448, one stage, 8 steps): 4 s of video with sound
 
 - It does what the prompt tells in the order told, sounds too. Prompts as its makers want them: one paragraph in the present tense, only what is seen and
   heard, with the shot, the camera and the sounds in it.
+- For a person (the user, 2026-12-24): first an image already in motion, not posing, then the video with the same text, two or three small, slow
+  moves, the camera and the sound. With the same seed that went much better than vague text. Many or fast moves from text alone gave
+  four hands and flipping faces. The rest is gambling with seeds.
 - A storyboard is ours to make, the server knows only single clips: each shot is a request that begins with the last frame of the one before, which
   comes twice and is left out once. The joint is smooth in the picture, only a trace brighter after it. The sound begins anew in each shot.
 - Previews come at each step, but tiny (22 pixels wide), good for the mood only.

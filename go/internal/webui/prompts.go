@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -42,10 +43,14 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 }
 
 // promptFromChat makes a prompt of a code block and opens it, or with "generate" makes its
-// first image at once; then the page stays.
+// first image or video at once; then the page stays.
 func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text string) {
+	media := config.Image
+	if r.PostForm.Get("media") == config.Video {
+		media = config.Video
+	}
 	preset := r.PostForm.Get("preset") // "" = that of the folder
-	if _, err := s.cfg().Preset(config.Image, preset); preset != "" && err != nil {
+	if _, err := s.cfg().Preset(media, preset); preset != "" && err != nil {
 		http.Error(w, "There is no such model preset any more.", http.StatusBadRequest)
 		return
 	}
@@ -54,10 +59,19 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if size == "" {
+	generate := r.PostForm.Get("generate") == "1"
+	if media == config.Video && size == "" {
+		size = s.videoSize(nil, nil)
+	}
+	if media == config.Video && generate { // before there is a prompt
+		if err := gen.CheckVideo(size, int(formID(r, "seconds"))); err != nil {
+			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+			return
+		}
+	} else if size == "" {
 		size = s.cfg().SizeList()[0]
 	}
-	p, err := s.st.CreatePromptFromChat(formID(r, "folder"), text, formID(r, "message"), int(formID(r, "block")))
+	p, err := s.st.CreatePromptFromChat(formID(r, "folder"), media, text, formID(r, "message"), int(formID(r, "block")))
 	if err == nil {
 		err = s.promptPreset(&p, preset)
 	}
@@ -65,7 +79,7 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 		fail(w, err)
 		return
 	}
-	if r.PostForm.Get("generate") != "1" {
+	if !generate {
 		s.settle()
 		navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 		return

@@ -9,7 +9,6 @@ import (
 	"image"
 	"image/png"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,9 +19,20 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// VideoSizes are the ones LTX is made for, the default first, and two squares, for square
-// pictures to begin with: the sides are multiples of 64.
-var VideoSizes = []string{"704x448", "448x704", "768x512", "512x768", "640x640", "1024x576", "576x1024", "960x960", "1600x896", "896x1600", "1920x1088", "1088x1920"}
+// VideoSizes are those of a list that a video can have: LTX wants multiples of 64, and mlx-serve
+// sends only so much. Never empty: a list without any gives the built-in ones.
+func VideoSizes(list []string) []string {
+	var out []string
+	for _, s := range list {
+		if CheckVideo(s, 2) == nil {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return config.DefaultSizes
+	}
+	return out
+}
 
 const (
 	// DefaultSeconds is the length of a video where none was chosen, in seconds, and
@@ -34,18 +44,24 @@ const (
 	maxVideoRGB = 768 << 20
 )
 
-// VideoSizeLike is the size to begin with for a video of an image: the nearest shape, as
-// mlx-serve cuts off the edges to fit, and none of the big, slow ones.
-func VideoSizeLike(size string) string {
+// VideoSizeLike is the size of a list to begin with for a video of an image: the nearest shape, as
+// mlx-serve cuts off the edges to fit, the biggest of it that is not slow. Without an image ("")
+// it is a landscape, which LTX does best.
+func VideoSizeLike(size string, list []string) string {
+	list = VideoSizes(list)
 	w, h, ok := dims(size)
-	best, dist := VideoSizes[0], math.Inf(1)
-	for _, s := range VideoSizes {
+	if !ok {
+		w, h = 3, 2
+	}
+	best, dist, area := list[0], math.Inf(1), 0
+	for _, s := range list {
 		vw, vh, _ := dims(s)
-		if !ok || vw*vh > 1024*576 {
+		if vw*vh > 1024*576 {
 			continue
 		}
-		if d := math.Abs(math.Log(float64(w*vh) / float64(h*vw))); d < dist-0.001 {
-			best, dist = s, d
+		d := math.Abs(math.Log(float64(w*vh) / float64(h*vw)))
+		if d < dist-0.001 || d < dist+0.001 && vw*vh > area {
+			best, dist, area = s, d, vw*vh
 		}
 	}
 	return best
@@ -56,13 +72,13 @@ func videoFrames(seconds int) int { return seconds*videoFPS + 1 }
 
 // CheckVideo tells what is wrong with the size and length of a video.
 func CheckVideo(size string, seconds int) error {
-	if !slices.Contains(VideoSizes, size) {
-		return fmt.Errorf("a video cannot have the size %q", size)
+	w, h, ok := dims(size)
+	if !ok || w%64 != 0 || h%64 != 0 {
+		return fmt.Errorf("a video cannot have the size %q: both sides must be multiples of 64", size)
 	}
 	if seconds < 1 || seconds > MaxSeconds {
 		return fmt.Errorf("a video can have 1 to %d seconds", MaxSeconds)
 	}
-	w, h, _ := dims(size)
 	most := (maxVideoRGB/(w*h*3) - 1) / videoFPS
 	if seconds > most {
 		return fmt.Errorf("a video of %s can have at most %d seconds: choose a shorter or a smaller one", size, most)
@@ -83,7 +99,7 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 	}
 	size, seconds := sp.Size, sp.Seconds
 	if size == "" {
-		size = VideoSizes[0]
+		size = VideoSizeLike("", cfg.SizeList())
 	}
 	if seconds == 0 {
 		seconds = DefaultSeconds

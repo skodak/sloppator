@@ -35,9 +35,9 @@ func createEmptyPrompt(q querier, folderID int64, media string) (Prompt, error) 
 	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate, Media: media}, err
 }
 
-// CreatePromptFromChat appends a prompt whose first revision is text, exactly as it is: a code
+// CreatePromptFromChat appends a prompt for media whose first revision is text, exactly as it is: a code
 // block (from 0) of a chat message, which then shows the prompt. The message may be gone.
-func (s *Store) CreatePromptFromChat(folderID int64, text string, messageID int64, block int) (Prompt, error) {
+func (s *Store) CreatePromptFromChat(folderID int64, media, text string, messageID int64, block int) (Prompt, error) {
 	if _, err := s.Folder(folderID); err != nil {
 		return Prompt{}, err
 	}
@@ -46,7 +46,7 @@ func (s *Store) CreatePromptFromChat(folderID int64, text string, messageID int6
 		return Prompt{}, err
 	}
 	defer tx.Rollback()
-	p, err := createEmptyPrompt(tx, folderID, MediaImage)
+	p, err := createEmptyPrompt(tx, folderID, media)
 	if err != nil {
 		return Prompt{}, err
 	}

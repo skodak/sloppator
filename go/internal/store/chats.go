@@ -60,6 +60,18 @@ func (s *Store) CreateChat(title, personality string) (Chat, error) {
 	return Chat{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, Personality: personality}, nil
 }
 
+// LastPersonality is the one of the chat the user started last, "" if there is none. Those begun
+// by "Let's discuss this" do not count: there nobody chose.
+func (s *Store) LastPersonality() (name string, err error) {
+	err = s.DB.QueryRow(`SELECT personality FROM chats c
+		WHERE (SELECT role FROM chat_messages m WHERE m.chat_id = c.id ORDER BY m.id LIMIT 1) = 'user'
+		ORDER BY id DESC LIMIT 1`).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
 // Chats lists all chats, the one with the newest message first.
 func (s *Store) Chats() ([]Chat, error) {
 	rows, err := s.DB.Query(`SELECT c.id, c.title, c.created_at, c.updated_at, c.personality,

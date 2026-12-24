@@ -55,9 +55,9 @@
 </div>{{end}}{{end}}</div>{{end}}
 
 {{define "setsizes"}}{{with .Set.Sizes}}<form id="setsizes" class="setform{{if .Error}} changed{{end}}" data-guard data-withsel hx-post="/settings/sizes" hx-target="#setsizes" hx-swap="outerHTML">
-  <h3>Image sizes</h3>
-  <p class="hint">Width x height, one on a line, offered in this order for all model presets. A new prompt starts with the first one; after that each prompt keeps the size you used last in it. Use multiples of 32: Qwen-Image rounds others down.</p>
-  <textarea name="text" rows="12" cols="16" spellcheck="false" autocomplete="off" aria-label="Image sizes" placeholder="Save it empty to get the built-in sizes back.">
+  <h3>Image and video sizes</h3>
+  <p class="hint">Width x height, one on a line, for all model presets. The dropdowns sort them by shape. A new image prompt starts with the first one, a new video prompt with a small landscape; after that each prompt keeps the size you used last in it. Use multiples of 64: videos are offered only those, and Qwen-Image rounds down to 32. For a video from an image, make the image in the same shape.</p>
+  <textarea name="text" rows="15" cols="16" spellcheck="false" autocomplete="off" aria-label="Image and video sizes" placeholder="Save it empty to get the built-in sizes back.">
 {{.Text}}</textarea>
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <div class="btns whenchanged"><button class="go">Save changes</button></div>

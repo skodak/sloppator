@@ -149,7 +149,7 @@ type Config struct {
 	// in one map: a name is there once.
 	Defaults map[string]string `json:"defaults,omitempty"`
 	Presets  map[string]Preset `json:"presets"`
-	// Sizes are the image sizes offered for every model, the first one chosen;
+	// Sizes are the sizes of images and videos offered for every model, the first one chosen;
 	// see KeepSizes.
 	Sizes Sizes `json:"sizes,omitempty"`
 	Web   Web   `json:"web,omitzero"`
@@ -194,9 +194,11 @@ func (s *Sizes) UnmarshalJSON(b []byte) error {
 }
 
 // DefaultSizes are what a stash begins with. The first one is where every new prompt
-// starts: small, so quick to try things. Squares, landscapes, portraits, small ones first:
-// those of "New prompt from this" in a chat (quickSizes in webui), and a wide one.
-var DefaultSizes = Sizes{"512x512", "1024x1024", "800x608", "1600x1200", "1600x900", "608x800", "1200x1600"}
+// starts: small, so quick to try things. Squares, landscapes, portraits, small ones first.
+// All are good for videos too (gen.VideoSizes), in shapes that have a small one, so that a video
+// made from an image cuts nothing off.
+var DefaultSizes = Sizes{"512x512", "640x640", "1024x1024", "768x512", "1024x576", "1536x1024", "1600x896", "1920x1088",
+	"512x768", "576x1024", "1024x1536", "896x1600", "1088x1920"}
 
 // KeepSizes writes DefaultSizes into a config without sizes, when its stash is opened.
 // From then on they are the user's: another list in a later version changes

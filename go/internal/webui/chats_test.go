@@ -3,9 +3,12 @@ package webui
 import (
 	"errors"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/skodak/sloppator/go/internal/ai"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -86,14 +89,28 @@ func TestChats(t *testing.T) {
 
 // How the model talks is chosen for a new chat and stays; the next one begins with that of the last.
 func TestChatPersonality(t *testing.T) {
-	_, st, c, _ := aiServer(t)
+	s, st, c, _ := aiServer(t)
 	must(t, c.get("/?chats"), 200, `form="chatin-0"`, "<option selected>Good bloke</option>", "<option>Bro</option>", "<option>Support guy</option>")
 	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {"Support guy"}}), 204)
 	list, _ := st.Chats()
 	id := itoa(list[0].ID)
-	if body := must(t, c.get("/?chat="+id), 200, "Personality: Support guy"); strings.Contains(body, "<option") {
+	if body := must(t, c.get("/?chat="+id), 200, "Personality: Support guy"); strings.Contains(body, `name="personality"`) {
 		t.Error("it can be changed later")
 	}
+	must(t, c.get("/?chats"), 200, "<option selected>Support guy</option>")
+
+	// The good bloke of "Let's discuss this" was not chosen by anybody.
+	talk, _ := st.CreateChat("x", ai.DefaultPersonality)
+	st.AddChatMessage(talk.ID, store.RoleAssistant, "What do you want to change then?")
+	must(t, c.get("/?chats"), 200, "<option selected>Support guy</option>")
+
+	// One whose file is gone.
+	mine := filepath.Join(s.instrDir, "personalities", "Grumpy.md")
+	os.MkdirAll(filepath.Dir(mine), 0o700)
+	os.WriteFile(mine, []byte("BAH."), 0o600)
+	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {"Grumpy"}}), 204)
+	must(t, c.get("/?chats"), 200, "<option selected>Grumpy</option>")
+	os.Remove(mine)
 	must(t, c.get("/?chats"), 200, "<option selected>Good bloke</option>")
 }
 

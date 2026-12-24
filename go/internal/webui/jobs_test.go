@@ -176,7 +176,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Error("a download button is back")
 	}
 	must(t, c.get("/col/diff"+q+"&view=read&diff="+itoa(src.RevisionID)), 200, "<h2>rev1", `data-view="read"`, "a fox")
-	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x900">1600x900 (crops the edges)</option>`, "default (same)", `name="preset" value="guided"`, `aria-label="Prompt">a fox</div>`)
+	must(t, c.get("/dlg/image/"+itoa(src.ID)+"/redraw"), 200, `<option value="512x512">512x512 (same)`, `<option value="1024x1024">1024x1024</option>`, `<option value="1600x896">1600x896 (crops the edges)</option>`, "default (same)", `name="preset" value="guided"`, `aria-label="Prompt">a fox</div>`)
 	if rec := c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {"bad"}}); rec.Code != 400 {
 		t.Errorf("bad redraw size: %d", rec.Code)
 	}
