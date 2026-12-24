@@ -235,6 +235,7 @@ func staticCache(next http.Handler) http.Handler {
 type sel struct {
 	Folder, Prompt, Image int64
 	Overview              bool   // all of the folder as a page of tiles, instead of its column and all to the right
+	Tree                  bool   // the page of all folders, instead of their column and all to the right
 	Collection            int64  // shown instead of a prompt
 	Archive               int64  // the same
 	Item                  int64  // of the archive, on the stage
@@ -284,6 +285,10 @@ func parseSel(q url.Values) sel {
 	}
 	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
 	s.Overview = q.Has("all") && s.Folder != 0 && s.Prompt == 0 && s.Collection == 0 && s.Archive == 0
+	s.Tree = q.Has("tree")
+	if s.Tree {
+		s = sel{Tree: true, Folder: s.Folder}
+	}
 	if s.Diff != 0 {
 		s.To, s.Spaces = id("to"), q.Get("spaces") != ""
 		if v := q.Get("view"); v == viewRead || v == viewRaw || v == viewChanges {
@@ -315,6 +320,9 @@ func (s sel) Query() template.URL {
 	set("to", s.To)
 	if s.Overview {
 		q.Set("all", "")
+	}
+	if s.Tree {
+		q.Set("tree", "")
 	}
 	if s.View != "" {
 		q.Set("view", s.View)
@@ -443,7 +451,18 @@ type folderRow struct {
 	Unseen   int // in it and below
 	Own      int // in it alone
 	Kids     bool
+	Shelf    *shelf // on the page of all folders
 }
+
+// shelf is what a folder shows of its items on the page of all folders.
+type shelf struct {
+	Items []folderItem // the first ones
+	Count int
+	Sel   sel
+}
+
+// shelfMost is how many: more than a wide window has room for.
+const shelfMost = 40
 
 // revisionItem is one revision in the film strip with its images.
 type revisionItem struct {
@@ -660,10 +679,19 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 		return v, err
 	}
 	v.Folders = flattenFolders(all, counts, v.Sel.Folder)
+	if v.Sel.Tree {
+		for i := range v.Folders {
+			items, err := s.folderItems(v.Folders[i].ID)
+			if err != nil {
+				return v, err
+			}
+			v.Folders[i].Shelf = &shelf{Items: items[:min(len(items), shelfMost)], Count: len(items), Sel: v.Sel}
+		}
+	}
 	if v.Sel.Folder != 0 {
 		v.FolderPath, err = s.st.FolderPath(v.Sel.Folder)
 		if errors.Is(err, store.ErrNotFound) {
-			v.Sel = sel{}
+			v.Sel = sel{Tree: v.Sel.Tree}
 			v.Prompt, v.Collection, v.Archive = nil, nil, nil
 		} else if err != nil {
 			return v, err

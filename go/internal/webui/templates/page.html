@@ -10,9 +10,9 @@
        away under a click. */}}
   <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show the folders, or only icons (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
   <button type="button" class="foldbtn midbtn" data-mid aria-controls="prompts" title="Make the items of the folder small or big" aria-label="Big items"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M5 2.5v11M9.5 2.5v11"/></svg></button>
-  <div class="left">{{template "lefthead" .}}{{template "folders" .}}{{template "sidefoot" .}}
+  <div class="left">{{template "lefthead" .}}{{if .Sel.Tree}}<span class="sp"></span>{{else}}{{template "folders" .}}{{end}}{{template "sidefoot" .}}
     <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the folders" tabindex="0" data-fsplit title="Drag to make the folders wider (double-click: default)"></div></div>
-  {{if not .Sel.Overview}}<div class="mid">
+  {{if not (or .Sel.Overview .Sel.Tree)}}<div class="mid">
     {{if .Set}}{{template "setlist" .}}{{template "setfoot" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
@@ -31,6 +31,7 @@
   {{else if .Sel.Searching}}{{template "search" .}}
   {{else if .Sel.Chats}}{{template "chatpage" .}}
   {{else if .Sel.Overview}}{{template "folderpage" .}}
+  {{else if .Sel.Tree}}{{template "treepage" .}}
   {{else if .Collection}}
     {{template "collectionbar" .}}
     {{template "collhead" .}}
@@ -95,7 +96,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set .Sel.Overview .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{template "sloppit" .}}{{end}}
+  {{if not (or .Collection .Set .Sel.Overview .Sel.Tree .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{template "sloppit" .}}{{end}}
   {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Panel"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit

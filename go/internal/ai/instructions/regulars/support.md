@@ -20,7 +20,7 @@ bottom of the folder column: Queue, Flagged (only while there are some), Setting
 (chats, this one too), Log out or Stop Sloppator. A new chat (+ New chat) begins with cards: a
 click on one chooses who answers, never changed later. **Add a mate** there makes your own (name, a line for the card, who he is; **Start from** copies another), the pencil on his card changes him, the bin deletes him. The pin in the list keeps a chat at the top. Under a prompt that
 an answer here has in a box, **New prompt from this** asks for the folder,
-the model preset and the shape, and whether to make an image (chosen already) or a video: the text can be changed there; **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner makes the folders narrow, only icons; the one beside it does that to the items of the folder: small pictures. Pointing at an icon tells what it is. The lines
+the model preset and the shape, and whether to make an image (chosen already) or a video: the text can be changed there; **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner makes the folders narrow, only icons; the one beside it does that to the items of the folder: small pictures. Pointing at an icon tells what it is. **Manage folders** (the tree icon under the search) shows all folders as a page with their items as small pictures. The lines
 between columns can be dragged; a double click puts them back.
 
 ## Making images
@@ -65,7 +65,7 @@ between columns can be dragged; a double click puts them back.
 - Cannot find something in a full folder? Click the name of the folder above its prompts (or the arrows before it): all of it as a page of tiles, with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; pile: a collection; box: an archive.
 
 ## Looking at images
-- Click: shows it. A second click: big. Esc: back. Arrow keys go through them.
+- Click: shows it. A second click: big. Esc: back. Columns made narrow stay beside the big picture, so another prompt can be clicked there. Arrow keys go through them.
 - + and - change the size of the thumbnails, or zoom in the big picture; 0 fits it.
 - Green slime in a corner: not looked at yet. The slop pit under the History collects those
   of all prompts. J: the next one, Shift+J: back.
@@ -92,9 +92,9 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 **Resume images**. × stops the running one. Waiting ones can be moved or cancelled there.
 
 ## Folders, collections, archives, search
-- **Add folder** at the bottom; a folder inside another in the ⋮ menu of its row, also its
-  settings (a model preset for all in it) and **Delete folder…**. Drag folders and prompts
-  to move them.
+- New folder: **Manage folders** under the search, then **Add folder** at the top: a field opens at the end of the list; inside another one:
+  **Add folder…** in the ⋮ menu of its row there. Drag folders and prompts to move them, there or in the column.
+- The ⋮ menu of a folder has its settings (a model preset for all in it) and **Delete folder…**.
 - **Delete prompt** is over the picture, moving it in the ⋮ menu beside.
 - Collection: images in an order of your own, to read as a story. It only links them. **Add images…** shows those of a prompt at the right: drag them over, or double-click to add at the end.
 - Archive: safe copies, which stay when the prompt is deleted. Takes uploads too (**Upload images…** in the ⋮ menu, or drop them there). Looks like a prompt: the item shown, and all at

@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -70,4 +71,55 @@ func TestFolderPageItems(t *testing.T) {
 	must(t, c.act("/items/delete"+q, nil), 204)
 	must(t, c.get("/col/folderpage?folder="+itoa(g.ID)+"&all"), 200, "2 items")
 	must(t, c.get("/col/folderpage?folder="+itoa(f.ID)+"&all"), 200, "1 item<", "Night")
+}
+
+// The page of all folders has the one tree of the page, with the items of each folder.
+func TestTreePage(t *testing.T) {
+	_, st, c, _ := aiServer(t)
+	f, _ := st.CreateFolder(0, "Possums")
+	g, _ := st.CreateFolder(f.ID, "Night")
+	p, _ := st.CreatePromptFor(g.ID, store.MediaImage)
+	body := must(t, c.get("/?folder="+itoa(f.ID)+"&tree"), 200, `id="treepage"`, `href="/?folder=`+itoa(g.ID)+`&amp;all"`, "0 items", "1 item<",
+		`href="/?folder=`+itoa(g.ID)+`&amp;prompt=`+itoa(p.ID)+`"`)
+	if strings.Count(body, `id="folders"`) != 1 || strings.Contains(body, `id="prompts"`) || strings.Contains(body, `id="strip"`) {
+		t.Error("not one tree alone")
+	}
+	must(t, c.get("/?tree"), 200, `id="treepage"`)
+	must(t, c.get("/col/folders?tree="), 200, `class="shelf"`)
+	if body := must(t, c.get("/?folder="+itoa(f.ID)), 200, `id="folders"`, `href="/?folder=`+itoa(f.ID)+`&amp;tree"`); strings.Contains(body, `class="shelf"`) {
+		t.Error("the column has the items")
+	}
+}
+
+// A folder added on the page of all folders does not lead away from it.
+func TestTreeAddFolder(t *testing.T) {
+	_, st, c, _ := aiServer(t)
+	f, _ := st.CreateFolder(0, "Possums")
+	must(t, c.get("/?tree"), 200, `id="newfolder"`, `data-addfolder="`+itoa(f.ID)+`"`)
+	if body := must(t, c.get("/?folder="+itoa(f.ID)), 200, "Manage folders"); strings.Contains(body, "newfolder") || strings.Contains(body, "data-addfolder") {
+		t.Error("folders are added only there")
+	}
+	rec := c.act("/folders", url.Values{"parent": {itoa(f.ID)}, "name": {"Night"}})
+	if must(t, rec, 204); rec.Header().Get("HX-Redirect") != "" || !strings.Contains(rec.Header().Get("HX-Trigger"), `"mig:newfolder"`) {
+		t.Error(rec.Header())
+	}
+}
+
+// Nor does a folder deleted there, also the one of the URL.
+func TestTreeDeleteFolder(t *testing.T) {
+	_, st, c, _ := aiServer(t)
+	f, _ := st.CreateFolder(0, "Possums")
+	st.CreateFolder(0, "Night")
+	req := httptest.NewRequest("POST", "/folders/"+itoa(f.ID)+"/delete", nil)
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("X-CSRF-Token", c.cookies[csrfCookie])
+	req.Header.Set("Origin", "https://"+c.host)
+	req.Header.Set("HX-Current-URL", "https://"+c.host+"/?folder="+itoa(f.ID)+"&tree")
+	rec := c.do(req)
+	if must(t, rec, 204); rec.Header().Get("HX-Redirect") != "" || !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:dlgclose") {
+		t.Error(rec.Header())
+	}
+	if body := must(t, c.get("/col/folders?folder="+itoa(f.ID)+"&tree"), 200, "Night"); strings.Contains(body, "Possums") {
+		t.Error("still there")
+	}
 }

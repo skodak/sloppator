@@ -56,10 +56,10 @@ func TestBrowseAndEdit(t *testing.T) {
 	c.login(t)
 
 	// Folders: the field, create (a bad name gives a message), nested create.
-	must(t, c.get("/"), 200, `id="newfolder"`)
+	must(t, c.get("/?tree"), 200, `id="newfolder"`)
 	must(t, c.act("/folders", url.Values{"name": {"bad/name"}, "parent": {"0"}}), 200, "no slash")
 	rec := c.act("/folders", url.Values{"name": {"Comic"}, "parent": {"0"}})
-	if rec.Code != 204 || !strings.HasPrefix(rec.Header().Get("HX-Redirect"), "/?folder=") {
+	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:newfolder") {
 		t.Fatalf("create folder: %d %v", rec.Code, rec.Header())
 	}
 	folder := func(name string) store.Folder {
@@ -73,7 +73,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	comic := folder("Comic")
 	must(t, c.act("/folders", url.Values{"name": {"ch1"}, "parent": {itoa(comic.ID)}}), 204)
 	ch1 := folder("ch1")
-	must(t, c.get("/?folder="+itoa(comic.ID)), 200, `data-addfolder="`+itoa(ch1.ID)+`"`)
+	must(t, c.get("/?tree"), 200, `data-addfolder="`+itoa(ch1.ID)+`"`)
 	// Rename + preset, in the side panel.
 	set := "/folders/" + itoa(ch1.ID) + "/settings"
 	must(t, c.get(set), 200, "Settings of folder ch1", `value="" checked`, "The default one (default)")

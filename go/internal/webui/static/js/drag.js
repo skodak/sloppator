@@ -44,8 +44,10 @@ function dropTarget(e) {
   if (isPage(drag.kind)) return pageTarget(e);
   var t = e.target.closest('[data-kind], [data-drop]');
   if (!t || t === drag.el) return null;
-  if (drag.kind === 'folder' && isItem(t.dataset.kind)) return null;
+  if (drag.kind === 'folder' && t.closest('.shelf')) t = t.closest('.row');
+  if (t === drag.el || drag.kind === 'folder' && isItem(t.dataset.kind)) return null;
   if (isPage(t.dataset.kind)) return null;
+  if (isItem(drag.kind) && t.closest('.shelf')) t = t.closest('.row'); // into that folder
   if (isItem(drag.kind) && t.dataset.drop === 'top') return null;
   return t;
 }

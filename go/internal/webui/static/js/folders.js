@@ -38,6 +38,8 @@ function syncFolded() {
     b.setAttribute('aria-expanded', String(!f));
     b.title = f ? 'Expand (→)' : 'Collapse (←)';
   });
+  var n = newIsOpen() && rows.find(function (r) { return r.dataset.id === newFolder().elements.parent.value; });
+  if (n && (n.hidden || n.classList.contains('folded'))) closeNewFolder(); // folded away
 }
 // The folders opened last, newest first, per browser: "New prompt from this" in the chats
 // offers them (chats.js).
@@ -127,29 +129,69 @@ document.addEventListener('keydown', function (e) {
   setFoldw(document.querySelector('.left').offsetWidth + (e.key === 'ArrowRight' ? 40 : -40));
 });
 
-// "Add folder" becomes a field in its place, outside the region of the folders, so that a refresh
-// does not take what is typed. The ⋮ menu of a folder opens the same field, for one inside it.
+// "Add folder" on the page of all folders opens a field where the new one will be: after the last
+// one, or after the last one in the folder whose ⋮ menu it was. As it is among the folders then,
+// they are not refreshed until it is closed: that would take away what is typed.
+var newShow = null; // the folder just added, to scroll to
 function newFolder() { return document.getElementById('newfolder'); }
+function newIsOpen() { var f = newFolder(); return !!f && !f.hidden; }
 function closeNewFolder() {
-  var f = newFolder(), had = f.contains(document.activeElement), b = f.parentNode.querySelector('[data-addfolder]');
+  var f = newFolder(), had = f.contains(document.activeElement);
   f.hidden = true;
-  b.hidden = false;
   f.reset();
   document.getElementById('newfoldererr').textContent = '';
-  if (had) b.focus({ preventScroll: true });
+  document.getElementById('folders').before(f);
+  regionDone('folders');
+  if (had) document.querySelector('#treepage .top [data-addfolder]').focus({ preventScroll: true });
 }
+document.addEventListener('htmx:beforeRequest', function (e) {
+  if (e.detail.elt.id !== 'folders' || !newIsOpen()) return;
+  e.preventDefault();
+  missed.folders = true;
+});
+document.addEventListener('htmx:beforeSwap', function (e) { // asked for before it was opened
+  if (e.detail.target.id !== 'folders' || !newIsOpen()) return;
+  e.detail.shouldSwap = false;
+  missed.folders = true;
+});
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-addfolder]');
   if (e.target.closest('[data-newcancel]')) closeNewFolder();
-  if (!b) return;
-  var f = newFolder(), id = b.dataset.addfolder, row = foldRows().find(function (r) { return r.dataset.id === id; });
-  if (rootClass.contains('nofold')) showFolders(true); // there is no room for the field
-  f.elements.parent.value = id;
-  f.querySelector('[data-newin]').textContent = row ? ' in ' + row.querySelector('.n').textContent : '';
-  f.parentNode.querySelector('[data-addfolder]').hidden = true;
-  f.hidden = false;
-  setTimeout(function () { f.elements.name.focus(); }); // the menu gives the focus back first
+  if (b) openNewFolder(b.dataset.addfolder);
 });
+function openNewFolder(id) {
+  var f = newFolder(), rows = foldRows(), row = rows.find(function (r) { return r.dataset.id === id; }), last = row, inside = {};
+  if (row) {
+    setFolded(row, false);
+    inside[id] = true;
+    rows.forEach(function (r) { if (inside[r.dataset.parent]) { inside[r.dataset.id] = true; last = r; } }); // parents come first
+  }
+  f.elements.parent.value = id;
+  f.className = row ? 'd' + Math.min(8, +/\bd(\d+)/.exec(row.className)[1] + 1) : '';
+  f.hidden = false;
+  if (last) last.after(f); else document.getElementById('folders').append(f);
+  setTimeout(function () { // the menu gives the focus back first
+    f.elements.name.focus({ preventScroll: true });
+    f.scrollIntoView({ block: 'nearest' });
+  });
+}
+// Added: what it is in unfolds, and it shows for a moment which one it is.
+document.addEventListener('mig:newfolder', function (e) {
+  closeNewFolder();
+  delete folded[e.detail.parent];
+  keepFolded();
+  newShow = e.detail.id;
+  showNewFolder(); // the refresh can have been faster
+});
+function showNewFolder() {
+  var row = newShow && foldRows().find(function (r) { return r.dataset.id === newShow; });
+  if (!row) return;
+  newShow = null;
+  syncFolded();
+  row.classList.add('justadded');
+  row.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('htmx:afterSettle', showNewFolder);
 // Nothing typed and gone elsewhere: the button is back.
 document.addEventListener('focusout', function (e) {
   var f = e.target.closest && e.target.closest('#newfolder');

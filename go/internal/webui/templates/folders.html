@@ -2,14 +2,33 @@
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     {{if .Kids}}<button type="button" class="fold" data-fold aria-expanded="true" aria-label="What is in {{.Name}}">{{template "ico-fold"}}</button>{{end}}
-    <a class="n" href="/?folder={{.ID}}{{if $.Sel.Overview}}&amp;all{{end}}" hx-boost="true" draggable="false">{{.Name}}</a>
+    <a class="n" href="/?folder={{.ID}}{{if or $.Sel.Overview $.Sel.Tree}}&amp;all{{end}}" hx-boost="true" draggable="false">{{.Name}}</a>
     {{with .PresetName.String}}<span class="tag" title="Model preset for everything inside">{{.}}</span>{{end}}
     {{/* Folded, it also counts what is in it (folders.js). */}}
     {{if .Own}}<span class="own">{{template "splash" .Own}}</span>{{end}}{{if and .Kids .Unseen}}<span class="total">{{template "splash" .Unseen}}</span>{{end}}
-    <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>
+    {{with .Shelf}}<div class="shelf">{{if .Items}}{{template "pitems" .}}{{end}}</div><span class="count">{{.Count}} item{{if ne .Count 1}}s{{end}}</span>{{end}}
+    <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>{{if $.Sel.Tree}}
+      <button type="button" role="menuitem" data-addfolder="{{.ID}}">Add folder…</button>{{end}}
 {{template "foldermenu" .ID}}    </template></button>
   </div>{{else}}<p class="hint">No folders yet.</p>{{end}}
 </nav>{{end}}
+
+{{/* Only on the page of all folders; it opens where the new folder will be (folders.js). */}}
+{{define "newfolder"}}<form id="newfolder" hx-post="/folders" hx-target="#newfoldererr" hx-swap="innerHTML" hidden>
+  <input type="hidden" name="parent" value="0">
+  <input id="newfoldername" name="name" required maxlength="64" autocomplete="off" placeholder="New folder" aria-label="Name of the new folder">
+  <button type="button" data-newcancel>Cancel</button><button class="go">Add</button>
+  <div id="newfoldererr" class="err" role="alert"></div>
+</form>{{end}}
+
+{{/* "Manage folders": the same tree with more room. Here it is instead of in its column, so there is one at a time. */}}
+{{define "treepage"}}<div id="treepage">
+  <div class="top" data-drop="top" title="Drop a folder here to move it to the top level"><h1 class="fname">Manage folders</h1>
+    <button type="button" data-addfolder="0">Add folder</button><span class="sp"></span>
+    <span class="foldalls"><button type="button" data-foldall="1" title="Collapse all folders" aria-label="Collapse all folders">{{template "ico-foldall"}}</button><button type="button" data-foldall="0" title="Expand all folders" aria-label="Expand all folders">{{template "ico-unfoldall"}}</button></span></div>
+  {{template "newfolder" .}}
+  {{template "folders" .}}
+</div>{{end}}
 
 {{/* Above the folders, outside their region: a refresh would take away what is being
      typed into the search field. The field asks for the whole page (search.go). */}}
@@ -18,21 +37,13 @@
 <div class="searchbar"><input id="searchq" type="search" name="search" value="{{.Sel.Search}}" placeholder="Search" autocomplete="off" spellcheck="false"
   aria-label="Search prompts, folders, collections and archives" title="Words of any revision, titles, names; an image file name goes to its image. / to come here"
   hx-get="/" hx-trigger="input changed delay:300ms, search" hx-target="body" hx-preserve="true"></div>
-{{/* Only while the folders are hidden. */}}
-<button type="button" class="siderow slim" data-gosearch title="Search (/)">{{template "ico-search"}} <span class="lbl">Search</span></button>{{end}}
+{{/* The first one only while the folders are hidden. */}}
+<button type="button" class="siderow slim" data-gosearch title="Search (/)">{{template "ico-search"}} <span class="lbl">Search</span></button>
+<a class="siderow managef{{if .Sel.Tree}} on{{end}}" href="/?{{if .Sel.Folder}}folder={{.Sel.Folder}}&amp;{{end}}tree" hx-boost="true" title="Manage folders: all of them as a page, to add, move and delete">{{template "ico-tree"}} <span class="lbl">Manage folders</span></a>{{end}}
 
 {{/* Under the folders. Outside their region, so that a refresh cannot take a
      button away under a click. */}}
-{{define "sidefoot"}}<div class="addfoot"><button type="button" class="siderow" data-addfolder="0" title="Add a folder">{{template "ico-plus"}} <span class="lbl">Add folder</span></button>
-  {{/* In its place, also for a folder in another one (folders.js). */}}
-  <form id="newfolder" hx-post="/folders" hx-target="#newfoldererr" hx-swap="innerHTML" hidden>
-    <input type="hidden" name="parent" value="0">
-    <label for="newfoldername">New folder<span data-newin></span></label>
-    <input id="newfoldername" name="name" required maxlength="64" autocomplete="off">
-    <div id="newfoldererr" class="err" role="alert"></div>
-    <div class="btns"><button type="button" data-newcancel>Cancel</button><button class="go">Add</button></div>
-  </form></div>
-{{/* Filled by queue.js while the queue works, over it; outside its region, which
+{{define "sidefoot"}}{{/* Filled by queue.js while the queue works, over it; outside its region, which
      is redrawn with every step. */}}
 <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><a href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Sloppator on GitHub"><span></span></a><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
 <div class="sidefoot">
@@ -44,11 +55,10 @@
 </div>{{end}}
 
 {{/* A ⋮ button's menu is its <template>: ui.js shows it in #menu. This is
-     the one of a folder, by id: on its row. The menu over its prompts has only the second half. */}}
+     the one of a folder, by id: on its row and over its prompts. */}}
 {{define "foldermenu"}}
       <button type="button" role="menuitem" hx-post="/prompts" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add prompt</button>
       <button type="button" role="menuitem" hx-post="/collections" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add collection</button>
-      <button type="button" role="menuitem" data-addfolder="{{.}}">Add folder…</button>
       <hr>
 {{template "folderedit" .}}{{end}}
 

@@ -289,7 +289,9 @@ only, desktop browser first.
   half (`#side`, `panels.js`): what is done with things that should stay in view, with chips and rows to
   click. What needs the picture in view stays in the middle. Dialogs are for deleting and short questions.
 - Folders and prompts are never hidden, only narrow (`.nofold`, `.nomid`): words go (`.lbl`), icons stay where they were.
-  So every row there needs an icon of its own.
+  So every row there needs an icon of its own. Only the tree of folders has none, and is gone then.
+- "Manage folders" opens the tree as a page (`tree` in the URL, `treepage`), with the items of each; folders are added only
+  there. It is the tree of the column in another place, never both.
 - The name of the folder over its prompts opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find
   things and drag them into order or into other folders. The folders beside it then lead to the same view, and a click on
   an item goes inside it, and so ends it.

@@ -2,6 +2,7 @@ package webui
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -73,7 +74,9 @@ func (s *Server) handleFolderSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.settle()
-		navigate(w, sel{Folder: f.ID})
+		// The page of all folders stays, and shows it.
+		trigger(w, "mig:newfolder", map[string]string{"id": strconv.FormatInt(f.ID, 10), "parent": strconv.FormatInt(f.ParentID.Int64, 10)})
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	preset := r.PostFormValue("preset")
@@ -145,5 +148,11 @@ func (s *Server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.stopDeleted()
 	s.settle()
+	// The page of all folders stays where it is.
+	if cur, err := url.Parse(r.Header.Get("HX-Current-URL")); err == nil && parseSel(cur.Query()).Tree {
+		trigger(w, "mig:dlgclose", nil)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	navigate(w, sel{Folder: f.ParentID.Int64})
 }
