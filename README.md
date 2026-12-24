@@ -85,6 +85,8 @@ model at it.
 
 **Chat**: yap with AI about anything. Nobody else gives a slop.
 
+**Mate**: a helpful friend to get you slopping faster. 4 included for free, plus the Support guy.
+
 ## Found a bug?
 
 Hit reload first, sometimes the slop gets stuck in the DOM. Then ask the Support guy, he lives under Help.
