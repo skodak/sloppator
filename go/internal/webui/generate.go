@@ -195,7 +195,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
 			spec.Seconds = gen.DefaultSeconds
 		}
-		_, first, last, err := s.st.StartImages(id)
+		all, first, last, err := s.st.StartImages(id)
 		if err != nil {
 			serverError(w, err)
 			return
@@ -208,6 +208,17 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 		if size == "" {
 			spec.Size = s.videoSize(first, last)
+		}
+		if gen.TakesPictures(preset.Model) {
+			spec.SourceImageID, spec.LastImageID = 0, 0
+			for _, img := range all {
+				if !img.Use().Off {
+					spec.Pictures = append(spec.Pictures, img.ID)
+				}
+			}
+			if len(spec.Pictures) > 0 {
+				spec.SourceImageID = spec.Pictures[0]
+			}
 		}
 		if err := gen.CheckVideo(spec.Size, spec.Seconds); err != nil {
 			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)

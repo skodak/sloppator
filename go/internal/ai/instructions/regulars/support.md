@@ -59,7 +59,8 @@ between columns can be dragged; a double click puts them back.
   or one of each piece.
 - MiniMax models also make videos: **+ Use** beside one in Settings, **LLM API endpoint**. Nobody tried them with Sloppator yet,
   and their license forbids the use in the EU, UK, USA and South Korea. Best from 5 seconds on, and slow. FL2VA begins and ends with images as LTX does.
-  REF2VA and FastH3 follow pictures instead: the image marked **Begin** is `<Picture 1>` in the text, the one marked **End** `<Picture 2>`. FastH3 needs at least one.
+  REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all start images (9 at most), and the number in the corner
+  of one is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask for help** beside the text of the video prompt and then the Video guy, marked "Best for this".
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.

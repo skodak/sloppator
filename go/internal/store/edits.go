@@ -99,6 +99,8 @@ func (s *Store) setStart(promptID int64, pngData []byte, from int64, note string
 type StartUse struct {
 	First bool `json:"first"`
 	Last  bool `json:"last"`
+	// Off keeps it from the models that get all start images as pictures (gen.TakesPictures).
+	Off bool `json:"off,omitempty"`
 	// At is the frame (from 1) of the video that the image was taken from, 0 for its last one and for all
 	// other images. It never changes.
 	At int `json:"at,omitempty"`
@@ -131,7 +133,7 @@ func (s *Store) SetStartUse(imageID int64, use StartUse) error {
 	for _, o := range starts {
 		u := o.Use()
 		if o.ID == imageID {
-			u.First, u.Last = use.First, use.Last
+			u.First, u.Last, u.Off = use.First, use.Last, use.Off
 		} else {
 			u.First, u.Last = u.First && !use.First, u.Last && !use.Last
 		}

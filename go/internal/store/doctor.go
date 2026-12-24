@@ -125,6 +125,8 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			AND json_extract(params, '$.source_drip_id') NOT IN (SELECT id FROM drips)`},
 		{"waiting job %s: the image its video is to end with is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.last_drip_id') NOT IN (SELECT id FROM drips)`},
+		{"waiting job %s: a picture for its video is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
+			AND EXISTS (SELECT 1 FROM json_each(params, '$.picture_drip_ids') WHERE value NOT IN (SELECT id FROM drips))`},
 		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
 			WHERE CASE kind WHEN 'revision' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
 				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)

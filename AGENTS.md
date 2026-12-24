@@ -223,7 +223,8 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   goes on (`watchCut`). So a history with the bad tries deleted is a film.
 - MiniMax-H3 is supported from reading the source of mlx-serve, never tried: its license forbids the use in the EU, UK, USA and
   South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
-  REF2VA and FastH3 have no first and last picture: "Begin" and "End" are sent as `<Picture 1>` and `<Picture 2>` (`h3Refs`).
+  REF2VA and FastH3 have no first and last picture, but follow all start images that are not switched off (`TakesPictures`): the number in the corner of
+  one is n in the `<Picture n>` of the text. It is its place in the list, as the model counts without gaps; the text is never changed for it.
 - Not yet, hidden and refused: Ask AI, making it again, an edit from it, the settings of the next ones.
 
 ## Archives
@@ -401,7 +402,7 @@ Instructions for small chat models:
 4. Archives: Select as in the history (delete, copy, move to an end), trimming images, music.
 5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
    unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text
-   for lyrics. For models whose text names several pictures the start images need an order and numbers.
+   for lyrics. Dragging the start images into order, as their numbers are names in the text (`TakesPictures`).
    References to archive items instead of copies were planned and taken out: copies do not break.
 
 Maybe later: captions in collections, two pages of them at once, dragging images onto a collection; filter and

@@ -234,7 +234,7 @@ type moveTo struct {
 	Folders    []folderRow // Selected: where it is now
 }
 
-// videoPrompt is one of the video prompts changed last.
+// videoPrompt is one of the video prompts seen last.
 type videoPrompt struct {
 	store.PromptSummary
 	Path string

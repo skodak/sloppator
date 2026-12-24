@@ -148,6 +148,9 @@ func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if p.Video() { // the line under a start image says what the model does with it
+		trigger2(w, "mig:images")
+	}
 	s.settle()
 	v, err := s.fullView(r)
 	if err != nil {

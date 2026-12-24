@@ -749,6 +749,9 @@ func (s *Server) promptView(v *view) error {
 	}
 	for i, rev := range revisions {
 		it := revisionItem{Revision: rev, Current: i == 0, Images: byRevision[rev.ID]}
+		if rev.Number == 0 && p.Video() { // the start images have numbers (strip.html), so they read forward
+			slices.Reverse(it.Images)
+		}
 		if i+1 < len(revisions) {
 			prev := revisions[i+1].Text
 			it.WhitespaceOnly = prev != rev.Text && sameWords(prev, rev.Text)
@@ -829,6 +832,24 @@ func (s *Server) promptView(v *view) error {
 // there is none. "" is a choice only for an edit.
 // Lengths are the ones to choose from for a video, in seconds.
 func (v view) Lengths() []int { return []int{2, 3, 4, 5, 6, 7, 8} }
+
+// TakesPictures tells whether the model of the prompt follows the start images, by their numbers.
+func (v view) TakesPictures() bool { return gen.TakesPictures(v.Preset.Model) }
+
+// PictureNumber is the number of a start image in the text for such a model, 0 = it is switched off.
+func (v view) PictureNumber(id int64) (n int) {
+	if !v.HasStarts() {
+		return 0
+	}
+	for _, img := range v.Revisions[len(v.Revisions)-1].Images {
+		if !img.Use().Off {
+			if n++; img.ID == id {
+				return n
+			}
+		}
+	}
+	return 0
+}
 
 // HasStarts tells whether revision 0 is there, which has the start images.
 func (v view) HasStarts() bool {

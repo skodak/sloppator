@@ -51,7 +51,9 @@ type Spec struct {
 	Seconds       int       `json:"seconds,omitempty"` // of a video
 	SourceImageID int64     `json:"source_drip_id,omitempty"`
 	LastImageID   int64     `json:"last_drip_id,omitempty"` // of a video: the image it ends with
-	Strength      *float64  `json:"strength,omitempty"`
+	// Pictures are what a video follows instead, in the order of their numbers (TakesPictures).
+	Pictures []int64  `json:"picture_drip_ids,omitempty"`
+	Strength *float64 `json:"strength,omitempty"`
 	// LoRAs are all LoRAs of a Regenerate in their order, with their strengths; with
 	// NoLoRAs none at all. Else those of the image.
 	LoRAs   []config.LoRA `json:"loras,omitempty"`
@@ -79,10 +81,11 @@ func RandomSeed() int64 {
 // Job is a prepared generation: the request to send and the image record
 // to save it under.
 type Job struct {
-	Req   mlx.ImageRequest
-	Video *mlx.VideoRequest // instead of Req, for a video
-	last  int64             // the image it ends with
-	Image store.Image       // without ID/UUID/File; filled by Run
+	Req      mlx.ImageRequest
+	Video    *mlx.VideoRequest // instead of Req, for a video
+	last     int64             // the image it ends with
+	pictures []int64           // or those it follows
+	Image    store.Image       // without ID/UUID/File; filled by Run
 }
 
 // Model is the one it runs on.

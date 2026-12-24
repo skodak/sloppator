@@ -174,9 +174,10 @@ func (s *Store) Prompts(folderID int64) ([]PromptSummary, error) {
 	return s.promptsWhere(`p.folder_id = ?`, folderID)
 }
 
-// LastVideoPrompts are the video prompts of all folders changed last, the latest first.
+// LastVideoPrompts are the video prompts of all folders seen or changed last, the latest first.
 func (s *Store) LastVideoPrompts(limit int) ([]PromptSummary, error) {
-	ids, err := idList(s.DB, `SELECT id FROM prompts WHERE media = 'video' ORDER BY updated_at DESC, id DESC LIMIT ?`, limit)
+	ids, err := idList(s.DB, `SELECT id FROM prompts p WHERE media = 'video'
+		ORDER BY max(updated_at, ifnull((SELECT max(viewed_at) FROM drips WHERE prompt_id = p.id), '')) DESC, id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}

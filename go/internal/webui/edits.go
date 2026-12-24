@@ -126,7 +126,7 @@ func (s *Server) handleStartPanel(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "startpanel", v)
 }
 
-// handleStartUse makes the next videos begin or end with a start image, or no more.
+// handleStartUse makes the next videos begin or end with a start image, or follow it, or no more.
 func (s *Server) handleStartUse(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	img, err := s.st.Image(id)
@@ -140,6 +140,8 @@ func (s *Server) handleStartUse(w http.ResponseWriter, r *http.Request) {
 		use.First = on
 	case "last":
 		use.Last = on
+	case "picture":
+		use.Off = !on
 	default:
 		http.Error(w, "Begin or end?", http.StatusBadRequest)
 		return

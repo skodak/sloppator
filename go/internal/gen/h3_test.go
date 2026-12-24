@@ -64,13 +64,14 @@ func TestVideoPictures(t *testing.T) {
 	}{
 		{"ltx", a, b, []int64{a, b}, nil, ""},
 		{"fl", a, 0, []int64{a, 0}, nil, ""},
-		{"ref", a, b, []int64{0, 0}, []int64{a, b}, ""},
+		{"ltx", 0, 0, []int64{0, 0}, nil, ""},
+		{"ref", a, 0, []int64{0, 0}, []int64{a, b}, ""},
 		{"ref", 0, 0, []int64{0, 0}, nil, ""},
-		{"fast", 0, b, []int64{0, 0}, []int64{b}, ""},
-		{"fast", a, a, []int64{0, 0}, []int64{a}, ""},
+		{"fast", b, 0, []int64{0, 0}, []int64{b, a}, ""},
 		{"fast", 0, 0, nil, nil, "<Picture 1>"},
+		{"fast", a, 0, nil, []int64{a, a, a, a, a, a, a, a, a, a}, "9 start images"},
 	} {
-		j, err := Prepare(cfg, st, Spec{RevisionID: rev.ID, PresetName: c.preset, Size: "768x512", Seconds: 5, SourceImageID: c.first, LastImageID: c.last})
+		j, err := Prepare(cfg, st, Spec{RevisionID: rev.ID, PresetName: c.preset, Size: "768x512", Seconds: 5, SourceImageID: c.first, LastImageID: c.last, Pictures: c.refs})
 		if c.err != "" {
 			if err == nil || !strings.Contains(err.Error(), c.err) {
 				t.Errorf("%+v: %v", c, err)
@@ -84,7 +85,7 @@ func TestVideoPictures(t *testing.T) {
 		if (r.First != "") != (c.begins[0] != 0) || (r.Last != "") != (c.begins[1] != 0) || len(r.Refs) != len(c.refs) || r.Prompt != "<Picture 1> eats chips" {
 			t.Errorf("%+v: sent %v %v %d", c, r.First != "", r.Last != "", len(r.Refs))
 		}
-		stored, err := r.StoredJSON(c.first, c.last)
+		stored, err := r.StoredJSON(c.first, c.last, c.refs)
 		if err != nil || !json.Valid(stored) || len(stored) > 400 {
 			t.Errorf("%+v: %s %v", c, stored, err)
 		}

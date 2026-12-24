@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -345,7 +346,7 @@ func TestStartImages(t *testing.T) {
 	}
 	use(b, "last", "1")
 	page := must(t, c.get("/"+q), 200, "/vid/")
-	if n := strings.Count(page, `aria-checked="true" title="The next videos`); n != 2 {
+	if n := strings.Count(page, `aria-checked="true" title="The next videos`); n != 2 || strings.Contains(page, `class="cnum"`) {
 		t.Errorf("%d marks", n)
 	}
 	if r := gen(); r.First == "" || r.Last == "" {
@@ -638,3 +639,82 @@ func TestContinueVideo(t *testing.T) {
 }
 
 func first(_ []store.Image, first, _ *store.Image, _ error) *store.Image { return first }
+
+// A model that follows pictures gets all start images in the order of their numbers.
+func TestVideoFollowsPictures(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Presets = map[string]config.Preset{"fast": {Model: "x/FastH3-Omni-8bit", Media: config.Video}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	pid, q := itoa(p.ID), "?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)
+	make := func() {
+		t.Helper()
+		must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"<Picture 2> eats <Picture 1>."}, "seconds": {"5"}, "asap": {"1"}}), 200)
+	}
+	for range 3 {
+		if _, err := st.SetStart(p.ID, pngBytes(t), 0, "a.png"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, _, _, _ := st.StartImages(p.ID)
+	make()
+	drain(s)
+	if r := fake.films[0]; len(r.Refs) != 3 || r.First != "" || r.Prompt != "<Picture 2> eats <Picture 1>." || r.Frames != 124 {
+		t.Errorf("%d pictures, %d frames", len(r.Refs), r.Frames)
+	}
+	imgs, _ := st.Images(p.ID)
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Picture 1", "image #"+itoa(all[0].ID), "Picture 3", "image #"+itoa(all[2].ID))
+	page := must(t, c.get("/"+q), 200)
+	for i, img := range all { // read forward, each with its number
+		at := strings.Index(page, `data-image="`+itoa(img.ID)+`"`)
+		if at < 0 || !strings.Contains(page[at:min(at+900, len(page))], "&lt;Picture "+strconv.Itoa(i+1)+"&gt; in the text") {
+			t.Errorf("no number %d", i+1)
+		}
+	}
+	must(t, c.act("/images/"+itoa(all[0].ID)+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204) // the others move up
+	page = must(t, c.get("/"+q+"&image="+itoa(all[1].ID)), 200, "follow it</button> as &lt;Picture 1&gt;")
+	if n := strings.Count(page, `class="cnum"`); n != 2 || strings.Contains(page, `data-use="first"`) {
+		t.Errorf("%d numbers", n)
+	}
+	make()
+	drain(s)
+	if r := fake.films[1]; len(r.Refs) != 2 {
+		t.Errorf("%d pictures with one switched off", len(r.Refs))
+	}
+	make()
+	if d, err := st.DeleteImage(all[1].ID); err != nil || len(d.Waiting) != 1 {
+		t.Errorf("deleting the second leaves its video waiting: %v", err)
+	}
+}
+
+// The video prompts to choose from begin with the one seen last.
+func TestLastVideoPrompts(t *testing.T) {
+	_, st, _ := settingsServer(t)
+	f, _ := st.CreateFolder(0, "F")
+	a, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	img, err := st.SetStart(a.ID, pngBytes(t), 0, "a.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Millisecond)
+	b, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	first := func() int64 {
+		ps, err := st.LastVideoPrompts(5)
+		if err != nil || len(ps) != 2 {
+			t.Fatal(ps, err)
+		}
+		return ps[0].ID
+	}
+	if first() != b.ID {
+		t.Error("not the one changed last")
+	}
+	time.Sleep(3 * time.Millisecond)
+	if err := st.MarkViewed(img.ID); err != nil {
+		t.Fatal(err)
+	}
+	if first() != a.ID {
+		t.Error("not the one seen last")
+	}
+}

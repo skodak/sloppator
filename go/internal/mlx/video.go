@@ -36,8 +36,8 @@ type VideoRequest struct {
 }
 
 // StoredJSON is what is kept with a video: the request without what is only transport.
-// The images it begins and ends with are named by their ids instead, as in ImageRequest.StoredJSON.
-func (r VideoRequest) StoredJSON(firstID, lastID int64) ([]byte, error) {
+// The images it begins and ends with, or follows, are named by their ids instead, as in ImageRequest.StoredJSON.
+func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64) ([]byte, error) {
 	r.Stream, r.Preview, r.PreviewMaxSide = false, false, 0
 	refs := map[string]int64{}
 	if r.First != "" {
@@ -47,13 +47,8 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64) ([]byte, error) {
 		refs["last_frame_image"] = lastID
 	}
 	var pictures []map[string]int64
-	for i, id := range []int64{firstID, lastID} {
-		if i < len(r.Refs) {
-			if id == 0 { // only the last one is there
-				id = lastID
-			}
-			pictures = append(pictures, map[string]int64{"drip_id": id})
-		}
+	for _, id := range ids {
+		pictures = append(pictures, map[string]int64{"drip_id": id})
 	}
 	r.First, r.Last, r.Refs = "", "", nil
 	b, err := json.Marshal(r)

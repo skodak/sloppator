@@ -165,7 +165,8 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	}
 	// The jobs that start from it go too, also the failed ones, which could be
 	// sent again. A running one has the picture already and may finish (AddImage).
-	const its = `? IN (json_extract(params, '$.source_drip_id'), json_extract(params, '$.last_drip_id'))`
+	const its = `(?1 IN (json_extract(params, '$.source_drip_id'), json_extract(params, '$.last_drip_id'))
+		OR ?1 IN (SELECT value FROM json_each(params, '$.picture_drip_ids')))`
 	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
 		return nil, err
 	}

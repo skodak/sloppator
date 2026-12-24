@@ -10,7 +10,6 @@ import (
 	"image/png"
 	"math"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,12 +72,18 @@ func VideoSizeLike(size string, list []string) string {
 // of mlx-serve and never run, as their license forbids the use where Sloppator is made.
 var h3 = regexp.MustCompile(`(?i)(?:^|/)(?:minimax-?h3|fast-?h3)[^/]*$`)
 
-// Two kinds of them have no first and last picture, but follow some that the prompt names: "Begin" is
-// <Picture 1> there and "End" <Picture 2>. FastH3 does nothing without.
+// Two kinds of them have no first and last picture, but follow some that the prompt names. FastH3 does nothing without.
 var (
 	h3Refs = regexp.MustCompile(`(?i)(?:^|/)(?:minimax-?h3-?ref|fast-?h3)[^/]*$`)
 	fastH3 = regexp.MustCompile(`(?i)(?:^|/)fast-?h3[^/]*$`)
 )
+
+// maxPictures is the most of them that mlx-serve takes.
+const maxPictures = 9
+
+// TakesPictures tells whether a video model gets all start images that are not switched off, the first of them being <Picture 1> in the text, and
+// not one to begin and one to end with.
+func TakesPictures(model string) bool { return h3Refs.MatchString(model) }
 
 // videoFrames is the number of frames of a video that long: 8n+1 for LTX. MiniMax makes 17n+5, and mlx-serve
 // takes the next higher one, which can be too much to send: so it is asked for the nearest that is not.
@@ -154,21 +159,27 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		}
 		return pngBase64(st, id)
 	}
-	if j.Video.First, err = picture(sp.SourceImageID); err != nil {
-		return nil, err
-	}
-	if j.Video.Last, err = picture(sp.LastImageID); err != nil {
-		return nil, err
-	}
-	if h3Refs.MatchString(preset.Model) {
-		for _, p := range []string{j.Video.First, j.Video.Last} {
-			if p != "" && !slices.Contains(j.Video.Refs, p) {
-				j.Video.Refs = append(j.Video.Refs, p)
-			}
+	if TakesPictures(preset.Model) {
+		if len(sp.Pictures) == 0 && fastH3.MatchString(preset.Model) {
+			return nil, errors.New("this model makes videos only from pictures: add a start image, or switch one on; it is <Picture 1> in the text")
 		}
-		j.Video.First, j.Video.Last = "", ""
-		if len(j.Video.Refs) == 0 && fastH3.MatchString(preset.Model) {
-			return nil, errors.New(`this model makes videos only from pictures: add a start image, mark it "Begin" and call it <Picture 1> in the text`)
+		if len(sp.Pictures) > maxPictures {
+			return nil, fmt.Errorf("this model takes %d start images at most: switch the others off", maxPictures)
+		}
+		for _, id := range sp.Pictures {
+			p, err := picture(id)
+			if err != nil {
+				return nil, err
+			}
+			j.Video.Refs = append(j.Video.Refs, p)
+		}
+		j.pictures = sp.Pictures
+	} else {
+		if j.Video.First, err = picture(sp.SourceImageID); err != nil {
+			return nil, err
+		}
+		if j.Video.Last, err = picture(sp.LastImageID); err != nil {
+			return nil, err
 		}
 	}
 	j.Image.SourceImageID.Int64, j.Image.SourceImageID.Valid = sp.SourceImageID, sp.SourceImageID != 0
@@ -179,7 +190,7 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 // runVideo makes the file while the pictures arrive: all of them raw are most of a gigabyte.
 func (j *Job) runVideo(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
 	req := *j.Video
-	stored, err := req.StoredJSON(j.Image.SourceImageID.Int64, j.last)
+	stored, err := req.StoredJSON(j.Image.SourceImageID.Int64, j.last, j.pictures)
 	if err != nil {
 		return nil, err
 	}
