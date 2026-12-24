@@ -894,8 +894,10 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .chatpage{flex:1;min-height:0;display:flex}
 .chatlist{flex:none;width:240px;overflow:auto;border-right:1px solid var(--sep);padding:8px 0;display:flex;flex-direction:column;gap:1px}
 .chatlist .siderow{display:flex;align-items:center;gap:8px;margin-bottom:6px}.chatlist .siderow .ico{flex:none;width:16px;height:16px;stroke-width:2}
-.chatitem{display:block;margin:0 6px;padding:5px 8px;border-radius:6px;color:var(--ink)}
-.chatitem:hover{background:var(--ctl)}.chatitem.on{background:var(--sel)}
+.chatrow{position:relative;margin:0 6px;border-radius:6px}.chatrow:hover{background:var(--ctl)}.chatrow.on{background:var(--sel)}
+.chatrow.pinned:has(+.chatrow:not(.pinned)){margin-bottom:13px}.chatrow.pinned:has(+.chatrow:not(.pinned))::after{content:"";position:absolute;left:8px;right:8px;bottom:-7px;border-top:1px solid var(--sep)}
+.chatitem{display:block;padding:5px 32px 5px 8px;border-radius:6px;color:var(--ink)}
+.pin{position:absolute;top:50%;right:4px;translate:0 -50%;padding:5px;background:none;color:var(--ink2);opacity:0}.pin .ico{display:block;width:16px;height:16px}.chatrow:hover .pin,.pin:focus-visible,.pin[aria-pressed=true]{opacity:1}.pin:hover{color:var(--ink)}.pin[aria-pressed=true]{color:var(--acc)}.pin[aria-pressed=true] path{fill:currentColor}
 .chatitem .ctitle{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chatitem small{color:var(--ink3);font-size:11px}
 .chatmain{flex:1;min-width:0;display:flex;flex-direction:column}

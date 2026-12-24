@@ -138,6 +138,10 @@ func TestChatCards(t *testing.T) {
 	must(t, c.act("/mates-undo/"+ev.Gone.Token, nil), 410)
 	must(t, c.get(page), 200, "Talking to: David<")
 
+	must(t, c.act("/chats/"+itoa(list[0].ID)+"/pin", url.Values{"on": {"1"}}), 204)
+	must(t, c.get("/col/chatlist?chats"), 200, `class="chatrow pinned"`, `value="0" hx-post="/chats/`+itoa(list[0].ID)+`/pin"`)
+	must(t, c.act("/chats/999/pin", url.Values{"on": {"1"}}), 404)
+
 	// A chat from before the IDs.
 	old, _ := st.CreateChat("x", "Video guy")
 	must(t, c.get("/?chat="+itoa(old.ID)), 200, "Talking to: Video guy<")

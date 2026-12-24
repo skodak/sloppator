@@ -235,7 +235,8 @@ CREATE TABLE chats (
     title       TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL,          -- the last message: the list is newest first
-    personality TEXT    NOT NULL DEFAULT '' -- how the model talks: a name (ai.Personalities), '' = the default
+    personality TEXT    NOT NULL DEFAULT '', -- who answers: an id (ai.Mate), in old ones a name; '' = the default
+    pinned      INTEGER NOT NULL DEFAULT 0  -- 1: at the top of the list
 );
 CREATE TABLE chat_messages (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

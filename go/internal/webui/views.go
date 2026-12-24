@@ -186,6 +186,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /chats/{id}/send", s.handleChatSend)
 	p("POST /chats/{id}/retry", s.handleChatRetry)
 	p("POST /chats/{id}/rename", s.handleChatRename)
+	p("POST /chats/{id}/pin", s.handleChatPin)
 	p("GET /dlg/chat/{id}/delete", s.handleChatDeleteDialog)
 	p("POST /chats/{id}/delete", s.handleChatDelete)
 	p("GET /dlg/history/purge", s.handlePurgeHistoryDialog)

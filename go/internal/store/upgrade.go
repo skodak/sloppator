@@ -52,6 +52,8 @@ var upgrades = []string{
 	`ALTER TABLE archive_files ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0`,
 	// 4 to 5: which model wrote an answer of a chat.
 	`ALTER TABLE chat_messages ADD COLUMN model TEXT NOT NULL DEFAULT ''`,
+	// 5 to 6: chats kept at the top of the list.
+	`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestChats(t *testing.T) {
@@ -81,5 +82,49 @@ func TestChats(t *testing.T) {
 	}
 	if err := s.DeleteChat(c.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("twice: %v", err)
+	}
+}
+
+func TestPinChat(t *testing.T) {
+	s := openTest(t)
+	var ids []int64
+	for _, title := range []string{"a", "b", "c", "d"} {
+		c, err := s.CreateChat(title, "bloke")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, c.ID)
+	}
+	order := func() (out string) {
+		cs, err := s.Chats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cs {
+			if out += c.Title; c.Pinned {
+				out += "*"
+			}
+		}
+		return out
+	}
+	for _, i := range []int{1, 0} {
+		if err := s.PinChat(ids[i], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := order(); got != "b*a*dc" { // pinning is no use of it
+		t.Error(got)
+	}
+	time.Sleep(2 * time.Millisecond)
+	s.AddChatMessage(ids[0], RoleUser, "x")
+	s.AddChatMessage(ids[2], RoleUser, "x")
+	if got := order(); got != "a*b*cd" {
+		t.Error(got)
+	}
+	if err := s.PinChat(ids[0], false); err != nil || order() != "b*cad" {
+		t.Error(err, order())
+	}
+	if err := s.PinChat(999, true); !errors.Is(err, ErrNotFound) {
+		t.Error(err)
 	}
 }

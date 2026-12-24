@@ -569,6 +569,16 @@ func (s *Server) handleChatRetry(w http.ResponseWriter, r *http.Request) {
 	s.chatPart("chatlog")(w, r)
 }
 
+func (s *Server) handleChatPin(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	if err := s.st.PinChat(id, r.PostFormValue("on") == "1"); err != nil {
+		fail(w, err)
+		return
+	}
+	s.hub.notify(event{Topic: evAI, Data: "{}"}) // the list
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleChatRename(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {

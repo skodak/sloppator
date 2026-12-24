@@ -260,6 +260,7 @@ escaped, links as text.
 - A new chat begins with the cards. Their order never changes, a new regular goes to the end (`regularIDs`).
   The mate is fixed then, as the model would copy how the one before talked. The cards do not tell where
   they are from: people are to find out.
+- The list is by the newest message, pinned ones first, by the same order.
 - One job each. The **Support guy** has the only user documentation there is: keep it true when a button,
   page or key changes, and short, as small models get lost in long texts. Any mate with "support" in his
   name is also told what is installed (`installed.go`). The **Video guy** knows the art of LTX, but hardly any

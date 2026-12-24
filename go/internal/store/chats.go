@@ -15,6 +15,7 @@ type Chat struct {
 	Messages  int    // in listings
 	// Personality is who answers in it, an ID (ai.Mate); before there were IDs a name. "" = the default.
 	Personality string
+	Pinned      bool
 }
 
 // ChatMessage is one message of a chat: the user's or the model's answer.
@@ -61,11 +62,11 @@ func (s *Store) CreateChat(title, personality string) (Chat, error) {
 	return Chat{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, Personality: personality}, nil
 }
 
-// Chats lists all chats, the one with the newest message first.
+// Chats lists all chats, the pinned ones first, and in both parts the one with the newest message first.
 func (s *Store) Chats() ([]Chat, error) {
-	rows, err := s.DB.Query(`SELECT c.id, c.title, c.created_at, c.updated_at, c.personality,
+	rows, err := s.DB.Query(`SELECT c.id, c.title, c.created_at, c.updated_at, c.personality, c.pinned,
 		(SELECT count(*) FROM chat_messages m WHERE m.chat_id = c.id)
-		FROM chats c ORDER BY c.updated_at DESC, c.id DESC`)
+		FROM chats c ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +74,7 @@ func (s *Store) Chats() ([]Chat, error) {
 	var out []Chat
 	for rows.Next() {
 		var c Chat
-		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Personality, &c.Messages); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Personality, &c.Pinned, &c.Messages); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -84,9 +85,9 @@ func (s *Store) Chats() ([]Chat, error) {
 // Chat is one chat, without its messages.
 func (s *Store) Chat(id int64) (Chat, error) {
 	var c Chat
-	err := s.DB.QueryRow(`SELECT id, title, created_at, updated_at, personality,
+	err := s.DB.QueryRow(`SELECT id, title, created_at, updated_at, personality, pinned,
 		(SELECT count(*) FROM chat_messages m WHERE m.chat_id = chats.id)
-		FROM chats WHERE id = ?`, id).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Personality, &c.Messages)
+		FROM chats WHERE id = ?`, id).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Personality, &c.Pinned, &c.Messages)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -153,6 +154,18 @@ func (s *Store) addChatMessage(chatID int64, role, text, model string) (ChatMess
 		return ChatMessage{}, err
 	}
 	return ChatMessage{ID: id, ChatID: chatID, Role: role, Text: text, CreatedAt: t, Model: model}, nil
+}
+
+// PinChat keeps a chat at the top of the list, or no more. That is no use of it: its time stays.
+func (s *Store) PinChat(id int64, on bool) error {
+	res, err := s.DB.Exec(`UPDATE chats SET pinned = ? WHERE id = ?`, on, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // RenameChat sets the title, which is only for show.

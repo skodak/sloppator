@@ -91,9 +91,10 @@
 
 {{define "chatlist"}}<nav id="chatlist" class="chatlist" aria-label="Chats" hx-get="/col/chatlist?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML">
   <a class="siderow{{if not .Sel.Chat}} on{{end}}" href="/?chats" hx-boost="true">{{template "ico-plus"}} New chat</a>
-  {{range .Chat.List}}<a class="chatitem{{if eq .ID $.Sel.Chat}} on{{end}}" href="/?chat={{.ID}}" hx-boost="true">
+  {{range .Chat.List}}<div class="chatrow{{if .Pinned}} pinned{{end}}{{if eq .ID $.Sel.Chat}} on{{end}}"><a class="chatitem" href="/?chat={{.ID}}" hx-boost="true">
     <span class="ctitle">{{with .Title}}{{.}}{{else}}(untitled chat){{end}}</span>
-    <small>{{whenText .UpdatedAt}} · {{.Messages}} message{{if ne .Messages 1}}s{{end}}</small></a>{{end}}
+    <small>{{whenText .UpdatedAt}} · {{.Messages}} message{{if ne .Messages 1}}s{{end}}</small></a>
+    <button type="button" class="pin" name="on" value="{{if .Pinned}}0{{else}}1{{end}}" hx-post="/chats/{{.ID}}/pin" hx-swap="none" aria-pressed="{{.Pinned}}" title="{{if .Pinned}}Pinned to the top; click to take it off{{else}}Pin to the top{{end}}" aria-label="Pin to the top">{{template "ico-pin"}}</button></div>{{end}}
 </nav>{{end}}
 
 {{define "chatlog"}}{{$busy := and .Chat.Wait .Chat.Wait.Busy}}<div id="chatlog" class="chatlog" hx-get="/col/chatlog?{{.Sel.Query}}" hx-trigger="mig:ai from:body, mig:chatllm from:body" hx-swap="outerHTML"{{if $busy}} data-busy{{end}}>

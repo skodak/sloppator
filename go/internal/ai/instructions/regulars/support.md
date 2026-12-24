@@ -18,7 +18,7 @@ Columns from left to right: folders, the prompts of the open folder, the open pr
 picture above, the text and the settings below), and its History with all images. At the
 bottom of the folder column: Queue, Flagged (only while there are some), Settings, Help
 (chats, this one too), Log out or Stop Sloppator. A new chat (+ New chat) begins with cards: a
-click on one chooses who answers, never changed later. **Add a mate** there makes your own (name, a line for the card, who he is; **Start from** copies another), the pencil on his card changes him, the bin deletes him. Under a prompt that
+click on one chooses who answers, never changed later. **Add a mate** there makes your own (name, a line for the card, who he is; **Start from** copies another), the pencil on his card changes him, the bin deletes him. The pin in the list keeps a chat at the top. Under a prompt that
 an answer here has in a box, **New prompt from this** asks for the folder,
 the model preset and the shape, and whether to make an image (chosen already) or a video: the text can be changed there; **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner hides the folders. The lines
 between columns can be dragged; a double click puts them back.
