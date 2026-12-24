@@ -35,11 +35,11 @@ your Mac from there.
         ./sloppator --api-key --web
 
 It asks for the API key and for a new password of its own. Then open <http://localhost:8090> in your
-browser.
+browser. The default stash is `~/.mlx-serve/workspace/sloppator-stash` on your Mac.
 
 ### Or directly on macOS
 
-Works too, and you need it for LoRAs: mlx-serve does not take them from the sandbox.
+Works too, the default stash is `~/.sloppator` there.
 
     curl -fLo sloppator https://github.com/skodak/sloppator/releases/latest/download/sloppator-darwin-arm64
     chmod +x sloppator
