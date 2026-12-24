@@ -60,7 +60,7 @@ function showImage(t) {
   };
   load.src = src;
 }
-var TRIM = 3, FADE = 8, FPS = 24; // frames left out at each side of a joint: models can begin and end a clip badly. FADE: how long before that the next clip starts, to fade over. All are made with 24 a second
+var TRIM = 3, LEAD = 2, FPS = 24; // frames left out at each side of a joint: models can begin and end a clip badly. LEAD: the next clip takes that long to show. All are made with 24 a second
 function asFilm() { return filmHistory() && show.dir < 0 && showEl('#showauto').checked; }
 function newFilm(src, skip) { // skip: frames at its start
   var v = showEl('video').cloneNode(false);
@@ -85,7 +85,7 @@ function showFilm(t) {
     if (!showOn() || show.film !== v || v.isConnected) return;
     v.volume = old.volume;
     v.muted = old.muted;
-    var fade = asFilm() && !old.hidden && !old.paused; // plays on while it fades
+    var fade = asFilm() && !old.hidden && !old.paused; // its sound plays on for a moment
     if (!fade) old.pause();
     document.querySelectorAll('#show video.leaving').forEach(function (x) { x.remove(); });
     // The old one covers it until its first picture is on the screen, else there is a flicker.
@@ -108,15 +108,15 @@ function showFilm(t) {
   if (v.ready) go();
   else ['loadeddata', 'seeked', 'error'].forEach(function (type) { v.addEventListener(type, function (e) { if (v.ready || e.type === 'error') go(); }); });
 }
-// The end of a film's part, picture (CSS) and sound, over the beginning of the next one.
+// The sound of a film's part goes on for a moment over the next one, so that it is not cut off. The picture
+// is cut: fading it over shows everything twice, which is seen more.
 function fadeOut(v) {
-  var ms = 250, t0 = performance.now(), loud = v.volume;
-  v.classList.add('fading');
+  var ms = 120, t0 = performance.now(), loud = v.volume;
+  v.style.visibility = 'hidden';
   (function step() {
     var p = (performance.now() - t0) / ms;
     if (p >= 1 || !v.isConnected) { v.remove(); return; }
     v.volume = loud * (1 - p);
-    if (v.currentTime >= v.until) v.pause();
     requestAnimationFrame(step);
   })();
 }
@@ -126,10 +126,9 @@ function watchCut(v, t) {
   var next = showList()[showAt() - 1], from = next && next.dataset.from && document.querySelector('#strip .thumb[data-image="' + next.dataset.from + '"]');
   if (!filmHistory() || !next) return;
   var at = from && from.dataset.of === t.dataset.image && +from.dataset.at, end = (at || Math.round(v.duration * FPS)) - TRIM;
-  v.until = end / FPS;
   (function look() {
     if (!v.isConnected || show.film !== v) return;
-    if (v.currentTime >= (end - FADE) / FPS && !v.paused && !v.seeking && asFilm()) { showStep(-1); return; }
+    if (v.currentTime >= (end - LEAD) / FPS && !v.paused && !v.seeking && asFilm()) { showStep(-1); return; }
     requestAnimationFrame(look);
   })();
 }

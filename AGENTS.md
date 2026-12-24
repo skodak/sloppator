@@ -367,7 +367,7 @@ is a side panel that shows its last frame, to see if it is good, with a slider f
 (one prompt is one shot, with its tries in the history; a frame has one such prompt), or into this one, as a start image marked "Begin". Done at once without a word it was chaos. For longer stories than one clip, until there is a storyboard. The browser
 takes the frame, as there is no decoder here; each frame of our files is whole. Not yet, hidden and refused:
 Ask AI, making it again, an edit from it, and the settings of the next ones. ▶ in the heading of the history plays all videos in the slideshow from old to new, without a gap (`showFilm`) and
-each only to the frame from which the next one goes on (`watchCut`), with 3 frames left out at each side of a joint (`TRIM`), as clips can begin and end badly, and a quarter of a second of fading over (`fadeOut`); at the end it stops, unless Repeat is on. So a history with the bad tries deleted is a film.
+each only to the frame from which the next one goes on (`watchCut`), with 3 frames left out at each side of a joint (`TRIM`), as clips can begin and end badly, and the sound of the one before fading out over the next (`fadeOut`); the picture is cut, as fading it over was seen more; at the end it stops, unless Repeat is on. So a history with the bad tries deleted is a film.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
 content; `live.js` fires them as `mig:<topic>` on `<body>` and regions refetch
