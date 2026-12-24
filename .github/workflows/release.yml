@@ -64,7 +64,7 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          make build-static
+          make build-static VERSION="$VERSION" # not what git says: a commit can have two tags
           ./dist/sloppator-linux-amd64 --version | grep -Fx "sloppator $VERSION"
           cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Sign
