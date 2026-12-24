@@ -431,3 +431,77 @@ func TestVideoFromChat(t *testing.T) {
 		t.Errorf("open: %d %v", rec.Code, rec.Header())
 	}
 }
+
+// "Continue this video": its last frame, sent by the browser, is what the next ones begin with.
+func TestContinueVideo(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Presets = map[string]config.Preset{"ltx": {Model: "ltx", Media: config.Video}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	other, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	pid := itoa(p.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	gen := func(v url.Values) {
+		t.Helper()
+		v.Set("text", "It waves.")
+		v.Set("seconds", "2")
+		must(t, c.act("/prompts/"+pid+"/generate"+q, v), 200)
+		drain(s)
+	}
+	if rec := c.sendFile("/prompts/"+pid+"/start", "a.png", pngBytes(t)); rec.Code >= 400 {
+		t.Fatal(rec.Body)
+	}
+	gen(url.Values{})
+	imgs, _ := st.Images(p.ID)
+	var film store.Image
+	for _, i := range imgs {
+		if i.Video() {
+			film = i
+		}
+	}
+	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/continue"`)
+	path := "/images/" + itoa(film.ID) + "/continue"
+	must(t, c.get(path), 200, "/vid/"+film.UUID, "<b>New prompt</b>", "<b>This prompt</b>")
+	must(t, c.act(path, nil), 400, "last frame is missing")
+	var next store.PromptSummary
+	for range 2 { // the second time it is the same prompt
+		rec := c.sendFile(path, "frame.png", sized(t, 128, 64))
+		ps, _ := st.Prompts(f.ID)
+		if len(ps) != 3 || ps[0].ID != p.ID || ps[2].ID != other.ID {
+			t.Fatalf("%d %s: %+v", rec.Code, rec.Body, ps)
+		}
+		next = ps[1]
+		if to := rec.Header().Get("HX-Redirect"); !strings.Contains(to, "prompt="+itoa(next.ID)) {
+			t.Errorf("goes to %q", to)
+		}
+	}
+	must(t, c.get(path), 200, "Open its new prompt", "prompt="+itoa(next.ID), "<b>This prompt</b>")
+	all, first, _, _ := st.StartImages(next.ID)
+	if len(all) != 1 || first == nil || first.SourceImageID.Int64 != film.ID || !next.Video() || next.PresetName.String != "ltx" || next.Revisions != 0 {
+		t.Errorf("%+v %+v", next, all)
+	}
+	if all, _, _, _ := st.StartImages(p.ID); len(all) != 1 {
+		t.Error("the prompt of the video was changed")
+	}
+	pid = itoa(next.ID)
+	q = "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	must(t, c.get("/"+q), 200, `<option value="custom" selected>`, `value="128x64"`, `<option value="2" selected>`, "It waves.</textarea>")
+	must(t, c.get("/dlg/image/"+itoa(first.ID)+"/info"), 200, "Last frame of")
+	gen(url.Values{"size": {"128x64"}})
+	if r := fake.films[len(fake.films)-1]; r.First == "" || r.First == fake.films[0].First || r.Last != "" {
+		t.Error("it does not begin with the frame")
+	}
+	must(t, c.sendFile("/images/"+itoa(first.ID)+"/continue", "x.png", pngBytes(t)), 400, "Only a video")
+
+	// Or in the same prompt.
+	for range 2 {
+		img, err := st.ContinueHere(film, sized(t, 128, 64))
+		all, first, _, _ := st.StartImages(p.ID)
+		if err != nil || len(all) != 2 || first == nil || first.ID != img.ID || first.SourceImageID.Int64 != film.ID {
+			t.Fatalf("%v: %+v", err, all)
+		}
+	}
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, `value="128x64"`)
+}

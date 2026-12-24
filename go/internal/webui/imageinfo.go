@@ -117,7 +117,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if img.Origin == "start" {
 		from := infoRow{Label: "From", Value: orNone(rev.Note)}
 		if img.SourceImageID.Valid {
-			if from, err = s.sourceRow("Copy of", img.SourceImageID.Int64, ""); err != nil {
+			if from, err = s.sourceRow(s.startLabel(img), img.SourceImageID.Int64, ""); err != nil {
 				return d, err
 			}
 		}
@@ -280,4 +280,12 @@ func (s *Server) handleImageInfo(w http.ResponseWriter, r *http.Request) {
 	v := s.baseView(r)
 	v.Dialog = d
 	s.render(w, http.StatusOK, "imageinfo", v)
+}
+
+// startLabel says what a start image with a source is.
+func (s *Server) startLabel(img store.Image) string {
+	if src, err := s.st.Image(img.SourceImageID.Int64); err == nil && src.Video() {
+		return "Last frame of"
+	}
+	return "Copy of"
 }

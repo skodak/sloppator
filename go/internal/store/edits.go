@@ -134,6 +134,79 @@ func (s *Store) SetStartUse(imageID int64, use StartUse) error {
 	return tx.Commit()
 }
 
+// ContinuedIn is the prompt that begins with the last frame of a video, other than its own (ErrNotFound: none).
+func (s *Store) ContinuedIn(video Image) (Prompt, error) { return continuedIn(s.DB, video) }
+
+func continuedIn(q querier, video Image) (Prompt, error) {
+	return scanPrompt(q.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = (SELECT prompt_id FROM drips
+		WHERE origin = 'start' AND source_drip_id = ? AND prompt_id <> ? ORDER BY id LIMIT 1)`, video.ID, video.PromptID))
+}
+
+// ContinueHere makes the next videos of the same prompt begin with frame, the last one of a video: a new start
+// image, or the one it has from that video already.
+func (s *Store) ContinueHere(video Image, frame []byte) (Image, error) {
+	starts, err := startImages(s.DB, video.PromptID)
+	if err != nil {
+		return Image{}, err
+	}
+	var img Image
+	for _, o := range starts {
+		if o.SourceImageID.Valid && o.SourceImageID.Int64 == video.ID {
+			img = o
+		}
+	}
+	if img.ID == 0 {
+		if img, err = s.SetStart(video.PromptID, frame, video.ID, "last frame of a video"); err != nil {
+			return Image{}, err
+		}
+	}
+	return img, s.SetStartUse(img.ID, StartUse{First: true, Last: img.Use().Last})
+}
+
+// ContinueVideo makes the prompt for what comes after a video, right after the prompt of that: it begins with
+// frame, the last one of the video, and has its text as a draft, to be changed. preset is its model preset, ""
+// the inherited one. A video has only one such prompt, asked again it is the one that is there.
+func (s *Store) ContinueVideo(video Image, frame []byte, preset string) (Prompt, error) {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return Prompt{}, err
+	}
+	defer tx.Rollback()
+	if p, err := continuedIn(tx, video); !errors.Is(err, ErrNotFound) {
+		return p, err
+	}
+	from, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, video.PromptID))
+	if err != nil {
+		return Prompt{}, err
+	}
+	t := now()
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, preset_name, media, draft_text, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, from.FolderID, from.Position, nullString(preset), from.Media, nullString(video.Prompt), t, t)
+	if err != nil {
+		return Prompt{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Prompt{}, err
+	}
+	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
+		return Prompt{}, err
+	}
+	_, undo, err := s.addStart(tx, id, frame, video.ID, "last frame of a video", StartUse{First: true})
+	if err != nil {
+		return Prompt{}, err
+	}
+	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		undo()
+		return Prompt{}, err
+	}
+	return p, nil
+}
+
 // addStart puts a start image on revision 0, which it makes when there is none.
 func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64, note string, use StartUse) (Image, func(), error) {
 	c, err := png.DecodeConfig(bytes.NewReader(pngData))

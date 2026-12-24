@@ -58,6 +58,8 @@ func (s *Server) Handler() http.Handler {
 	p("POST /images/{id}/edit", s.handleImageEdit)
 	p("GET /prompts/{id}/start", s.handleStartPanel)
 	p("POST /images/{id}/use", s.handleStartUse)
+	p("GET /images/{id}/continue", s.handleContinuePanel)
+	p("POST /images/{id}/continue", s.handleVideoContinue)
 	p("GET /images/{id}/video", s.handleImageEditPanel)
 	p("POST /images/{id}/video", s.handleImageEdit)
 	p("POST /images/{id}/like", s.handleImageLike)
@@ -633,6 +635,14 @@ func (s *Server) promptView(v *view) error {
 		if p.Video() {
 			if _, v.Begins, v.Ends, err = s.st.StartImages(p.ID); err != nil {
 				return err
+			}
+			if v.Begins != nil && v.Begins.SourceImageID.Valid && !gen.SameShape(last, v.Begins.Size) { // it goes on from a video: as big and as long
+				if src, err := s.st.Image(v.Begins.SourceImageID.Int64); err == nil && src.Video() {
+					if last == "" {
+						v.setSeconds(int(src.Length.Round(time.Second).Seconds()))
+					}
+					last = v.Begins.Size
+				}
 			}
 			last = cmp.Or(last, s.videoSize(v.Begins, v.Ends))
 		}

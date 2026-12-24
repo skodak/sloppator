@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/pic"
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -147,6 +148,83 @@ func (s *Server) handleStartUse(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// continuePanel is what the panel "Continue this video" shows.
+type continuePanel struct {
+	Video store.Image
+	URL   string // of the prompt that goes on from it already, "" = none
+}
+
+func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	img, err := s.st.Image(id)
+	if err == nil && !img.Video() {
+		err = errors.New("only a video can be continued")
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	d := continuePanel{Video: img}
+	if p, err := s.st.ContinuedIn(img); err == nil {
+		d.URL = sel{Folder: p.FolderID, Prompt: p.ID}.URL()
+	} else if !errors.Is(err, store.ErrNotFound) {
+		serverError(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "continuepanel", v)
+}
+
+// handleVideoContinue makes a new prompt for what comes after a video, or with "here" goes on in the same.
+// It begins with the last frame, which the browser sends (video.js).
+func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	img, err := s.st.Image(id)
+	if err == nil && !img.Video() {
+		err = errors.New("only a video can be continued")
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	data, _, err := uploaded(w, r)
+	if err == nil && data == nil {
+		err = errors.New("the last frame is missing")
+	}
+	if err == nil {
+		data, err = pic.PNG(data, maxStart)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if r.PostFormValue("here") != "" {
+		p, err := s.st.Prompt(img.PromptID)
+		if err == nil {
+			img, err = s.st.ContinueHere(img, data)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.settle()
+		navigate(w, sel{Folder: p.FolderID, Prompt: p.ID, Image: img.ID})
+		return
+	}
+	preset := img.PresetName
+	if _, err := s.cfg().Preset(config.Video, preset); err != nil {
+		preset = ""
+	}
+	p, err := s.st.ContinueVideo(img, data, preset)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 }
 
 // toVideo: the same handlers also make a video that begins with an image, by their address.

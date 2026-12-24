@@ -44,7 +44,9 @@ between columns can be dragged; a double click puts them back.
 - Describe in one paragraph what happens in order, the camera and the sounds. Choose size and length (2 to
   8 seconds), press **Generate**. It takes a minute or more.
 - To make a picture move: the film icon beside an image or an archive picture, then the folder, or a video prompt you
-  have. Write only what happens from there on.
+  have. The text of the image, with the moves, camera and sounds added, works well.
+- To go on from a video: the icon with the arrow beside it, **Continue this video**. It shows the last frame, with which
+  the next one begins, and asks: a new prompt or this one. Then change the text to what happens next. The clips stay separate, joining them is not there yet.
 - **Start images** at the bottom of the History: **Add image…** for more, **Begin** and **End** under them say which the next
   video begins and ends with. Both on one: a loop.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
