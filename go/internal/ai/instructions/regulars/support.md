@@ -129,5 +129,5 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 `sloppator --web` starts it at http://localhost:8090. With it or alone: `--stash=FOLDER`
 another stash, `--password` sets a password, `--listen=0.0.0.0` lets other computers in (needs a
 password), `--api=ADDRESS` says where mlx-serve is, `--api-key` asks for its key. In the Agent Sandbox of
-mlx-serve a new stash finds mlx-serve by itself. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
+mlx-serve a new stash finds mlx-serve by itself. `sloppator --demo` starts it with another stash, `~/.sloppator-demo/` (in the sandbox `/workspace/sloppator-demo`), so your own stays as it is, and fills that with possums on a beach: prompts, images, a collection, an edit, videos ("Final possum" waits for you to press Generate), an archive and three chats with ideas, written by hand. It takes about 5 minutes on a fast Mac and must keep running. `--demo-big` is the same with 79 images, half an hour or more, in `~/.sloppator-demo-big/`. The same command opens it again; to be rid of it, delete the folder. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
 Everything is in the stash, `~/.sloppator/` if not told otherwise (in that sandbox `/workspace/sloppator-stash`).

@@ -56,10 +56,10 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 
 ## Code
 
-    go/cmd/sloppator/    the command: --web, the settings --password, --listen, --hosts, --api and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
+    go/cmd/sloppator/    the command: --web, --demo and --demo-big (demo.go: a stash of its own beside the usual one, `~/.sloppator-demo`, with one of everything, see setup/demo.go: a new feature belongs in it), the settings --password, --listen, --hosts, --api and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/safefile/  writes a file whole or not at all, also when the machine stops: use it for all the user would miss
-    go/internal/setup/   the first models of a new stash
+    go/internal/setup/   the first models of a new stash, the demo
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
     go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound; reads its own back and joins them (join.go)

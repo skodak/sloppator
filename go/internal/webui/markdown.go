@@ -17,7 +17,7 @@ var (
 	mdNumber   = regexp.MustCompile(`^(\s*)(\d{1,9})[.)]\s+(.*)$`)
 	mdRule     = regexp.MustCompile(`^\s*([-*_])(\s*[-*_]){2,}\s*$`)
 	mdTableSep = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
-	mdBold     = regexp.MustCompile(`\*\*(\S(?:.*?\S)?)\*\*|__(\S(?:.*?\S)?)__`)
+	mdBold     = regexp.MustCompile(`\*\*(\S(?:.*?\S)??)\*\*|__(\S(?:.*?\S)??)__`)
 	mdStars    = regexp.MustCompile(`\*\*([^\s*](?:[^*]*[^\s*])?)\*\*`)
 	mdItalic   = regexp.MustCompile(`(^|[^\w*])\*(\S(?:[^*]*?\S)?)\*($|[^\w*])|(^|[^\w])_(\S(?:[^_]*?\S)?)_($|[^\w])`)
 	mdLink     = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`)

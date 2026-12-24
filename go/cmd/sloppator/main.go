@@ -1,5 +1,6 @@
 // Command sloppator runs the web UI, which makes images through mlx-serve and records them.
 //
+//	sloppator --demo | --demo-big
 //	sloppator --doctor
 //	sloppator --backup=FILE.tgz
 //	sloppator [--web] [--password[=NEW]] [--listen[=ADDR[:PORT]]] [--hosts[=NAME,NAME]]
@@ -8,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/setup"
 	"github.com/skodak/sloppator/go/internal/store"
 	"github.com/skodak/sloppator/go/internal/webui"
 )
@@ -33,6 +36,8 @@ func main() {
 
 const usageText = `Usage:
   sloppator --web                  start the web UI
+  sloppator --demo                 a stash of possums to try things on, not your own; about 5 minutes
+  sloppator --demo-big             the same with 79 possums on a beach; half an hour or more
   sloppator --doctor               check the stash for damage
   sloppator --backup=FILE.tgz      pack the stash into a file
   sloppator --version
@@ -123,16 +128,19 @@ func examples(st *store.Store) error {
 // asked for.
 type settings struct{ password, listen, hosts, endpoint, apiKey *string }
 
-// runStash saves what is given and then, with web, starts the web UI.
-func runStash(set settings, web bool) error {
+// runStash saves what is given and then, with web, starts the web UI, fill is
+// "demo" or "demo-big" (demo.go).
+func runStash(set settings, web bool, fill string) error {
 	return withStore(func(cfg *config.Config, st *store.Store) error {
 		if web && inSandbox() {
 			if err := checkStart(st); err != nil {
 				return err
 			}
 		}
-		if err := examples(st); err != nil {
-			return err
+		if fill == "" {
+			if err := examples(st); err != nil {
+				return err
+			}
 		}
 		pwFile := filepath.Join(filepath.Dir(cfg.Path()), "password")
 		cfg, err := saveSettings(cfg, st, set, pwFile)
@@ -153,7 +161,20 @@ func runStash(set settings, web bool) error {
 				return err
 			}
 		}
+		var run *setup.DemoRun
+		if fill != "" {
+			if cfg, run, err = demo(cfg, st, fill == "demo-big"); err != nil {
+				return err
+			}
+		}
 		s := webui.New(cfg, st, version, pwFile)
+		if run != nil {
+			s.Extra = func(ctx context.Context, changed func()) {
+				if err := run.Follow(ctx, changed); err != nil && ctx.Err() == nil {
+					fmt.Fprintln(os.Stderr, "demo:", err)
+				}
+			}
+		}
 		s.Sandbox = inSandbox()
 		return s.Serve(os.Stderr, cfg.Web.Listen)
 	})
@@ -223,6 +244,15 @@ func run(args []string) error {
 	if value != "" {
 		return errors.New("--web takes no value; the password is set with --password")
 	}
+	fill := "" // which demo
+	for _, name := range []string{"demo", "demo-big"} {
+		var given bool
+		if args, given, value = takeArg(args, name); value != "" {
+			return fmt.Errorf("--%s takes no value", name)
+		} else if given {
+			fill, web = name, true
+		}
+	}
 	var set settings
 	saving := false
 	for name, to := range map[string]**string{"password": &set.password, "listen": &set.listen, "hosts": &set.hosts,
@@ -244,7 +274,12 @@ func run(args []string) error {
 		if len(args) != 0 {
 			return fmt.Errorf("%q does not go with these options; values come after =, as in --listen=0.0.0.0:8090", args[0])
 		}
-		return runStash(set, web)
+		if fill != "" && stashDir == "" {
+			if stashDir, err = demoStash(fill); err != nil {
+				return err
+			}
+		}
+		return runStash(set, web, fill)
 	}
 	fs := flag.NewFlagSet("sloppator", flag.ContinueOnError)
 	checkUp := fs.Bool("doctor", false, "look for damage in the stash and exit")

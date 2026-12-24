@@ -18,6 +18,7 @@ func TestMarkdown(t *testing.T) {
 		"one\ntwo\n\nthree":                     "<p>one<br>two</p>\n<p>three</p>\n",
 		"# Title\n## Sub":                       "<h3>Title</h3>\n<h4>Sub</h4>\n",
 		"**bold** and *it* and _it_ and a*b*c":  "<p><strong>bold</strong> and <em>it</em> and <em>it</em> and a*b*c</p>\n",
+		"press **F** or __J__, see **Flagged**": "<p>press <strong>F</strong> or <strong>J</strong>, see <strong>Flagged</strong></p>\n",
 		"*a* *b*":                               "<p><em>a</em> <em>b</em></p>\n",
 		"use `<b>` and `x*y*z`":                 "<p>use <code>&lt;b&gt;</code> and <code>x*y*z</code></p>\n",
 		"a ` b":                                 "<p>a ` b</p>\n",

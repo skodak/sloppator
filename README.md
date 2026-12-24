@@ -9,6 +9,8 @@ first sight.
 
 There is no website or social media presence. If you found one, it is not the Sloppator.
 
+<img src="screenshot.jpg" alt="Sloppator with 79 pictures of possums on a beach; the one in the middle has stolen a bag of chips">
+
 ## Install
 
 You need a Mac with Apple silicon; an old M2 MacBook Air with 24 GB is enough to start.
@@ -16,7 +18,7 @@ You need a Mac with Apple silicon; an old M2 MacBook Air with 24 GB is enough to
 ### mlx-serve first
 
 1. Install [mlx-serve](https://github.com/ddalcu/mlx-serve#install) and start it
-2. Download a small chat model: **Bonsai 2 27B**, ~16GB <small>`prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`</small>
+2. Download a small chat model: **Bonsai 2 27B**, ~9GB <small>`prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`</small>
 3. Download a small image model: **Qwen-Image 2.1 Turbo 4-bit**, ~11GB <small>`ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`</small>
 4. Optional, for moving slop with sound: **LTX 2.5 4-bit**, ~32GB <small>`ddalcu/LTX-2.5-MLX-Serve-4bit`</small> (MiniMax was not tested)
 5. In its Settings, Server: set Host to `0.0.0.0`, so that the sandbox can reach it, and an API key,
@@ -53,6 +55,17 @@ To build it yourself, or hack it, install the latest Go from [go.dev](https://go
     cd sloppator
     make install
     ~/.local/bin/sloppator --web
+
+### Total newbie?
+
+Start Sloppator once and check that it works: press **Generate**, admire your first possum. Then stop
+it in the bottom left corner, and run:
+
+    ./sloppator --demo
+
+Now make yourself a flat white. It takes five minutes or so, keep it running. When you come back, there is
+a beach full of possums to cut your teeth on. They have a stash of their own, `sloppator-demo` beside yours, so break
+anything you like; `./sloppator --web` brings you back home.
 
 ## How to speak Sloppator
 

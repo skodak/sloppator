@@ -21,6 +21,7 @@ const Timeout = 4 * time.Second
 const (
 	ImageModel = "ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit"
 	ChatModel  = "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit"
+	VideoModel = "ddalcu/LTX-2.5-MLX-Serve-4bit" // needs more
 )
 
 // known are the image models known to be good. The first one that is there becomes

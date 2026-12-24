@@ -1,0 +1,431 @@
+package setup
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/store"
+)
+
+// demoSizes are how many images and videos there are of each.
+type demoSizes struct {
+	example, beach, edits, videos int
+	redraw                        bool
+	scenes                        []int // of demoScenes
+}
+
+// The small demo is ready in about 5 minutes on a fast Mac. The big one takes half an hour or more, for people
+// who want to see what a stash in use looks like.
+var (
+	demoSmall = demoSizes{example: 1, beach: 8, edits: 1, videos: 1, scenes: []int{10, 1, 9, 0, demoThief, demoFloat, demoCaptain, demoStar}}
+	demoBig   = demoSizes{example: 4, beach: 78, edits: 3, videos: 2, redraw: true, scenes: []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}} // 79 with the redraw, as in the chat
+)
+
+const demoSize = "1024x768"
+
+const demoBegin = `Holiday photo: a chubby brushtail possum with thick grey-brown fur, a cream belly, tall rounded ears, a pink nose, big dark eyes and a bushy black tail, on a sunny New Zealand beach.
+
+`
+
+const demoEnd = `
+
+Golden sand, blue sea, soft hills behind. Bright, funny, photorealistic.`
+
+// Scenes with a use of their own, and the order of the collection.
+const (
+	demoThief   = 4
+	demoFloat   = 5
+	demoCaptain = 7
+	demoStar    = 11
+)
+
+var demoStory = []int{10, 9, 1, 2, demoStar, 0, demoFloat, 6, demoThief, 3, 7, 8}
+
+// demoScenes are the revisions of the beach prompt; the last one stays in the editor.
+var demoScenes = []string{
+	`It surfs a small green wave on a wooden board, arms out, fur wet and flying, screaming with joy.`,
+	`It stands proudly beside a huge sandcastle with a tiny flag, holding a plastic spade.`,
+	`It sits in a folding chair under a yellow umbrella, reading a newspaper upside down.`,
+	`It is buried in the sand up to its neck and does not look happy about it. A seagull stands next to it.`,
+	`It runs away with a stolen paper bag of fish and chips, three angry seagulls right behind it.`,
+	`It floats on a pink inflatable flamingo in shallow water, sipping a green drink with a straw.`,
+	`It wears a lifeguard whistle and sits on a high wooden lifeguard chair, looking through binoculars.`,
+	`It stands in a small wooden rowing boat that floats on the calm sea, water all around it, wearing a captain's hat and saluting.`,
+	`It plays a ukulele beside a small campfire on the beach at sunset, eyes closed, singing.`,
+	`It does yoga on a purple mat, standing on one leg, deeply concentrated.`,
+	`It drives a small red beach buggy through the sand, both paws on the wheel, ears blown back.`,
+	`It lies on a striped towel in red heart-shaped sunglasses, holding an ice cream that is melting down its paw, and looks very pleased with itself.`,
+}
+
+// DemoModel is a model the demo has use for and mlx-serve has none of its kind.
+type DemoModel struct {
+	ID, Size, For string
+	Needed        bool // nothing goes without it
+}
+
+// DemoMissing are the small models to download for a demo with everything in it.
+func DemoMissing(info mlx.Info) (out []DemoModel) {
+	c := Choose(info)
+	if c.Default == "" {
+		out = append(out, DemoModel{ImageModel, "~11GB", "images", true})
+	}
+	if len(videoModels(info)) == 0 {
+		out = append(out, DemoModel{VideoModel, "~32GB", "videos", false})
+	}
+	if c.Chat == "" {
+		out = append(out, DemoModel{ChatModel, "~9GB", "chats and Ask AI", false})
+	}
+	return out
+}
+
+// DemoFill is Fill for the demo, whose config may be a copy: it also gets what came to mlx-serve since.
+func DemoFill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
+	cfg, err := Fill(cfg, info)
+	if err != nil {
+		return cfg, err
+	}
+	return cfg.Update(func(n *config.Config) error {
+		n.Paused = false
+		if n.Chat.Model == "" {
+			n.Chat.Model = chooseChat(info)
+		}
+		if ids := videoModels(info); len(ids) > 0 && len(n.PresetsFor(config.Video)) == 0 {
+			name := Name(ids[0], n.Presets)
+			n.Presets[name] = config.Preset{Media: config.Video, Model: ids[0]}
+			n.SetDefault(config.Video, name)
+		}
+		return nil
+	})
+}
+
+// DemoRun is a demo that has begun: some of it needs images that are not made yet.
+type DemoRun struct {
+	cfg    *config.Config
+	st     *store.Store
+	size   demoSizes
+	folder int64
+	beach  int64         // the prompt with all the scenes
+	revs   map[int]int64 // its revisions, by the scene
+	Queued int           // how many images there are to begin with
+}
+
+// Demo fills a stash with prompts and queues their images, for people who want to see Sloppator at
+// work, a small one or a big one. Only one without prompts is filled, else it is nil. The rest is up to Follow.
+func Demo(cfg *config.Config, st *store.Store, big bool) (*DemoRun, error) {
+	if n, err := st.PromptCount(); err != nil || n > 0 {
+		return nil, err
+	}
+	f, err := st.CreateFolder(0, "Holiday photos")
+	if err != nil {
+		return nil, err
+	}
+	d := &DemoRun{cfg: cfg, st: st, size: demoSmall, folder: f.ID, revs: map[int]int64{}}
+	if big {
+		d.size = demoBig
+	}
+	var jobs []store.NewJob
+	id, revs, err := d.prompt("Experiments", config.Image, store.ExampleText)
+	if err != nil {
+		return nil, err
+	}
+	jobs = append(jobs, d.images(id, revs, d.size.example)...)
+	var texts []string
+	for _, i := range d.size.scenes {
+		texts = append(texts, demoBegin+demoScenes[i]+demoEnd)
+	}
+	if d.beach, revs, err = d.prompt("Beach possums", config.Image, texts...); err != nil {
+		return nil, err
+	}
+	for i, scene := range d.size.scenes {
+		d.revs[scene] = revs[i]
+	}
+	jobs = append(jobs, d.images(d.beach, revs, d.size.beach)...)
+	if _, err := st.Enqueue(store.LaneBackground, jobs); err != nil {
+		return nil, err
+	}
+	d.Queued = len(jobs)
+	return d, demoTalk(st)
+}
+
+// demoChats are chats written by hand, so that they need no model and show what to ask: "# title",
+// "> id of the mate", then "## Question" and "## Answer" in turns. The last file is the newest chat.
+//
+//go:embed demochats/*.md
+var demoChats embed.FS
+
+// demoAuthor stands under the answers in the place of a model.
+const demoAuthor = "written for the demo"
+
+func demoTalk(st *store.Store) error {
+	files, err := demoChats.ReadDir("demochats")
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		b, err := demoChats.ReadFile("demochats/" + f.Name())
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(string(b), "\n## ")
+		title, mate, _ := strings.Cut(parts[0], "\n> ")
+		c, err := st.CreateChat(strings.TrimPrefix(title, "# "), strings.TrimSpace(mate))
+		if err != nil {
+			return err
+		}
+		for _, p := range parts[1:] {
+			who, text, _ := strings.Cut(p, "\n")
+			text = strings.TrimSpace(text)
+			if who == "Question" {
+				_, err = st.AddChatMessage(c.ID, store.RoleUser, text)
+			} else {
+				_, err = st.AddChatAnswer(c.ID, text, demoAuthor)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (d *DemoRun) prompt(title, media string, texts ...string) (id int64, revs []int64, err error) {
+	p, err := d.st.CreatePromptFor(d.folder, media)
+	if err != nil {
+		return 0, nil, err
+	}
+	for _, text := range texts {
+		v, _, err := d.st.SaveText(p.ID, text, "edit", "")
+		if err != nil {
+			return 0, nil, err
+		}
+		revs = append(revs, v.ID)
+	}
+	return p.ID, revs, d.st.UpdatePrompt(p.ID, title)
+}
+
+// images are n jobs. The revisions take turns, so that every scene is there soon.
+func (d *DemoRun) images(id int64, revs []int64, n int) (jobs []store.NewJob) {
+	for i := range n {
+		jobs = append(jobs, d.job(id, gen.Spec{RevisionID: revs[i%len(revs)], PresetName: d.cfg.DefaultName(config.Image), Size: demoSize}))
+	}
+	return jobs
+}
+
+func (d *DemoRun) job(id int64, sp gen.Spec) store.NewJob {
+	seed := gen.RandomSeed()
+	sp.Seed = &seed
+	return store.NewJob{PromptID: id, Params: sp}
+}
+
+// Follow makes what needs finished images, as they come: a collection, an edit, a bigger one, a video,
+// an archive. changed is called after each. When Sloppator stops before the end, the rest is not made.
+func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
+	scenes, err := d.scenes(ctx)
+	if err != nil {
+		return err
+	}
+	at := func(i int) (store.Image, bool) { img, ok := scenes[d.revs[i]]; return img, ok } // a scene that is not in it: none
+	c, err := d.st.CreateCollection(d.folder, "A day at the beach")
+	if err != nil {
+		return err
+	}
+	var story []int64
+	for _, i := range demoStory {
+		if img, ok := at(i); ok {
+			story = append(story, img.ID)
+		}
+	}
+	if _, err := d.st.AddToCollection(c.ID, story); err != nil {
+		return err
+	}
+	if len(story) > 3 {
+		if err := d.st.SetFlags(story[1:4], true); err != nil {
+			return err
+		}
+	}
+	changed()
+
+	var made []int64 // prompts with something for the archive
+	if img, ok := at(demoStar); ok {
+		if err := d.st.SetFavorite(img.ID, true); err != nil {
+			return err
+		}
+		if d.size.redraw {
+			strength := 0.3
+			if _, err := d.st.Enqueue(store.LanePriority, []store.NewJob{d.job(d.beach, gen.Spec{Origin: gen.Redraw, SourceImageID: img.ID,
+				Size: "1536x1152", Strength: &strength})}); err != nil {
+				return err
+			}
+		}
+		id, err := d.edit(img)
+		if err != nil {
+			return err
+		}
+		made = append(made, id)
+		changed()
+	}
+	if img, ok := at(demoFloat); ok && len(d.cfg.PresetsFor(config.Video)) > 0 {
+		id, err := d.video("Flamingo incident", demoFlamingo, img, d.size.videos)
+		if err != nil {
+			return err
+		}
+		made = append(made, id)
+		// All ready but the video: that is for the user, to press Generate and watch.
+		if img, ok := at(demoCaptain); ok {
+			if _, err := d.video("Final possum", demoFinal, img, 0); err != nil {
+				return err
+			}
+		}
+		changed()
+	}
+
+	f, err := d.st.CreateFolder(d.folder, "Do not open")
+	if err != nil {
+		return err
+	}
+	a, err := d.st.CreateArchive(f.ID, "Evidence")
+	if err != nil {
+		return err
+	}
+	keep := func(img store.Image, name string) error {
+		item, err := d.st.CopyToArchive(a.ID, img)
+		if err == nil && name != "" {
+			err = d.st.RenameArchiveFile(item.ID, name)
+		}
+		changed()
+		return err
+	}
+	if img, ok := at(demoThief); ok {
+		if err := keep(img, "The suspect"); err != nil {
+			return err
+		}
+	}
+	for _, id := range made {
+		imgs, err := d.finished(ctx, id, func([]store.Image) bool { return false })
+		if err != nil {
+			return err
+		}
+		if len(imgs) > 0 {
+			if err := keep(imgs[0], ""); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// scenes waits for an image of every scene, or until no more are coming.
+func (d *DemoRun) scenes(ctx context.Context) (map[int64]store.Image, error) {
+	first := func(imgs []store.Image) map[int64]store.Image {
+		m := map[int64]store.Image{}
+		for _, img := range imgs {
+			if was, ok := m[img.RevisionID]; !ok || img.ID < was.ID {
+				m[img.RevisionID] = img
+			}
+		}
+		return m
+	}
+	imgs, err := d.finished(ctx, d.beach, func(imgs []store.Image) bool { return len(first(imgs)) >= len(d.revs) })
+	return first(imgs), err
+}
+
+// demoPoll is how often finished looks.
+var demoPoll = 2 * time.Second
+
+// finished waits until there are enough images of a prompt, or no more are waiting; the start image is
+// not one of them.
+func (d *DemoRun) finished(ctx context.Context, id int64, enough func([]store.Image) bool) ([]store.Image, error) {
+	for {
+		// The jobs first: an image is stored before its job ends.
+		jobs, err := d.st.PromptJobs(id)
+		if err != nil {
+			return nil, err
+		}
+		imgs, err := d.st.Images(id)
+		if err != nil {
+			return nil, err
+		}
+		imgs = slices.DeleteFunc(imgs, func(img store.Image) bool { return img.Origin == "start" })
+		if len(jobs) == 0 || enough(imgs) {
+			return imgs, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(demoPoll):
+		}
+	}
+}
+
+// begin gives a prompt a copy of img as its start image.
+func (d *DemoRun) begin(id int64, img store.Image) (store.Image, error) {
+	data, err := os.ReadFile(filepath.Join(d.st.Dir, filepath.FromSlash(img.File)))
+	if err != nil {
+		return store.Image{}, err
+	}
+	return d.st.SetStart(id, data, img.ID, fmt.Sprintf("copy of image #%d", img.ID))
+}
+
+func (d *DemoRun) edit(img store.Image) (int64, error) {
+	p, err := d.st.CreateEditPrompt(d.folder)
+	if err != nil {
+		return 0, err
+	}
+	start, err := d.begin(p.ID, img)
+	if err != nil {
+		return 0, err
+	}
+	v, _, err := d.st.SaveText(p.ID, "Put a big straw hat with a red ribbon on the possum's head. Keep everything else the same.", "edit", "")
+	if err != nil {
+		return 0, err
+	}
+	var jobs []store.NewJob
+	for range d.size.edits {
+		jobs = append(jobs, d.job(p.ID, gen.Spec{Origin: gen.Edit, SourceImageID: start.ID, RevisionID: v.ID,
+			PresetName: d.cfg.DefaultName(config.Image), Size: gen.SizeLike(start.Size)}))
+	}
+	if _, err := d.st.Enqueue(store.LanePriority, jobs); err != nil {
+		return 0, err
+	}
+	return p.ID, d.st.UpdatePrompt(p.ID, "Same possum, new hat")
+}
+
+const demoFlamingo = `A possum floats on a pink inflatable flamingo in shallow sea water, holding a green drink.
+
+It takes a slow sip through the straw and looks around, very pleased. Then a small wave lifts the flamingo, and the possum holds on to its neck, worried.
+
+The camera stays still. Gentle waves, distant seagulls, a slurp from the straw.`
+
+const demoFinal = `A possum in a captain's hat stands at the back of a small rowing boat on a calm sea and salutes.
+
+It holds the salute, very serious. Then it slowly lowers the paw and turns its head to the horizon, while the boat drifts gently and its tail sways behind it.
+
+The camera stays still. Soft waves against the wood, a creak of the boat, one distant seagull, a ship's bell at the end.`
+
+// video makes a prompt that begins with img, and queues n videos of it.
+func (d *DemoRun) video(title, text string, img store.Image, n int) (int64, error) {
+	id, revs, err := d.prompt(title, config.Video, text)
+	if err != nil {
+		return 0, err
+	}
+	start, err := d.begin(id, img)
+	if err != nil {
+		return 0, err
+	}
+	var jobs []store.NewJob
+	for range n {
+		jobs = append(jobs, d.job(id, gen.Spec{RevisionID: revs[0], PresetName: d.cfg.DefaultName(config.Video), SourceImageID: start.ID,
+			Size: gen.VideoSizeLike(start.Size, d.cfg.SizeList()), Seconds: gen.DefaultSeconds}))
+	}
+	_, err = d.st.Enqueue(store.LanePriority, jobs)
+	return id, err
+}

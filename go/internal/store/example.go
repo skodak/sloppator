@@ -5,10 +5,10 @@ import (
 	"errors"
 )
 
-// exampleText is what a new user's first Generate draws. A sloppator is a possum, the
+// ExampleText is what a new user's first Generate draws. A sloppator is a possum, the
 // brushtail one, a pest in New Zealand. It is described because the image models do not
 // know the word, and take a possum for the American one with a bald tail.
-const exampleText = `A sloppator swimming in slop: a chubby, scruffy brushtail possum with thick, wet grey-brown fur, a pale cream throat and chest, tall rounded ears, a pink nose, big happy dark eyes and a thick, bushy black tail sticking up out of the water behind it.
+const ExampleText = `A sloppator swimming in slop: a chubby, scruffy brushtail possum with thick, wet grey-brown fur, a pale cream throat and chest, tall rounded ears, a pink nose, big happy dark eyes and a thick, bushy black tail sticking up out of the water behind it.
 
 It paddles toward the camera through a swamp of thick, bright green, slimy water, only its head, front paws and tail above the surface. Green slime drips from its whiskers and a piece of duckweed sits on its head. Bubbles and slow ripples around it.
 
@@ -25,7 +25,7 @@ func (s *Store) AddExample() error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.AddRevision(p.ID, exampleText, "edit", ""); err != nil {
+	if _, err := s.AddRevision(p.ID, ExampleText, "edit", ""); err != nil {
 		return err
 	}
 	return s.UpdatePrompt(p.ID, "Sloppator bathing")
@@ -45,4 +45,10 @@ func (s *Store) StartPrompt() (p Prompt, ok bool, err error) {
 	}
 	p, err = s.Prompt(id)
 	return p, err == nil, err
+}
+
+// PromptCount counts all prompts.
+func (s *Store) PromptCount() (n int, err error) {
+	err = s.DB.QueryRow(`SELECT count(*) FROM prompts`).Scan(&n)
+	return n, err
 }

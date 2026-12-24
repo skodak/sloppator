@@ -39,16 +39,19 @@ var staticFS embed.FS
 var page = template.Must(template.New("page").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 
 type Server struct {
-	conf           atomic.Pointer[config.Config] // read with cfg(), replaced by saveConfig
-	confMu         sync.Mutex
-	st             *store.Store
-	hub            *hub
-	watch          *watcher
-	version        string
-	epoch          string
-	hosts          []string
-	passwordFile   string
-	loopback       bool // only this machine can connect; set by Serve
+	conf         atomic.Pointer[config.Config] // read with cfg(), replaced by saveConfig
+	confMu       sync.Mutex
+	st           *store.Store
+	hub          *hub
+	watch        *watcher
+	version      string
+	epoch        string
+	hosts        []string
+	passwordFile string
+	loopback     bool // only this machine can connect; set by Serve
+	// Extra runs beside the queue, until it returns or Sloppator stops (--demo); changed tells the
+	// queue and the pages to look at the database again.
+	Extra          func(ctx context.Context, changed func())
 	Sandbox        bool // in the sandbox of mlx-serve, where only its Mac can connect
 	limiter        loginLimiter
 	undo           undoList[*store.DeletedImage]
@@ -197,6 +200,9 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	}()
 	go s.runner.run(ctx)
 	go s.chatRunner.run(ctx)
+	if s.Extra != nil {
+		go s.Extra(ctx, func() { s.settle(); s.poke() })
+	}
 	go func() {
 		<-ctx.Done()
 		fmt.Fprintln(out, "stopping…")
