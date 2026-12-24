@@ -376,6 +376,7 @@ LTX 2.5:
 
 - It does what the text tells, in that order, sounds too. First the picture, then what happens, then camera and
   sound. Text alone is a lottery; the image it begins with is what makes it good.
+  With one, the text leaves out all that it shows (looks, clothes, place, light) and tells only what happens: so do the Video guy and `opening`.
 - A person: an image already in motion, not posing, then small, slow moves. Fast ones give four hands and
   flipping faces. A hidden face (a helmet) and water are easy; there one plain sentence with what happens and
   why ("The rider is tired, so he drops the bike into water and walks away cursing") did best.

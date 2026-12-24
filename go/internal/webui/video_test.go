@@ -763,3 +763,21 @@ func TestVideoFromMany(t *testing.T) {
 		t.Errorf("from nothing: %d", rec.Code)
 	}
 }
+
+// Who asks a mate for help with the text of a video that begins with an image: he is told, as he cannot see it.
+func TestOpeningTellsOfStartImage(t *testing.T) {
+	s, st, _ := settingsServer(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	st.SaveDraft(p.ID, "It waves.")
+	const hint = "begins with your picture"
+	if a, err := s.talkAbout(p.ID); err != nil || strings.Contains(a.opening("video"), hint) {
+		t.Errorf("without an image: %+v %v", a, err)
+	}
+	if _, err := st.SetStart(p.ID, pngBytes(t), 0, "a.png"); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := s.talkAbout(p.ID); err != nil || !strings.Contains(a.opening("video"), hint) {
+		t.Errorf("with one: %+v %v", a, err)
+	}
+}

@@ -63,6 +63,7 @@ type chatAbout struct {
 	Prompt store.Prompt
 	Text   string // "" = none yet
 	Answer store.Proposal
+	Begins bool // it is a video with an image to begin with, which shows the looks already
 }
 
 // Empty tells that there is nothing to show: it only says who is the best for it.
@@ -86,6 +87,13 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 	}
 	if strings.TrimSpace(a.Text) == "" {
 		a.Text = ""
+	}
+	if p.Video() {
+		_, first, _, err := s.st.StartImages(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		a.Begins = first != nil
 	}
 	if a.Answer, err = s.st.GetProposal(p.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
@@ -671,6 +679,9 @@ func (a chatAbout) opening(voice string) string {
 			b.WriteString("\n\nYou asked for this:\n\n> " + strings.ReplaceAll(q, "\n", "\n> "))
 		}
 		b.WriteString("\n\nAnd the AI came up with:\n\n" + fenced(a.Answer.Text))
+	}
+	if a.Begins {
+		b.WriteString("\n\nThe video begins with your picture, which shows the looks and the place already. So the text needs only who moves, what happens, the camera and the sound.")
 	}
 	b.WriteString("\n\nWhat do you want to change then?")
 	return b.String()
