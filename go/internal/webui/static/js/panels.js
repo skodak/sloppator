@@ -232,6 +232,7 @@ function fillVisited() {
 // While the focus is in the panel, the keys are for it: up and down go through its rows.
 document.addEventListener('keydown', function (e) {
   if (!e.target.closest || !e.target.closest('#side') || e.key === 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest('.framepick')) return; // has keys of its own (video.js)
   e.stopPropagation();
   var d = { ArrowUp: -1, ArrowDown: 1 }[e.key], row = e.target.closest('.nfrow');
   if (!d || !row) return;

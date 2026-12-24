@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/pic"
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -153,6 +155,7 @@ func (s *Server) handleStartUse(w http.ResponseWriter, r *http.Request) {
 // continuePanel is what the panel "Continue this video" shows.
 type continuePanel struct {
 	Video store.Image
+	Info  gen.VideoInfo
 	URL   string // of the prompt that goes on from it already, "" = none
 }
 
@@ -167,6 +170,10 @@ func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := continuePanel{Video: img}
+	if err := json.Unmarshal(img.Settings, &d.Info); err != nil {
+		serverError(w, err)
+		return
+	}
 	if p, err := s.st.ContinuedIn(img); err == nil {
 		d.URL = sel{Folder: p.FolderID, Prompt: p.ID}.URL()
 	} else if !errors.Is(err, store.ErrNotFound) {
@@ -179,7 +186,7 @@ func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleVideoContinue makes a new prompt for what comes after a video, or with "here" goes on in the same.
-// It begins with the last frame, which the browser sends (video.js).
+// It begins with a frame of it, the last or another, which the browser sends (video.js).
 func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	img, err := s.st.Image(id)
@@ -192,7 +199,7 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _, err := uploaded(w, r)
 	if err == nil && data == nil {
-		err = errors.New("the last frame is missing")
+		err = errors.New("the frame is missing")
 	}
 	if err == nil {
 		data, err = pic.PNG(data, maxStart)
@@ -201,10 +208,19 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	var info gen.VideoInfo
+	_ = json.Unmarshal(img.Settings, &info)
+	at := int(formID(r, "frame"))
+	if at < 1 || at > info.Frames {
+		http.Error(w, "The video has no such frame.", http.StatusBadRequest)
+		return
+	} else if at == info.Frames {
+		at = 0 // the last one
+	}
 	if r.PostFormValue("here") != "" {
 		p, err := s.st.Prompt(img.PromptID)
 		if err == nil {
-			img, err = s.st.ContinueHere(img, data)
+			img, err = s.st.ContinueHere(img, data, at)
 		}
 		if err != nil {
 			fail(w, err)
@@ -218,7 +234,7 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.cfg().Preset(config.Video, preset); err != nil {
 		preset = ""
 	}
-	p, err := s.st.ContinueVideo(img, data, preset)
+	p, err := s.st.ContinueVideo(img, data, at, preset)
 	if err != nil {
 		fail(w, err)
 		return

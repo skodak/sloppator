@@ -51,6 +51,10 @@ func (s *Store) CreateEditPrompt(folderID int64) (Prompt, error) {
 // The first one of a video prompt is what the video begins with; more only wait there (SetStartUse). from is
 // the image it is a copy of, 0 for a file; note says which file.
 func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string) (Image, error) {
+	return s.setStart(promptID, pngData, from, note, 0)
+}
+
+func (s *Store) setStart(promptID int64, pngData []byte, from int64, note string, at int) (Image, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Image{}, err
@@ -63,7 +67,7 @@ func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string
 	if !p.Edits() && !p.Video() {
 		return Image{}, errors.New("this prompt does not begin with an image")
 	}
-	var use StartUse
+	use := StartUse{At: at}
 	if p.Video() {
 		starts, err := startImages(tx, promptID)
 		if err != nil {
@@ -90,6 +94,9 @@ func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string
 type StartUse struct {
 	First bool `json:"first"`
 	Last  bool `json:"last"`
+	// At is the frame (from 1) of the video that the image was taken from, 0 for its last one and for all
+	// other images. It never changes.
+	At int `json:"at,omitempty"`
 }
 
 // Use is that of a start image.
@@ -119,9 +126,9 @@ func (s *Store) SetStartUse(imageID int64, use StartUse) error {
 	for _, o := range starts {
 		u := o.Use()
 		if o.ID == imageID {
-			u = use
+			u.First, u.Last = use.First, use.Last
 		} else {
-			u = StartUse{First: u.First && !use.First, Last: u.Last && !use.Last}
+			u.First, u.Last = u.First && !use.First, u.Last && !use.Last
 		}
 		b, _ := json.Marshal(u)
 		if _, err := tx.Exec(`UPDATE drips SET settingsjson = ? WHERE id = ?`, string(b), o.ID); err != nil {
@@ -134,29 +141,31 @@ func (s *Store) SetStartUse(imageID int64, use StartUse) error {
 	return tx.Commit()
 }
 
-// ContinuedIn is the prompt that begins with the last frame of a video, other than its own (ErrNotFound: none).
-func (s *Store) ContinuedIn(video Image) (Prompt, error) { return continuedIn(s.DB, video) }
+// ContinuedIn is the first prompt that begins with a frame of a video, other than its own (ErrNotFound: none).
+func (s *Store) ContinuedIn(video Image) (Prompt, error) { return continuedIn(s.DB, video, -1) }
 
-func continuedIn(q querier, video Image) (Prompt, error) {
+// continuedIn: at is the frame as in StartUse, -1 for any.
+func continuedIn(q querier, video Image, at int) (Prompt, error) {
 	return scanPrompt(q.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = (SELECT prompt_id FROM drips
-		WHERE origin = 'start' AND source_drip_id = ? AND prompt_id <> ? ORDER BY id LIMIT 1)`, video.ID, video.PromptID))
+		WHERE origin = 'start' AND source_drip_id = ?1 AND prompt_id <> ?2
+			AND ?3 IN (-1, coalesce(json_extract(settingsjson, '$.at'), 0)) ORDER BY id LIMIT 1)`, video.ID, video.PromptID, at))
 }
 
-// ContinueHere makes the next videos of the same prompt begin with frame, the last one of a video: a new start
-// image, or the one it has from that video already.
-func (s *Store) ContinueHere(video Image, frame []byte) (Image, error) {
+// ContinueHere makes the next videos of the same prompt begin with frame, number at (as in StartUse) of a video: a new
+// start image, or the one it has of that frame already.
+func (s *Store) ContinueHere(video Image, frame []byte, at int) (Image, error) {
 	starts, err := startImages(s.DB, video.PromptID)
 	if err != nil {
 		return Image{}, err
 	}
 	var img Image
 	for _, o := range starts {
-		if o.SourceImageID.Valid && o.SourceImageID.Int64 == video.ID {
+		if o.SourceImageID.Valid && o.SourceImageID.Int64 == video.ID && o.Use().At == at {
 			img = o
 		}
 	}
 	if img.ID == 0 {
-		if img, err = s.SetStart(video.PromptID, frame, video.ID, "last frame of a video"); err != nil {
+		if img, err = s.setStart(video.PromptID, frame, video.ID, "a frame of a video", at); err != nil {
 			return Image{}, err
 		}
 	}
@@ -164,15 +173,15 @@ func (s *Store) ContinueHere(video Image, frame []byte) (Image, error) {
 }
 
 // ContinueVideo makes the prompt for what comes after a video, right after the prompt of that: it begins with
-// frame, the last one of the video, and has its text as a draft, to be changed. preset is its model preset, ""
-// the inherited one. A video has only one such prompt, asked again it is the one that is there.
-func (s *Store) ContinueVideo(video Image, frame []byte, preset string) (Prompt, error) {
+// frame, number at (as in StartUse) of the video, and has its text as a draft, to be changed. preset is its model preset, ""
+// the inherited one. A frame has only one such prompt, asked again it is the one that is there.
+func (s *Store) ContinueVideo(video Image, frame []byte, at int, preset string) (Prompt, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Prompt{}, err
 	}
 	defer tx.Rollback()
-	if p, err := continuedIn(tx, video); !errors.Is(err, ErrNotFound) {
+	if p, err := continuedIn(tx, video, at); !errors.Is(err, ErrNotFound) {
 		return p, err
 	}
 	from, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, video.PromptID))
@@ -192,7 +201,7 @@ func (s *Store) ContinueVideo(video Image, frame []byte, preset string) (Prompt,
 	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
 		return Prompt{}, err
 	}
-	_, undo, err := s.addStart(tx, id, frame, video.ID, "last frame of a video", StartUse{First: true})
+	_, undo, err := s.addStart(tx, id, frame, video.ID, "a frame of a video", StartUse{First: true, At: at})
 	if err != nil {
 		return Prompt{}, err
 	}

@@ -285,6 +285,9 @@ func (s *Server) handleImageInfo(w http.ResponseWriter, r *http.Request) {
 // startLabel says what a start image with a source is.
 func (s *Server) startLabel(img store.Image) string {
 	if src, err := s.st.Image(img.SourceImageID.Int64); err == nil && src.Video() {
+		if at := img.Use().At; at > 0 {
+			return fmt.Sprintf("Frame %d of", at)
+		}
 		return "Last frame of"
 	}
 	return "Copy of"

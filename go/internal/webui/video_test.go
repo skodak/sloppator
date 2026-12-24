@@ -1,6 +1,9 @@
 package webui
 
 import (
+	"bytes"
+	"mime/multipart"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -112,7 +115,7 @@ func TestVideo(t *testing.T) {
 	}
 	at := q + "&image=" + itoa(v.ID)
 	page = must(t, c.get("/"+at), 200, `src="/vid/`+v.UUID, "playmark", "<span>2 s</span>", `<option value="custom" selected>`, `value="448x704"`, `<option value="2" selected>`)
-	for _, no := range []string{"/redraw", `href="/img/`, "/edit?", "data-show="} {
+	for _, no := range []string{"/redraw", `href="/img/`, "/edit?"} {
 		if strings.Contains(page, no) {
 			t.Errorf("a video offers %s", no)
 		}
@@ -464,10 +467,24 @@ func TestContinueVideo(t *testing.T) {
 	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/continue"`)
 	path := "/images/" + itoa(film.ID) + "/continue"
 	must(t, c.get(path), 200, "/vid/"+film.UUID, "<b>New prompt</b>", "<b>This prompt</b>")
-	must(t, c.act(path, nil), 400, "last frame is missing")
+	must(t, c.act(path, nil), 400, "frame is missing")
+	send := func(frame string) *httptest.ResponseRecorder {
+		var b bytes.Buffer
+		m := multipart.NewWriter(&b)
+		w, _ := m.CreateFormFile("file", "frame.png")
+		w.Write(sized(t, 128, 64))
+		m.WriteField("frame", frame)
+		m.Close()
+		req := httptest.NewRequest("POST", path, &b)
+		req.Header.Set("Content-Type", m.FormDataContentType())
+		return c.upload(req)
+	}
+	for _, no := range []string{"0", "50", "x"} {
+		must(t, send(no), 400, "no such frame")
+	}
 	var next store.PromptSummary
 	for range 2 { // the second time it is the same prompt
-		rec := c.sendFile(path, "frame.png", sized(t, 128, 64))
+		rec := send("49")
 		ps, _ := st.Prompts(f.ID)
 		if len(ps) != 3 || ps[0].ID != p.ID || ps[2].ID != other.ID {
 			t.Fatalf("%d %s: %+v", rec.Code, rec.Body, ps)
@@ -477,7 +494,7 @@ func TestContinueVideo(t *testing.T) {
 			t.Errorf("goes to %q", to)
 		}
 	}
-	must(t, c.get(path), 200, "Open its new prompt", "prompt="+itoa(next.ID), "<b>This prompt</b>")
+	must(t, c.get(path), 200, "Open its new prompt", "prompt="+itoa(next.ID), "<b>New prompt</b>", "<b>This prompt</b>", `max="49"`)
 	all, first, _, _ := st.StartImages(next.ID)
 	if len(all) != 1 || first == nil || first.SourceImageID.Int64 != film.ID || !next.Video() || next.PresetName.String != "ltx" || next.Revisions != 0 {
 		t.Errorf("%+v %+v", next, all)
@@ -497,11 +514,32 @@ func TestContinueVideo(t *testing.T) {
 
 	// Or in the same prompt.
 	for range 2 {
-		img, err := st.ContinueHere(film, sized(t, 128, 64))
+		img, err := st.ContinueHere(film, sized(t, 128, 64), 0)
 		all, first, _, _ := st.StartImages(p.ID)
 		if err != nil || len(all) != 2 || first == nil || first.ID != img.ID || first.SourceImageID.Int64 != film.ID {
 			t.Fatalf("%v: %+v", err, all)
 		}
 	}
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, `value="128x64"`)
+
+	// An earlier frame is another prompt.
+	must(t, send("30"), 204)
+	ps, _ := st.Prompts(f.ID)
+	if len(ps) != 4 {
+		t.Fatalf("%d prompts", len(ps))
+	}
+	_, first, _, _ = st.StartImages(ps[1].ID)
+	if first == nil || first.Use().At != 30 {
+		t.Fatalf("%+v", first)
+	}
+	if err := st.SetStartUse(first.ID, store.StartUse{Last: true}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/dlg/image/"+itoa(first.ID)+"/info"), 200, "Frame 30 of")
+
+	// The history as a film: which video goes on from which frame.
+	_, first, _, _ = st.StartImages(next.ID)
+	must(t, c.get("/"+q), 200, `data-show="-1"`, ` data-film="/vid/`, ` data-from="`+itoa(first.ID)+`"`)
+	_, first, _, _ = st.StartImages(ps[1].ID)
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ps[1].ID)), 200, ` data-start data-of="`+itoa(film.ID)+`" data-at="30"`)
 }

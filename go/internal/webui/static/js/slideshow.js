@@ -6,15 +6,18 @@
 // The images of the history are numbered by age, 1 is the oldest. The strip is read anew at
 // each step, so images that arrive meanwhile join in. The bar shows at the start, then
 // when the pointer nears the bottom.
-var show = { id: null, timer: null, hide: null, dir: 1 }; // dir: 1 right, -1 left
+// The history of a video prompt plays as a film: its videos without the start images, from old to new.
+var show = { id: null, timer: null, hide: null, dir: 1, film: null, next: null }; // dir: 1 right, -1 left; film, next: players
+function showList() { return thumbs().filter(function (t) { return !('start' in t.dataset); }); }
+function filmHistory() { return !!document.querySelector('#strip .thumb[data-film]'); }
 function inHistory() { return !!document.querySelector('#strip .thumb'); }
 function showOn() { var d = document.getElementById('show'); return !!(d && d.open); }
 function showEl(sel) { return document.querySelector('#show ' + sel); }
-function showAt() { return thumbs().findIndex(function (t) { return t.dataset.image === show.id; }); }
+function showAt() { return showList().findIndex(function (t) { return t.dataset.image === show.id; }); }
 function fullSrc(t) { return t.querySelector('img').getAttribute('src').replace(/\.thumb$/, ''); }
 function showSecs() { return Math.max(1, Math.min(600, parseFloat(showEl('#showsecs').value) || 5)); }
 function openShow(from, dir) {
-  var all = thumbs(), d = document.getElementById('show');
+  var all = showList(), d = document.getElementById('show');
   if (!all.length || d.open) return;
   var t = from || all.find(function (x) { return x.classList.contains('on'); }) || all[0];
   show.dir = dir || 1;
@@ -34,26 +37,22 @@ function openShow(from, dir) {
 // showImage keeps the old picture until the new one has loaded; the time
 // for auto-advance counts from then.
 function showImage(t) {
-  var all = thumbs(), i = all.indexOf(t), img = showEl('img'), src = fullSrc(t);
+  var all = showList(), i = all.indexOf(t), img = showEl('img'), src = fullSrc(t);
   show.id = t.dataset.image;
   clearTimeout(show.timer);
-  var v = showEl('video');
-  if (v.getAttribute('src') !== (t.dataset.film || null)) stopFilm();
   showEl('.showcount').textContent = (inHistory() ? all.length - i : i + 1) + ' / ' + all.length;
   showButtons();
   var load = new Image(), id = show.id;
   load.onload = load.onerror = function () {
     if (!showOn() || show.id !== id) return;
-    img.src = src;
-    img.hidden = !!t.dataset.film;
-    v.hidden = !img.hidden;
-    if (t.dataset.film && !v.hasAttribute('src')) {
-      v.poster = src;
-      v.src = t.dataset.film;
-      v.play().catch(function () {});
+    if (t.dataset.film) showFilm(t);
+    else {
+      stopFilm();
+      img.src = src;
+      img.hidden = false;
     }
     showArm();
-    var next = thumbs()[showAt() + show.dir];
+    var next = showList()[showAt() + show.dir];
     if (next) new Image().src = fullSrc(next);
     // Looked at: no longer new. Asking for the stage is what marks it.
     var dot = t.querySelector('.slopdrip');
@@ -61,19 +60,105 @@ function showImage(t) {
   };
   load.src = src;
 }
+var TRIM = 3, FADE = 8, FPS = 24; // frames left out at each side of a joint: models can begin and end a clip badly. FADE: how long before that the next clip starts, to fade over. All are made with 24 a second
+function asFilm() { return filmHistory() && show.dir < 0 && showEl('#showauto').checked; }
+function newFilm(src, skip) { // skip: frames at its start
+  var v = showEl('video').cloneNode(false);
+  v.removeAttribute('poster');
+  v.classList.remove('leaving');
+  v.hidden = false;
+  v.controls = false; // a new one shows them for a moment: see filmControls
+  v.preload = 'auto';
+  v.addEventListener(skip ? 'seeked' : 'loadeddata', function () { v.ready = true; }, { once: true });
+  if (skip) v.addEventListener('loadedmetadata', function () { v.currentTime = (skip + 0.1) / FPS; }, { once: true });
+  v.src = src;
+  return v;
+}
+// A film takes the place of the one before when its first picture is there, and the next one is
+// loaded ahead, so that nothing is seen between them.
+function showFilm(t) {
+  var old = showEl('video'), src = t.dataset.film, v = show.next && show.next.getAttribute('src') === src ? show.next : null;
+  if (!v && old.getAttribute('src') === src && !old.hidden) { show.film = old; return; }
+  v = show.film = v || newFilm(src, asFilm() && showList()[showAt() + 1] ? TRIM : 0);
+  show.next = null;
+  function go() {
+    if (!showOn() || show.film !== v || v.isConnected) return;
+    v.volume = old.volume;
+    v.muted = old.muted;
+    var fade = asFilm() && !old.hidden && !old.paused; // plays on while it fades
+    if (!fade) old.pause();
+    document.querySelectorAll('#show video.leaving').forEach(function (x) { x.remove(); });
+    // The old one covers it until its first picture is on the screen, else there is a flicker.
+    old.classList.add('leaving');
+    old.before(v);
+    var done = false, gone = function () {
+      if (done) return;
+      done = true;
+      showEl('img').hidden = true;
+      if (fade) fadeOut(old); else old.remove();
+    };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(function () { requestAnimationFrame(gone); });
+    setTimeout(gone, v.requestVideoFrameCallback ? 500 : 80);
+    v.play().catch(function () {});
+    showArm();
+    var next = showList()[showAt() + show.dir];
+    if (next && next.dataset.film) show.next = newFilm(next.dataset.film, asFilm() ? TRIM : 0);
+    watchCut(v, t);
+  }
+  if (v.ready) go();
+  else ['loadeddata', 'seeked', 'error'].forEach(function (type) { v.addEventListener(type, function (e) { if (v.ready || e.type === 'error') go(); }); });
+}
+// The end of a film's part, picture (CSS) and sound, over the beginning of the next one.
+function fadeOut(v) {
+  var ms = 250, t0 = performance.now(), loud = v.volume;
+  v.classList.add('fading');
+  (function step() {
+    var p = (performance.now() - t0) / ms;
+    if (p >= 1 || !v.isConnected) { v.remove(); return; }
+    v.volume = loud * (1 - p);
+    if (v.currentTime >= v.until) v.pause();
+    requestAnimationFrame(step);
+  })();
+}
+// Before the next video this one ends a little earlier, and where that goes on from an earlier frame of it
+// ("Continue this video"), there.
+function watchCut(v, t) {
+  var next = showList()[showAt() - 1], from = next && next.dataset.from && document.querySelector('#strip .thumb[data-image="' + next.dataset.from + '"]');
+  if (!filmHistory() || !next) return;
+  var at = from && from.dataset.of === t.dataset.image && +from.dataset.at, end = (at || Math.round(v.duration * FPS)) - TRIM;
+  v.until = end / FPS;
+  (function look() {
+    if (!v.isConnected || show.film !== v) return;
+    if (v.currentTime >= (end - FADE) / FPS && !v.paused && !v.seeking && asFilm()) { showStep(-1); return; }
+    requestAnimationFrame(look);
+  })();
+}
+// The browser's controls are there while a video is paused, and at the bottom for the pointer.
+function filmControls(low) {
+  var v = showEl('video'), on = low || v.paused;
+  if (v.controls !== on) v.controls = on;
+}
+['play', 'pause'].forEach(function (type) {
+  document.addEventListener(type, function (e) { if (showOn() && e.target === showEl('video') && !e.target.ended) filmControls(false); }, true);
+});
 function stopFilm() {
+  document.querySelectorAll('#show video.leaving').forEach(function (x) { x.remove(); });
   var v = showEl('video');
+  show.film = show.next = null;
+  v.hidden = true;
   if (!v.hasAttribute('src')) return;
   v.pause();
   v.removeAttribute('src');
   v.load();
 }
 document.addEventListener('ended', function (e) {
-  if (e.target === showEl('video') && showOn() && showEl('#showauto').checked && thumbs().length > 1) showStep(show.dir);
+  if (e.target !== showEl('video') || !showOn() || !showEl('#showauto').checked || showList().length < 2) return;
+  if (filmHistory() && !repeats() && !showList()[showAt() + show.dir]) { filmControls(true); showBar(null); return; } // the end of the film
+  showStep(show.dir);
 }, true);
 // At the ends there is no further step, except where auto-advance starts over.
 function showButtons() {
-  var i = showAt(), n = thumbs().length, auto = showEl('#showauto').checked, h = inHistory();
+  var i = showAt(), n = showList().length, auto = showEl('#showauto').checked, h = inHistory();
   var left = showEl('[data-showstep="-1"]'), right = showEl('[data-showstep="1"]'), d = showEl('[data-showdir]');
   left.disabled = i === 0 && !(auto && show.dir < 0);
   right.disabled = i === n - 1 && !(auto && show.dir > 0);
@@ -90,7 +175,7 @@ function showTurn() {
 }
 function showArm() {
   clearTimeout(show.timer);
-  var auto = showEl('#showauto').checked && thumbs().length > 1, v = showEl('video');
+  var auto = showEl('#showauto').checked && showList().length > 1, v = showEl('video');
   v.loop = repeats() && !auto;
   if (!showOn() || !auto || !v.hidden) return; // a video: when it ends
   show.timer = setTimeout(function () {
@@ -100,7 +185,7 @@ function showArm() {
 }
 // showStep stops at both ends, except that auto-advance starts over.
 function showStep(delta) {
-  var all = thumbs(), i = showAt() + delta;
+  var all = showList(), i = showAt() + delta;
   if (!all.length) { document.getElementById('show').close(); return; }
   if (delta === show.dir && showEl('#showauto').checked) i = (i + all.length) % all.length;
   if (i >= 0 && i < all.length) showImage(all[i]);
@@ -123,8 +208,8 @@ function showAutoChanged() {
 document.addEventListener('click', function (e) {
   var play = e.target.closest('[data-show]');
   if (play) { openShow(null, +play.dataset.show); return; }
-  if (e.target.closest('[data-read]')) { readAs(''); openShow(thumbs()[0]); return; }
-  if (e.target.closest('[data-scroll]')) { readAs('scroll'); openStrip(strip.from || thumbs()[0]); return; }
+  if (e.target.closest('[data-read]')) { readAs(''); openShow(showList()[0]); return; }
+  if (e.target.closest('[data-scroll]')) { readAs('scroll'); openStrip(strip.from || showList()[0]); return; }
   var page = e.target.closest('#collection .ctile, #archive .ctile');
   if (page && !e.target.closest('.cbar')) { openPages(page); return; }
   if (!showOn() || !e.target.closest('#show')) return;
@@ -133,7 +218,7 @@ document.addEventListener('click', function (e) {
   else if (e.target.closest('[data-showdir]')) showTurn();
   else if (e.target.closest('[data-showfull]')) showFull();
   else if (e.target.closest('[data-showclose]')) { document.getElementById('show').close(); return; }
-  else if (e.target.closest('video')) return; // its own controls
+  else if (e.target.closest('video')) { if (!e.target.controls) playFilm(e.target); return; } // else its own controls
   else if (!e.target.closest('.showbar')) { // the picture: its outer quarters step
     var x = e.clientX / window.innerWidth;
     if (x < 0.25) showStep(-1); else if (x > 0.75) showStep(1); else showBar(2500);
@@ -150,6 +235,7 @@ document.addEventListener('change', function (e) {
 document.addEventListener('pointermove', function (e) {
   if (!showOn()) return;
   var y = e.clientY / window.innerHeight; // the bar of a video is at the top
+  if (!showEl('video').hidden) filmControls(y >= 0.85);
   if (showEl('video').hidden ? y >= 0.85 : y <= 0.15) showBar(null); else if (!showEl('.showbox').classList.contains('quiet')) showBar(1000);
 });
 // First in line (window, capture), and no key reaches the page underneath.
@@ -163,8 +249,8 @@ window.addEventListener('keydown', function (e) {
   if (e.key === ' ') act = function () { if (showEl('video').hidden) showStep(show.dir); else playFilm(showEl('video')); };
   else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') act = function () { showStep(1); };
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') act = function () { showStep(-1); };
-  else if (e.key === 'Home') act = function () { showImage(thumbs()[0]); };
-  else if (e.key === 'End') act = function () { showImage(thumbs().pop()); };
+  else if (e.key === 'Home') act = function () { showImage(showList()[0]); };
+  else if (e.key === 'End') act = function () { showImage(showList().pop()); };
   else if (e.key === 'f' || e.key === 'F') act = showFull;
   else if (e.key === 'd' || e.key === 'D') act = function () { showTurn(); showBar(1500); };
   else if (e.key === 'a' || e.key === 'A') act = function () { var c = showEl('#showauto'); c.checked = !c.checked; showAutoChanged(); showBar(1500); };
@@ -178,7 +264,7 @@ document.addEventListener('close', function (e) {
   if (document.fullscreenElement) document.exitFullscreen();
   showEl('img').removeAttribute('src');
   stopFilm();
-  var t = thumbs()[showAt()];
+  var t = showList()[showAt()];
   if (!t) return;
   if (t.matches('.ctile')) t.focus({ preventScroll: true });
   else if (!t.classList.contains('on')) t.click();

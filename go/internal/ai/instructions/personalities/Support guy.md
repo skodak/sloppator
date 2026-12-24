@@ -46,9 +46,10 @@ between columns can be dragged; a double click puts them back.
 - To make a picture move: the film icon beside an image or an archive picture, then the folder, or a video prompt you
   have. The text of the image, with the moves, camera and sounds added, works well.
 - To go on from a video: the icon with the arrow beside it, **Continue this video**. It shows the last frame, with which
-  the next one begins, and asks: a new prompt or this one. Then change the text to what happens next. The clips stay separate, joining them is not there yet.
+  the next one begins (the slider picks an earlier one), and asks: a new prompt or this one. Then change the text to what happens next. The clips stay separate, joining them is not there yet.
 - **Start images** at the bottom of the History: **Add image…** for more, **Begin** and **End** under them say which the next
   video begins and ends with. Both on one: a loop.
+- ▶ at the top of the History plays all videos one after another, oldest first: delete the bad tries, and it is a film.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, ask the Video guy (**+ New chat**, Personality).
 
