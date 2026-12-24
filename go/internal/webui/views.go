@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/skodak/sloppator/go/internal/ai"
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
@@ -173,6 +172,15 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/chatwait", s.chatPart("chatwait"))
 	p("GET /col/chatmade", s.handleChatMade)
 	p("GET /col/chatstarts", s.handleChatStarts)
+	p("GET /col/chatllm", s.handleChatLLM)
+	p("POST /chats/model", s.handleChatModel)
+	p("GET /col/chatcards", s.chatPart("chatcards"))
+	p("GET /mates/new", s.handleMatePanel)
+	p("GET /mates/{mate}", s.handleMatePanel)
+	p("POST /mates", s.handleMateSave)
+	p("POST /mates/{mate}", s.handleMateSave)
+	p("POST /mates/{mate}/delete", s.handleMateDelete)
+	p("POST /mates-undo/{token}", s.handleMateUndo)
 	p("GET /col/chatlist", s.chatPart("chatlist"))
 	p("POST /chats", s.handleChatNew)
 	p("POST /chats/{id}/send", s.handleChatSend)
@@ -234,7 +242,8 @@ type sel struct {
 	Search                string // what is searched for
 	Chats                 bool   // the chat page (chats.go), the same
 	Chat                  int64  // the chat open on it, 0 = a new one
-	Voice                 string // the personality a new one begins with, "" = the one used last
+	Voice                 string // who answers in a new one (ai.Mate.ID), "" = to be chosen from the cards
+	About                 int64  // the prompt a new one is to be about
 }
 
 const (
@@ -264,7 +273,7 @@ func parseSel(q url.Values) sel {
 		return sel{Searching: true, Search: q.Get("search")}
 	}
 	if q.Has("chats") || q.Has("chat") {
-		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality")}
+		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality"), About: id("about")}
 	}
 	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
 	if s.Diff != 0 {
@@ -322,6 +331,7 @@ func (s sel) Query() template.URL {
 			q.Set("chat", strconv.FormatInt(s.Chat, 10))
 		} else {
 			q.Set("chats", "")
+			set("about", s.About)
 			if s.Voice != "" {
 				q.Set("personality", s.Voice)
 			}
@@ -407,11 +417,10 @@ type view struct {
 	PresetName string
 	Size       string // the size selected: a preset or "custom"
 	CustomSize string
-	Seconds    int    // of a video
-	CanVideo   bool   // there is a model preset for videos
-	VideoVoice string // the personality to ask for the text of a video, "" = there is none
-	RunOOB     bool   // the model and size fields come along with a dialog
-	AdvOOB     bool   // the settings of the next images come along with those
+	Seconds    int  // of a video
+	CanVideo   bool // there is a model preset for videos
+	RunOOB     bool // the model and size fields come along with a dialog
+	AdvOOB     bool // the settings of the next images come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -671,7 +680,6 @@ func (s *Server) promptView(v *view) error {
 	var err error
 	if p.Video() {
 		v.Presets, v.Sizes = s.cfg().PresetsFor(config.Video), gen.VideoSizes(s.cfg().SizeList())
-		v.VideoVoice = ai.VideoPersonality(s.instrDir)
 		if v.Seconds, err = s.st.LastSeconds(p.ID); err != nil {
 			return err
 		}

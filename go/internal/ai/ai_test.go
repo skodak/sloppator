@@ -11,7 +11,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -137,7 +136,7 @@ func TestImageDataURL(t *testing.T) {
 func TestRunChat(t *testing.T) {
 	f := &fake{answer: "\n```go\nx := 1\n```\n"}
 	turns := []Turn{{"user", "Hi"}, {"assistant", "Hello."}, {"user", "Code?"}}
-	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), "", "ABOUT.", turns, nil)
+	text, err := RunChat(context.Background(), f, mlx.ChatRequest{Model: "m"}, t.TempDir(), Regulars()[0], "ABOUT.", turns, nil)
 	if err != nil || text != "```go\nx := 1\n```" { // trimmed only, the fence stays
 		t.Fatalf("%q %v", text, err)
 	}
@@ -146,44 +145,86 @@ func TestRunChat(t *testing.T) {
 		ms[2].Content != "Hello." || ms[3].Role != "user" || f.req.MaxTokens != 4096 {
 		t.Errorf("%+v", f.req)
 	}
-	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", "", turns[:2], nil); err == nil {
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), Regulars()[0], "", turns[:2], nil); err == nil {
 		t.Error("answered an answer")
 	}
 	f.answer = "  "
-	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), "", "", turns, nil); err == nil {
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, t.TempDir(), Regulars()[0], "", turns, nil); err == nil {
 		t.Error("empty answer")
 	}
 }
 
-func TestPersonalities(t *testing.T) {
-	dir := t.TempDir()
-	if got := PersonalityName(dir, "Chat bloke"); got != "Good bloke" { // his name in older chats
-		t.Errorf("the old name: %s", got)
+func TestMates(t *testing.T) {
+	dir := InstructionsDir(t.TempDir())
+	names := func(ms []Mate) string {
+		var out []string
+		for _, m := range ms {
+			if m.Line == "" || m.Text == "" || strings.HasPrefix(m.Text, "#") || strings.HasPrefix(m.Text, ">") {
+				t.Errorf("%+v", m)
+			}
+			out = append(out, m.ID+"="+m.Name)
+		}
+		return strings.Join(out, ", ")
 	}
-	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Support guy", "Video guy"}) {
-		t.Errorf("%q", got)
+	if got := names(Regulars()); got != "bloke=Good bloke, racer=Boy racer, bro=Bro, support=Support guy, video=Video guy" {
+		t.Error(got)
 	}
-	os.Mkdir(filepath.Join(dir, "personalities"), 0o700)
-	for name, text := range map[string]string{"Grumpy.md": "BAH.\n", "Support guy.md": "DRIER.", "Empty.md": " ", ".hidden.md": "x", "notes.txt": "x"} {
-		os.WriteFile(filepath.Join(dir, "personalities", name), []byte(text), 0o600)
+	if got := Mates(dir); len(got) != 0 {
+		t.Errorf("%+v", got)
 	}
-	if got := Personalities(dir); !slices.Equal(got, []string{"Good bloke", "Boy racer", "Bro", "Grumpy", "Support guy", "Video guy"}) {
-		t.Errorf("%q", got)
+	text := "BAH.\n\n  # no  name\n> no line"
+	dave, err := SaveMate(dir, Mate{Name: " Dave / the\n plumber ", Line: "Says no", Text: "\r\n" + strings.ReplaceAll(text, "\n", "\r\n") + "\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bro, err := SaveMate(dir, Mate{Name: "Bro", Text: "> A quote."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Mates(dir)
+	if len(got) != 2 || got[0] != (Mate{ID: dave, Name: "Dave / the plumber", Line: "Says no", Text: text}) || got[1] != (Mate{ID: bro, Name: "Bro", Text: "> A quote."}) {
+		t.Fatalf("%+v", got)
+	}
+	got[0].Name = "Support Dave" // the order stays
+	if _, err := SaveMate(dir, got[0]); err != nil || Mates(dir)[0].Name != "Support Dave" || !Mates(dir)[0].Support() {
+		t.Errorf("%v %+v", err, Mates(dir))
+	}
+	for _, no := range []Mate{{Text: "x"}, {Name: "x"}, {Name: "x", Text: MateSkeleton}, {Name: strings.Repeat("é", 65), Text: "x"}, {ID: "bro", Name: "x", Text: "x"}, {ID: "../x", Name: "x", Text: "x"}} {
+		if _, err := SaveMate(dir, no); err == nil {
+			t.Errorf("saved %+v", no)
+		}
+	}
+	os.WriteFile(filepath.Join(filepath.Dir(dir), "mates", "notes.md"), []byte("# Notes\n\nx"), 0o600)
+	for id, want := range map[string]string{"": "bloke", "gone": "bloke", "../mates/notes": "bloke", "notes": "bloke", "Chat bloke": "bloke", "Video guy": "video", "bro": "bro", "Bro": "bro", bro: bro, dave: dave} {
+		if m := MateOf(dir, id); m.ID != want {
+			t.Errorf("%q is %+v", id, m)
+		}
 	}
 	f := &fake{answer: "x"}
-	for name, want := range map[string]string{"Grumpy": "BAH.\n\nABOUT.", "Support guy": "DRIER.\n\nABOUT.", "Video guy": "frame and the archive.\n\nABOUT.", "": "knows every button.\"\n\nABOUT.", "gone": "knows every button.\"\n\nABOUT.", "../Grumpy": "knows every button.\"\n\nABOUT."} {
-		if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, name, "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil {
+	for id, want := range map[string]string{dave: text, "bloke": "knows every button.\"", "support": "", "video": "frame and the archive."} {
+		m := MateOf(dir, id)
+		if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, m, "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if s := f.req.Messages[0].Content.(string); !strings.HasSuffix(s, want) || !strings.Contains(s, "nowhere else") {
-			t.Errorf("%q: %q", name, s)
+		s := f.req.Messages[0].Content.(string)
+		if !strings.HasSuffix(s, want+"\n\nABOUT.") || !strings.Contains(s, "nowhere else") || strings.Contains(s, m.Line) {
+			t.Errorf("%q: %q", id, s)
 		}
-		if s := f.req.Messages[0].Content.(string); strings.Contains(s, "A picture says it better") == (name == "Support guy" || name == "Video guy") {
-			t.Errorf("%q: show.md is for all who do not give support or make videos", name)
+		if strings.Contains(s, "A picture says it better") == (m.Support() || m.Videos()) {
+			t.Errorf("%q: show.md is for all who do not give support or make videos", id)
 		}
-		if s := f.req.Messages[0].Content.(string); strings.Contains(s, "the Video guy does") == (name == "Video guy") {
-			t.Errorf("%q: video.md is for all but the Video guy", name)
+		if strings.Contains(s, "the Video guy does") == m.Videos() {
+			t.Errorf("%q: video.md is for all but the Video guy", id)
 		}
+	}
+	if m, err := DeleteMate(dir, dave); err != nil || m.Text != text {
+		t.Errorf("%v %+v", err, m)
+	}
+	if _, err := DeleteMate(dir, "bro"); err == nil {
+		t.Error("a regular was deleted")
+	}
+	if len(Mates(dir)) != 1 || MateOf(dir, dave).ID != Bloke {
+		t.Error("still there")
 	}
 }
 

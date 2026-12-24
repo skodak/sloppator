@@ -10,13 +10,12 @@
     <span class="sp"></span>
     <button type="button" hx-get="/dlg/chat/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete chat</button>
   </form>{{else}}<div class="top"><span class="namelabel">New chat</span></div>{{end}}
-  {{/* Chosen with the first question (form), then it stays: the model would copy how the one before talked. */}}
+  {{/* Chosen from the cards, then it stays: the model would copy how the one before talked. */}}
   <div class="chatwarn"><span>Do not trust any of the guys here, they are not entirely sane.</span>
-    <span class="chatmodel{{if not .Chat.Model}} none{{end}}" title="The chat model that answers: LLM API endpoint in Settings">{{with .Chat.Model}}{{.}}{{else}}no chat model: choose one in Settings{{end}}</span>
-    {{if .Chat.Chat}}<span title="You picked him, now he's your mate.">Personality: {{.Chat.Voice}}</span>{{else}}<label>Personality <select name="personality" autocomplete="off" title="Who answers in this chat. Your own ones: About in Settings" form="chatin-0">
-      {{- range .Chat.Voices}}<option{{if eq . $.Chat.Voice}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}</div>
-  {{template "chatlog" .}}
-  {{template "chatcompose" .}}
+    {{template "chatllm" .}}
+    {{with .Chat.Voice}}<span title="{{if $.Chat.Gone}}The one it began with is deleted{{else}}You picked him, now he's your mate.{{end}}">Talking to: {{.Name}}{{if $.Chat.Gone}} (your mate is gone){{end}}</span>{{if not $.Chat.Chat}}<input type="hidden" name="personality" value="{{.ID}}" form="chatin-0">{{end}}{{end}}</div>
+  {{if not .Chat.Voice}}{{template "chatcards" .}}{{else}}{{template "chatlog" .}}
+  {{template "chatcompose" .}}{{end}}
   </section>
   {{/* "New prompt from this" of a code block: filled by chats.js, outside the log, which is replaced at any moment. */}}
   <aside id="newfrom" class="sidepanel" aria-label="New prompt from this" hidden>
@@ -48,6 +47,48 @@
   <div id="nfframe" class="contframe"></div>
   <div class="recent">{{range .Videos}}<button type="button" data-nfvideo="{{.ID}}" data-size="{{.Size}}" data-folder="{{.Folder}}" aria-pressed="false" title="Go on from this video"><img src="/img/{{.UUID}}.thumb" alt="video #{{.ID}}" loading="lazy">{{template "playmark" .Length}}</button>{{end}}</div></div>{{end}}{{end}}{{end}}
 
+{{/* A new chat begins with whom to talk to. The order is always the same, only the mark of the best one moves.
+     A chat about a prompt is made by the click, any other by its first question. */}}
+{{define "chatcards"}}<div id="chatcards" class="chatcards" hx-get="/col/chatcards?{{.Sel.Query}}" hx-trigger="mig:mates from:body" hx-swap="outerHTML"><form hx-post="/chats" hx-swap="none" hx-disabled-elt="find .vcards button">
+  {{with .Chat.About}}{{if not .Empty}}<section class="cabout" aria-label="What to talk about"><input type="hidden" name="about" value="{{.Prompt.ID}}">
+    <div class="cahead"><h2>About your prompt{{with .Prompt.Title}} “{{.}}”{{end}}</h2><a class="hbtn close" href="/?chats" hx-boost="true" title="Talk about something else" aria-label="Talk about something else">{{template "ico-close"}}</a></div>
+    {{with .Text}}<div class="catext" tabindex="0" role="region" aria-label="Your text">{{.}}</div>{{end}}
+    {{if .Answer.Text}}{{with .Answer.Meta.Request}}<h3>You asked</h3><div class="catext" tabindex="0" role="region" aria-label="What you asked">{{.}}</div>{{end}}
+    <h3>The answer</h3><div class="catext said" tabindex="0" role="region" aria-label="The answer">{{.Answer.Text}}</div>{{end}}
+  </section>{{end}}{{end}}
+  <h2>Who do you want to talk to?</h2>
+  <h3>Regulars</h3>
+  <div class="vcards">{{range .Chat.Regulars}}{{template "vcard" ($.Chat.Card .)}}{{end}}</div>
+  <h3>My mates</h3>
+  <div class="vcards">{{range .Chat.Mates}}<div class="vown">{{template "vcard" ($.Chat.Card .)}}<span class="vacts">
+      <button type="button" class="hbtn" hx-get="/mates/{{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Change {{.Name}}…" aria-label="Change {{.Name}}">{{template "ico-pencil"}}</button>
+      <button type="button" class="hbtn" hx-post="/mates/{{.ID}}/delete" hx-swap="none" hx-params="none" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "ico-bin"}}</button></span></div>{{end}}
+    <button type="button" class="vcard vnew" hx-get="/mates/new" hx-target="#side" hx-swap="innerHTML" hx-params="none"><b>{{template "ico-plus"}} Add a mate</b><span>Anybody you want to talk to</span></button></div>
+</form></div>{{end}}
+{{define "vcard"}}{{if .About}}<button name="personality" value="{{.ID}}" class="vcard{{if .Best}} best" autofocus{{else}}"{{end}}>{{template "vcardin" .}}</button>
+  {{- else}}<a href="/?chats&amp;personality={{.ID}}" hx-boost="true" class="vcard{{if .Best}} best" autofocus{{else}}"{{end}}>{{template "vcardin" .}}</a>{{end}}{{end}}
+{{define "vcardin"}}<b>{{.Name}}</b>{{with .Line}}<span>{{.}}</span>{{end}}{{if .Best}}<i>Best for this</i>{{end}}{{end}}
+
+{{/* One of the user's own (mates.go, chats.js). */}}
+{{define "matepanel"}}{{with .Dialog}}<div class="sidebody matepanel">
+  <div class="diffhead"><h2>{{if .ID}}Change {{.Name}}{{else}}Add a mate{{end}}</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <form data-guard hx-post="/mates{{with .ID}}/{{.}}{{end}}" hx-swap="none" hx-disabled-elt="find .go">
+  <div class="sidemain">
+    <label for="mname">Name</label><input id="mname" name="name" class="sidename" value="{{.Name}}" maxlength="64" autocomplete="off" required title="With “video” in it for prompts for videos; with “support” in it, the model is told what is installed">
+    <label for="mline">Good for what, in a few words (only for the card)</label><input id="mline" name="line" value="{{.Line}}" maxlength="120" autocomplete="off">
+    {{if .From}}<h3>Start from</h3><div class="nfmodels" role="group" aria-label="Start from">{{range $i, $m := .From}}<button type="button" data-matefrom aria-pressed="{{eq $i 0}}">{{.Name}}<span hidden>{{.Text}}</span></button>{{end}}</div>{{end}}
+    <label for="mtext">Who is it, and how do they talk?</label><textarea id="mtext" name="text" autocomplete="off" required>
+{{.Text}}</textarea>
+  </div>
+  <div class="nfgo"><div class="btns">{{if .ID}}<span class="hint">Chats use the new text from the next answer on.</span>{{end}}<span class="sp"></span><button class="go">{{if .ID}}Save{{else}}Add{{end}}</button></div></div>
+  </form>
+</div>{{end}}{{end}}
+
+{{/* The chat model, the same as in Settings: for experiments, also in the middle of a chat. */}}
+{{define "chatllm"}}{{with .Chat.LLM}}<span id="chatllm" class="chatllm" hx-get="/col/chatllm{{if .Ask}}?ask{{end}}" hx-trigger="{{if .Ask}}load, {{end}}mig:chatllm from:body" hx-swap="outerHTML"><select name="model" hx-post="/chats/model" hx-trigger="change" hx-swap="none" autocomplete="off" aria-label="Chat model"{{if or .Missing (not .Model)}} class="none"{{end}} title="The chat model: it writes the next answer, and answers Ask AI. The same as in Settings">
+      {{- if not .Model}}<option value="" selected>choose a chat model</option>{{end}}{{range .Options}}<option value="{{.ID}}" title="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></span>{{end}}{{end}}
+
 {{define "chatlist"}}<nav id="chatlist" class="chatlist" aria-label="Chats" hx-get="/col/chatlist?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML">
   <a class="siderow{{if not .Sel.Chat}} on{{end}}" href="/?chats" hx-boost="true">{{template "ico-plus"}} New chat</a>
   {{range .Chat.List}}<a class="chatitem{{if eq .ID $.Sel.Chat}} on{{end}}" href="/?chat={{.ID}}" hx-boost="true">
@@ -55,16 +96,20 @@
     <small>{{whenText .UpdatedAt}} · {{.Messages}} message{{if ne .Messages 1}}s{{end}}</small></a>{{end}}
 </nav>{{end}}
 
-{{define "chatlog"}}{{$busy := and .Chat.Wait .Chat.Wait.Busy}}<div id="chatlog" class="chatlog" hx-get="/col/chatlog?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML"{{if $busy}} data-busy{{end}}>
+{{define "chatlog"}}{{$busy := and .Chat.Wait .Chat.Wait.Busy}}<div id="chatlog" class="chatlog" hx-get="/col/chatlog?{{.Sel.Query}}" hx-trigger="mig:ai from:body, mig:chatllm from:body" hx-swap="outerHTML"{{if $busy}} data-busy{{end}}>
   {{if not .Chat.Chat}}<p class="hint chatintro">Talk with the chat model about anything: it runs in mlx-serve on your computer, nothing leaves it.</p>{{end}}
-  {{range .Chat.Messages}}<div class="cmsg {{.Role}}" id="m{{.ID}}">
+  {{range $m := .Chat.Messages}}<div class="cmsg {{.Role}}" id="m{{.ID}}">
     {{- if eq .Role "user"}}<div class="ctext copytext">{{.Text}}</div>
     <button type="button" class="ccopy" data-copytext title="Copy this question" aria-label="Copy this question">{{template "ico-copy"}}</button>    {{- else}}<div class="md">{{range .Parts}}{{.HTML}}{{with .Made}}{{template "madeprompts" .}}{{end}}{{end}}</div>
-    <button type="button" class="ccopy" data-copytext title="Copy this answer as it came, in Markdown" aria-label="Copy this answer">{{template "ico-copy"}}</button><div class="copytext" hidden>{{.Text}}</div>{{end}}</div>
+    <button type="button" class="ccopy" data-copytext title="Copy this answer as it came, in Markdown" aria-label="Copy this answer">{{template "ico-copy"}}</button><div class="copytext" hidden>{{.Text}}</div>{{with .By}}<small class="cby" title="{{$m.Model}}">{{.}}</small>{{end}}{{end}}</div>
   {{end}}
   {{if $busy}}{{template "chatwait" .}}{{end}}
-  {{with .Chat.Wait}}{{if not .Busy}}<div class="cmsg assistant cfail">{{if .Stopped}}Stopped before it answered.{{else}}No answer: {{.Failed}}{{end}}
-    <button type="button" hx-post="/chats/{{$.Chat.Chat.ID}}/retry" hx-target="#chatlog" hx-swap="outerHTML">Try again</button></div>{{end}}{{end}}
+  {{with .Chat.Wait}}{{if not .Busy}}<div class="cmsg assistant cfail">
+    {{- if .Gone}}The chat model was deleted from the server.{{if .Others}} Pick another one, it goes on from here:{{else}} There is no other one: download one in mlx-serve.{{end}}
+    {{- else if .Full}}This chat got too long for this model.{{if .Others}} Pick one with more room, it goes on from here:{{else}} No other one has more room: start a new chat.{{end}}
+    {{- else if .Stopped}}Stopped before it answered.{{else}}No answer: {{.Failed}}{{end}}
+    {{with .Others}}<div class="cothers">{{range .}}<button type="button" hx-post="/chats/{{$.Chat.Chat.ID}}/retry" name="model" value="{{.ID}}" hx-target="#chatlog" hx-swap="outerHTML" title="{{.ID}}">{{.Label}}</button>{{end}}</div>{{end}}
+    {{- if not .Full}}<button type="button" hx-post="/chats/{{$.Chat.Chat.ID}}/retry" hx-target="#chatlog" hx-swap="outerHTML">Try again</button>{{end}}</div>{{end}}{{end}}
 </div>{{end}}
 
 {{/* The prompts made from a code block, with the starred image, else the newest. */}}

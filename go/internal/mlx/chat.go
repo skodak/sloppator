@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -122,6 +123,11 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest, onDelta func(text st
 // ErrNoRoom: mlx-serve cannot load the model beside what it is busy with.
 var ErrNoRoom = errors.New("no memory for the model")
 
+// ErrTooLong: the text does not fit into the context window of the chat model.
+var ErrTooLong = errors.New("this is too long for the chat model")
+
+var tooLong = regexp.MustCompile(`exceeds maximum context length: (\d+) tokens requested, (\d+) available`)
+
 // ErrBlind: the chat model cannot see the image it was sent.
 var ErrBlind = errors.New("this chat model cannot see images: choose one with image-to-text in Settings")
 
@@ -149,6 +155,9 @@ func errorFrom(res *http.Response) error {
 		}
 		if res.StatusCode == http.StatusBadRequest && strings.Contains(e.Error.Message, `(mode:"edit") requires`) {
 			return ErrNoEdit
+		}
+		if n := tooLong.FindStringSubmatch(e.Error.Message); n != nil && res.StatusCode == http.StatusBadRequest {
+			return fmt.Errorf("%w: %s tokens, it takes %s", ErrTooLong, n[1], n[2])
 		}
 		return fmt.Errorf("%s: %s", res.Status, e.Error.Message)
 	}

@@ -398,18 +398,31 @@ func TestStartImages(t *testing.T) {
 func TestVideoFromChat(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "Possums")
-	must(t, c.act("/chats", url.Values{"text": {"A video"}, "personality": {"Video guy"}}), 204)
+	must(t, c.act("/chats", url.Values{"text": {"A video"}, "personality": {"video"}}), 204)
 	fake.answer = "Two:\n```video\nA possum runs.\n```\n```\nA possum sits.\n```\n```Image\nA possum.\n```"
 	drain(s)
-	// A video prompt has a button for a new chat with who writes texts for videos, an image prompt Ask AI.
+	// "Ask for help" beside the text goes to a new chat about it; a video prompt has only that, no Ask AI.
 	vp, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(vp.ID)), 200, `hx-get="/?chats&amp;personality=Video&#43;guy"`, ">Ask Video guy<")
-	ip, _ := st.CreatePromptFor(f.ID, store.MediaImage)
-	if body := must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ip.ID)), 200, `class="aiask"`); strings.Contains(body, "Ask Video guy") {
-		t.Error("an image prompt sends to the Video guy")
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(vp.ID)), 200, `hx-post="/prompts/`+itoa(vp.ID)+`/ai/discuss"`, ">Ask for help<")
+	// Without a text only he is marked, with one it is what the chat begins with.
+	must(t, c.act("/prompts/"+itoa(vp.ID)+"/ai/discuss", url.Values{"text": {""}}), 204)
+	if body := must(t, c.get("/?chats&about="+itoa(vp.ID)), 200, `personality=video" hx-boost="true" class="vcard best" autofocus>`); strings.Contains(body, "About your prompt") {
+		t.Error("there is nothing to show")
 	}
-	must(t, c.get("/?chats&personality=Bro"), 200, "<option selected>Bro<")
-	must(t, c.get("/?chats&personality=Video+guy"), 200, "<option selected>Video guy<")
+	must(t, c.act("/prompts/"+itoa(vp.ID)+"/ai/discuss", url.Values{"text": {"A possum drives."}}), 204)
+	must(t, c.get("/?chats&about="+itoa(vp.ID)), 200, "About your prompt", "A possum drives.</div>", `value="video" class="vcard best" autofocus`)
+	must(t, c.act("/chats", url.Values{"about": {itoa(vp.ID)}, "personality": {"video"}}), 204)
+	talks, _ := st.Chats()
+	must(t, c.get("/?chat="+itoa(talks[0].ID)), 200, "<code>A possum drives.</code>", "Talking to: Video guy")
+	_ = st.DeleteChat(talks[0].ID)
+	ip, _ := st.CreatePromptFor(f.ID, store.MediaImage)
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ip.ID)), 200, `class="aiask"`, ">Ask for help<")
+	ep, _ := st.CreateEditPrompt(f.ID)
+	_, _ = st.SetStart(ep.ID, pngBytes(t), 0, "a.png")
+	if body := must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ep.ID)), 200, `class="aiask"`); strings.Contains(body, "Ask for help") {
+		t.Error("the text of an edit does not describe a picture")
+	}
+	_ = st.DeletePrompt(ep.ID)
 	_ = st.DeletePrompt(vp.ID)
 	_ = st.DeletePrompt(ip.ID)
 	list, _ := st.Chats()

@@ -117,7 +117,7 @@
   <p>Updates and source code: <a class="link" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer">github.com/skodak/sloppator</a></p>
   <h3>AI instructions</h3>
   <p>What AI is told before each request. A file of the same name in <code>{{.Set.Stash}}/instructions/</code> replaces the built-in one; delete it to go back.
-    Personalities to choose from in Help are files too: a new one in <code>instructions/personalities/</code> is in the list of a new chat under its file name. A few lines about how to talk are enough, such as “You are a grumpy Scotsman.” With “support” in the name, it is also told which models and LoRAs you have.</p>
+    Who you talk to in Help is not here: your own mates are added on the page of a new chat, one file each in <code>{{.Set.Stash}}/mates/</code>.</p>
   <table class="oldcopies">{{range .Set.Instructions}}<tr><td><code>{{.Name}}</code></td><td>{{.For}}</td><td>{{if .Own}}<b>your own file</b>{{else}}built in{{end}}</td></tr>{{end}}</table>
   <h3>Kept history</h3>
   <p>What the stash keeps that Sloppator does not show elsewhere:</p>

@@ -242,7 +242,8 @@ CREATE TABLE chat_messages (
     chat_id     INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     role        TEXT    NOT NULL CHECK (role IN ('user','assistant')),
     text        TEXT    NOT NULL,
-    created_at  TEXT    NOT NULL
+    created_at  TEXT    NOT NULL,
+    model       TEXT    NOT NULL DEFAULT '' -- of an answer: the id of the model that wrote it, '' = not known, or made here
 );
 CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
 -- Prompts shown under a code block of a message: made from it ("New prompt from this"), or

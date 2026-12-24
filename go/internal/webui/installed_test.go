@@ -37,15 +37,15 @@ func TestInstalledText(t *testing.T) {
 	}
 }
 
-// Only a personality with "support" in its name is told what is installed.
+// Only a mate with "support" in its name is told what is installed.
 func TestSupportKnowsWhatIsInstalled(t *testing.T) {
 	s, _, c, fake := aiServer(t)
-	for _, name := range []string{"Support guy", "Good bloke"} {
+	for _, name := range []string{"support", "bloke"} {
 		must(t, c.act("/chats", url.Values{"text": {"What have I got?"}, "personality": {name}}), 204)
 		fake.answer = "This."
 		drain(s)
 		sys := fake.chats[len(fake.chats)-1].Messages[0].Content.(string)
-		if strings.Contains(sys, "model qwen") != (name == "Support guy") {
+		if strings.Contains(sys, "model qwen") != (name == "support") {
 			t.Errorf("%s: %s", name, sys)
 		}
 	}

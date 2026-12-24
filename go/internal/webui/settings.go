@@ -517,6 +517,7 @@ func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
 	s.hub.notify(event{Topic: evQueue})
 	s.undo.forgetAll()
 	s.arcUndo.forgetAll()
+	s.mateUndo.forgetAll()
 	if err := s.st.PurgeUndo(); err != nil {
 		serverError(w, err)
 		return

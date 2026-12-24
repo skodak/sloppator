@@ -32,6 +32,7 @@ type Model struct {
 	// OwnedBy is the OpenAI field owned_by: mlx-serve puts its own name there, other
 	// servers an organisation or anything else.
 	OwnedBy string
+	Context int // how many tokens a chat can have, 0 = not said
 }
 
 // Sees tells whether a chat model is known to describe images.
@@ -176,6 +177,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 			Loaded       bool     `json:"loaded"`
 			OwnedBy      string   `json:"owned_by"`
 			Bytes        int64    `json:"bytes_on_disk"`
+			Context      int      `json:"context_length"`
 		} `json:"data"`
 		Machine struct {
 			TotalMiB int `json:"total_mib"`
@@ -200,7 +202,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		case len(m.Capabilities) > 0:
 			kind = KindOther
 		}
-		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded, OwnedBy: m.OwnedBy})
+		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded, OwnedBy: m.OwnedBy, Context: m.Context})
 	}
 	return info, nil
 }

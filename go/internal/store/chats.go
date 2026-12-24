@@ -13,7 +13,7 @@ type Chat struct {
 	CreatedAt string
 	UpdatedAt string // the last message
 	Messages  int    // in listings
-	// Personality is how the model talks in it, a name; "" = the default.
+	// Personality is who answers in it, an ID (ai.Mate); before there were IDs a name. "" = the default.
 	Personality string
 }
 
@@ -24,6 +24,7 @@ type ChatMessage struct {
 	Role      string // "user" or "assistant"
 	Text      string
 	CreatedAt string
+	Model     string // that wrote an answer, "" = not known, or it was made here
 }
 
 // Roles of chat messages.
@@ -60,18 +61,6 @@ func (s *Store) CreateChat(title, personality string) (Chat, error) {
 	return Chat{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, Personality: personality}, nil
 }
 
-// LastPersonality is the one of the chat the user started last, "" if there is none. Those begun
-// by "Let's discuss this" do not count: there nobody chose.
-func (s *Store) LastPersonality() (name string, err error) {
-	err = s.DB.QueryRow(`SELECT personality FROM chats c
-		WHERE (SELECT role FROM chat_messages m WHERE m.chat_id = c.id ORDER BY m.id LIMIT 1) = 'user'
-		ORDER BY id DESC LIMIT 1`).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return name, err
-}
-
 // Chats lists all chats, the one with the newest message first.
 func (s *Store) Chats() ([]Chat, error) {
 	rows, err := s.DB.Query(`SELECT c.id, c.title, c.created_at, c.updated_at, c.personality,
@@ -106,7 +95,7 @@ func (s *Store) Chat(id int64) (Chat, error) {
 
 // ChatMessages are the messages of a chat in order.
 func (s *Store) ChatMessages(chatID int64) ([]ChatMessage, error) {
-	rows, err := s.DB.Query(`SELECT id, chat_id, role, text, created_at FROM chat_messages
+	rows, err := s.DB.Query(`SELECT id, chat_id, role, text, created_at, model FROM chat_messages
 		WHERE chat_id = ? ORDER BY id`, chatID)
 	if err != nil {
 		return nil, err
@@ -115,7 +104,7 @@ func (s *Store) ChatMessages(chatID int64) ([]ChatMessage, error) {
 	var out []ChatMessage
 	for rows.Next() {
 		var m ChatMessage
-		if err := rows.Scan(&m.ID, &m.ChatID, &m.Role, &m.Text, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.ChatID, &m.Role, &m.Text, &m.CreatedAt, &m.Model); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -125,6 +114,15 @@ func (s *Store) ChatMessages(chatID int64) ([]ChatMessage, error) {
 
 // AddChatMessage adds a message at the end of a chat, as it is.
 func (s *Store) AddChatMessage(chatID int64, role, text string) (ChatMessage, error) {
+	return s.addChatMessage(chatID, role, text, "")
+}
+
+// AddChatAnswer adds what a model answered.
+func (s *Store) AddChatAnswer(chatID int64, text, model string) (ChatMessage, error) {
+	return s.addChatMessage(chatID, RoleAssistant, text, model)
+}
+
+func (s *Store) addChatMessage(chatID int64, role, text, model string) (ChatMessage, error) {
 	if role != RoleUser && role != RoleAssistant {
 		return ChatMessage{}, errors.New("unknown role " + role)
 	}
@@ -141,8 +139,8 @@ func (s *Store) AddChatMessage(chatID int64, role, text string) (ChatMessage, er
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ChatMessage{}, ErrNotFound
 	}
-	if res, err = tx.Exec(`INSERT INTO chat_messages (chat_id, role, text, created_at) VALUES (?, ?, ?, ?)`,
-		chatID, role, text, t); err != nil {
+	if res, err = tx.Exec(`INSERT INTO chat_messages (chat_id, role, text, created_at, model) VALUES (?, ?, ?, ?, ?)`,
+		chatID, role, text, t, model); err != nil {
 		return ChatMessage{}, err
 	}
 	id, _ := res.LastInsertId()
@@ -154,7 +152,7 @@ func (s *Store) AddChatMessage(chatID int64, role, text string) (ChatMessage, er
 	if err := tx.Commit(); err != nil {
 		return ChatMessage{}, err
 	}
-	return ChatMessage{ID: id, ChatID: chatID, Role: role, Text: text, CreatedAt: t}, nil
+	return ChatMessage{ID: id, ChatID: chatID, Role: role, Text: text, CreatedAt: t, Model: model}, nil
 }
 
 // RenameChat sets the title, which is only for show.

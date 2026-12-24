@@ -50,6 +50,8 @@ var upgrades = []string{
 		WHERE json_type(settingsjson, '$.stitch') = 'array'`,
 	// 3 to 4: the star of an archive item.
 	`ALTER TABLE archive_files ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0`,
+	// 4 to 5: which model wrote an answer of a chat.
+	`ALTER TABLE chat_messages ADD COLUMN model TEXT NOT NULL DEFAULT ''`,
 }
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.

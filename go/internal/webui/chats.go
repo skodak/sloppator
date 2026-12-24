@@ -7,6 +7,7 @@ package webui
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"slices"
@@ -17,6 +18,8 @@ import (
 	"github.com/skodak/sloppator/go/internal/ai"
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/mlx"
+	"github.com/skodak/sloppator/go/internal/setup"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -24,11 +27,15 @@ type chatView struct {
 	List     []store.Chat
 	Chat     *store.Chat // nil: a new one
 	Messages []chatMessage
-	Wait     *chatWait   // an answer waited for, or how the last one failed
-	Model    string      // the chat model that answers now
+	Wait     *chatWait // an answer waited for, or how the last one failed
+	LLM      chatLLM
 	Makes    []chatMakes // what "New prompt from this" can make
-	Voices   []string    // the personalities to choose from
-	Voice    string      // the one of this chat; for a new one that of the last one started
+	Voice    *ai.Mate    // who answers in this chat; nil: nobody is chosen yet, a new one begins with the cards
+	Gone     bool        // the one it began with is deleted
+	Regulars []ai.Mate   // the cards
+	Mates    []ai.Mate   // the user's own ones
+	Best     string      // the ID of the one for what the chat is about
+	About    *chatAbout  // what a new one is to be about, nil = nothing
 }
 
 // chatMakes is what the panel offers for images or for videos.
@@ -38,6 +45,52 @@ type chatMakes struct {
 	Default string // the model preset of folders without one
 	Sizes   []sizeGroup
 	Lengths []int // of a video, in seconds
+}
+
+// mateCard is what a card shows.
+type mateCard struct {
+	ai.Mate
+	Best  bool // for what the chat is about
+	About bool // the click makes a chat about a prompt
+}
+
+func (cv chatView) Card(m ai.Mate) mateCard {
+	return mateCard{m, m.ID == cv.Best, cv.About != nil && !cv.About.Empty()}
+}
+
+// chatAbout is a prompt to talk about: its text as it is in the editor, and the answer of Ask AI that waits there.
+type chatAbout struct {
+	Prompt store.Prompt
+	Text   string // "" = none yet
+	Answer store.Proposal
+}
+
+// Empty tells that there is nothing to show: it only says who is the best for it.
+func (a chatAbout) Empty() bool { return a.Text == "" && a.Answer.Text == "" }
+
+func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
+	p, err := s.st.Prompt(promptID)
+	if err != nil {
+		return nil, err
+	}
+	if p.Edits() {
+		return nil, errors.New("the text of an edit does not describe a picture")
+	}
+	a := &chatAbout{Prompt: p, Text: p.DraftText.String}
+	if !p.DraftText.Valid {
+		if rev, err := s.st.LatestRevision(p.ID); err == nil {
+			a.Text = rev.Text
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+	}
+	if strings.TrimSpace(a.Text) == "" {
+		a.Text = ""
+	}
+	if a.Answer, err = s.st.GetProposal(p.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	return a, nil
 }
 
 func (s *Server) chatMakes() []chatMakes {
@@ -197,36 +250,151 @@ type chatWait struct {
 	Started string // when it was queued or started, for the counting seconds
 	Failed  string // the error of the last try
 	Stopped bool   // stopped or cancelled before it answered
+	// Another model can go on: this one was deleted, or the chat got too long for it.
+	Gone, Full bool
+	Others     []modelOption
+}
+
+// chatLLM is the chat model that answers now, with the others to choose from: the one of Settings, for all.
+type chatLLM struct {
+	Model   string
+	Options []modelOption
+	Missing bool // the server does not have it
+	Ask     bool // the list is old: the page asks for a new one
+}
+
+func (s *Server) chatLLM() chatLLM {
+	info, why, at := s.lastInfo()
+	known := why == "" && !at.IsZero()
+	l := chatLLM{Model: s.cfg().Chat.Model, Ask: time.Since(at) > modelListAge}
+	models := info.Of(mlx.KindChat)
+	l.Options = modelOptions(models, l.Model, known)
+	for i, o := range l.Options { // short, as there is little room; Settings shows all
+		for _, m := range models {
+			if m.ID == o.ID {
+				l.Options[i].Label = shortName(m.ID)
+				if m.Bytes > 0 {
+					l.Options[i].Label += fmt.Sprintf(" (%.1f GB)", float64(m.Bytes)/1e9)
+				}
+			}
+		}
+	}
+	l.Missing = l.Model != "" && known && len(info.Models) > 0 && !info.Has(l.Model)
+	return l
+}
+
+// handleChatLLM shows the choice of the chat model, with "ask" after asking the server.
+func (s *Server) handleChatLLM(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("ask") {
+		s.askInfo(r.Context())
+		trigger2(w, "mig:chatllm")
+	}
+	v := s.baseView(r)
+	v.Chat = &chatView{LLM: s.chatLLM()}
+	v.Chat.LLM.Ask = false
+	s.render(w, http.StatusOK, "chatllm", v)
+}
+
+// setChatModel chooses the chat model, and leaves its other settings.
+func (s *Server) setChatModel(model string) error {
+	if info, why, at := s.lastInfo(); why == "" && !at.IsZero() && !info.Has(model) {
+		return errors.New("the server does not have that model")
+	}
+	return s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error { n.Chat.Model = model; return nil })
+	})
+}
+
+func (s *Server) handleChatModel(w http.ResponseWriter, r *http.Request) {
+	model := r.PostFormValue("model")
+	if model == "" {
+		http.Error(w, "Choose a model.", http.StatusBadRequest)
+		return
+	}
+	if err := s.setChatModel(model); err != nil {
+		fail(w, err)
+		return
+	}
+	trigger2(w, "mig:chatllm")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// roomier are the models to go on with: all but this one, and when the chat is too long for it only those that
+// take more, or do not say.
+func (s *Server) roomier(full bool) []modelOption {
+	info, _, _ := s.lastInfo()
+	models, now := info.Of(mlx.KindChat), s.cfg().Chat.Model
+	room := 0
+	for _, m := range models {
+		if m.ID == now {
+			room = m.Context
+		}
+	}
+	var out []modelOption
+	for _, m := range models {
+		if m.ID == now || full && m.Context > 0 && m.Context <= room {
+			continue
+		}
+		label := shortName(m.ID)
+		if full && m.Context > 0 {
+			label += fmt.Sprintf(" (%d,000 tokens)", m.Context/1000)
+		}
+		out = append(out, modelOption{ID: m.ID, Label: label})
+	}
+	return out
+}
+
+// By names the model that wrote an answer, for people.
+func (m chatMessage) By() string { return shortName(m.Model) }
+
+// shortName is the name of a model for people, or the last part of its id.
+func shortName(id string) string {
+	return cmp.Or(setup.Label(id), id[strings.LastIndex(id, "/")+1:])
 }
 
 func (s *Server) chatView(v *view) error {
-	cv := &chatView{Model: s.cfg().Chat.Model, Makes: s.chatMakes()}
+	cv := &chatView{LLM: s.chatLLM(), Makes: s.chatMakes()}
 	var err error
 	if cv.List, err = s.st.Chats(); err != nil {
 		return err
 	}
 	v.Chat = cv
-	cv.Voices = ai.Personalities(s.instrDir)
-	last, err := s.st.LastPersonality()
-	if err != nil {
-		return err
-	}
-	if v.Sel.Voice != "" {
-		last = v.Sel.Voice
-	}
-	cv.Voice = ai.PersonalityName(s.instrDir, last) // of a new chat
-	if v.Sel.Chat == 0 {
+	cards := func() error {
+		if m, ok := ai.FindMate(s.instrDir, v.Sel.Voice); ok {
+			cv.Voice, v.Sel.Voice = &m, m.ID
+			return nil
+		} else if v.Sel.About != 0 {
+			if cv.About, err = s.talkAbout(v.Sel.About); errors.Is(err, store.ErrNotFound) {
+				v.Sel.About = 0
+			} else if err != nil {
+				return err
+			}
+		}
+		if cv.About != nil {
+			cv.Best = ai.Bloke
+			if cv.About.Prompt.Video() {
+				cv.Best = ai.VideoGuy
+			}
+		}
+		cv.Regulars, cv.Mates = ai.Regulars(), ai.Mates(s.instrDir)
 		return nil
+	}
+	if v.Sel.Chat == 0 {
+		return cards()
 	}
 	c, err := s.st.Chat(v.Sel.Chat)
 	if errors.Is(err, store.ErrNotFound) {
 		v.Sel.Chat = 0
-		return nil
+		return cards()
 	} else if err != nil {
 		return err
 	}
 	cv.Chat = &c
-	cv.Voice = ai.PersonalityName(s.instrDir, c.Personality)
+	voice, ok := ai.FindMate(s.instrDir, c.Personality)
+	if cv.Gone = !ok; !ok {
+		voice = ai.MateOf(s.instrDir, c.Personality)
+	}
+	cv.Voice = &voice
 	ms, err := s.st.ChatMessages(c.ID)
 	if err != nil {
 		return err
@@ -274,6 +442,10 @@ func (s *Server) chatWaitOf(chatID int64, ms []store.ChatMessage) (*chatWait, er
 		if w.Failed == "" {
 			w.Failed = "it failed"
 		}
+		w.Gone, w.Full = strings.Contains(w.Failed, notThere), strings.HasPrefix(w.Failed, mlx.ErrTooLong.Error())
+		if w.Gone || w.Full {
+			w.Others = s.roomier(w.Full)
+		}
 	case store.JobCancelled:
 		if !asked {
 			return nil, nil
@@ -304,14 +476,18 @@ func (s *Server) askChat(chatID int64) error {
 	return nil
 }
 
-// handleChatNew starts a chat with its first question; the title is its first line.
+// handleChatNew starts a chat with its first question; the title is its first line. Or with "about" one about a prompt.
 func (s *Server) handleChatNew(w http.ResponseWriter, r *http.Request) {
+	if id := formID(r, "about"); id != 0 {
+		s.chatAboutPrompt(w, r, id)
+		return
+	}
 	text, err := chatText(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	c, err := s.st.CreateChat(firstWords(ai.Title(text), 60), ai.PersonalityName(s.instrDir, r.PostFormValue("personality")))
+	c, err := s.st.CreateChat(firstWords(ai.Title(text), 60), ai.MateOf(s.instrDir, r.PostFormValue("personality")).ID)
 	if err == nil {
 		_, err = s.st.AddChatMessage(c.ID, store.RoleUser, text)
 	}
@@ -378,6 +554,13 @@ func (s *Server) handleChatRetry(w http.ResponseWriter, r *http.Request) {
 	case wait != nil && wait.Busy:
 		http.Error(w, "Wait for the answer first.", http.StatusConflict)
 		return
+	}
+	if model := r.PostFormValue("model"); model != "" { // go on with another one
+		if err := s.setChatModel(model); err != nil {
+			fail(w, err)
+			return
+		}
+		trigger2(w, "mig:chatllm")
 	}
 	if err := s.askChat(id); err != nil {
 		serverError(w, err)
@@ -461,64 +644,67 @@ func fenced(text string) string {
 	return fence + "\n" + text + "\n" + fence
 }
 
-// discussOpening is how the good bloke begins a chat about a prompt and what the AI made of
-// it: said at once, not by the model, which reads it as its own words. An empty prompt has
-// no block.
-func discussOpening(text string, p store.Proposal) string {
+// opening is how a mate begins a chat about a prompt: said at once, not by the model, which reads
+// it as its own words. An empty prompt has no block.
+func (a chatAbout) opening(voice string) string {
 	var b strings.Builder
-	b.WriteString("Righto, let's have a look at this one.")
-	if text != "" {
-		b.WriteString(" Your prompt:\n\n" + fenced(text))
+	if voice == ai.Bloke {
+		b.WriteString("Righto, let's have a look at this one.")
+	} else {
+		b.WriteString("Let's have a look at this one.")
 	}
-	if q := strings.TrimSpace(p.Meta.Request); q != "" {
-		b.WriteString("\n\nYou asked for this:\n\n> " + strings.ReplaceAll(q, "\n", "\n> "))
+	if a.Text != "" {
+		b.WriteString(" Your prompt:\n\n" + fenced(a.Text))
 	}
-	b.WriteString("\n\nAnd the AI came up with:\n\n" + fenced(p.Text) + "\n\nWhat do you want to change then?")
+	if a.Answer.Text != "" {
+		if q := strings.TrimSpace(a.Answer.Meta.Request); q != "" {
+			b.WriteString("\n\nYou asked for this:\n\n> " + strings.ReplaceAll(q, "\n", "\n> "))
+		}
+		b.WriteString("\n\nAnd the AI came up with:\n\n" + fenced(a.Answer.Text))
+	}
+	b.WriteString("\n\nWhat do you want to change then?")
 	return b.String()
 }
 
-// handleAIDiscuss begins a chat about a prompt and the answer that waits there, which stays.
+// handleAIDiscuss goes from a prompt to the cards of a new chat, which is to be about it. An answer that waits stays.
 func (s *Server) handleAIDiscuss(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := s.st.Prompt(id)
-	var answer store.Proposal
-	if err == nil {
-		answer, err = s.st.GetProposal(id)
+	if text := formText(r); r.PostForm.Has("text") { // the page goes away
+		if _, err := s.st.SaveDraft(id, text); err != nil {
+			fail(w, err)
+			return
+		}
 	}
+	if _, err := s.talkAbout(id); err != nil {
+		fail(w, err)
+		return
+	}
+	navigate(w, sel{Chats: true, About: id})
+}
+
+// chatAboutPrompt begins a chat about a prompt with the mate chosen.
+func (s *Server) chatAboutPrompt(w http.ResponseWriter, r *http.Request, id int64) {
+	about, err := s.talkAbout(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if p.Edits() {
-		http.Error(w, "The text of an edit does not describe a picture.", http.StatusBadRequest)
+	voice := ai.MateOf(s.instrDir, r.PostFormValue("personality")).ID
+	if about.Empty() { // by now
+		navigate(w, sel{Chats: true, Voice: voice})
 		return
 	}
-	text := answer.Meta.BaseText
-	if edited := formText(r); r.PostForm.Has("text") {
-		text = edited
-		if _, err := s.st.SaveDraft(id, text); err != nil { // the page goes away
-			serverError(w, err)
-			return
-		}
-	}
-	if strings.TrimSpace(text) == "" {
-		text = ""
-	}
-	title := p.Title
-	if title == "" {
-		title = firstWords(ai.Title(cmp.Or(text, answer.Text)), 60)
-	}
-	c, err := s.st.CreateChat(title, ai.DefaultPersonality)
+	c, err := s.st.CreateChat(cmp.Or(about.Prompt.Title, firstWords(ai.Title(cmp.Or(about.Text, about.Answer.Text)), 60)), voice)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	m, err := s.st.AddChatMessage(c.ID, store.RoleAssistant, discussOpening(text, answer))
-	if err == nil && text != "" {
+	m, err := s.st.AddChatMessage(c.ID, store.RoleAssistant, about.opening(voice))
+	if err == nil && about.Text != "" {
 		err = s.st.ShowPrompt(m.ID, 0, id)
 	}
 	if err != nil {

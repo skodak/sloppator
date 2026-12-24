@@ -78,7 +78,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 ## Words
 
 - **Stash**: one folder with everything: `config.json`, `password`,
-  `instructions/`, `database.sqlite`, `prompts/`, `archives/`. Default `~/.sloppator`, another
+  `instructions/`, `mates/`, `database.sqlite`, `prompts/`, `archives/`. Default `~/.sloppator`, another
   with `--stash=DIR` on any command (and see Sandbox). Stashes are independent; cookies are named
   after the port and a mark from the password hash, so that logins do not replace
   each other and the name tells nothing about the stash.
@@ -178,22 +178,29 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   a click on the picture shows it big, on the text opens the prompt. Deleting either side only takes the link. The instructions
   ask for image prompts in such blocks. "What does a horse look like?" is answered with one (`show.md`), but not by who has "support" in the name: he is there to support, and does not get that file. Nor does who has "video" in the name; all others get `video.md`, which sends
   people to "Video guy" for video prompts, as models guess wrong about LTX. Sent: the chat instructions (`chat.md`,
-  with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true), the **personality** of the chat,
+  with the few facts about mlx-serve and Sloppator it got wrong without them: keep these true), the text of the **mate** who answers,
   a line Sloppator adds after them, also after the user's own (`ai.About`: the model, "served by
   mlx-serve" when its `owned_by` says so, and where it runs as its address tells, `mlx.Place`:
   this computer, the local network or the internet, and so whether the talk leaves it),
   then the whole conversation. Answers show as Markdown (`webui/markdown.go`, a small
-  subset, escaped, links as text). A failure or Stop shows with "Try again". "Delete chat" (top right) asks,
+  subset, escaped, links as text). A failure or Stop shows with "Try again".
+  The chat model is a dropdown at the top right (`chatllm`), the one of Settings, for Ask AI too; it can change in the middle of a chat, and each answer has the name of the model that wrote it (`chat_messages.model`). Asked for a model it does not have, mlx-serve says nothing and answers with whichever is loaded
+  (2026-12-24), so `chatModelThere` looks at its list before every question, also of Ask AI. When the model was deleted, or the chat got too long for it (`mlx.ErrTooLong`), the chat offers the other models, in the second case only those with more room (`context_length`), and a click goes on from there. "Delete chat" (top right) asks,
   no Undo. Found by search.
-  A personality is how the model talks and nothing else, one file each in `instructions/personalities/`, built in or in the stash, the
-  file name is its name; chosen at the top of a new chat, which begins with the one of the chat started last ("Let's discuss this" does not count), and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Good bloke" is
+  A **mate** (`ai/mates.go`) is somebody to talk to: how the model talks and what it is good at. The **regulars** are built in (`instructions/regulars/`), known by short ids (`bloke`, `racer`, `bro`, `support`, `video`; `regularIDs` is the order
+  of their cards, a new one goes to the end), and nobody replaces them, so that a release can improve them. The user's own are files `mates/<uuid>.md` in the stash, added, changed and deleted (Undo) under "My mates" beside the cards (`mates.go`), "Start from" copies the text of
+  another, not that of the Support guy. All files look the same: `# Name`, `> the line of the card`, an empty line, the text; the model gets only the text. A chat keeps the id (`chats.personality`; a name in those from before the ids), so renaming is nothing, and for one who is gone the bloke answers.
+  He is chosen from the cards a new chat begins with (`chatcards`), and then fixed: the model would copy how the one before talked, and "You picked him, now he's your mate." "Good bloke" is
   there in the first chat; the list does not tell where he is from, people are to find out. "Support guy" has a guide to Sloppator in his file, the only
   user documentation there is: keep it true when a button, page or key changes, and short, as small models get lost in long texts.
   "Video guy", an eccentric from Wellington, writes prompts for LTX; the rules for them and one good example are in his file. He always gives two, the start image and then the video, which
   describes the picture again and so also works alone, for who feels lucky. When the example had only the video, he offered no image: the example counts more than the rule.
   He also knows how to plan shots, where to cut and how to write the clip that goes on from another (from its prompt, as chats have no pictures), but no buttons except "New prompt from this" with its "Continue video": he understands the art, for what to click he sends people to the Support guy, who sends questions of art to him.
-  Any personality with "support" in its name, also the user's own, is told what is installed (`installed.go`), asked anew for each answer: model presets with their
-  LoRAs and notes, the other models of the server, its LoRAs with what they fit and their trigger words. It stands after the personality, before the line about the model. The others send users with such questions to him; so the entry
+  The cards never change their order, that would confuse. A chat about a prompt ("Let's discuss this",
+  "Ask for help" beside the text of any prompt but an edit: `about` in the URL, `talkAbout`) shows the prompt's text, the question and the answer above the cards and marks one "Best for this": the Video guy for a video, else the good bloke. The click then makes the chat with
+  a first message that is made here (`opening`); without a prompt nothing is stored before the first question.
+  Any mate with "support" in his name, also the user's own, is told what is installed (`installed.go`), asked anew for each answer: model presets with their
+  LoRAs and notes, the other models of the server, its LoRAs with what they fit and their trigger words. It stands after his text, before the line about the model. The others send users with such questions to him; so the entry
   in the folder column is "Help", while what is in it is a chat: the others give general help, he technical support. They are only for chats: jokes and slang in the
   other instructions would end up in pictures, and even here the files say that an image prompt is work.
 - **Model preset** (`Preset`): a model with its settings under a name, an entry of `presets` in
@@ -276,7 +283,7 @@ answer as the next one; "Accept and generate" ("Accept and request edit") then a
 The other choice is "Generate my text" ("Request my edit") in the corner (`dropai`): the editor's text goes to the queue, the answer goes.
 Leaving the full page or closing the panel rejects nothing. While neither shows, Generate leaves the answer alone. Discard, Accept (with the text before it) and Generate my text have
 Undo (`aiUndo`, in memory). "Let's discuss this" (not in edits; `handleAIDiscuss`) leaves the
-answer where it is and opens a new, normal chat with the good bloke, begun by a message of his that is made here, not by the model: the text as it is in the editor, with the card of its prompt,
+answer where it is and goes to the cards of a new, normal chat, begun by a message of who is clicked that is made here, not by the model: the text as it is in the editor, with the card of its prompt,
 what was asked, the answer, and "What do you want to change then?". In edits, Request edit before the first
 instruction, with the editor empty and only the Ask field filled, asks. In a
 prompt with an empty editor (and "latest" beside Generate) Generate is off and Ask is the primary
@@ -385,8 +392,7 @@ a second click in the history makes it big. Repeat is the top icon beside it (`m
 is a side panel that shows a frame near its end, to see if it is good, with a slider for another one (`StartUse.At`, for joining later). It begins 5 frames before the last (`overlap`; 10 was tried, too often the hands were still moving there): a hint, as those are what the ghost view has to compare when the two are stitched. It asks where the next one that begins with it goes: into a new prompt after this one, with the text as a draft, the same size and length
 (one prompt is one shot, with its tries in the history; a frame has one such prompt), or into this one, as a start image marked "Begin". Done at once without a word it was chaos. For longer stories than one clip, until there is a storyboard. The browser
 takes the frame, as there is no decoder here; each frame of our files is whole. Not yet, hidden and refused:
-making it again, an edit from it, and the settings of the next ones. Nor is Ask AI there; beside the text is "Ask Video guy" instead, a new chat with the first
-personality that has "video" in its name (`ai.VideoPersonality`, `personality` in the URL), as a text for a video begins with an image. ▶ in the heading of the history plays all videos in the slideshow from old to new, without a gap (`showFilm`) and
+making it again, an edit from it, and the settings of the next ones. Nor is Ask AI there; "Ask for help" marks the Video guy there, as a text for a video begins with an image. ▶ in the heading of the history plays all videos in the slideshow from old to new, without a gap (`showFilm`) and
 each only to the frame from which the next one goes on (`watchCut`), with 3 frames left out at each side of a joint (`TRIM`), as clips can begin and end badly, and the sound of the one before fading out over the next (`fadeOut`); the picture is cut, as fading it over was seen more; at the end it stops, unless Repeat is on. So a history with the bad tries deleted is a film.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
@@ -674,9 +680,9 @@ Maybe later: captions in collections, two pages of them at once, dragging images
 collection; filter and compare as modes of the history.
 
 Ask AI and the chats both have their own uses: Ask AI for careful work (one line of a long prompt, the diff, edits of images), a chat to
-find out by talking what one wants. "Let's discuss this" leads from one to the other; maybe later also from a prompt without an answer.
+find out by talking what one wants. "Let's discuss this" and "Ask for help" lead from one to the other.
 
-Experts: personalities that know one thing, such as painting or manga (ink lines, screentone, speech bubbles), set on a folder and inherited
+Experts: mates that know one thing, such as painting or manga (ink lines, screentone, speech bubbles), set on a folder and inherited
 like its model preset, so that "Let's discuss this" goes to the one of the folder. A folder with a manga model, its LoRA and the guy who
 knows its trigger words is a small studio, set up with two choices. First write one or two by hand (a file is enough) and see if they beat the good bloke.
 
@@ -693,5 +699,5 @@ In this order:
 - Never deleting. Flagging is the most it can do; the user deletes.
 - Sloppator writes the chip and the preview, from the action itself, never the model: it could say one thing and do another.
 - Only markers in the model's answers count, not in questions or pasted text. A chip whose thing is gone says so.
-- Looking and changing are off until switched on for a chat, so that a personality file from a stranger cannot begin to ask for things.
+- Looking and changing are off until switched on for a chat, so that a mate from a stranger cannot begin to ask for things.
 - No shell, no files, no internet, whatever is asked.

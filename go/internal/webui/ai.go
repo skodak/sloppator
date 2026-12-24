@@ -99,7 +99,7 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 // answerChat runs a job of a chat: the answer becomes the chat's next message; a failure
 // stays on the job, which the chat shows with Try again.
 func (r *runner) answerChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
-	text, err := r.chatTurns(jctx, sp.ChatID)
+	text, model, err := r.chatTurns(jctx, sp.ChatID)
 	if ctx.Err() != nil {
 		return // shutting down: queued again at the next start
 	}
@@ -113,7 +113,7 @@ func (r *runner) answerChat(ctx, jctx context.Context, job store.Job, sp ai.Spec
 		}
 	} else {
 		if err == nil {
-			_, err = r.s.st.AddChatMessage(sp.ChatID, store.RoleAssistant, text)
+			_, err = r.s.st.AddChatAnswer(sp.ChatID, text, model)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
@@ -130,37 +130,58 @@ func (r *runner) answerChat(ctx, jctx context.Context, job store.Job, sp ai.Spec
 	r.s.hub.notify(event{Topic: evQueue}, event{Topic: evJob}, event{Topic: evAI, Data: string(b)})
 }
 
-// chatTurns sends a chat as it is to the chat model, for its next answer.
-func (r *runner) chatTurns(ctx context.Context, chatID int64) (string, error) {
+// chatTurns sends a chat as it is to the chat model, for its next answer, and tells which model that is.
+func (r *runner) chatTurns(ctx context.Context, chatID int64) (text, model string, err error) {
 	c := r.s.cfg().Chat
 	if c.Model == "" {
-		return "", errors.New("no chat model: choose one in Settings")
+		return "", "", errNoChatModel
+	}
+	if err := r.s.chatModelThere(ctx, c.Model); err != nil {
+		return "", c.Model, err
 	}
 	chat, err := r.s.st.Chat(chatID)
 	if err != nil {
-		return "", err
+		return "", c.Model, err
 	}
 	ms, err := r.s.st.ChatMessages(chatID)
 	if err != nil {
-		return "", err
+		return "", c.Model, err
 	}
 	turns := make([]ai.Turn, len(ms))
 	for i, m := range ms {
 		turns[i] = ai.Turn{Role: m.Role, Text: m.Text}
 	}
 	onText := r.writing()
-	var text string
 	err = r.fit(ctx, "Waiting for the image", func() (err error) {
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
 		var about string
-		if ai.GivesSupport(ai.PersonalityName(r.s.instrDir, chat.Personality)) {
+		mate := ai.MateOf(r.s.instrDir, chat.Personality)
+		if mate.Support() {
 			about = r.s.installed(ctx) + "\n"
 		}
 		about += r.s.chatAbout(ctx, c.Model)
-		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, chat.Personality, about, turns, onText)
+		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, mate, about, turns, onText)
 		return err
 	})
-	return text, err
+	return text, c.Model, err
+}
+
+var errNoChatModel = errors.New("no chat model: choose one in Settings")
+
+// notThere is in the error of a chat model that was deleted.
+const notThere = "is not on the server any more"
+
+// chatModelThere asks the server for its models before it is asked to answer: for one that it does not have mlx-serve
+// says nothing, but answers with whichever is loaded. A server that gives no list is trusted.
+func (s *Server) chatModelThere(ctx context.Context, model string) error {
+	info, why, at := s.lastInfo()
+	if why != "" || time.Since(at) > modelListAge || !info.Has(model) {
+		info, why = s.askInfo(ctx)
+	}
+	if why != "" || len(info.Models) == 0 || info.Has(model) {
+		return nil
+	}
+	return fmt.Errorf("the chat model %s %s: choose another one", model, notThere)
 }
 
 // chatAbout is the line about the chat model after its instructions. Which server it
@@ -218,8 +239,10 @@ func (r *runner) writing() func(text string) {
 // chat sends the job to the chat model, streaming the answer into the
 // running job's progress.
 func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
-	if r.s.cfg().Chat.Model == "" {
-		return "", errors.New("no chat model: choose one in Settings")
+	if model := r.s.cfg().Chat.Model; model == "" {
+		return "", errNoChatModel
+	} else if err := r.s.chatModelThere(ctx, model); err != nil {
+		return "", err
 	}
 	var img string
 	if sp.Task == ai.Describe || sp.Edit && sp.ImageID != 0 {

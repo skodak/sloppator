@@ -19,3 +19,16 @@ func TestChatBlind(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// And to a chat longer than the context window, as mlx-serve said it on 2026-12-24.
+func TestChatTooLong(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"Prompt exceeds maximum context length: 260022 tokens requested, 90112 available (the model's served context; change it with --ctx-size / --memory-preset)","type":"invalid_request_error","param":null,"code":400}}`))
+	}))
+	defer srv.Close()
+	_, err := (&Client{Endpoint: srv.URL}).Chat(context.Background(), ChatRequest{Model: "m"}, nil)
+	if !errors.Is(err, ErrTooLong) || err.Error() != "this is too long for the chat model: 260022 tokens, it takes 90112" {
+		t.Errorf("%v", err)
+	}
+}

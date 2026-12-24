@@ -67,8 +67,8 @@
         <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
           hx-target="#again" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <span class="sp"></span>
-        {{/* Instead of Ask AI, whose instructions are for images. */}}
-        {{if .Prompt.Video}}{{with .VideoVoice}}<button type="button" class="askvoice" hx-get="/?chats&amp;personality={{urlquery .}}" hx-target="body" hx-push-url="true" title="A new chat with {{.}}, who writes texts for videos">Ask {{.}}</button>{{end}}{{end}}
+        {{/* Not for an edit: its text does not describe a picture, and a chat sees none. */}}
+        {{if not .Prompt.Edits}}<button type="button" id="helpbtn" hx-post="/prompts/{{.Prompt.ID}}/ai/discuss" hx-include="#editor-{{.Prompt.ID}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}
         <button type="button" data-fullpage aria-pressed="false" title="The text over everything but the history (Esc goes back)">Full page</button>
       </div>
       </div>

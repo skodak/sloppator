@@ -53,6 +53,7 @@ type Server struct {
 	limiter        loginLimiter
 	undo           undoList[*store.DeletedImage]
 	arcUndo        undoList[store.ArchiveFile]
+	mateUndo       undoList[ai.Mate]
 	aiUndo         sync.Map     // the last AI answer that went, by prompt id: a store.Proposal
 	runner         *runner      // images
 	chatRunner     *runner      // "Ask AI"
@@ -118,6 +119,7 @@ func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Ser
 		passwordFile: passwordFile,
 		undo: undoList[*store.DeletedImage]{
 			parked: func(d *store.DeletedImage) string { return d.File }, drop: st.ForgetDeleted},
+		mateUndo: undoList[ai.Mate]{drop: func(ai.Mate) {}}, // it is only in memory
 		arcUndo: undoList[store.ArchiveFile]{
 			parked: func(f store.ArchiveFile) string { return f.File }, drop: st.ForgetArchiveFile},
 		quit: make(chan struct{}),

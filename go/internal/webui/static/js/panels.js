@@ -177,7 +177,7 @@ document.addEventListener('click', function (e) { if (e.target.closest('[data-ag
 var sideFrom = null; // the button that opened it gets the focus back
 function sideOpen() { return document.querySelector('#side > *'); }
 function closeSide() {
-  if (!sideOpen()) return;
+  if (!sideOpen() || document.querySelector('#side form[data-guard].changed') && !confirm('Close without saving your changes?')) return;
   var p = document.getElementById('side'), had = p.contains(document.activeElement);
   p.replaceChildren();
   if (had && sideFrom && sideFrom.isConnected) sideFrom.focus({ preventScroll: true });

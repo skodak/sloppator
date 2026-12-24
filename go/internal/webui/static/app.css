@@ -364,7 +364,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .actcol{flex:none;width:118px;display:flex;flex-direction:column;gap:6px}
 
 .edrow{position:relative;display:flex;gap:8px;flex:1 1 0;min-height:134px}
-.edtools button{white-space:nowrap}.askvoice{flex:none;overflow:hidden;text-overflow:ellipsis}
+.edtools button{white-space:nowrap}
 .editor:not(:has(.edstatus.dirty)) :is(#savebtn,#showbtn),.editor:has(.edstatus.first) #showbtn{visibility:hidden}
 /* A chevron: what it opens grows up; open, it points down. */
 .chev .ico{stroke-width:1.5;transition:rotate .15s}.chev[aria-expanded=true] .ico{rotate:180deg}
@@ -900,7 +900,18 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .chatitem small{color:var(--ink3);font-size:11px}
 .chatmain{flex:1;min-width:0;display:flex;flex-direction:column}
 .chatlog{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
-.chatintro{padding:0}.chatwarn>span:first-child{color:light-dark(#707867,#7f8773)}.chatwarn select{margin-left:4px;padding:3px 6px;border:0;border-radius:6px;background:var(--ctl);color:var(--ink);font:inherit}.chatwarn{flex:none;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;padding:6px 18px;border-bottom:1px solid var(--sep);color:var(--ink2);font-size:12px}
+.chatcards{flex:1;min-height:0;overflow:auto;margin:0;padding:18px}.chatcards h2{margin:0 0 12px;font-size:17px}
+.vcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.vcard{position:relative;display:flex;flex-direction:column;gap:6px;min-height:104px;padding:14px 16px;border:1px solid var(--sep);border-radius:10px;background:var(--side);color:var(--ink);font-size:14px;line-height:1.4;text-align:left;text-decoration:none;box-sizing:border-box}
+.chatcards form{margin:0}.chatcards h3{margin:22px 0 10px;font-size:13px;color:var(--ink2)}.chatcards h2+h3{margin-top:0}.chatcards .cabout h3{margin:12px 0 4px;font-size:12px}
+.vown{position:relative;display:flex}.vown .vcard{flex:1}.vown .vcard b{padding-right:64px}.vacts{position:absolute;top:8px;right:8px;display:flex;gap:2px}.vacts .ico{width:18px;height:18px}
+.vcard.vnew{border-style:dashed;background:none}.vnew b{display:flex;align-items:center;gap:8px}.vnew .ico{flex:none;width:18px;height:18px}.vacts .hbtn{padding:6px}
+.sidebody.matepanel .sidemain{display:flex;flex-direction:column}.matepanel label{margin:14px 0 6px;color:var(--ink2)}.matepanel input{box-sizing:border-box;width:100%;padding:8px 12px;font-size:14px}.matepanel textarea{flex:1;min-height:220px;padding:12px 14px;font-size:14px;line-height:1.5;resize:none}.matepanel .nfmodels{flex:none;margin:0}
+.vcard:hover{background:var(--hov);filter:none}.vcard b{font-size:16px;overflow-wrap:anywhere}.vcard span{color:var(--ink2)}.vcard i{margin-top:auto;font-style:normal;font-weight:600;font-size:12px;color:var(--acc)}
+.vcard.best{border:3px solid var(--acc);padding:12px 14px;background:var(--sel)}
+.cabout{margin-bottom:22px;padding:12px 16px 16px;border:1px solid var(--sep);border-radius:10px}.cahead{display:flex;align-items:center;justify-content:space-between}.chatcards .cahead h2{margin:0}.cabout h3{margin:12px 0 4px;font-size:12px;color:var(--ink2)}
+.catext{max-height:22vh;overflow:auto;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.catext.said{padding:10px 12px;border-radius:8px;background:var(--slop)}
+.chatintro{padding:0}.chatwarn>span:first-child{color:light-dark(#707867,#7f8773)}.chatwarn{flex:none;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;padding:6px 18px;border-bottom:1px solid var(--sep);color:var(--ink2);font-size:12px}
 .cmsg{max-width:min(760px,88%);border-radius:10px;padding:8px 12px;line-height:1.5;scroll-margin:12px}
 .cmsg.user{align-self:flex-end;background:var(--ai)}
 .cmsg.user .ctext{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -966,6 +977,6 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .chatcompose{flex:none;display:flex;gap:8px;align-items:flex-end;padding:10px 18px 14px;border-top:1px solid var(--sep)}
 /* Grows with the text; a browser that cannot (field-sizing) has the five lines. */
 .chatcompose textarea{flex:1;resize:vertical;field-sizing:content;min-height:112px;max-height:40vh}
-.chatmodel{margin-left:auto;overflow-wrap:anywhere}
-.chatmodel.none{color:var(--err)}
+.chatllm{margin-left:auto;min-width:0}.chatllm select{max-width:min(100%,460px);padding:3px 6px;border:0;border-radius:6px;background:var(--ctl);color:var(--ink);font:inherit}.chatllm select.none{color:var(--err)}
+.cothers{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.cfail .cothers button{margin:0;color:var(--ink)}.cby{display:block;margin-top:8px;color:var(--ink3);font-size:11px}
 .cwait progress{display:block;width:100%;margin-top:6px}

@@ -93,7 +93,7 @@ function chatPlace(first) {
     return;
   }
   var all = log.querySelectorAll('.cmsg'), last = all[all.length - 1];
-  if (first && chatLeft && chatLeft.chat === chatForm().dataset.chatform && chatLeft.n === all.length) {
+  if (first && chatLeft && chatForm() && chatLeft.chat === chatForm().dataset.chatform && chatLeft.n === all.length) {
     log.scrollTop = chatLeft.top;
     return;
   }
@@ -115,6 +115,32 @@ document.addEventListener('click', function (e) {
   var log = document.getElementById('chatlog');
   if (log && e.target.closest('.made a')) chatLeft = { chat: chatForm().dataset.chatform, top: log.scrollTop, n: log.querySelectorAll('.cmsg').length };
 }, true);
+
+// The user's own mates: "Start from" puts the text of another into the field, in a way that the browser's undo takes back.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-matefrom]'), f = b && document.getElementById('mtext');
+  if (!f) return;
+  document.querySelectorAll('[data-matefrom]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  f.focus();
+  f.select();
+  var text = b.querySelector('span').textContent;
+  if (!document.execCommand('insertText', false, text)) f.value = text;
+  f.setSelectionRange(0, 0);
+  f.scrollTop = 0;
+});
+document.addEventListener('mig:matesaved', function () {
+  var f = document.querySelector('#side form[data-guard]');
+  if (f) f.classList.remove('changed');
+  closeSide();
+  htmx.trigger(document.body, 'mig:mates');
+});
+document.addEventListener('mig:mategone', function (e) {
+  var d = e.detail;
+  htmx.trigger(document.body, 'mig:mates');
+  toastUndo(d.name + ' is gone. The chats stay.', function () {
+    post('/mates-undo/' + d.token, {}).then(function () { htmx.trigger(document.body, 'mig:mates'); });
+  });
+});
 
 // "New prompt from this" on a code block of an answer opens a panel over the right half of
 // the window: the text, the folder (the one visited last is chosen) and the model preset

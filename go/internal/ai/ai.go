@@ -13,10 +13,8 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"golang.org/x/image/draw"
@@ -42,14 +40,6 @@ const (
 	show  = "show"
 	video = "video"
 )
-
-// GivesSupport tells whether a personality is there for technical support: any with "support"
-// in its name, also the user's own.
-func GivesSupport(name string) bool { return strings.Contains(strings.ToLower(name), "support") }
-
-// MakesVideos tells whether the prompts a personality writes are for videos: any with "video"
-// in its name, also the user's own.
-func MakesVideos(name string) bool { return strings.Contains(strings.ToLower(name), "video") }
 
 // Spec is a chat job's parameters (jobs.params).
 type Spec struct {
@@ -96,7 +86,7 @@ type Client interface {
 	Chat(ctx context.Context, req mlx.ChatRequest, onDelta func(text string)) (string, error)
 }
 
-//go:embed instructions/*.md instructions/personalities/*.md
+//go:embed instructions/*.md instructions/regulars/*.md
 var defaults embed.FS
 
 // InstructionsDir is where the user's own instruction files live: one
@@ -121,69 +111,7 @@ func InstructionFiles(dir string) []InstructionFile {
 		f.Own = err == nil && len(bytes.TrimSpace(b)) > 0
 		out = append(out, f)
 	}
-	for _, name := range Personalities(dir) {
-		out = append(out, InstructionFile{Name: "personalities/" + name + ".md", For: "Personality in chats", Own: ownPersonality(dir, name) != ""})
-	}
 	return out
-}
-
-// DefaultPersonality is how the chat model talks where a chat has no other one.
-const DefaultPersonality = "Good bloke"
-
-// Personalities are the ways the chat model can talk, by name, the default first: the
-// built-in ones and the files personalities/NAME.md in the user's instructions, where one
-// of the same name replaces a built-in one.
-func Personalities(dir string) []string {
-	names := map[string]bool{}
-	files, _ := defaults.ReadDir("instructions/personalities")
-	for _, f := range files {
-		names[strings.TrimSuffix(f.Name(), ".md")] = true
-	}
-	own, _ := os.ReadDir(filepath.Join(dir, "personalities"))
-	for _, f := range own {
-		name, ok := strings.CutSuffix(f.Name(), ".md")
-		if ok && !strings.HasPrefix(name, ".") && ownPersonality(dir, name) != "" {
-			names[name] = true
-		}
-	}
-	delete(names, DefaultPersonality)
-	return append([]string{DefaultPersonality}, slices.Sorted(maps.Keys(names))...)
-}
-
-func ownPersonality(dir, name string) string {
-	b, err := os.ReadFile(filepath.Join(dir, "personalities", name+".md"))
-	if err != nil || len(bytes.TrimSpace(b)) == 0 {
-		return ""
-	}
-	return string(b)
-}
-
-// PersonalityName is the one to use for a name a chat has: the default for none, and for
-// one whose file is gone.
-func PersonalityName(dir, name string) string {
-	if slices.Contains(Personalities(dir), name) {
-		return name
-	}
-	return DefaultPersonality
-}
-
-// VideoPersonality is the first one that writes prompts for videos, "" = there is none.
-func VideoPersonality(dir string) string {
-	for _, name := range Personalities(dir) {
-		if MakesVideos(name) {
-			return name
-		}
-	}
-	return ""
-}
-
-func personality(dir, name string) string {
-	name = PersonalityName(dir, name)
-	if s := ownPersonality(dir, name); s != "" {
-		return s
-	}
-	b, _ := defaults.ReadFile("instructions/personalities/" + name + ".md")
-	return string(b)
 }
 
 // Instructions reads the user's instruction file of a task, else the built-in
@@ -290,21 +218,20 @@ func About(model, server, place string) string {
 	return s + ", on a server on the internet: all that is said here goes there."
 }
 
-// RunChat answers a chat: its instructions, the personality named and about first, then the whole
+// RunChat answers a chat: its instructions, the text of the mate and about first, then the whole
 // conversation. The answer is only trimmed.
-func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir, voice, about string, turns []Turn, onDelta func(string)) (string, error) {
+func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, mate Mate, about string, turns []Turn, onDelta func(string)) (string, error) {
 	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {
 		return "", errors.New("there is no question to answer")
 	}
 	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\n"
-	name := PersonalityName(instrDir, voice)
-	if !MakesVideos(name) {
-		if !GivesSupport(name) {
+	if !mate.Videos() {
+		if !mate.Support() {
 			system += strings.TrimRight(Instructions(instrDir, show), "\n") + "\n\n"
 		}
 		system += strings.TrimRight(Instructions(instrDir, video), "\n") + "\n\n"
 	}
-	system += strings.TrimRight(personality(instrDir, voice), "\n") + "\n\n" + about
+	system += mate.Text + "\n\n" + about
 	req.Messages = []mlx.ChatMessage{{Role: "system", Content: system}}
 	if turns[0].Role != "user" { // begun by "Let's discuss this"; some models refuse a talk they began
 		req.Messages = append(req.Messages, mlx.ChatMessage{Role: "user", Content: "Let's discuss my prompt."})

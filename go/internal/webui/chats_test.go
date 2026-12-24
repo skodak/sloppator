@@ -1,20 +1,25 @@
 package webui
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skodak/sloppator/go/internal/ai"
+	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
 func TestChats(t *testing.T) {
 	s, st, c, fake := aiServer(t)
-	must(t, c.get("/?chats"), 200, `class="chatmodel"`, ">chat-model</span>", `id="chatpage"`, "</svg> New chat</a>", `id="chatin-0"`, `hx-post="/chats"`, ">Help</a>")
+	must(t, c.get("/?chats&personality=bro"), 200, `id="chatllm"`, `<option value="chat-model" title="chat-model" selected>chat-model</option>`, `id="chatpage"`, "</svg> New chat</a>", `id="chatin-0"`, `hx-post="/chats"`, ">Help</a>")
 	must(t, c.act("/chats", url.Values{"text": {"  \r\n"}}), 400, "Type a question first.")
 
 	// A new chat: the question at once, its title the first line, the answer queued.
@@ -83,35 +88,59 @@ func TestChats(t *testing.T) {
 	if js, _ := st.QueuedJobs(); len(js) != 0 {
 		t.Errorf("its job stays: %+v", js)
 	}
-	must(t, c.get("/"+q), 200, `id="chatin-0"`) // gone: a new one
+	must(t, c.get("/"+q), 200, `id="chatcards"`) // gone: a new one
 	must(t, c.act("/chats/"+id+"/send", url.Values{"text": {"x"}}), 404)
 }
 
-// How the model talks is chosen for a new chat and stays; the next one begins with that of the last.
-func TestChatPersonality(t *testing.T) {
-	s, st, c, _ := aiServer(t)
-	must(t, c.get("/?chats"), 200, `form="chatin-0"`, "<option selected>Good bloke</option>", "<option>Bro</option>", "<option>Support guy</option>")
-	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {"Support guy"}}), 204)
-	list, _ := st.Chats()
-	id := itoa(list[0].ID)
-	if body := must(t, c.get("/?chat="+id), 200, "Personality: Support guy"); strings.Contains(body, `name="personality"`) {
-		t.Error("it can be changed later")
+// A new chat begins with cards, always in the same order: who is chosen there stays.
+func TestChatCards(t *testing.T) {
+	s, st, c, fake := aiServer(t)
+	body := must(t, c.get("/?chats"), 200, `<a href="/?chats&amp;personality=bloke"`, "<b>Bro</b>", "<b>Support guy</b>", "Regulars", "My mates", "Add a mate")
+	if strings.Contains(body, "Best for this") || strings.Contains(body, "data-chatform") || strings.Contains(body, "/delete") {
+		t.Error("nobody is the best for nothing, nobody is asked yet, and regulars stay")
 	}
-	must(t, c.get("/?chats"), 200, "<option selected>Support guy</option>")
+	panel := must(t, c.get("/mates/new"), 200, "Start from", "Nothing<span", "Video guy<span", "You are [name]")
+	if strings.Contains(panel, "Support guy<span") {
+		t.Error("no peeking into his brain")
+	}
+	must(t, c.act("/mates", url.Values{"name": {""}, "text": {"BAH."}}), 400, "Give your mate a name")
+	must(t, c.act("/mates", url.Values{"name": {"Dave <x>"}, "line": {"Says no"}, "text": {"BAH."}}), 204)
+	dave := ai.Mates(s.instrDir)[0].ID
+	must(t, c.get("/col/chatcards?chats"), 200, "<b>Dave &lt;x&gt;</b><span>Says no</span>", "personality="+dave, `hx-post="/mates/`+dave+`/delete"`)
+	must(t, c.get("/mates/"+dave), 200, "BAH.</textarea>", `value="Says no"`)
+	must(t, c.get("/mates/bro"), 404)
+	must(t, c.act("/mates/bro", url.Values{"name": {"x"}, "text": {"x"}}), 404)
+	must(t, c.act("/mates/bro/delete", nil), 400)
 
-	// The good bloke of "Let's discuss this" was not chosen by anybody.
-	talk, _ := st.CreateChat("x", ai.DefaultPersonality)
-	st.AddChatMessage(talk.ID, store.RoleAssistant, "What do you want to change then?")
-	must(t, c.get("/?chats"), 200, "<option selected>Support guy</option>")
+	must(t, c.get("/?chats&personality="+dave), 200, `id="chatin-0"`, `name="personality" value="`+dave+`"`, "Talking to: Dave")
+	must(t, c.get("/?chats&personality=gone"), 200, `id="chatcards"`)
+	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {dave}}), 204)
+	drain(s)
+	if sys := fake.chats[len(fake.chats)-1].Messages[0].Content.(string); !strings.Contains(sys, "BAH.") || strings.Contains(sys, "Says no") {
+		t.Error(sys)
+	}
+	list, _ := st.Chats()
+	page := "/?chat=" + itoa(list[0].ID)
+	must(t, c.act("/mates/"+dave, url.Values{"name": {"David"}, "text": {"BAH!"}}), 204)
+	must(t, c.get(page), 200, "Talking to: David<")
 
-	// One whose file is gone.
-	mine := filepath.Join(s.instrDir, "personalities", "Grumpy.md")
-	os.MkdirAll(filepath.Dir(mine), 0o700)
-	os.WriteFile(mine, []byte("BAH."), 0o600)
-	must(t, c.act("/chats", url.Values{"text": {"Hi"}, "personality": {"Grumpy"}}), 204)
-	must(t, c.get("/?chats"), 200, "<option selected>Grumpy</option>")
-	os.Remove(mine)
-	must(t, c.get("/?chats"), 200, "<option selected>Good bloke</option>")
+	rec := c.act("/mates/"+dave+"/delete", nil)
+	must(t, rec, 204)
+	must(t, c.get(page), 200, "Talking to: Good bloke (your mate is gone)")
+	must(t, c.act("/mates/"+dave, url.Values{"name": {"David"}, "text": {"BAH!"}}), 404)
+	var ev struct {
+		Gone struct{ Name, Token string } `json:"mig:mategone"`
+	}
+	if err := json.Unmarshal([]byte(rec.Header().Get("HX-Trigger")), &ev); err != nil || ev.Gone.Name != "David" {
+		t.Fatal(err, rec.Header())
+	}
+	must(t, c.act("/mates-undo/"+ev.Gone.Token, nil), 204)
+	must(t, c.act("/mates-undo/"+ev.Gone.Token, nil), 410)
+	must(t, c.get(page), 200, "Talking to: David<")
+
+	// A chat from before the IDs.
+	old, _ := st.CreateChat("x", "Video guy")
+	must(t, c.get("/?chat="+itoa(old.ID)), 200, "Talking to: Video guy<")
 }
 
 // A code block of an answer becomes a prompt, its text exactly as it is.
@@ -190,16 +219,25 @@ func TestDiscuss(t *testing.T) {
 	p, _, _ := newPrompt(st, f.ID, "A possum.")
 	pid := itoa(p.ID)
 	path := "/prompts/" + pid + "/ai/discuss"
-	must(t, c.act(path, url.Values{"text": {"A possum."}}), 404) // no answer yet
+	must(t, c.act("/prompts/999/ai/discuss", nil), 404)
 	must(t, c.act("/prompts/"+pid+"/ai/ask", url.Values{"text": {"A possum."}, "request": {"at night\nin a pub"}}), 200)
 	fake.answer = "A possum at night."
 	drain(s)
 	must(t, c.get("/col/aibar?prompt="+pid), 200, "Let's discuss this")
-	for range 2 { // as often as one likes
+	for n := range 2 { // as often as one likes
 		rec := c.act(path, url.Values{"text": {"A possum,\r\n with a hat."}})
 		must(t, rec, 204)
 		list, _ := st.Chats()
-		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "chat="+itoa(list[0].ID)) || list[0].Personality != "Good bloke" || list[0].Title != "A possum," {
+		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "about="+pid+"&chats=") || len(list) != n {
+			t.Fatalf("%q %+v", q, list)
+		}
+		if body := must(t, c.get("/?chats&about="+pid), 200, "A possum,\n with a hat.</div>", "at night\nin a pub</div>", "A possum at night.</div>", `value="bloke" class="vcard best" autofocus`); strings.Count(body, "Best for this") != 1 {
+			t.Error("one is the best")
+		}
+		rec = c.act("/chats", url.Values{"about": {pid}, "personality": {"bloke"}})
+		must(t, rec, 204)
+		list, _ = st.Chats()
+		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "chat="+itoa(list[0].ID)) || list[0].Personality != "bloke" || list[0].Title != "A possum," {
 			t.Fatalf("%q %+v", q, list[0])
 		}
 		ms, _ := st.ChatMessages(list[0].ID)
@@ -217,4 +255,72 @@ func TestDiscuss(t *testing.T) {
 	if ms := fake.chats[len(fake.chats)-1].Messages; len(ms) != 4 || ms[1].Role != "user" || ms[2].Role != "assistant" || ms[3].Content != "Two hats" {
 		t.Errorf("%+v", ms)
 	}
+}
+
+// Another model can answer in the middle of a chat, and must when the one chosen was deleted or the chat got too long for it.
+func TestChatModel(t *testing.T) {
+	s, st, c := settingsServer(t)
+	models := `{"id":"x/small-chat","capabilities":["chat"],"context_length":8000},{"id":"x/big-chat","capabilities":["chat"],"context_length":90112},{"id":"x/pic","capabilities":["image"]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method+r.URL.Path != "GET/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"data":[%s]}`, models)
+	}))
+	defer srv.Close()
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			n.Endpoint, n.Chat = srv.URL, config.Chat{Model: "x/small-chat", Thinking: true}
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeMLX{t: t, answer: "Yes."}
+	s.SetClient(fake)
+	must(t, c.get("/?chats"), 200, `hx-get="/col/chatllm?ask" hx-trigger="load, mig:chatllm`)
+	rec := c.get("/col/chatllm?ask")
+	if body := must(t, rec, 200, `title="x/small-chat" selected>small-chat<`, `title="x/big-chat">big-chat<`, `hx-trigger="mig:chatllm`); strings.Contains(body, "x/pic") || rec.Header().Get("HX-Trigger") == "" {
+		t.Error("only chat models, and the page is told")
+	}
+	must(t, c.act("/chats", url.Values{"text": {"Hi"}}), 204)
+	drain(s)
+	list, _ := st.Chats()
+	id := itoa(list[0].ID)
+	must(t, c.get("/?chat="+id), 200, `title="x/small-chat">small-chat</small>`)
+
+	// Too long: only one with more room.
+	fake.fail = fmt.Errorf("%w: 9000 tokens, it takes 8000", mlx.ErrTooLong)
+	must(t, c.act("/chats/"+id+"/send", url.Values{"text": {"More"}}), 200)
+	drain(s)
+	if body := must(t, c.get("/?chat="+id), 200, "too long for this model", `value="x/big-chat" hx-target`, "big-chat (90,000 tokens)"); strings.Contains(body, "Try again") {
+		t.Error("the same again is as long")
+	}
+	fake.fail = nil
+	must(t, c.act("/chats/"+id+"/retry", url.Values{"model": {"x/gone"}}), 400)
+	must(t, c.act("/chats/"+id+"/retry", url.Values{"model": {"x/big-chat"}}), 200)
+	drain(s)
+	if got := s.cfg().Chat; got.Model != "x/big-chat" || !got.Thinking || fake.chats[len(fake.chats)-1].Model != "x/big-chat" {
+		t.Errorf("%+v", got)
+	}
+	must(t, c.get("/?chat="+id), 200, `title="x/small-chat">`, `title="x/big-chat">big-chat</small>`)
+
+	// Deleted: mlx-serve would answer with another one and say nothing.
+	models = `{"id":"x/small-chat","capabilities":["chat"]}`
+	s.models.at = time.Time{}
+	asked := len(fake.chats)
+	must(t, c.act("/chats/"+id+"/send", url.Values{"text": {"Still there?"}}), 200)
+	drain(s)
+	if len(fake.chats) != asked {
+		t.Error("another model answered")
+	}
+	must(t, c.get("/?chat="+id), 200, "was deleted from the server", `value="x/small-chat" hx-target`, "Try again", "x/big-chat (not on the server)", `class="none"`)
+	must(t, c.act("/chats/model", url.Values{"model": {"x/small-chat"}}), 204)
+	must(t, c.act("/chats/"+id+"/retry", nil), 200)
+	drain(s)
+	if ms, _ := st.ChatMessages(list[0].ID); len(ms) != 6 || ms[5].Model != "x/small-chat" || ms[4].Model != "" {
+		t.Errorf("%+v", ms)
+	}
+	must(t, c.act("/chats/model", url.Values{"model": {""}}), 400)
 }
