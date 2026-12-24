@@ -7,24 +7,29 @@
 var picking = { ids: [], last: null, before: [], page: '' };
 function selecting() { return document.documentElement.classList.contains('selecting'); }
 function promptNow() { return new URLSearchParams(location.search).get('prompt') || ''; }
+// Where the picks belong: a prompt, or an archive.
+function pickPage() { return promptNow() || 'a' + (new URLSearchParams(location.search).get('archive') || ''); }
 function setSelecting(on) {
   if (on && !document.querySelector('#strip .thumb')) return;
+  if (on) setStitching('');
   document.documentElement.classList.toggle('selecting', on);
-  picking.page = promptNow();
+  picking.page = pickPage();
   clearPicks();
 }
 // The images that All, Invert and a revision's heading pick, oldest first, as a story
-// is made; the start image of an edit cannot be deleted or flagged, so only a click picks it.
+// is made, or all items of an archive in their order. The start image of an edit cannot be
+// deleted or flagged, so only a click picks it.
 function pickable(within) {
+  if (inArchive()) return thumbs().map(function (t) { return t.dataset.image; });
   return Array.prototype.slice.call((within || document.getElementById('strip')).querySelectorAll('.thumb')).filter(function (t) {
     return t.querySelector('[data-flag]');
   }).map(function (t) { return t.dataset.image; }).reverse();
 }
 function syncPicking() {
   var strip = document.getElementById('strip');
-  if (selecting() && (!strip || !strip.querySelector('.thumb') || picking.page && picking.page !== promptNow())) { setSelecting(false); return; }
+  if (selecting() && (!strip || !strip.querySelector('.thumb') || picking.page && picking.page !== pickPage())) { setSelecting(false); return; }
   if (!strip) return;
-  picking.page = picking.page || promptNow();
+  picking.page = picking.page || pickPage();
   var on = selecting(), all = {}, n;
   strip.querySelectorAll('.thumb').forEach(function (t) { all[t.dataset.image] = t; });
   picking.ids = picking.ids.filter(function (id) { return all[id]; }); // forget images that went
@@ -40,11 +45,13 @@ function syncPicking() {
   var b = strip.querySelector('[data-select]');
   if (!b) return;
   b.setAttribute('aria-pressed', String(on));
-  b.title = on ? 'Stop selecting (Esc)' : 'Select images, to delete, flag or collect many at once';
+  b.title = on ? 'Stop selecting (Esc)' : inArchive() ? 'Select items, to copy or delete many at once, or to make a video from them' : 'Select images, to delete, flag or collect many at once, or to make a video from them';
   n = picking.ids.length;
   strip.querySelector('.seln b').textContent = n;
   strip.querySelectorAll('.selacts button').forEach(function (x) { x.disabled = !n; });
-  strip.querySelector('[data-selflag]').setAttribute('aria-pressed', String(n > 0 && picking.ids.every(function (id) { return all[id].querySelector('.flag.on'); })));
+  var film = strip.querySelector('[data-selvideo]'), flag = strip.querySelector('[data-selflag]');
+  if (film) film.disabled = !picking.ids.some(function (id) { return !all[id].dataset.film; }); // videos are left out
+  if (flag) flag.setAttribute('aria-pressed', String(n > 0 && picking.ids.every(function (id) { return all[id].querySelector('.flag.on'); })));
 }
 function clearPicks() { picking.ids = []; picking.last = null; syncPicking(); }
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, function () { if (selecting()) syncPicking(); }); });
@@ -228,7 +235,8 @@ function pick(a, range) {
   if (from >= 0) {
     var to = all.indexOf(id);
     // Oldest first, as a story is made; the history is the other way round.
-    all.slice(Math.min(from, to), Math.max(from, to) + 1).reverse().forEach(function (x) {
+    var some = all.slice(Math.min(from, to), Math.max(from, to) + 1);
+    (inArchive() ? some : some.reverse()).forEach(function (x) {
       if (picking.ids.indexOf(x) < 0) picking.ids.push(x);
     });
   } else if (i >= 0) picking.ids.splice(i, 1);
@@ -249,7 +257,7 @@ document.addEventListener('click', function (e) {
     syncPicking();
   } else if (!picking.ids.length) return;
   else if (b.matches('[data-selflag]')) flagPicks(b.getAttribute('aria-pressed') !== 'true');
-  else htmx.ajax('GET', b.dataset.selact + (location.search ? location.search + '&' : '?') + picking.ids.map(function (id) { return 'id=' + id; }).join('&'),
+  else htmx.ajax('GET', b.dataset.selact + (location.search ? location.search + '&' : '?') + picking.ids.map(function (id) { return id[0] === 'a' ? 'file=' + id.slice(1) : 'id=' + id; }).join('&'),
     { target: b.matches('[data-seldelete]') ? '#dlgbody' : '#side', swap: 'innerHTML' });
 });
 // Flags all picks in their order, or takes the flags off when all have one.

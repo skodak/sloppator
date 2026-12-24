@@ -718,3 +718,48 @@ func TestLastVideoPrompts(t *testing.T) {
 		t.Error("not the one seen last")
 	}
 }
+
+// Select: many images at once, in the order of the picks, into a new video prompt or one that is there.
+func TestVideoFromMany(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Presets = map[string]config.Preset{"ltx": {Model: "ltx", Media: config.Video}}
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	v, _ := st.AddRevision(p.ID, "a possum", "edit", "")
+	var ids []string
+	for range 3 {
+		img := store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "a possum", Request: []byte(`{}`), PresetName: "img", Size: "16x16"}
+		if err := st.AddImage(&img, pngBytes(t)); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, itoa(img.ID))
+	}
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, `data-selact="/start-video"`)
+	must(t, c.get("/start-video?id="+ids[2]+"&id="+ids[0]), 200, "Make a video from these 2 images", `name="id" value="`+ids[2]+`"`)
+	must(t, c.act("/start-video", url.Values{"folder": {itoa(f.ID)}, "id": {ids[2], ids[0]}}), 204)
+	ps, _ := st.Prompts(f.ID)
+	if len(ps) != 2 || !ps[1].Video() {
+		t.Fatalf("prompts %+v", ps)
+	}
+	film := ps[1].ID
+	all, first, _, err := st.StartImages(film)
+	if err != nil || len(all) != 2 || first == nil || first.ID != all[0].ID || all[0].SourceImageID.Int64 != 0 && itoa(all[0].SourceImageID.Int64) != ids[2] {
+		t.Fatalf("start images %+v %v %v", all, first, err)
+	}
+	a, _ := st.CreateArchive(f.ID, "A")
+	x, _ := st.AddArchiveFile(a.ID, pngBytes(t), "x", 0)
+	y, _ := st.AddArchiveFile(a.ID, pngBytes(t), "y", 0)
+	must(t, c.get("/?folder="+itoa(f.ID)+"&archive="+itoa(a.ID)), 200, `data-selact="/start-video"`, "data-select ")
+	must(t, c.get("/start-video?file="+itoa(x.ID)+"&file="+itoa(y.ID)), 200, "add them to a video prompt", `name="prompt" value="`+itoa(film)+`"`)
+	must(t, c.act("/start-video", url.Values{"prompt": {itoa(film)}, "file": {itoa(y.ID), itoa(x.ID)}}), 204)
+	revs, _ := st.Prompts(f.ID)
+	if all, _, _, _ := st.StartImages(film); len(all) != 4 || len(revs) != 2 {
+		t.Errorf("after adding %d images, %d prompts", len(all), len(revs))
+	}
+	if rec := c.act("/start-video", url.Values{"prompt": {itoa(p.ID)}, "id": {ids[0]}}); rec.Code < 400 {
+		t.Errorf("into an image prompt: %d", rec.Code)
+	}
+	if rec := c.act("/start-video", url.Values{"folder": {itoa(f.ID)}}); rec.Code < 400 {
+		t.Errorf("from nothing: %d", rec.Code)
+	}
+}

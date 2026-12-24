@@ -51,8 +51,19 @@
 {{/* The items, as the history of a prompt, but in the user's order: the first one is at the top left. */}}
 {{define "arcstrip"}}<aside class="col strip" id="strip" hx-get="/col/arcstrip" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>
   <div class="striphead"><div class="colhead histhead"><span class="histname">Items</span>{{if .ArchiveFiles}}
-    <button type="button" class="hbtn" data-show="1" title="Play them one after another, from the one shown to the last" aria-label="Play the items one after another">{{template "ico-play"}}</button><span class="sp"></span>
-    <input type="range" class="tilesize" data-tiles="#strip .shots" data-size="thumb" data-least="72" aria-label="Item size" title="Item size (+ and -)">{{end}}</div></div>
+    <button type="button" class="hbtn" data-show="1" title="Play them one after another, from the one shown to the last" aria-label="Play the items one after another">{{template "ico-play"}}</button>
+    <button type="button" class="hbtn" data-select aria-pressed="false" aria-label="Select items">{{template "ico-select"}}</button><span class="sp"></span>
+    <input type="range" class="tilesize" data-tiles="#strip .shots" data-size="thumb" data-least="72" aria-label="Item size" title="Item size (+ and -)">{{end}}</div>
+  {{if .ArchiveFiles}}<div class="selbar" role="group" aria-label="Selected items">
+    <span class="seln" aria-live="polite"><b>0</b> <span class="w">picked</span></span>
+    <span class="selpick"><button type="button" data-selall title="Pick all items">All</button><button type="button" data-selinvert title="Pick the others: pick the good ones, invert, delete the rest">Invert</button></span>
+    <button type="button" data-seldone title="Stop selecting (Esc)">Done</button>
+    <span class="selacts">
+      <button type="button" class="hbtn" data-selact="/archive-copy" disabled title="Copy them to another archive, in the order of the numbers…" aria-label="Copy the picked items to another archive">{{template "ico-archive"}}</button>
+      {{if .CanVideo}}<button type="button" class="hbtn" data-selvideo data-selact="/start-video" disabled title="Make a video from them, or add them to a video prompt, in the order of the numbers…" aria-label="Make a video from the picked items">{{template "ico-film"}}</button>{{end}}
+      <button type="button" class="hbtn del" data-seldelete data-selact="/dlg/archive-files/delete" disabled title="Delete them… (Delete key)" aria-label="Delete the picked items">{{template "ico-bin"}}</button>
+    </span>
+  </div>{{end}}</div>
   {{if .ArchiveFiles}}<div class="shots">
     {{range .ArchiveFiles}}{{$q := ($.Sel.WithItem .ID).Query}}<a class="thumb{{if eq .ID $.Item.ID}} on{{end}}" id="arc-{{.ID}}" href="/?{{$q}}" hx-get="/col/arcstage?{{$q}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$q}}"
       draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{end}} title="{{or .Name "no name"}}">
@@ -125,17 +136,20 @@
 {{define "arcdeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}{{if eq .What "video"}}Video{{else}}Picture{{end}} deleted.{{else}}{{.Deleted}} {{.What}}s deleted.{{end}}{{end}}
 <button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="archive">Undo</button><button type="button" class="tclose" hx-post="/archive-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}
 
-{{define "arcfiledelete"}}{{with .Dialog}}
-<form class="dlgform" hx-post="/archive-files/{{.ID}}/delete?{{$.Sel.Query}}" hx-target="#toast" hx-swap="innerHTML">
-  <h2>Delete this {{if .Video}}video{{else}}picture{{end}}?</h2>
-  <div class="delone"><img src="/arc/{{.UUID}}.thumb" alt=""><div>
+{{define "arcfiledelete"}}{{with .Dialog}}{{$n := len .Files}}
+<form class="dlgform" hx-post="/archive-files/delete?{{$.Sel.Query}}" hx-target="#toast" hx-swap="innerHTML">
+  {{range .Files}}<input type="hidden" name="file" value="{{.ID}}">{{end}}
+  <h2>Delete {{if eq $n 1}}this {{.What}}{{else}}{{$n}} {{.What}}s{{end}}?</h2>
+  {{if eq $n 1}}{{with index .Files 0}}<div class="delone"><img src="/arc/{{.UUID}}.thumb" alt=""><div>
     {{with .Name}}<div><b>{{.}}</b></div>{{end}}
     <div>{{.Size}}{{if .SourceImageID.Valid}}, copy of {{.Media}} #{{.SourceImageID.Int64}}{{end}}</div>
-    <div>in the archive {{.In}}</div></div></div>
+    <div>in the archive {{$.Dialog.In}}</div></div></div>{{end}}
+  {{else}}<div class="collthumbs">{{range $i, $f := .Files}}{{if lt $i 12}}<img src="/arc/{{$f.UUID}}.thumb" alt="">{{end}}{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Files 12)}} more</span>{{end}}</div>
+  <p>They are in the archive {{.In}}.</p>{{end}}
   <p>The notice that follows has Undo, for the 15 seconds it shows.</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
-    <button class="danger" autofocus>Delete {{if .Video}}video{{else}}picture{{end}}</button>
+    <button class="danger" autofocus>Delete {{if eq $n 1}}{{.What}}{{else}}{{$n}} {{.What}}s{{end}}</button>
   </div>
 </form>
 {{end}}{{end}}

@@ -5,6 +5,7 @@
 var stitch = ''; // the id of the first one meanwhile
 function stitching() { return !!stitch; }
 function setStitching(id) {
+  if (id && selecting()) setSelecting(false);
   stitch = id || '';
   syncStitch();
 }

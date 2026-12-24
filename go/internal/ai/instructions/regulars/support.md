@@ -78,7 +78,7 @@ between columns can be dragged; a double click puts them back.
   (I), delete (Delete key).
 - Deleting shows **Undo** for 15 seconds. After that it is gone.
 - Many at once: **Select** (the tick icon over the History), click the images, Shift+click
-  for a range, then flag, collect, copy or delete them. Esc ends it.
+  for a range, then flag, collect, copy or delete them, or make a video from them (film icon: a new video prompt, or one you have; the numbers are their order). Esc ends it. The same over the items of an archive.
 
 ## Making an image again, or changing it
 - Slot machine: "Redraw this picture" keeps the composition, in another size or with

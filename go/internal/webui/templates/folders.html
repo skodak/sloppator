@@ -7,8 +7,9 @@
     {{/* Folded, it also counts what is in it (folders.js). */}}
     {{if .Own}}<span class="own">{{template "splash" .Own}}</span>{{end}}{{if and .Kids .Unseen}}<span class="total">{{template "splash" .Unseen}}</span>{{end}}
     {{with .Shelf}}<div class="shelf">{{if .Items}}{{template "pitems" .}}{{end}}</div><span class="count">{{.Count}} item{{if ne .Count 1}}s{{end}}</span>{{end}}
-    <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="Add, settings, delete…">⋮<template>{{if $.Sel.Tree}}
-      <button type="button" role="menuitem" data-addfolder="{{.ID}}">Add folder…</button>{{end}}
+    <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="{{if $.Sel.Tree}}Add folder, s{{else}}S{{end}}ettings, delete…">⋮<template>{{if $.Sel.Tree}}
+      <button type="button" role="menuitem" data-addfolder="{{.ID}}">Add folder…</button>
+      <hr>{{end}}
 {{template "foldermenu" .ID}}    </template></button>
   </div>{{else}}<p class="hint">No folders yet.</p>{{end}}
 </nav>{{end}}
@@ -55,14 +56,8 @@
 </div>{{end}}
 
 {{/* A ⋮ button's menu is its <template>: ui.js shows it in #menu. This is
-     the one of a folder, by id: on its row and over its prompts. */}}
+     the one of a folder, by id: on its row and over its prompts. Adding things has its place under the prompts. */}}
 {{define "foldermenu"}}
-      <button type="button" role="menuitem" hx-post="/prompts" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add prompt</button>
-      <button type="button" role="menuitem" hx-post="/collections" hx-vals='{"folder":"{{.}}"}' hx-swap="none">Add collection</button>
-      <hr>
-{{template "folderedit" .}}{{end}}
-
-{{define "folderedit"}}
       <button type="button" role="menuitem" hx-get="/folders/{{.}}/settings" hx-target="#side" hx-swap="innerHTML">Settings…</button>
       <hr>
       <button type="button" role="menuitem" class="bad" hx-get="/dlg/folder/{{.}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete folder…</button>

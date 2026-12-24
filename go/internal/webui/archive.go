@@ -145,24 +145,55 @@ func (s *Server) handleArchiveFileMove(w http.ResponseWriter, r *http.Request) {
 	s.collectionDone(w, s.st.MoveArchiveFile(id, index))
 }
 
+// archiveFiles are the items of the request: the one of the path, or file.
+func (s *Server) archiveFiles(r *http.Request) (fs []store.ArchiveFile, err error) {
+	ids := formIDs(r, "file")
+	if id, ok := pathID(r); ok {
+		ids = []int64{id}
+	}
+	for _, id := range ids {
+		f, err := s.st.ArchiveFile(id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue // deleted meanwhile
+		} else if err != nil {
+			return nil, err
+		}
+		fs = append(fs, f)
+	}
+	if len(fs) == 0 {
+		return nil, store.ErrNotFound
+	}
+	return fs, nil
+}
+
+// itemsWord is what some items are.
+func itemsWord(fs []store.ArchiveFile) string {
+	switch countVideos(fs) {
+	case 0:
+		return "picture"
+	case len(fs):
+		return "video"
+	}
+	return "item"
+}
+
 // handleArchiveFileDeleteDialog asks first: the archive is the copy kept against accidents.
 func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	f, err := s.st.ArchiveFile(id)
+	fs, err := s.archiveFiles(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	a, err := s.st.Archive(f.ArchiveID)
+	a, err := s.st.Archive(fs[0].ArchiveID)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	v := s.baseView(r)
 	v.Dialog = struct {
-		store.ArchiveFile
-		In string
-	}{f, archiveName(a)}
+		Files    []store.ArchiveFile
+		What, In string
+	}{fs, itemsWord(fs), archiveName(a)}
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
@@ -179,41 +210,54 @@ func (s *Server) handleArchiveFileRename(w http.ResponseWriter, r *http.Request)
 // handleArchiveFileDelete deletes and answers with the notice and its Undo. A delete
 // while the notice of an earlier one shows joins it (join), as images do.
 func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
+	fs, err := s.archiveFiles(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	gone := func(f store.ArchiveFile) bool {
+		return slices.ContainsFunc(fs, func(x store.ArchiveFile) bool { return x.ID == f.ID })
+	}
 	cur, next := parseSel(r.URL.Query()), int64(0)
-	if cur.Item == id { // the one after it is shown then, or the last one
+	moved := gone(store.ArchiveFile{ID: cur.Item})
+	if moved { // the one after it is shown then, or the last one
 		all, err := s.st.ArchiveFiles(cur.Archive)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
-		if i := slices.IndexFunc(all, func(f store.ArchiveFile) bool { return f.ID == id }); i >= 0 && len(all) > 1 {
-			next = append(all[:i], all[i+1:]...)[min(i, len(all)-2)].ID
+		past := false
+		for _, f := range all {
+			past = past || f.ID == cur.Item
+			if !gone(f) {
+				if next = f.ID; past {
+					break
+				}
+			}
 		}
 	}
-	f, err := s.st.DeleteArchiveFile(id)
-	if err != nil {
+	var done []store.ArchiveFile
+	for _, f := range fs {
+		if f, err = s.st.DeleteArchiveFile(f.ID); err != nil {
+			break
+		}
+		done = append(done, f)
+	}
+	if len(done) == 0 {
 		fail(w, err)
 		return
 	}
-	if cur.Item == id { // as handleImagesDelete
+	if moved { // as handleImagesDelete
 		w.Header().Set("HX-Replace-Url", cur.WithItem(next).URL())
 		w.Header().Set("HX-Trigger-After-Swap", "mig:moved")
 	}
 	s.settle()
-	trigger2(w, "mig:dlgclose")
-	fs := append(s.arcUndo.take(r.FormValue("join")), f)
+	w.Header().Set("HX-Trigger", headerJSON(map[string]any{"mig:dlgclose": "", "mig:seldone": ""}))
+	done = append(s.arcUndo.take(r.FormValue("join")), done...)
 	v := s.baseView(r)
-	v.Undo = s.arcUndo.add(fs)
-	d := newUndoNotice(len(fs), nil)
-	switch videos := countVideos(fs); videos {
-	case 0:
-		d.What = "picture"
-	case len(fs):
-		d.What = "video"
-	default:
-		d.What = "item"
-	}
+	v.Undo = s.arcUndo.add(done)
+	d := newUndoNotice(len(done), err)
+	d.What = itemsWord(done)
 	v.Dialog = d
 	s.render(w, http.StatusOK, "arcdeleted", v)
 }

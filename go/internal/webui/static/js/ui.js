@@ -182,7 +182,7 @@ document.addEventListener('dragenter', function (e) {
 // the notice stays for 15 seconds after the latest.
 // Images join images, archive items archive items.
 document.addEventListener('htmx:configRequest', function (e) {
-  var kind = /^\/images\/delete/.test(e.detail.path) ? '' : /^\/archive-files\/\d+\/delete/.test(e.detail.path) ? 'archive' : null;
+  var kind = /^\/images\/delete/.test(e.detail.path) ? '' : /^\/archive-files\/(\d+\/)?delete/.test(e.detail.path) ? 'archive' : null;
   if (kind === null) return;
   var t = document.getElementById('toast'), b = t && t.classList.contains('show') && t.querySelector('[data-join]');
   if (b && (b.dataset.joinkind || '') === kind) e.detail.parameters.join = b.dataset.join;

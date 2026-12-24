@@ -64,7 +64,7 @@ func TestArchivePages(t *testing.T) {
 	must(t, c.get("/arc/"+files[0].UUID), 200)
 	must(t, c.get("/arc/nope"), 404)
 	must(t, c.act("/archive-files/"+itoa(files[2].ID)+"/move", url.Values{"index": {"0"}}), 204)
-	must(t, c.get("/dlg/archive-file/"+itoa(files[0].ID)+"/delete"), 200, "Delete this picture?", "in the archive Kitchen", "/archive-files/"+itoa(files[0].ID)+"/delete")
+	must(t, c.get("/dlg/archive-file/"+itoa(files[0].ID)+"/delete"), 200, "Delete this picture?", "in the archive Kitchen", `name="file" value="`+itoa(files[0].ID)+`"`)
 	must(t, c.get("/col/arcstage?folder="+itoa(f.ID)+"&archive="+a), 200, `hx-get="/dlg/archive-file/`)
 	body := must(t, c.act("/archive-files/"+itoa(files[0].ID)+"/delete", nil), 200, "Picture deleted.", "/archive-undo/")
 	token := body[strings.Index(body, "/archive-undo/")+len("/archive-undo/"):]
@@ -93,6 +93,19 @@ func TestArchivePages(t *testing.T) {
 	must(t, c.act("/archive-undo/"+joined, nil), 200)
 	if again, _ := st.ArchiveFiles(arcs[0].ID); len(again) != 3 || again[0].ID != files[0].ID || again[2].ID != files[2].ID {
 		t.Errorf("after joined undo %+v", again)
+	}
+
+	// Select: many at once.
+	two := "file=" + itoa(files[0].ID) + "&file=" + itoa(files[2].ID)
+	must(t, c.get("/dlg/archive-files/delete?"+two), 200, "Delete 2 pictures?", "in the archive Kitchen")
+	must(t, c.get("/dlg/archive-files/delete"), 404)
+	body = must(t, c.act("/archive-files/delete?folder="+itoa(f.ID)+"&archive="+a+"&item="+itoa(files[0].ID), url.Values{"file": {itoa(files[0].ID), itoa(files[2].ID)}}), 200, "2 pictures deleted.", `data-joinkind="archive"`)
+	if left, _ := st.ArchiveFiles(arcs[0].ID); len(left) != 1 || left[0].ID != files[1].ID {
+		t.Errorf("after deleting two %+v", left)
+	}
+	must(t, c.act("/archive-undo/"+tokenOf(body), nil), 200)
+	if again, _ := st.ArchiveFiles(arcs[0].ID); len(again) != 3 || again[0].ID != files[0].ID || again[2].ID != files[2].ID {
+		t.Errorf("after their undo %+v", again)
 	}
 
 	// Names: a copy is named after its prompt; any can be renamed, and search finds it.

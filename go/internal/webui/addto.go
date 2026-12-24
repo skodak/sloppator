@@ -224,10 +224,11 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 // moveTo puts a prompt, collection or archive last into another folder, or a new edit
 // of an image into any.
 type moveTo struct {
-	Edit       string        // URL of the image to edit; else it is a move
-	Video      bool          // not to edit, but to begin a video with
-	Prompts    []videoPrompt // then also to add to one of these
-	Field      string        // that takes ID in POST /prompts/{id}/start
+	Edit       string         // URL of the image to edit; else it is a move
+	Video      bool           // not to edit, but to begin a video with
+	Prompts    []videoPrompt  // then also to add to one of these
+	Images     []startPicture // of a video, more than one: Prompts are in the same form then
+	Field      string         // that takes ID in POST /prompts/{id}/start
 	ID         int64
 	Kind, Name string
 	Action     string

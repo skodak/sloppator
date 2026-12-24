@@ -320,7 +320,8 @@ only, desktop browser first.
   place stay with the next image, to compare the same detail.
 - J and the slop pit go on from the image chosen last, so that none is passed over. A run of jumps is one step
   for the browser's Back.
-- Select: picks are numbered in the order of the clicks, which is the order a collection gets them in. On the page of a
+- Select: picks are numbered in the order of the clicks, which is the order a collection, an archive or
+  a video prompt gets them in (`startvideo.go`; videos are left out there). On the page of a
   folder (`folderpage.js`, `store/items.go`) they have a tick only, as what is moved keeps its order.
 - Images in the slideshow are numbered by age, so that a number stays when new ones come. History is newest
   first, collections and archives read forward.
@@ -399,7 +400,7 @@ Instructions for small chat models:
    image, several times; what makes them stop and think gets fixed. Videos in Safari.
 2. The settings of the next images as a draft in the database instead of the browser.
 3. Edits: more reference images ("the hat from image 2"), making a finished edit bigger.
-4. Archives: Select as in the history (delete, copy, move to an end), trimming images, music.
+4. Archives: moving many items at once, trimming images, music.
 5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
    unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text
    for lyrics. Dragging the start images into order, as their numbers are names in the text (`TakesPictures`).
