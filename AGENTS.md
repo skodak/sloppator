@@ -288,6 +288,13 @@ only, desktop browser first.
   everything but the history: the page of a revision, "Show changes", making an image again. Over the right
   half (`#side`, `panels.js`): what is done with things that should stay in view, with chips and rows to
   click. What needs the picture in view stays in the middle. Dialogs are for deleting and short questions.
+- Folders and prompts are never hidden, only narrow (`.nofold`, `.nomid`): words go (`.lbl`), icons stay where they were.
+  So every row there needs an icon of its own.
+- The name of the folder over its prompts opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find
+  things and drag them into order or into other folders. The folders beside it then lead to the same view, and a click on
+  an item goes inside it, and so ends it.
+- A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, a collection is a
+  pile, an archive a box with a lid. A new kind gets a shape of its own.
 - A heading opens its thing, icons beside it act on it. Rare actions are in ⋮ menus: a `<template>` inside the
   button, shown in the shared `#menu` popover, so that a refresh of the column does not close it.
 - Buttons say what they do ("Delete prompt") and hide when they have nothing to do. Beside the text they are
@@ -307,7 +314,8 @@ only, desktop browser first.
   place stay with the next image, to compare the same detail.
 - J and the slop pit go on from the image chosen last, so that none is passed over. A run of jumps is one step
   for the browser's Back.
-- Select: picks are numbered in the order of the clicks, which is the order a collection gets them in.
+- Select: picks are numbered in the order of the clicks, which is the order a collection gets them in. On the page of a
+  folder (`folderpage.js`, `store/items.go`) they have a tick only, as what is moved keeps its order.
 - Images in the slideshow are numbered by age, so that a number stays when new ones come. History is newest
   first, collections and archives read forward.
 - Changes always read from old to new, whitespace always marked: there is no mode to hide a changed line break.
@@ -339,6 +347,8 @@ Traps:
 - Browsers read response headers as Latin-1: text in `HX-Trigger` goes through `headerJSON`.
 - New `<img>` elements are blank until decoded, which flickers. `live.js` puts the old elements back after a
   swap and holds the old stage picture.
+- Safari has no scroll anchoring, and may give a picture that is not loaded yet no height, `aspect-ratio` or not: the box
+  around it has the size, and a place scrolled to is held (`holdCols`). Chrome hides such faults.
 - What is typed while a request runs is lost if its answer replaces the field: turn the fields off
   (`hx-disabled-elt`) where that can take seconds.
 - An instant answer can beat the region that waits for it (see `load delay` in `ai.html`).

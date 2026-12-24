@@ -5,28 +5,48 @@
 {{define "playmark"}}<i class="playmark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg> {{plays .}}</i>{{end}}
 
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
-  <div class="colhead"><span class="fpath">{{with .FolderPath}}{{.}}{{else}}No folder selected{{end}}</span>
+  <div class="colhead">{{if .Sel.Folder}}<a class="fall" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page" aria-label="Show all of this folder as a page">{{template "ico-expand"}}</a>
+    <a class="fpath" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page">{{.FolderPath}}</a>{{else}}<span class="fpath">No folder selected</span>{{end}}
     {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Settings, delete…">⋮<template>{{template "folderedit" .Sel.Folder}}</template></button>{{end}}</div>
   {{if .Sel.Folder}}<div class="plist">
-  {{range .Items}}{{with .Archive}}<a class="pitem coll arc{{if eq .ID $.Sel.Archive}} on{{end}}" href="/?folder={{.FolderID}}&amp;archive={{.ID}}" hx-boost="true"
-      draggable="true" data-kind="archive" data-id="{{.ID}}" data-folder="{{.FolderID}}">
-    <div class="cover">{{if .Cover}}<img src="/arc/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
-      <span class="cband">{{template "boxicon"}} {{.Files}} item{{if ne .Files 1}}s{{end}}</span></div>
+  {{template "pitems" .}}
+  </div>{{end}}
+</section>{{end}}
+
+{{define "pitems"}}{{range .Items}}{{with .Archive}}<a class="pitem coll arc{{if eq .ID $.Sel.Archive}} on{{end}}" href="/?folder={{.FolderID}}&amp;archive={{.ID}}" hx-boost="true"
+      title="{{with .Title}}{{.}}{{else}}(untitled archive){{end}}" draggable="true" data-kind="archive" data-id="{{.ID}}" data-folder="{{.FolderID}}">
+    <div class="box">{{if .Cover}}<img src="/arc/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
+      <span class="cband">{{template "boxicon"}} {{.Files}} <span class="w">item{{if ne .Files 1}}s{{end}}</span></span></div>
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled archive){{end}}</div>
   </a>{{end}}{{with .Collection}}<a class="pitem coll{{if eq .ID $.Sel.Collection}} on{{end}}" href="/?folder={{.FolderID}}&amp;collection={{.ID}}" hx-boost="true"
-      draggable="true" data-kind="collection" data-id="{{.ID}}" data-folder="{{.FolderID}}">
+      title="{{with .Title}}{{.}}{{else}}(untitled collection){{end}}" draggable="true" data-kind="collection" data-id="{{.ID}}" data-folder="{{.FolderID}}">
     <div class="cover">{{if .Cover}}<img src="/img/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
-      <span class="cband">{{template "stackicon"}} {{.Images}} image{{if ne .Images 1}}s{{end}}</span></div>
+      <span class="cband">{{template "stackicon"}} {{.Images}} <span class="w">image{{if ne .Images 1}}s{{end}}</span></span></div>
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
   </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}{{with $p.FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true"
-      draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
-    <div class="ptile">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
+      title="{{label $p}}" draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
+    <div class="ptile{{if $p.Video}} film{{end}}">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
       {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}</span>{{end}}
-      {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else if $p.Video}}{{template "filmicon"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making it"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} waiting{{else}}Generating{{end}}
-      {{- else if $p.Edits}}{{$p.Revisions}} edit{{if ne $p.Revisions 1}}s{{end}}{{else}}{{$p.Revisions}} revision{{if ne $p.Revisions 1}}s{{end}}{{end}}</span></div>
+      {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else if $p.Video}}{{template "filmicon"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making it"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} <span class="w">waiting</span>{{else}}<span class="w">Generating</span>{{end}}
+      {{- else if $p.Edits}}{{$p.Revisions}} <span class="w">edit{{if ne $p.Revisions 1}}s{{end}}</span>{{else}}{{$p.Revisions}} <span class="w">revision{{if ne $p.Revisions 1}}s{{end}}</span>{{end}}</span></div>
     <div class="ptext">{{label $p}}</div>
     <div class="cap"><span>#{{$p.ID}}{{if $p.DraftText.Valid}} ✎{{end}}</span>
       <span>{{$p.Images}} {{if $p.Video}}video{{if ne $p.Images 1}}s{{end}}{{else}}img{{end}}</span></div>
-  </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}
-  </div>{{end}}
+  </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}{{end}}
+
+{{/* All of a folder as tiles, in the place of its column and all to the right: to find something, and to drag things
+     into order or into other folders. A click on one goes inside it, and so ends it. */}}
+{{define "folderpage"}}<section class="prompts" id="folderpage" data-folder="{{.Sel.Folder}}" hx-get="/col/folderpage" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
+  <div class="top"><a class="fall" href="/?folder={{.Sel.Folder}}" hx-boost="true" aria-current="page" title="Back to the column" aria-label="Back to the column">{{template "ico-expand"}}</a>
+    <h1 class="fname">{{.FolderPath}}</h1><span class="hint">{{len .Items}} item{{if ne (len .Items) 1}}s{{end}}</span>{{if .Items}}
+    <button type="button" class="hbtn" data-itemselect aria-pressed="false" title="Select items, to move or delete many at once" aria-label="Select items">{{template "ico-select"}}</button>{{end}}<span class="sp"></span>
+    <input type="range" class="tilesize" data-tiles="#folderpage .plist" data-size="ftile" data-least="100" aria-label="Size of the tiles" title="Size of the tiles (+ and -)">
+    <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Add, settings, delete…">⋮<template>{{template "foldermenu" .Sel.Folder}}</template></button></div>
+  <div class="itembar" role="group" aria-label="Selected items">
+    <span class="seln" aria-live="polite"><b>0</b> picked</span>
+    <button type="button" data-itemall title="Pick all items">All</button><button type="button" data-iteminvert title="Pick the others">Invert</button>
+    <button type="button" data-itemact="/items/move" disabled>Move to folder…</button>
+    <button type="button" data-itemact="/dlg/items/delete" class="bad" disabled title="Delete them… (Delete key)">Delete…</button>
+    <span class="sp"></span><button type="button" data-itemdone title="Stop selecting (Esc)">Done</button></div>
+  <div class="plist">{{template "pitems" .}}</div>
 </section>{{end}}

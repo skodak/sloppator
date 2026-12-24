@@ -4,7 +4,7 @@
 // browser as mig.NAME and listed here, PX the smallest tile. Tiles fill the width, so only another number
 // of columns changes anything: the slider has one stop for each. What is kept is a
 // size, so that more room gets more columns.
-var tileSizes = ['tile', 'thumb'];
+var tileSizes = ['tile', 'thumb', 'ftile'];
 var tileMost = 900; // no bigger than about this, while there is room for two
 function putSize(name, px) {
   document.documentElement.style.setProperty('--' + name, px + 'px');
@@ -90,7 +90,7 @@ var sharp = {}, sharpObs = null; // sharp: the addresses made full before, so th
 function sharpen() {
   if (sharpObs) sharpObs.disconnect();
   sharpObs = null;
-  var box = document.getElementById('strip') || document.getElementById('flagpage');
+  var box = document.getElementById('strip') || document.getElementById('flagpage') || document.querySelector('#folderpage .plist');
   if (!box) return;
   sharpObs = new IntersectionObserver(function (seen) {
     seen.forEach(function (x) {
@@ -99,8 +99,8 @@ function sharpen() {
       sharp[src] = true;
       i.src = src.slice(0, -6);
     });
-  }, { root: box.id === 'strip' ? box : null, rootMargin: '400px 0px' });
-  box.querySelectorAll(':is(.thumb, .fimg) img[src$=".thumb"]').forEach(function (i) {
+  }, { root: box.id !== 'flagpage' ? box : null, rootMargin: '400px 0px' });
+  box.querySelectorAll(':is(.thumb, .fimg, .pitem) img[src$=".thumb"]').forEach(function (i) {
     var src = i.getAttribute('src');
     if (sharp[src]) i.src = src.slice(0, -6);
     else sharpObs.observe(i);

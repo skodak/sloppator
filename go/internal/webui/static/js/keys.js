@@ -10,6 +10,7 @@ var closable = [
   { open: function () { return newFromOpen(); }, close: function () { closeNewFrom(); } },
   { open: function (e) { return info && !e.target.closest('input:not([type=range]), textarea, select, [contenteditable]'); }, close: function () { closeInfo(); } },
   { open: function () { return peeking() && !big() && !covered(); }, close: function () { setPeek(false); } },
+  { open: function () { return itemSelecting(); }, close: function () { setItemSelecting(false); } },
   { open: function () { return selecting() && !big(); }, close: function () { setSelecting(false); } },
   { open: function () { return revOpen(); }, close: function () { closeRev(); } },
   { open: function () { return againOpen(); }, close: function () { closeAgain(); } },

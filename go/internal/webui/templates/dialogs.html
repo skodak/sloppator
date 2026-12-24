@@ -13,6 +13,23 @@
 </form>
 {{end}}{{end}}
 
+{{/* What was picked on the page of a folder. */}}
+{{define "itemsdelete"}}{{with .Dialog}}
+<form class="dlgform" hx-post="{{.Action}}" hx-swap="none" hx-disabled-elt="find .danger">
+  <h2>Delete {{.Name}}?</h2>
+  <p>This deletes, with no undo:</p>
+  <ul>
+    {{if .Prompts}}<li>{{.Prompts}} prompt{{if ne .Prompts 1}}s{{end}} with {{if .Images}}{{.Images}} {{if eq .Images 1}}image or video{{else}}images or videos{{end}} (the files too){{template "placed" .Placed}}{{else}}no images{{end}}</li>{{end}}
+    {{if .Collections}}<li>{{.Collections}} collection{{if ne .Collections 1}}s{{end}} (images of other prompts stay there)</li>{{end}}
+    {{if .Archives}}<li>{{.Archives}} archive{{if ne .Archives 1}}s{{end}} with {{.ArchiveFiles}} item{{if ne .ArchiveFiles 1}}s{{end}} (the files too)</li>{{end}}
+  </ul>
+  <div class="btns"><span class="sp"></span>
+    <button type="button" data-dlgclose>Cancel</button>
+    <button class="danger">Delete {{.Name}}</button>
+  </div>
+</form>
+{{end}}{{end}}
+
 {{define "revisiondialog"}}{{with .Dialog}}
 <form class="dlgform" hx-post="/revisions/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">
   <h2>Delete rev{{.Number}}?</h2>

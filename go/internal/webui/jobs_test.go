@@ -104,7 +104,7 @@ func TestGenerateQueue(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	body := must(t, c.get("/"+q), 200, `<option value="512x512" selected>`, `id="genbtn"`, `href="/?queue" hx-boost="true">Queue</a>`)
+	body := must(t, c.get("/"+q), 200, `<option value="512x512" selected>`, `id="genbtn"`, `<span class="lbl">Queue</span></a>`)
 	_ = body
 
 	// Empty text is refused; typed seeds win over the count.

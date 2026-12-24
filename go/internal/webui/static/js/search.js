@@ -10,6 +10,14 @@ function searchSync() {
 document.addEventListener('htmx:afterSettle', searchSync);
 document.addEventListener('htmx:historyRestore', searchSync);
 window.addEventListener('popstate', function () { setTimeout(searchSync, 0); });
+// The field is over the folders, so they come back for it.
+function goSearch() {
+  var f = document.getElementById('searchq');
+  if (!f.offsetParent) showFolders(true);
+  f.focus();
+  f.select();
+}
+document.addEventListener('click', function (e) { if (e.target.closest('[data-gosearch]')) goSearch(); });
 document.addEventListener('keydown', function (e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   var f = document.getElementById('searchq');
@@ -31,8 +39,7 @@ document.addEventListener('keydown', function (e) {
   }
   if (e.key === '/' && !e.target.closest('input, textarea, select, [contenteditable]') && !dialogOpen()) {
     e.preventDefault();
-    f.focus();
-    f.select();
+    goSearch();
     return;
   }
   var row = e.target.closest && e.target.closest('#srchpage :is(a.srow, summary)');

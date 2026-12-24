@@ -19,7 +19,7 @@ import (
 
 func TestChats(t *testing.T) {
 	s, st, c, fake := aiServer(t)
-	must(t, c.get("/?chats&personality=bro"), 200, `id="chatllm"`, `<option value="chat-model" title="chat-model" selected>chat-model</option>`, `id="chatpage"`, "</svg> New chat</a>", `id="chatin-0"`, `hx-post="/chats"`, ">Help</a>")
+	must(t, c.get("/?chats&personality=bro"), 200, `id="chatllm"`, `<option value="chat-model" title="chat-model" selected>chat-model</option>`, `id="chatpage"`, "</svg> New chat</a>", `id="chatin-0"`, `hx-post="/chats"`, `<span class="lbl">Help</span></a>`)
 	must(t, c.act("/chats", url.Values{"text": {"  \r\n"}}), 400, "Type a question first.")
 
 	// A new chat: the question at once, its title the first line, the answer queued.

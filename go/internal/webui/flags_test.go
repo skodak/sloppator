@@ -33,7 +33,7 @@ func TestFlagged(t *testing.T) {
 
 	// The strip has the flags and the colour of the model.
 	must(t, c.get("/"+q), 200, `<span class="src">edited</span>`, `class="mstrip mc-teal"`, `<i class="flag" data-flag="`+itoa(a.ID)+`"`)
-	must(t, c.get("/col/status"), 200, `href="/?queue" hx-boost="true">Queue</a>`)
+	must(t, c.get("/col/status"), 200, `<span class="lbl">Queue</span></a>`)
 	flag(a.ID, "1")
 	flag(b.ID, "1")
 	flag(x.ID, "1")
@@ -41,7 +41,7 @@ func TestFlagged(t *testing.T) {
 	flag(x.ID, "1")
 	must(t, c.get("/"+q), 200, `<i class="flag on" data-flag="`+itoa(a.ID)+`"`)
 	must(t, c.get("/col/stage"+q+"&image="+itoa(a.ID)), 200, `class="sflag on" data-flag="`+itoa(a.ID)+`"`)
-	must(t, c.get("/col/status"), 200, `href="/?flagged" hx-boost="true">Flagged<span class="qflags" title="3 flagged images">`)
+	must(t, c.get("/col/status"), 200, `href="/?flagged" hx-boost="true" title="3 flagged images">`)
 	if n := drain(s); n != 0 {
 		t.Fatalf("flags ran: %d", n)
 	}

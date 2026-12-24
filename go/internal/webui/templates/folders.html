@@ -2,7 +2,7 @@
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     {{if .Kids}}<button type="button" class="fold" data-fold aria-expanded="true" aria-label="What is in {{.Name}}">{{template "ico-fold"}}</button>{{end}}
-    <a class="n" href="/?folder={{.ID}}" hx-boost="true" draggable="false">{{.Name}}</a>
+    <a class="n" href="/?folder={{.ID}}{{if $.Sel.Overview}}&amp;all{{end}}" hx-boost="true" draggable="false">{{.Name}}</a>
     {{with .PresetName.String}}<span class="tag" title="Model preset for everything inside">{{.}}</span>{{end}}
     {{/* Folded, it also counts what is in it (folders.js). */}}
     {{if .Own}}<span class="own">{{template "splash" .Own}}</span>{{end}}{{if and .Kids .Unseen}}<span class="total">{{template "splash" .Unseen}}</span>{{end}}
@@ -17,11 +17,13 @@
   <span class="foldalls"><button type="button" data-foldall="1" title="Collapse all folders" aria-label="Collapse all folders">{{template "ico-foldall"}}</button><button type="button" data-foldall="0" title="Expand all folders" aria-label="Expand all folders">{{template "ico-unfoldall"}}</button></span></div>
 <div class="searchbar"><input id="searchq" type="search" name="search" value="{{.Sel.Search}}" placeholder="Search" autocomplete="off" spellcheck="false"
   aria-label="Search prompts, folders, collections and archives" title="Words of any revision, titles, names; an image file name goes to its image. / to come here"
-  hx-get="/" hx-trigger="input changed delay:300ms, search" hx-target="body" hx-preserve="true"></div>{{end}}
+  hx-get="/" hx-trigger="input changed delay:300ms, search" hx-target="body" hx-preserve="true"></div>
+{{/* Only while the folders are hidden. */}}
+<button type="button" class="siderow slim" data-gosearch title="Search (/)">{{template "ico-search"}} <span class="lbl">Search</span></button>{{end}}
 
 {{/* Under the folders. Outside their region, so that a refresh cannot take a
      button away under a click. */}}
-{{define "sidefoot"}}<div class="addfoot"><button type="button" class="siderow" data-addfolder="0">{{template "ico-plus"}} Add folder</button>
+{{define "sidefoot"}}<div class="addfoot"><button type="button" class="siderow" data-addfolder="0" title="Add a folder">{{template "ico-plus"}} <span class="lbl">Add folder</span></button>
   {{/* In its place, also for a folder in another one (folders.js). */}}
   <form id="newfolder" hx-post="/folders" hx-target="#newfoldererr" hx-swap="innerHTML" hidden>
     <input type="hidden" name="parent" value="0">
@@ -35,9 +37,9 @@
 <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><a href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Sloppator on GitHub"><span></span></a><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
 <div class="sidefoot">
   {{template "status" .}}
-  <a class="siderow{{if .Sel.Settings}} on{{end}}" href="/?settings=server" hx-boost="true">Settings</a>
-  <a class="siderow{{if .Sel.Chats}} on{{end}}" href="/?chats" hx-boost="true" data-help title="Chats with the chat model, about Sloppator or anything else">Help</a>
-  <button type="button" class="siderow" hx-get="/dlg/leave" hx-target="#dlgbody" hx-swap="innerHTML">{{if .Open}}Stop Sloppator…{{else}}Log out…{{end}}</button>
+  <a class="siderow{{if .Sel.Settings}} on{{end}}" href="/?settings=server" hx-boost="true" title="Settings">{{template "ico-settings"}} <span class="lbl">Settings</span></a>
+  <a class="siderow{{if .Sel.Chats}} on{{end}}" href="/?chats" hx-boost="true" data-help title="Chats with the chat model, about Sloppator or anything else">{{template "ico-help"}} <span class="lbl">Help</span></a>
+  <button type="button" class="siderow" hx-get="/dlg/leave" hx-target="#dlgbody" hx-swap="innerHTML" title="{{if .Open}}Stop Sloppator…{{else}}Log out or stop…{{end}}">{{template "ico-power"}} <span class="lbl">{{if .Open}}Stop Sloppator…{{else}}Log out…{{end}}</span></button>
   <a class="verlabel" href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Updates and source code: github.com/skodak/sloppator">Version {{.Version}}</a>
 </div>{{end}}
 

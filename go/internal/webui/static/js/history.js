@@ -78,15 +78,19 @@ document.addEventListener('DOMContentLoaded', showThumb);
 document.addEventListener('htmx:historyRestore', function () { thumbWas = null; showThumb(); });
 // The folders and prompts too, also when a click replaces the whole page. A new
 // selection is scrolled into view; a mere refresh moves nothing.
-var colWas = {};
+var colWas = {}, colAt = {}; // colAt: where each column was left, for Back, which brings a new one
 function eachCol(f) {
   ['folders', 'prompts'].forEach(function (id) {
     var c = document.getElementById(id);
     if (c) f(id, c, c.querySelector('.row.on, .pitem.on'));
   });
 }
+function colName(c) { return c.id + ((c.querySelector('.pitem') || c).dataset.folder || ''); }
+document.addEventListener('scroll', function (e) {
+  if (e.target.id === 'prompts' || e.target.id === 'folders') colAt[colName(e.target)] = e.target.scrollTop;
+}, true);
 function showSelected() {
-  eachCol(function (id, c, on) { if (on) on.scrollIntoView({ block: 'nearest' }); });
+  eachCol(function (id, c, on) { c.scrollTop = colAt[colName(c)] || c.scrollTop; if (on) on.scrollIntoView({ block: 'nearest' }); });
   showFresh();
 }
 // A folder opened without a prompt shows its first one with fresh drips.
@@ -96,15 +100,29 @@ function showFresh() {
   var item = s.closest('.pitem');
   if (item.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom || item.offsetTop < c.scrollTop) item.scrollIntoView({ block: 'center' });
 }
+// It is held there while tiles above it still get their size, until the user does something: Safari
+// has no scroll anchoring.
+var colHeld = [];
+function holdCols() {
+  colHeld.forEach(function (h) {
+    var first = h.col.querySelector('.row, .pitem'), fade = 44; // --fade of app.css
+    h.col.scrollTop = h.on.getBoundingClientRect().top - first.getBoundingClientRect().top - fade;
+  });
+}
+['wheel', 'touchstart', 'pointerdown', 'keydown', 'htmx:beforeSwap'].forEach(function (type) {
+  document.addEventListener(type, function () { colHeld = []; }, { capture: true, passive: true });
+});
 document.addEventListener('htmx:beforeSwap', function () {
-  colWas = {};
+  colWas = { folders: null, prompts: null }; // null: not on the page, or hidden. afterSwap comes once for each new element, so later ones find nothing
   eachCol(function (id, c, on) {
-    colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.kind + on.dataset.id, folder: (c.querySelector('.pitem') || c).dataset.folder };
+    if (c.clientHeight) colWas[id] = { col: c, top: c.scrollTop, on: on && on.dataset.kind + on.dataset.id, folder: (c.querySelector('.pitem') || c).dataset.folder };
   });
 });
 document.addEventListener('htmx:afterSwap', function (e) {
   eachCol(function (id, c, on) {
     var was = colWas[id];
+    // From a page without this column, as all of a folder: to the top, just below the fade.
+    if (was === null && on) { colHeld.push({ col: c, on: on }); holdCols(); }
     if (!was || was.col === c) return;
     var item = c.querySelector('.pitem');
     // Prompts of another folder start at the top.
@@ -118,12 +136,14 @@ document.addEventListener('DOMContentLoaded', showSelected);
 document.addEventListener('htmx:historyRestore', showSelected);
 // The halves of a collection's page stay where they were, also when the whole page
 // comes anew with another prompt beside it.
-var paneWas = {};
+var paneWas = {}, paneShow = null; // paneShow: the image just added to the collection, to scroll to
 function eachPane(f) {
   ['collection', 'source'].forEach(function (id) {
     var c = document.getElementById(id);
     if (c) f(id, c, c.dataset.collection || c.dataset.from);
   });
+  var page = document.getElementById('folderpage'); // all of a folder
+  if (page) f('folderpage', page.querySelector('.plist'), page.dataset.folder);
 }
 document.addEventListener('htmx:beforeSwap', function () {
   paneWas = {};
@@ -135,6 +155,8 @@ document.addEventListener('htmx:afterSwap', function () {
     if (was && was.el !== c && was.what === what) c.scrollTop = was.top;
   });
   paneWas = {};
+  var added = paneShow && document.getElementById('page-' + paneShow);
+  if (added) { added.scrollIntoView({ block: 'nearest' }); paneShow = null; }
 });
 // A column fades out at the ends where it goes on (app.css): fully once a fade's height is hidden there.
 var COLS = '.col.folders, .col.prompts, .col.strip';
@@ -145,7 +167,7 @@ function fadeCol(c) {
 }
 // Also when what is in it grows, folds or is replaced: told before that is drawn.
 function fadeCols() { document.querySelectorAll(COLS).forEach(fadeCol); }
-var colSize = new ResizeObserver(fadeCols);
+var colSize = new ResizeObserver(function () { holdCols(); fadeCols(); });
 function watchCols() {
   colSize.disconnect();
   document.querySelectorAll(COLS).forEach(function (c) {

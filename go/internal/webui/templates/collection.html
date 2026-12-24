@@ -19,7 +19,7 @@
     <span class="srclabel">Images from</span>
     <button type="button" class="srcpick" hx-get="/collections/{{.Sel.Collection}}/source?from={{.Source.Prompt.ID}}" hx-target="#side" hx-swap="innerHTML" title="Choose another prompt…"><span class="srcname">{{.Source.Name}}</span> ▾</button>
     {{with .Source.ToAdd}}<button type="button" hx-post="/collections/{{$.Sel.Collection}}/images/addall" hx-vals='{"from":"{{$.Source.Prompt.ID}}"}' hx-swap="none" hx-disabled-elt="this" title="Add the images not in the collection yet at its end, oldest first">Add all {{.}}</button>{{end}}
-    <span class="hint">Drag them from the right into the collection.</span>
+    <span class="hint">Drag them from the right into the collection, or double-click to add at the end.</span>
     {{else}}<button type="button" class="go" data-read title="One image at a time, from the first; Space goes on, Esc ends">Read</button>
     <button type="button" class="go" data-scroll title="All images in one long strip; pull it with the mouse, Space goes on, + and - change the width, Esc ends">Scroll</button>
     <button type="button" hx-get="/collections/{{.Collection.ID}}/source" hx-target="#side" hx-swap="innerHTML">Add images…</button>
@@ -29,7 +29,7 @@
 
 {{define "collection"}}<div id="collection" class="cpage" hx-get="/col/collection" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{with .Collection}} data-collection="{{.ID}}"{{end}}>
 {{if or .Pages .Source}}
-  {{if not .Pages}}<div class="empty">Drag the first image here.</div>{{end}}
+  {{if not .Pages}}<div class="empty">Drag the first image here, or double-click it.</div>{{end}}
   <div class="ctiles">
   {{range $i, $p := .Pages}}<div class="ctile" id="page-{{.ID}}" tabindex="0" draggable="true" data-kind="cimage" data-id="{{.ID}}" data-image="{{.ID}}" aria-label="Page {{inc $i}}">
     <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>
@@ -53,7 +53,7 @@
 {{define "source"}}<div id="source" class="cpage" hx-get="/col/source" hx-trigger="mig:images from:body, mig:prompts from:body" hx-swap="outerHTML"{{with .Source}} data-from="{{.Prompt.ID}}"{{end}}>
 {{with .Source}}
   {{if .Images}}<div class="ctiles">
-  {{range .Images}}<div class="stile{{if .In}} in{{end}}"{{if .In}} title="In the collection already"{{else}} draggable="true" data-kind="simage" data-id="{{.ID}}" title="Drag it into the collection"{{end}}>
+  {{range .Images}}<div class="stile{{if .In}} in{{end}}"{{if .In}} title="In the collection already"{{else}} draggable="true" data-kind="simage" data-id="{{.ID}}" title="Drag it into the collection, or double-click to add it at the end"{{end}}>
     <img src="/img/{{.UUID}}.thumb" alt="image {{.ID}}" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>
     <div class="cbar">{{if .Favorite}}<span class="star">★</span>{{end}}<span>rev{{.Rev}}</span><span class="sp"></span>{{if .In}}<span>added</span>{{end}}</div>
   </div>{{end}}

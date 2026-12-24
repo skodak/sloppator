@@ -8,27 +8,29 @@
   {{/* Shows and hides the folders (ui.js, a class on <html>), always in the
        same corner. Outside the regions, so that a refresh cannot take it
        away under a click. */}}
-  <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show or hide the folders (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+  <button type="button" class="foldbtn" data-folders aria-controls="folders" title="Show the folders, or only icons (drag a prompt here to move it to another folder)" aria-label="Folders"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="1.5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+  <button type="button" class="foldbtn midbtn" data-mid aria-controls="prompts" title="Make the items of the folder small or big" aria-label="Big items"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect class="side" x="5" y="2.5" width="4.5" height="11"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M5 2.5v11M9.5 2.5v11"/></svg></button>
   <div class="left">{{template "lefthead" .}}{{template "folders" .}}{{template "sidefoot" .}}
     <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the folders" tabindex="0" data-fsplit title="Drag to make the folders wider (double-click: default)"></div></div>
-  <div class="mid">
+  {{if not .Sel.Overview}}<div class="mid">
     {{if .Set}}{{template "setlist" .}}{{template "setfoot" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
     {{if .Sel.Folder}}<div class="addfoot">
-    <button type="button" class="addmain" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} Add image prompt</button>
-    <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Change an existing image by telling what to change">{{template "ico-plus"}} Edit image</button>
-    {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="A prompt for a short video with sound">{{template "ico-plus"}} Add video prompt</button>{{end}}
-    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Images of any prompts in order, to tell a story">{{template "ico-plus"}} Add collection</button>
-    <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-plus"}} Add archive</button>
+    <button type="button" class="addmain" title="Add an image prompt" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} <span class="lbl">Add image prompt</span></button>
+    <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Edit image: change an existing one by telling what to change">{{template "ico-brush"}} <span class="lbl">Edit image</span></button>
+    {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="Add a video prompt: a short video with sound">{{template "ico-film"}} <span class="lbl">Add video prompt</span></button>{{end}}
+    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add a collection: images of any prompts in order, to tell a story">{{template "ico-stack"}} <span class="lbl">Add collection</span></button>
+    <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add an archive: photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-archive"}} <span class="lbl">Add archive</span></button>
     </div>{{end}}{{end}}
-  </div>
+  </div>{{end}}
   <main id="main">
   {{if .Set}}{{template "setpage" .}}
   {{else if .Sel.Queue}}{{template "qpage" .}}
   {{else if .Sel.Flagged}}{{template "flagged" .}}
   {{else if .Sel.Searching}}{{template "search" .}}
   {{else if .Sel.Chats}}{{template "chatpage" .}}
+  {{else if .Sel.Overview}}{{template "folderpage" .}}
   {{else if .Collection}}
     {{template "collectionbar" .}}
     {{template "collhead" .}}
@@ -93,7 +95,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{template "sloppit" .}}{{end}}
+  {{if not (or .Collection .Set .Sel.Overview .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{template "sloppit" .}}{{end}}
   {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Panel"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit

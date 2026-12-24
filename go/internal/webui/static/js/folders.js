@@ -88,7 +88,8 @@ document.addEventListener('mouseover', function (e) {
 // The divider at the right of the column (--foldw on <html>, kept per browser). The CSS of
 // .app keeps the least widths.
 function setFoldw(px) {
-  var root = document.documentElement, most = document.querySelector('.app').clientWidth - 796; // as in the CSS
+  var root = document.documentElement, mid = document.querySelector('.mid');
+  var most = document.querySelector('.app').clientWidth - 596 - (mid ? mid.offsetWidth : 0); // as in the CSS
   px = px == null ? 200 : Math.round(Math.max(200, Math.min(most, px)));
   if (px === 200) root.style.removeProperty('--foldw');
   else root.style.setProperty('--foldw', px + 'px');
@@ -142,6 +143,7 @@ document.addEventListener('click', function (e) {
   if (e.target.closest('[data-newcancel]')) closeNewFolder();
   if (!b) return;
   var f = newFolder(), id = b.dataset.addfolder, row = foldRows().find(function (r) { return r.dataset.id === id; });
+  if (rootClass.contains('nofold')) showFolders(true); // there is no room for the field
   f.elements.parent.value = id;
   f.querySelector('[data-newin]').textContent = row ? ' in ' + row.querySelector('.n').textContent : '';
   f.parentNode.querySelector('[data-addfolder]').hidden = true;

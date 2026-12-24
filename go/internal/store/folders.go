@@ -239,22 +239,19 @@ type Contents struct {
 const subtreeCTE = `WITH RECURSIVE sub(id) AS (
 		SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)`
 
+// folderCTE is what goes with the folder ?1, see itemsCTE.
+const folderCTE = subtreeCTE + `,
+	gonep(id) AS (SELECT id FROM prompts WHERE folder_id IN sub),
+	gonec(id) AS (SELECT id FROM collections WHERE folder_id IN sub),
+	gonea(id) AS (SELECT id FROM archives WHERE folder_id IN sub)`
+
 // FolderContents counts the folders (not counting id itself), prompts and
 // images in and below a folder.
 func (s *Store) FolderContents(id int64) (Contents, error) {
-	var c Contents
-	err := s.DB.QueryRow(subtreeCTE+` SELECT
-		(SELECT count(*) - 1 FROM sub),
-		(SELECT count(*) FROM prompts WHERE folder_id IN sub),
-		(SELECT count(*) FROM drips WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)),
-		(SELECT count(*) FROM collections WHERE folder_id IN sub),
-		(SELECT count(*) FROM archives WHERE folder_id IN sub),
-		(SELECT count(*) FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)),
-		(SELECT count(DISTINCT ci.drip_id) FROM collection_drips ci
-			JOIN drips i ON i.id = ci.drip_id JOIN prompts p ON p.id = i.prompt_id
-			JOIN collections c ON c.id = ci.collection_id
-			WHERE p.folder_id IN sub AND c.folder_id NOT IN sub)`,
-		id).Scan(&c.Folders, &c.Prompts, &c.Images, &c.Collections, &c.Archives, &c.ArchiveFiles, &c.Placed)
+	c, err := s.contents(folderCTE, id)
+	if err == nil {
+		err = s.DB.QueryRow(subtreeCTE+` SELECT count(*) - 1 FROM sub`, id).Scan(&c.Folders)
+	}
 	return c, err
 }
 
@@ -263,33 +260,9 @@ func (s *Store) DeleteFolder(id int64) error {
 	if _, err := s.Folder(id); err != nil {
 		return err
 	}
-	return s.deleteWithImages(subtreeCTE+` SELECT file FROM drips
-		WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub)
-		UNION ALL SELECT file FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub)
-		UNION ALL SELECT 'prompts/' || id || '/' FROM prompts WHERE folder_id IN sub
-		UNION ALL SELECT 'archives/' || id || '/' FROM archives WHERE folder_id IN sub`, id, func(tx querier) error {
-		for _, q := range []string{
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'drip' AND ref_id IN
-				(SELECT id FROM drips WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
-			subtreeCTE + ` DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN
-				(SELECT id FROM prompt_revisions WHERE prompt_id IN (SELECT id FROM prompts WHERE folder_id IN sub))`,
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'title' AND ref_id IN
-				(SELECT id FROM prompts WHERE folder_id IN sub)`,
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'collection' AND ref_id IN
-				(SELECT id FROM collections WHERE folder_id IN sub)`,
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'archive' AND ref_id IN
-				(SELECT id FROM archives WHERE folder_id IN sub)`,
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'archivefile' AND ref_id IN
-				(SELECT id FROM archive_files WHERE archive_id IN (SELECT id FROM archives WHERE folder_id IN sub))`,
-			subtreeCTE + ` DELETE FROM search WHERE kind = 'folder' AND ref_id IN sub`,
-			`DELETE FROM folders WHERE id = ?1`,
-		} {
-			if _, err := tx.Exec(q, id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return s.deleteItems(folderCTE, id,
+		subtreeCTE+` DELETE FROM search WHERE kind = 'folder' AND ref_id IN sub`,
+		`DELETE FROM folders WHERE id = ?1`)
 }
 
 // deleteWithImages lists image files with listQ, runs del in a transaction,

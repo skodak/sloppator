@@ -39,7 +39,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /stop", s.handleStop)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "folderpage", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -106,6 +106,11 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/delete", s.handlePromptDelete)
 	p("GET /dlg/revision/{id}/delete", s.handleRevisionDeleteDialog)
 	p("POST /revisions/{id}/delete", s.handleRevisionDelete)
+
+	p("GET /items/move", s.handleItemsMovePanel)
+	p("POST /items/move", s.handleItemsMove)
+	p("GET /dlg/items/delete", s.handleItemsDeleteDialog)
+	p("POST /items/delete", s.handleItemsDelete)
 
 	p("POST /collections", s.handleCollectionNew)
 	p("POST /collections/{id}", s.handleCollectionRename)
@@ -229,6 +234,7 @@ func staticCache(next http.Handler) http.Handler {
 // sel is the selection read from the URL.
 type sel struct {
 	Folder, Prompt, Image int64
+	Overview              bool   // all of the folder as a page of tiles, instead of its column and all to the right
 	Collection            int64  // shown instead of a prompt
 	Archive               int64  // the same
 	Item                  int64  // of the archive, on the stage
@@ -277,6 +283,7 @@ func parseSel(q url.Values) sel {
 		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality"), About: id("about")}
 	}
 	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
+	s.Overview = q.Has("all") && s.Folder != 0 && s.Prompt == 0 && s.Collection == 0 && s.Archive == 0
 	if s.Diff != 0 {
 		s.To, s.Spaces = id("to"), q.Get("spaces") != ""
 		if v := q.Get("view"); v == viewRead || v == viewRaw || v == viewChanges {
@@ -306,6 +313,9 @@ func (s sel) Query() template.URL {
 	set("from", s.From)
 	set("diff", s.Diff)
 	set("to", s.To)
+	if s.Overview {
+		q.Set("all", "")
+	}
 	if s.View != "" {
 		q.Set("view", s.View)
 	}

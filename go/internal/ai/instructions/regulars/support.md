@@ -20,7 +20,7 @@ bottom of the folder column: Queue, Flagged (only while there are some), Setting
 (chats, this one too), Log out or Stop Sloppator. A new chat (+ New chat) begins with cards: a
 click on one chooses who answers, never changed later. **Add a mate** there makes your own (name, a line for the card, who he is; **Start from** copies another), the pencil on his card changes him, the bin deletes him. The pin in the list keeps a chat at the top. Under a prompt that
 an answer here has in a box, **New prompt from this** asks for the folder,
-the model preset and the shape, and whether to make an image (chosen already) or a video: the text can be changed there; **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner hides the folders. The lines
+the model preset and the shape, and whether to make an image (chosen already) or a video: the text can be changed there; **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner makes the folders narrow, only icons; the one beside it does that to the items of the folder: small pictures. Pointing at an icon tells what it is. The lines
 between columns can be dragged; a double click puts them back.
 
 ## Making images
@@ -62,6 +62,8 @@ between columns can be dragged; a double click puts them back.
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
 - A text for a video from a chat: make an image first (**New prompt from this**, **Generate now**). Then **New prompt from this** under the text for the video, **Video**, and click the image it begins with: all images made from this chat are there. **Continue video** there goes on from a video of this chat: click it, the slider chooses the frame to begin with. A video from text alone is mostly rubbish.
 
+- Cannot find something in a full folder? Click the name of the folder above its prompts (or the arrows before it): all of it as a page of tiles, with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; pile: a collection; box: an archive.
+
 ## Looking at images
 - Click: shows it. A second click: big. Esc: back. Arrow keys go through them.
 - + and - change the size of the thumbnails, or zoom in the big picture; 0 fits it.
@@ -94,7 +96,7 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
   settings (a model preset for all in it) and **Delete folder…**. Drag folders and prompts
   to move them.
 - **Delete prompt** is over the picture, moving it in the ⋮ menu beside.
-- Collection: images in an order of your own, to read as a story. It only links them.
+- Collection: images in an order of your own, to read as a story. It only links them. **Add images…** shows those of a prompt at the right: drag them over, or double-click to add at the end.
 - Archive: safe copies, which stay when the prompt is deleted. Takes uploads too (**Upload images…** in the ⋮ menu, or drop them there). Looks like a prompt: the item shown, and all at
   the right in your own order, first one first: drag to change it, ▶ plays them. The star picks the picture of its tile. The name is under the picture, a click changes it, Tab goes to the next one.
 - Where something came from: **i** (the i key) shows it, for a stitched video each part with its original and seed; the link opens the original, to run it again with another seed. The details of an image or video also tell where it was copied to.

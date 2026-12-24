@@ -105,7 +105,7 @@ func TestBrowseAndEdit(t *testing.T) {
 		t.Errorf("stored %q", v.Text)
 	}
 	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
-	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<", "2 revisions</span>")
+	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<", `2 <span class="w">revisions</span>`)
 	_ = body
 	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}}), 200, `value="Cat"`)
 	must(t, c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"default"}}), 200, `id="runcfg"`, `value="default" selected`)

@@ -128,7 +128,7 @@ document.addEventListener('keydown', function (e) {
   all[to].focus();
 }, true);
 
-// The sidebar button shows and hides the folder column (.nofold on <html>, remembered). A
+// The sidebar button shows and hides the folders (.nofold on <html>, remembered), which leaves the icons. A
 // prompt dragged onto it shows the column until the drop.
 var rootClass = document.documentElement.classList;
 try { if (localStorage.getItem('mig.nofold')) rootClass.add('nofold'); } catch (_) {}
@@ -140,11 +140,30 @@ function showFolders(on) {
 function syncFoldBtn() {
   var b = document.querySelector('[data-folders]');
   if (b) b.setAttribute('aria-expanded', String(!rootClass.contains('nofold')));
+  b = document.querySelector('[data-mid]');
+  if (b) b.setAttribute('aria-expanded', String(!rootClass.contains('nomid')));
 }
+// The button beside it makes the items of the folder small (.nomid). The open one, or else the first
+// in view, stays at its height.
+try { if (localStorage.getItem('mig.nomid')) rootClass.add('nomid'); } catch (_) {}
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('[data-mid]')) return;
+  var c = document.getElementById('prompts'), box = c.getBoundingClientRect(), on = c.querySelector('.pitem.on');
+  var seen = Array.prototype.filter.call(c.querySelectorAll('.pitem'), function (x) {
+    var r = x.getBoundingClientRect();
+    return r.top >= box.top && r.bottom <= box.bottom;
+  });
+  var at = seen.indexOf(on) >= 0 ? on : seen[0], was = at && at.getBoundingClientRect().top;
+  var small = rootClass.toggle('nomid');
+  try { localStorage.setItem('mig.nomid', small ? '1' : ''); } catch (_) {}
+  if (at) { c.scrollTop += at.getBoundingClientRect().top - was; at.scrollIntoView({ block: 'nearest' }); }
+  widthChanged();
+  syncFoldBtn();
+});
 document.addEventListener('htmx:afterSettle', syncFoldBtn);
 // With nothing selected there is nothing else to do than pick a folder.
 document.addEventListener('DOMContentLoaded', function () {
-  if (document.getElementById('prompts') && !document.querySelector('#prompts .plist')) showFolders(true);
+  if (document.querySelector('main>.empty') && !document.querySelector('#prompts .plist')) showFolders(true);
   else syncFoldBtn();
 });
 document.addEventListener('click', function (e) {

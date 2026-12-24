@@ -2,7 +2,7 @@
      running image and what waits while it works; then the flagged images, if any. */}}
 {{define "status"}}<div id="status" class="status" hx-get="/col/status?{{.Sel.Query}}" hx-trigger="mig:job from:body, mig:queue from:body, mig:flags from:body" hx-swap="outerHTML">
 {{- with .Queue}}{{if not (or .Running .Total .Paused)}}
-  <a class="siderow{{if $.Sel.Queue}} on{{end}}" href="/?queue" hx-boost="true">Queue</a>
+  <a class="siderow{{if $.Sel.Queue}} on{{end}}" href="/?queue" hx-boost="true" title="Queue">{{template "ico-queue"}} <span class="lbl">Queue</span></a>
 {{- else}}
   <div class="statusbtn{{if $.Sel.Queue}} on{{end}}{{if and .Paused (not .Pausing)}} frozen{{end}}">
   {{- if .Running}}{{$run := index .Running 0}}
@@ -14,7 +14,7 @@
   <a class="qleft" href="/?queue" hx-boost="true" title="Queue{{with .Left}}: {{.}} image{{if ne . 1}}s{{end}} to make, with the running one{{end}}"><span id="slopglass" hx-preserve="true">{{template "ico-slopglass"}}</span>{{with .Left}}{{.}}{{end}}</a>
   </div>
 {{- end}}{{if .Flagged}}
-  <a class="siderow{{if $.Sel.Flagged}} on{{end}}" href="/?flagged" hx-boost="true">Flagged<span class="qflags" title="{{.Flagged}} flagged image{{if ne .Flagged 1}}s{{end}}"><i class="flagi" aria-hidden="true"></i>{{.Flagged}}</span></a>{{end}}{{end}}
+  <a class="siderow{{if $.Sel.Flagged}} on{{end}}" href="/?flagged" hx-boost="true" title="{{.Flagged}} flagged image{{if ne .Flagged 1}}s{{end}}">{{template "ico-flag"}} <span class="lbl">Flagged</span><span class="qflags">{{.Flagged}}</span></a>{{end}}{{end}}
 </div>{{end}}
 
 {{/* Over the history: the running job and the buttons stay in view when the

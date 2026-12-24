@@ -34,6 +34,7 @@ function zone(e, target, kind) {
   if (isPage(kind) && oneColumn()) return y < 0.5 ? 'before' : 'after';
   if (isPage(kind)) return e.clientX < r.left + r.width / 2 || e.clientY < r.top ? 'before' : 'after';
   if (target.dataset.drop === 'top') return 'into';
+  if (isItem(target.dataset.kind) && target.closest('#folderpage')) return e.clientX < r.left + r.width / 2 ? 'before' : 'after';
   if (isItem(target.dataset.kind)) return y < 0.5 ? 'before' : 'after';
   if (isItem(kind)) return 'into'; // onto a folder
   return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into';
@@ -132,4 +133,11 @@ document.addEventListener('drop', function (e) {
     var i = siblingIndex('.prompts .pitem', t) + (z === 'after' ? 1 : 0);
     post('/' + d.kind + 's/' + d.id + '/move', { folder: t.dataset.folder, index: i });
   }
+});
+// A double click on an image beside the collection adds it at the end.
+document.addEventListener('dblclick', function (e) {
+  var t = e.target.closest && e.target.closest('.stile[data-id]'), c = document.getElementById('collection');
+  if (!t || !c) return;
+  paneShow = t.dataset.id;
+  post('/collections/' + c.dataset.collection + '/images/put', { image: t.dataset.id, index: 1e6 });
 });

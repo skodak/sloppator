@@ -152,7 +152,7 @@ func TestCollectionPages(t *testing.T) {
 	must(t, c.act("/collections", url.Values{"folder": {itoa(f.ID)}}), 204)
 	must(t, c.act("/collections/2", url.Values{"title": {" Covers "}}), 204)
 	must(t, c.act("/collections/2/move", url.Values{"folder": {itoa(f.ID)}, "index": {"0"}}), 204)
-	body = must(t, c.get("/col/prompts?folder="+itoa(f.ID)), 200, "Covers", "0 images")
+	body = must(t, c.get("/col/prompts?folder="+itoa(f.ID)), 200, "Covers", `0 <span class="w">images<`)
 	if strings.Index(body, "Covers") > strings.Index(body, ">Hero<") {
 		t.Error("not moved before the prompt")
 	}
