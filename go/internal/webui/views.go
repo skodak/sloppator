@@ -130,6 +130,8 @@ func (s *Server) Handler() http.Handler {
 	p("GET /dlg/archive/{id}/delete", s.handleArchiveDeleteDialog)
 	p("POST /archives/{id}/delete", s.handleArchiveDelete)
 	p("POST /archives/{id}/files", s.handleArchiveUpload)
+	p("GET /archives/{id}/stitch", s.handleStitchPanel)
+	p("POST /archives/{id}/stitch", s.handleStitch)
 	p("POST /archive-files/{id}/move", s.handleArchiveFileMove)
 	p("GET /dlg/archive-file/{id}/delete", s.handleArchiveFileDeleteDialog)
 	p("POST /archive-files/{id}/rename", s.handleArchiveFileRename)

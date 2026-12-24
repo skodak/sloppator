@@ -36,6 +36,18 @@ document.addEventListener('click', function (e) {
   post('/images/' + id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
 }, true);
 
+// The keys of a slider that glides over frames (.framepick): the arrows go one frame, Page Up and Down a second.
+function pickKeys(pick, fps, changed) {
+  pick.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.stopPropagation(); // not for the images
+    var d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -fps, PageUp: fps }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    pick.value = Math.round(pick.value) + d;
+    changed();
+  });
+}
 // "Continue this video": the browser reads its frames, as Sloppator cannot, shows the last one or the one
 // chosen with the slider, and sends it. A second player of its own, so that the one on the stage stays as it is.
 document.addEventListener('htmx:afterSwap', function (e) {
@@ -74,15 +86,7 @@ document.addEventListener('htmx:afterSwap', function (e) {
   v.addEventListener('error', failed);
   v.addEventListener('loadeddata', seek, { once: true });
   pick.addEventListener('input', seek);
-  pick.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.stopPropagation(); // not for the images
-    var d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -fps, PageUp: fps }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    pick.value = chosen() + d;
-    seek();
-  });
+  pickKeys(pick, fps, seek);
   v.muted = true;
   v.playsInline = true;
   v.preload = 'auto';

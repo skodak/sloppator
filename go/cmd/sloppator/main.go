@@ -41,7 +41,7 @@ Settings, saved in the stash. Without a value they ask. Also together with --web
   --password[=NEW]                 set or remove the web password
   --listen[=ADDR[:PORT]]           where to listen (default 127.0.0.1:8090)
   --hosts[=NAME,NAME]              DNS names to answer to, such as mymac.local
-  --endpoint[=ADDR[:PORT]]         where mlx-serve is (default 127.0.0.1:11234)
+  --api[=ADDR[:PORT]]              where mlx-serve is (default 127.0.0.1:11234)
   --api-key[=KEY]                  its API key; asks only when none is saved
 
 With any of them:
@@ -174,7 +174,7 @@ func saveSettings(cfg *config.Config, st *store.Store, set settings, pwFile stri
 			func(c *config.Config) string { return strings.Join(c.Web.Hosts, ", ") }, (*config.Config).SetHosts, "--hosts", "answers to"},
 		// The key after its address, as another address forgets it.
 		{set.endpoint, askLine, "Address of mlx-serve (just Enter for " + config.DefaultEndpoint + "): ",
-			func(c *config.Config) string { return c.Endpoint }, (*config.Config).SetEndpoint, "--endpoint", "uses mlx-serve at"},
+			func(c *config.Config) string { return c.Endpoint }, (*config.Config).SetEndpoint, "--api", "uses mlx-serve at"},
 		{set.apiKey, askHidden, "API key of mlx-serve (just Enter for none): ",
 			func(c *config.Config) string {
 				if c.APIKey == "" {
@@ -226,7 +226,7 @@ func run(args []string) error {
 	var set settings
 	saving := false
 	for name, to := range map[string]**string{"password": &set.password, "listen": &set.listen, "hosts": &set.hosts,
-		"endpoint": &set.endpoint, "api-key": &set.apiKey} {
+		"api": &set.endpoint, "api-key": &set.apiKey} {
 		var given bool
 		var v string
 		if args, given, v = takeArg(args, name); given {

@@ -55,13 +55,13 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 
 ## Code
 
-    go/cmd/sloppator/    the command: --web, the settings --password, --listen, --hosts, --endpoint and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
+    go/cmd/sloppator/    the command: --web, the settings --password, --listen, --hosts, --api and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/safefile/  writes a file whole or not at all, also when the machine stops: use it for all the user would miss
     go/internal/setup/   the first models of a new stash
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
-    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound
+    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound; reads its own back and joins them (join.go)
     go/internal/mlx/     HTTP client of mlx-serve (images, videos, chat)
     go/internal/gen/     one image: preset + prompt to request, redraw, regenerate; one video (video.go)
     go/internal/ai/      chat tasks and their instruction files
@@ -145,6 +145,10 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   a click on it makes it a field (Enter saves, Esc does not, Tab saves and goes on to the next), and search finds it.
   The brush on an item makes a new edit of it, in a folder chosen first. Its tile counts "items",
   as sounds and more come later. No duplicate check yet.
+  A prompt is for making, an archive for finishing: it has **tools** (a row under its heading), and each makes a new item, a plain file, and leaves the
+  old ones as they are; how it was made is only a note (`settingsjson`). The first is "Stitch videos…" (`stitch.go`, `stitch.js`, `clip.Join`): a click on two videos opens a panel with the last
+  picture of one and the first of the other, a slider under each and "Play the joint". The browser looks for the two frames that go together best, by their pictures and movement (`matchJoint`).
+  The frames are copied, so nothing is lost however often the result is stitched again; the picture is cut, only the sound blends (120 ms). Both must have the same size. Planned: trimming videos and images, music.
 - **Chat**: a conversation with the chat model about anything, not tied to images
   (`store/chats.go`, `webui/chats.go`): "Help" under Settings opens a page beside the
   folders (`?chats`, `?chat=ID`), the list on the left; it opens the chat used last in this browser tab, if any. A question is stored at once and
@@ -379,7 +383,7 @@ program (`/stop`), the same as Ctrl+C: the running job is queued again at the ne
 
 **Access.** Password login, CSRF cookie and token, Origin and Fetch Metadata
 checks, a Host allow-list (`web.hosts`), strict CSP. Listens on loopback
-(`web.listen`), also behind a local HTTPS proxy. `--listen`, `--hosts`, `--endpoint`, `--api-key` and `--password`
+(`web.listen`), also behind a local HTTPS proxy. `--listen`, `--hosts`, `--api`, `--api-key` and `--password`
 save to the stash, alone or before `--web` starts; without a value they ask in the terminal
 and fail where there is none, and an empty answer is the default, no key or no password (`--api-key` asks only when none is saved; Settings changes it). Nothing is
 for one run only. A password is required

@@ -2,7 +2,9 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
@@ -47,6 +49,37 @@ type ArchiveFile struct {
 	CreatedAt     string
 	Media         string        // MediaImage or MediaVideo
 	Length        time.Duration // of a video
+	Settings      string        // how it was made here, JSON: a note, nothing depends on it
+}
+
+// StitchPart is one of the two videos a stitched one was made of: its item, which may be gone since, and which of its
+// frames were taken, from 1.
+type StitchPart struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	From int    `json:"from"`
+	To   int    `json:"to"`
+}
+
+// Stitch are the parts of a stitched video, none of another item.
+func (f ArchiveFile) Stitch() (parts []StitchPart) {
+	var s struct{ Stitch []StitchPart }
+	_ = json.Unmarshal([]byte(f.Settings), &s)
+	return s.Stitch
+}
+
+// AddStitched stores a video made of two others of the archive, as its last item. It begins as the first of them,
+// so that has its still.
+func (s *Store) AddStitched(first ArchiveFile, mp4 []byte, length time.Duration, name string, parts []StitchPart) (ArchiveFile, error) {
+	still, err := os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(first.PNG())))
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	note, err := json.Marshal(map[string]any{"stitch": parts})
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	return s.addArchiveFile(first.ArchiveID, ArchiveFile{Media: MediaVideo, Length: length, Settings: string(note)}, still, mp4, name, 0)
 }
 
 func (f ArchiveFile) Video() bool { return f.Media == MediaVideo }
@@ -63,7 +96,7 @@ func archivePath(archiveID int64, uuid, ext string) string {
 func (f ArchiveFile) Size() string { return strconv.Itoa(f.Width) + "x" + strconv.Itoa(f.Height) }
 
 const archiveCols = `id, folder_id, position, title`
-const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms`
+const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, settingsjson`
 
 func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 	var a Archive
@@ -77,7 +110,7 @@ func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 func scanArchiveFile(r interface{ Scan(...any) error }) (ArchiveFile, error) {
 	var f ArchiveFile
 	var ms int64
-	err := r.Scan(&f.ID, &f.ArchiveID, &f.Position, &f.UUID, &f.File, &f.Name, &f.Width, &f.Height, &f.SourceImageID, &f.CreatedAt, &f.Media, &ms)
+	err := r.Scan(&f.ID, &f.ArchiveID, &f.Position, &f.UUID, &f.File, &f.Name, &f.Width, &f.Height, &f.SourceImageID, &f.CreatedAt, &f.Media, &ms, &f.Settings)
 	f.Length = time.Duration(ms) * time.Millisecond
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
@@ -294,9 +327,9 @@ func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, mp4 []by
 		if err := tx.QueryRow(`SELECT ifnull(max(position), -1) + 1 FROM archive_files WHERE archive_id = ?`, archiveID).Scan(&f.Position); err != nil {
 			return err
 		}
-		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?)`,
-			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds())
+		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, settingsjson)
+			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?)`,
+			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds(), cmp.Or(f.Settings, "{}"))
 		if err != nil {
 			return err
 		}
@@ -441,9 +474,9 @@ func (s *Store) UndoArchiveFile(f ArchiveFile) error {
 		if _, err := tx.Exec(`UPDATE archive_files SET position = position + 1 WHERE archive_id = ? AND position >= ?`, f.ArchiveID, f.Position); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?)`,
-			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds())
+		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, settingsjson)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?)`,
+			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds(), cmp.Or(f.Settings, "{}"))
 		if err != nil || f.Name == "" {
 			return err
 		}

@@ -20,12 +20,39 @@
     <span><b>Drop images here</b> <small>or click to choose, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata. Videos come from their prompts, with “Copy to archive”.</small></span>
     <input type="file" accept="image/*" multiple data-aifile hidden></label>
   <input type="range" class="tilesize" data-tiles="#archive .ctiles" data-size="tile" data-least="140" aria-label="Picture size" title="Picture size (+ and -)">
+</div>
+{{/* Each tool makes a new item and leaves the old ones as they are. */}}
+<div class="arctools" role="group" aria-label="Tools" hidden><span>Tools</span>
+  <button type="button" data-stitch aria-pressed="false" title="Make one video of two">Stitch videos…</button><span class="hint" data-stitchhint hidden></span>
 </div>{{end}}
+
+{{/* Two pictures side by side: the last one of the first video and the first one of the second. All that moves is
+     in stitch.js. */}}
+{{define "stitch"}}{{with .Dialog}}<div class="sidebody stitch" data-archive="{{.Archive}}">
+  <div class="diffhead"><h2>Stitch two videos</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <div class="sidemain">
+    <div class="joint">{{range $i, $p := .Parts}}
+      <section data-part data-id="{{.ID}}" data-film="/vid/{{.UUID}}" data-frames="{{.Frames}}" data-fps="{{.FPS}}">
+        <h3>{{if $i}}The second begins with{{else}}The first ends with{{end}} <span>{{with .Name}}{{.}}{{else}}(no name){{end}}</span></h3>
+        <div class="jpic"><span class="spinner" role="img" aria-label="Reading the video"></span></div>
+        <label class="framepick"><input type="range" step="any" min="1" max="{{.Frames}}" value="{{if $i}}1{{else}}{{.Frames}}{{end}}" autocomplete="off" disabled aria-label="{{if $i}}First frame of the second video{{else}}Last frame of the first video{{end}}"> <output></output></label>
+      </section>{{end}}
+      <div class="jplay" hidden></div>
+    </div>
+    <p class="jsay" role="status"></p>
+  </div>
+  <div class="nfgo"><div class="btns">
+    <button type="button" data-jmatch disabled title="Look for the two frames near the joint that go together best">Find the best match</button>
+    <button type="button" data-jswap title="The second one first">Swap</button><span class="sp"></span>
+    <button type="button" data-jplay disabled title="The last second before the joint and the first one after it (Space)">Play the joint</button>
+    <button type="button" class="go" data-jgo disabled title="A new video in this archive; the two stay as they are">Stitch</button></div></div>
+</div>{{end}}{{end}}
 
 {{define "archive"}}<div id="archive" class="cpage" hx-get="/col/archive" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>
 {{if .ArchiveFiles}}
   <div class="ctiles">
-  {{range $i, $f := .ArchiveFiles}}<div class="ctile" id="arc-{{.ID}}" tabindex="0" draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}" data-file="{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{end}} aria-label="{{if .Video}}Video{{else}}Picture{{end}} {{inc $i}}" title="{{with .Name}}{{.}}, {{end}}{{.Size}}{{if .SourceImageID.Valid}}, copy of {{.Media}} #{{.SourceImageID.Int64}}{{end}}">
+  {{range $i, $f := .ArchiveFiles}}<div class="ctile" id="arc-{{.ID}}" tabindex="0" draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}" data-file="{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{end}} aria-label="{{if .Video}}Video{{else}}Picture{{end}} {{inc $i}}" title="{{with .Name}}{{.}}, {{end}}{{.Size}}{{if .SourceImageID.Valid}}, copy of {{.Media}} #{{.SourceImageID.Int64}}{{end}}{{range $k, $s := .Stitch}}{{if $k}} and {{else}}, stitched from {{end}}{{or $s.Name "(no name)"}} (frames {{$s.From}} to {{$s.To}}){{end}}">
     <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false" width="{{.Width}}" height="{{.Height}}">{{if .Video}}{{template "playmark" .Length}}{{end}}
     <span class="cnum">{{inc $i}}</span>
     <div class="cbar">

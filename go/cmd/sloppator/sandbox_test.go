@@ -46,7 +46,7 @@ func TestSandbox(t *testing.T) {
 	if c := first("--password=x"); c.Endpoint != "http://192.168.64.1:11234" || c.Web.Listen != "0.0.0.0:8090" {
 		t.Errorf("sandbox: %s %s", c.Endpoint, c.Web.Listen)
 	}
-	if c := first("--endpoint=10.0.0.9", "--listen=127.0.0.1", "--api-key=k"); c.Endpoint != "http://10.0.0.9:11234" ||
+	if c := first("--api=10.0.0.9", "--listen=127.0.0.1", "--api-key=k"); c.Endpoint != "http://10.0.0.9:11234" ||
 		c.Web.Listen != config.DefaultListen || c.APIKey != "k" {
 		t.Errorf("what is given wins: %+v", c)
 	}

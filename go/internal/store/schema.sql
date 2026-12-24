@@ -174,7 +174,8 @@ CREATE TABLE archive_files (
     height          INTEGER NOT NULL,
     source_drip_id INTEGER REFERENCES drips(id) ON DELETE SET NULL,  -- copied from; a label only
     created_at      TEXT    NOT NULL,
-    viewed_at       TEXT                    -- looked at last: the "Last viewed" of new edits
+    viewed_at       TEXT,                   -- looked at last: the "Last viewed" of new edits
+    settingsjson    TEXT    NOT NULL DEFAULT '{}'  -- how it was made here, only a note: "stitch" of a video, its two parts and their cuts
 );
 CREATE INDEX archive_files_order ON archive_files(archive_id, position);
 CREATE INDEX archive_files_viewed ON archive_files(viewed_at);

@@ -29,7 +29,10 @@ var errOldBuild = errors.New("this stash is from a build of sloppator before its
 // Foreign keys are off while the steps run, so a step may rebuild a table
 // (create new, copy, drop old, rename); they are checked before the commit. Such a
 // step has to keep the table's row in sqlite_sequence, the highest id ever given.
-var upgrades = []string{}
+var upgrades = []string{
+	// 1 to 2: how an archive item was made, for stitched videos.
+	`ALTER TABLE archive_files ADD COLUMN settingsjson TEXT NOT NULL DEFAULT '{}'`,
+}
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.
 var SchemaVersion = firstVersion + len(upgrades)

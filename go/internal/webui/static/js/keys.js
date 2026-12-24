@@ -4,6 +4,7 @@
 // them by itself; a field that has a use of its own for Esc takes it first (preventDefault).
 // A new panel needs only a line here.
 var closable = [
+  { open: function () { return stitching(); }, close: function () { setStitching(false); } },
   { open: function (e) { return e.target.closest('#newfolder'); }, close: function () { closeNewFolder(); } },
   { open: function () { return sideOpen(); }, close: function () { closeSide(); } },
   { open: function () { return newFromOpen(); }, close: function () { closeNewFrom(); } },

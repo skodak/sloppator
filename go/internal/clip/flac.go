@@ -221,3 +221,122 @@ func (w *bitWriter) subframe(x []int32, depth uint) {
 		}
 	}
 }
+
+var errFLAC = errors.New("the sound of this video cannot be read")
+
+// decodeFLAC turns what NewFLAC made back into its PCM: only the kinds of frames that it makes.
+func decodeFLAC(info []byte, frames [][]byte) (pcm []byte, rate, channels int, err error) {
+	r := &bitReader{b: info}
+	if r.get(16) != FLACBlock {
+		return nil, 0, 0, errFLAC
+	}
+	r.skip(16 + 24 + 24)
+	rate, channels = int(r.get(20)), int(r.get(3))+1
+	r.skip(5 + 4)
+	samples := int(r.get(32))
+	if channels > 2 || rate == 0 {
+		return nil, 0, 0, errFLAC
+	}
+	for i, f := range frames {
+		n := min(FLACBlock, samples-i*FLACBlock)
+		if n <= 0 || len(f) < 8 || crc(f, 0x8005, 16) != 0 {
+			return nil, 0, 0, errFLAC
+		}
+		r := &bitReader{b: f}
+		r.skip(16)
+		size := r.get(4)
+		r.skip(4)
+		assign := r.get(4)
+		r.skip(4)
+		for more := r.get(8); more&0xC0 == 0xC0; more = more << 1 & 0xFF { // the number, as UTF-8
+			r.skip(8)
+		}
+		if size == 7 {
+			r.skip(16)
+		}
+		r.skip(8)
+		ch := make([][]int32, channels)
+		for c := range ch {
+			depth := uint(16)
+			if assign == 9 && c == 0 || (assign == 8 || assign == 10) && c == 1 {
+				depth = 17
+			}
+			if ch[c] = r.subframe(n, depth); ch[c] == nil {
+				return nil, 0, 0, errFLAC
+			}
+		}
+		for k := range n {
+			switch assign {
+			case 8:
+				ch[1][k] = ch[0][k] - ch[1][k]
+			case 9:
+				ch[0][k] += ch[1][k]
+			case 10:
+				side := ch[1][k]
+				sum := ch[0][k]<<1 | side&1
+				ch[0][k], ch[1][k] = (sum+side)>>1, (sum-side)>>1
+			}
+			for c := range ch {
+				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(int16(ch[c][k])))
+			}
+		}
+	}
+	if sum := md5.Sum(pcm); string(sum[:]) != string(info[18:34]) {
+		return nil, 0, 0, errFLAC
+	}
+	return pcm, rate, channels, nil
+}
+
+func (r *bitReader) subframe(n int, depth uint) []int32 {
+	x := make([]int32, n)
+	kind := r.get(8) >> 1
+	switch {
+	case kind == 0:
+		v := r.signed(depth)
+		for i := range x {
+			x[i] = v
+		}
+	case kind == 1:
+		for i := range x {
+			x[i] = r.signed(depth)
+		}
+	case kind >= 8 && kind <= 12:
+		order := int(kind - 8)
+		if order > n {
+			return nil
+		}
+		for i := range order {
+			x[i] = r.signed(depth)
+		}
+		if r.get(2) != 0 {
+			return nil
+		}
+		parts := r.get(4)
+		size := n >> parts
+		for p := range 1 << parts {
+			k := uint(r.get(4))
+			for i := max(order, p*size); i < (p+1)*size; i++ {
+				z := r.zeros()<<k | r.get(k)
+				x[i] = int32(z>>1) ^ -int32(z&1)
+			}
+		}
+		for i := order; i < n; i++ {
+			switch order {
+			case 1:
+				x[i] += x[i-1]
+			case 2:
+				x[i] += 2*x[i-1] - x[i-2]
+			case 3:
+				x[i] += 3*x[i-1] - 3*x[i-2] + x[i-3]
+			case 4:
+				x[i] += 4*x[i-1] - 6*x[i-2] + 4*x[i-3] - x[i-4]
+			}
+		}
+	default:
+		return nil
+	}
+	if r.over {
+		return nil
+	}
+	return x
+}
