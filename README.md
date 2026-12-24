@@ -35,7 +35,7 @@ your Mac from there.
         ./sloppator --api-key --web
 
 It asks for the API key and for a new password of its own. Then open <http://localhost:8090> in your
-browser. Next time just `./sloppator --web`.
+browser.
 
 ### Or directly on macOS
 
