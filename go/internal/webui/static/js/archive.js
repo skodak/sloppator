@@ -1,67 +1,30 @@
-// The name of an archive item: a click on it makes it a field in its place. Enter saves, Esc leaves
-// it as it was, Tab saves and goes to the next one, to name many in a row; leaving it saves too.
-var naming = null; // { id, value, at }: put back when the region is replaced meanwhile
-
-function nameField() { return document.querySelector('#archive input.anamef'); }
-function openName(b, value) {
-  var f = document.createElement('input'), tile = b.closest('.ctile');
-  f.className = 'anamef';
-  f.maxLength = 200;
-  f.autocomplete = 'off';
-  f.setAttribute('aria-label', 'Name');
-  f.dataset.was = b.dataset.name;
-  f.value = value === undefined ? b.dataset.name : value;
-  naming = { id: tile.dataset.id, value: f.value };
-  tile.draggable = false; // the mouse selects text in the field
-  b.hidden = true;
-  b.after(f);
-  f.focus({ preventScroll: true });
-  tile.scrollIntoView({ block: 'nearest' });
-  return f;
-}
-function closeName(save) {
-  var f = nameField(), name = f && f.value.trim();
-  naming = null;
-  if (!f) return;
-  var tile = f.closest('.ctile'), b = tile.querySelector('.aname'), was = f.dataset.was;
-  tile.draggable = true;
-  b.hidden = false;
-  f.remove();
-  if (!save || !name || name === was) return;
-  b.textContent = b.dataset.name = name;
-  post('/archive-files/' + tile.dataset.id + '/rename', { name: name }).then(function () { fire('prompts'); });
-}
-document.addEventListener('click', function (e) {
-  var b = e.target.closest('#archive .aname');
-  if (b) openName(b).select();
-});
-document.addEventListener('input', function (e) { if (naming && e.target === nameField()) naming.value = e.target.value; });
-document.addEventListener('focusout', function (e) {
-  if (!naming || e.target !== nameField()) return;
-  setTimeout(function () { // a field that is gone was replaced, and one still focused is in a window that is not
-    if (e.target.isConnected && document.activeElement !== e.target) closeName(true);
-  });
-});
-// First in line: these keys are for the field, not for the tiles.
+// The name of the archive item on the stage: a field that is always there (fields.js: Enter saves, Esc puts back).
+// Tab saves and goes on to the next one, Shift+Tab to the one before, to name many in a row.
+// Saved only once the next one is there: saving refreshes the items, which would still have the address of the old one.
+var nameNext = null; // { id: the item whose name is wanted, save: [the one left, its name] }
 document.addEventListener('keydown', function (e) {
-  var f = nameField();
-  if (!f || e.target !== f) return;
-  e.stopPropagation();
-  if (e.isComposing || ['Enter', 'Escape', 'Tab'].indexOf(e.key) < 0) return;
+  if (e.key !== 'Tab' || e.isComposing || !e.target.matches || !e.target.matches('.itemname')) return;
+  var all = thumbs(), next = all[all.findIndex(function (t) { return t.dataset.id === e.target.dataset.item; }) + (e.shiftKey ? -1 : 1)];
+  if (!next) return; // as Tab goes
   e.preventDefault();
-  var tile = f.closest('.ctile'), to = e.shiftKey ? tile.previousElementSibling : tile.nextElementSibling;
-  closeName(e.key !== 'Escape');
-  if (e.key === 'Tab' && to) openName(to.querySelector('.aname')).select();
-  else tile.focus({ preventScroll: true });
+  var f = e.target, name = f.value.trim();
+  nameNext = { id: next.dataset.id, save: name && name !== f.dataset.was ? [f.dataset.item, name] : null };
+  f.value = f.dataset.was;
+  f.blur();
+  next.click();
+  next.scrollIntoView({ block: 'nearest' });
+});
+document.addEventListener('htmx:afterSettle', function () {
+  var f = nameNext && document.getElementById('itemname-' + nameNext.id), save = nameNext && nameNext.save;
+  if (!f) return;
+  nameNext = null;
+  if (save) post('/archive-files/' + save[0] + '/rename', { name: save[1] });
+  f.focus({ preventScroll: true });
+  f.select();
+});
+// An emptied name is the old one again.
+document.addEventListener('change', function (e) {
+  if (!e.target.matches('.itemname') || e.target.value.trim()) return;
+  e.stopPropagation();
+  e.target.value = e.target.dataset.was || '';
 }, true);
-document.addEventListener('htmx:beforeSwap', function () {
-  var f = naming && nameField();
-  if (f) naming.at = [f.selectionStart, f.selectionEnd];
-});
-document.addEventListener('htmx:afterSwap', function () {
-  if (!naming || nameField()) return;
-  var b = document.querySelector('#arc-' + naming.id + ' .aname'), at = naming.at;
-  if (!b) { naming = null; return; }
-  var f = openName(b, naming.value);
-  if (at) f.setSelectionRange(at[0], at[1]);
-});

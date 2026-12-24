@@ -60,7 +60,7 @@
         {{if .To}}<label title="What changed between two revisions, from the older to the newer"><input type="radio" name="view" id="view-changes" value="changes"{{if eq .View "changes"}} checked{{end}}>Changes</label>{{end}}
       </span>
       {{with .To}}<label class="revs"{{if ne $.Diff.View "changes"}} hidden{{end}}>{{if lt .Number $.Diff.Number}}since{{else}}up to{{end}} <select id="diffto" name="to" title="Compare with this revision">
-        {{range $.Texts}}{{if ne .ID $.Diff.ID}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}>rev{{.Number}}{{if .Current}} (current){{end}}</option>{{end}}{{end}}
+        {{range $.Diff.Choices}}<option value="{{if not .Current}}{{.ID}}{{end}}"{{if eq .ID $.Diff.To.ID}} selected{{end}}{{if .Equal}} class="equal"{{end}}>{{if .Equal}}= {{end}}rev{{.Number}}{{if .Current}} (current){{end}}{{if .Equal}}, this text{{end}}{{with .SameAs}}, same as rev{{.}}{{end}}</option>{{end}}
       </select></label>
       <label class="chk"{{if ne $.Diff.View "changes"}} hidden{{end}} title="{{if $.Diff.OnlySpaces}}Nothing else changed{{else}}Mark changed spaces and line breaks too{{end}}"><input type="checkbox" name="spaces" id="diffspaces" value="1"{{if or $.Sel.Spaces $.Diff.OnlySpaces}} checked{{end}}{{if $.Diff.OnlySpaces}} disabled{{end}}> Spaces and line breaks{{if $.Diff.OnlySpaces}} (only these changed){{end}}</label>{{end}}
     </div>
@@ -71,5 +71,6 @@
   <div class="revmade">{{made .Source}} {{since .Created}}{{with len .Images}} · {{.}} {{$.Prompt.Media}}{{if ne . 1}}s{{end}}{{end}}{{with .Note}} · <span class="revnote">{{.}}</span>{{end}}</div>
   <div class="copytext" hidden>{{.Text}}</div>
   <div class="difftext{{if eq .View "read"}} md{{end}}" tabindex="0" data-rev="{{.ID}}" data-view="{{.View}}">{{if eq .View "raw"}}{{.Text}}{{else if .Same}}<span class="hint">Same text.</span>{{else}}{{.HTML}}{{end}}</div>
+  {{with .Also}}<div class="revsame"><b>Same text also in</b>{{range .}}<a href="/?{{.URL}}"{{if .Here}} hx-get="/col/diff?{{.URL}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{.URL}}"{{end}}>{{with .Thumb}}<img src="/img/{{.}}.thumb" alt="">{{end}}<span>rev{{.Number}}{{if .Here}} here{{else}} of {{promptname .Prompt}}{{end}}</span></a>{{end}}</div>{{end}}
 {{end -}}
 </div>{{end}}

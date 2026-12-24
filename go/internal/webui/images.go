@@ -70,11 +70,14 @@ func (s *Server) handleImageFavorite(w http.ResponseWriter, r *http.Request) {
 }
 
 // imageIDs reads the repeated id parameter (query or form).
-func imageIDs(r *http.Request) []int64 {
+func imageIDs(r *http.Request) []int64 { return formIDs(r, "id") }
+
+// formIDs are all ids of a field, each once.
+func formIDs(r *http.Request, field string) []int64 {
 	_ = r.ParseForm()
 	var ids []int64
 	seen := map[int64]bool{}
-	for _, v := range r.Form["id"] {
+	for _, v := range r.Form[field] {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)

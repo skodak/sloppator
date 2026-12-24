@@ -352,6 +352,43 @@ func (s *Store) Revision(id int64) (Revision, error) {
 	return scanRevision(s.DB.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions WHERE id = ?`, id))
 }
 
+// SameText is a revision with exactly the text of another one.
+type SameText struct {
+	Prompt
+	RevisionID int64
+	Number     int
+	Thumb      string // uuid of its starred image, else its newest ("" = none)
+}
+
+// SameTexts are the other revisions with exactly the text of this one, in all prompts, the newest first, at most limit.
+func (s *Store) SameTexts(rev Revision, limit int) ([]SameText, error) {
+	rows, err := s.DB.Query(`SELECT v.id, v.number, v.prompt_id,
+			ifnull((SELECT uuid FROM drips i WHERE i.prompt_revision_id = v.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), '')
+		FROM prompt_revisions v WHERE v.text = ? AND v.id <> ? AND v.number > 0 ORDER BY v.id DESC LIMIT ?`, rev.Text, rev.ID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SameText
+	for rows.Next() {
+		var t SameText
+		if err := rows.Scan(&t.RevisionID, &t.Number, &t.Prompt.ID, &t.Thumb); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if out[i].Prompt, err = s.Prompt(out[i].Prompt.ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // MarkImageSeen marks one image as seen; n is 1 if it was new.
 func (s *Store) MarkImageSeen(id int64) (n int64, err error) {
 	res, err := s.DB.Exec(`UPDATE drips SET seen = 1 WHERE id = ? AND seen = 0`, id)

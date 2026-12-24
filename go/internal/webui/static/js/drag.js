@@ -3,7 +3,7 @@
 // for the top level. Prompts and collections: drop on another to reorder, on a
 // folder to move it there. The images of a collection (cimage): on each other;
 // those of the prompt beside it (simage): among them. The pictures of an archive
-// (aimage): on each other.
+// (aimage), at the right: on each other.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -24,7 +24,8 @@ function clearDrop() {
 // zone is where on target the pointer is: before | after | into.
 function isPage(kind) { return kind === 'cimage' || kind === 'simage' || kind === 'fimage' || kind === 'aimage'; }
 // The tiles the dragged one is dropped among: the flagged images, the archive, or the collection.
-function pageBoxID() { return !drag ? 'collection' : drag.kind === 'fimage' ? 'flagged' : drag.kind === 'aimage' ? 'archive' : 'collection'; }
+function pageBoxID() { return !drag ? 'collection' : drag.kind === 'fimage' ? 'flagged' : drag.kind === 'aimage' ? 'strip' : 'collection'; }
+function pageTiles(box) { return Array.prototype.slice.call(box.querySelectorAll('.ctile, .thumb')); }
 function pageBox() { return document.getElementById(pageBoxID()); }
 function isItem(kind) { return kind === 'prompt' || kind === 'collection' || kind === 'archive'; }
 function zone(e, target, kind) {
@@ -50,16 +51,16 @@ function dropTarget(e) {
 // oneColumn: the images of the collection are under each other, so they are dropped
 // above or below one, not beside it.
 function oneColumn() {
-  var box = pageBox(), all = box ? box.querySelectorAll('.ctile') : [];
-  return all.length > 0 && Array.prototype.every.call(all, function (x) { return x.offsetLeft === all[0].offsetLeft; }) &&
-    all[0].offsetWidth * 2 > (box.classList.contains('ctiles') ? box : box.querySelector('.ctiles')).clientWidth;
+  var box = pageBox(), all = box ? pageTiles(box) : [];
+  return all.length > 0 && all.every(function (x) { return x.offsetLeft === all[0].offsetLeft; }) &&
+    all[0].offsetWidth * 2 > (box.classList.contains('ctiles') ? box : box.querySelector('.ctiles, .shots')).clientWidth;
 }
 // pageTarget: the image of the collection under the pointer, or beside a gap the
 // nearest one; below them all the last. An empty collection itself.
 function pageTarget(e) {
   var c = e.target.closest('#' + pageBoxID());
   if (!c || drag.kind !== 'fimage' && !c.dataset.collection && !c.dataset.archive) return null;
-  var all = Array.prototype.slice.call(c.querySelectorAll('.ctile')), t = e.target.closest('.ctile'), best = Infinity;
+  var all = pageTiles(c), t = e.target.closest('.ctile, .thumb'), best = Infinity;
   if (!all.length) return c;
   if (!t && all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) t = all[all.length - 1];
   if (!t) all.forEach(function (x) {
@@ -121,7 +122,7 @@ document.addEventListener('drop', function (e) {
   } else if (d.kind === 'fimage') {
     post('/flags/move', { image: d.id, index: siblingIndex('#flagged .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (d.kind === 'aimage') {
-    post('/archive-files/' + d.id + '/move', { index: siblingIndex('#archive .ctile', t) + (z === 'after' ? 1 : 0) });
+    post('/archive-files/' + d.id + '/move', { index: siblingIndex('#strip .thumb', t) + (z === 'after' ? 1 : 0) });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
       { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });

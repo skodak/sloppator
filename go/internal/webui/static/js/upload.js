@@ -93,21 +93,26 @@ function sendFile(file) {
     toast('This browser cannot read HEIC photos: open Sloppator in Safari, or export the photo as JPEG.', 8000);
   });
 }
+document.addEventListener('click', function (e) { // a button for it, outside the drop area
+  if (e.target.closest('[data-pickfile]')) document.querySelector('.arcfoot [data-aifile]').click();
+});
 document.addEventListener('change', function (e) {
   if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) { sendFiles(e.target.files); e.target.value = ''; }
 });
+// zoneAt: also the items of an archive, which are beside it.
+function zoneAt(e) { return !drag && e.target.closest && (e.target.closest('[data-upload]') || e.target.closest('#strip[data-archive]') && document.querySelector('[data-upload]')); }
 document.addEventListener('dragover', function (e) {
-  var bar = e.target.closest && e.target.closest('[data-upload]');
+  var bar = zoneAt(e);
   if (!bar || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
   e.preventDefault(); // else the browser would leave the page for the file
   if (dropZone()) bar.classList.add('dropping');
 });
 document.addEventListener('dragleave', function (e) {
-  var bar = e.target.closest && e.target.closest('[data-upload]');
+  var bar = zoneAt(e);
   if (bar && !bar.contains(e.relatedTarget)) bar.classList.remove('dropping');
 });
 document.addEventListener('drop', function (e) {
-  var bar = e.target.closest && e.target.closest('[data-upload]');
+  var bar = zoneAt(e);
   if (!bar || !e.dataTransfer || !e.dataTransfer.files.length) return;
   e.preventDefault();
   bar.classList.remove('dropping');

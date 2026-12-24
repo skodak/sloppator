@@ -66,7 +66,7 @@ func TestImageInfo(t *testing.T) {
 	if _, err := st.DeleteImage(imgs[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if body := must(t, c.get(copied), 200, "copy of image #"+itoa(imgs[0].ID)); strings.Contains(body, "infoimg") {
+	if body := must(t, c.get(copied), 200, "<dt>Copy of</dt><dd>image #"+itoa(imgs[0].ID)+" (deleted), "); strings.Contains(body, "image="+itoa(imgs[0].ID)+"&") {
 		t.Error("links to a deleted image")
 	}
 	delete(s.cfg().Presets, "styled")

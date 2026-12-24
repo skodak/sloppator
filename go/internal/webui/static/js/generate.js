@@ -241,7 +241,7 @@ document.addEventListener('keydown', function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     var f = e.target.closest && e.target.closest('[data-chatform]');
     if (f) { e.preventDefault(); f.requestSubmit(); return; }
-    var b = document.getElementById('genbtn');
+    var b = document.querySelector(newFromOpen() ? '#newfrom .go' : '#genbtn');
     if (b) { e.preventDefault(); b.click(); }
   }
 });

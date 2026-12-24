@@ -171,7 +171,7 @@ func TestPersonalities(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	f := &fake{answer: "x"}
-	for name, want := range map[string]string{"Grumpy": "BAH.\n\nABOUT.", "Support guy": "DRIER.\n\nABOUT.", "Video guy": "knows every button.\"\n\nABOUT.", "": "knows every button.\"\n\nABOUT.", "gone": "knows every button.\"\n\nABOUT.", "../Grumpy": "knows every button.\"\n\nABOUT."} {
+	for name, want := range map[string]string{"Grumpy": "BAH.\n\nABOUT.", "Support guy": "DRIER.\n\nABOUT.", "Video guy": "frame and the archive.\n\nABOUT.", "": "knows every button.\"\n\nABOUT.", "gone": "knows every button.\"\n\nABOUT.", "../Grumpy": "knows every button.\"\n\nABOUT."} {
 		if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, name, "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil {
 			t.Fatal(err)
 		}

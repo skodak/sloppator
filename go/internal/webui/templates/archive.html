@@ -7,72 +7,126 @@
   <input class="title" id="atitle" name="title" value="{{.Archive.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off"{{if not (or .Archive.Title .ArchiveFiles)}} autofocus{{end}}>
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Archive menu" title="More…">⋮<template>
+    <button type="button" role="menuitem" data-pickfile title="Click to choose, or drop them anywhere here, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata. Videos come from their prompts, with “Copy to archive”.">Upload images…</button>
     <button type="button" role="menuitem" hx-get="/archives/{{.Archive.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
     <hr>
     <button type="button" role="menuitem" class="bad" hx-get="/dlg/archive/{{.Archive.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete archive…</button>
   </template></button>
 </form>{{end}}
 
-{{/* Outside the region: a refresh must not take the drop area away during an upload. */}}
-{{define "archivehead"}}<div class="chead arcadd" data-upload="/archives/{{.Archive.ID}}/files" data-multi>
-  <button type="button" class="go" data-read title="One picture at a time, from the first; Space goes on, Esc ends">Read</button>
-  <label class="aifile"><span class="big">🖼️</span>
-    <span><b>Drop images here</b> <small>or click to choose, or paste. Each is kept as a copy of its own, 2048 pixels at most, without metadata. Videos come from their prompts, with “Copy to archive”.</small></span>
-    <input type="file" accept="image/*" multiple data-aifile hidden></label>
-  <input type="range" class="tilesize" data-tiles="#archive .ctiles" data-size="tile" data-least="140" aria-label="Picture size" title="Picture size (+ and -)">
-</div>
-{{/* Each tool makes a new item and leaves the old ones as they are. */}}
-<div class="arctools" role="group" aria-label="Tools" hidden><span>Tools</span>
-  <button type="button" data-stitch aria-pressed="false" title="Make one video of two">Stitch videos…</button><span class="hint" data-stitchhint hidden></span>
+{{/* As the stage of a prompt (stage.html): the ids and classes are the same, so that all that works there works here. */}}
+{{define "arcstage"}}<div id="stage" class="stagewrap" hx-get="/col/arcstage" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">
+{{with .Item}}{{$media := .Media}}{{if not .Video}}{{$media = "picture"}}{{end}}{{$q := ($.Sel.WithItem .ID).Query}}
+  <div class="stagearea">
+  <div class="stagetools">
+    {{if .Video}}<button type="button" data-repeat aria-pressed="false" title="Repeat: play videos again and again" aria-label="Repeat">{{template "ico-repeat"}}</button>
+    <button type="button" class="dl" hx-get="/archive-files/{{.ID}}/split" hx-target="#side" hx-swap="innerHTML" title="Split this video: cut it into pieces, leave some out…" aria-label="Split this video">{{template "ico-scissors"}}</button>
+    {{if $.CanStitch}}<button type="button" class="dl" data-stitch="{{.ID}}" aria-pressed="false" title="Stitch: put another video after this one…" aria-label="Put another video after this one">{{template "ico-stitch"}}</button>{{end}}{{end}}
+    <button type="button" class="fav" aria-pressed="{{.Favorite}}" hx-post="/archive-files/{{.ID}}/favorite" hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-swap="none" title="{{if .Favorite}}This is the archive's tile image: click to go back to the first item{{else}}Use this {{$media}} as the archive's tile{{end}}" aria-label="Archive tile image">{{template "ico-star"}}</button>
+    <button type="button" class="dl" hx-get="/archive-copy?{{$q}}&amp;file={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Copy this {{$media}} to another archive…" aria-label="Copy this {{$media}} to another archive">{{template "ico-archive"}}</button>
+    {{if not .Video}}<button type="button" class="dl" hx-get="/archive-files/{{.ID}}/edit" hx-target="#side" hx-swap="innerHTML" title="Edit this picture in a new prompt…" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>
+    {{if $.CanVideo}}<button type="button" class="dl" hx-get="/archive-files/{{.ID}}/video" hx-target="#side" hx-swap="innerHTML" title="Make a video from this picture…" aria-label="Make a video from this picture">{{template "ico-film"}}</button>{{end}}{{end}}
+    <button type="button" class="dl" data-infostage aria-expanded="false" title="Details of this {{$media}} (I)" aria-label="Details of this {{$media}}">{{template "ico-info"}}</button>
+    <span class="sp"></span>
+    <button type="button" class="del" hx-get="/dlg/archive-file/{{.ID}}/delete?{{$q}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this {{$media}}… (Delete key)" aria-label="Delete this {{$media}}">{{template "ico-bin"}}</button>
+  </div>
+  {{if .Video}}<div class="stage"><video id="film-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" poster="/arc/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="{{or .Name "Video"}}"></video></div>
+  {{else}}<div class="stage"><a href="/arc/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/arc/{{.UUID}}" alt="{{or .Name "Picture"}}"></a></div>{{end}}
+  </div>
+  <div class="meta" data-infobar title="Details of this {{$media}} (I)">
+    <input class="title itemname" id="itemname-{{.ID}}" data-item="{{.ID}}" name="name" value="{{.Name}}" hx-preserve="true" hx-post="/archive-files/{{.ID}}/rename" hx-trigger="change" hx-swap="none"
+      placeholder="no name" maxlength="200" autocomplete="off" aria-label="Name" title="Its name: click to change it. Enter saves, Tab goes on to the next one. Only a label: the file keeps using its internal name.">
+    <span>{{.Size}}</span>{{if .Video}}<span>{{plays .Length}}</span>{{end}}{{with .Stitch}}<span>{{if eq (len .) 1}}cut{{else}}stitched{{end}}</span>{{end}}{{with $.From}}<a class="info" href="{{.URL}}" title="{{if .Thumb}}Go to the original in its prompt, to make it again{{else}}The original is deleted: go to its prompt{{end}}">{{if .Thumb}}from {{.Name}}{{else}}original deleted, {{.Name}}{{end}}</a>{{end}}
+  </div>
+{{else}}{{if .Archive}}<label class="stage arcempty"><span>Nothing here yet.<br>Drop images here, click to choose some, or paste one.<br>From a prompt, {{template "boxicon"}} beside an image or a video copies it here.</span>
+    <input type="file" accept="image/*" multiple data-aifile hidden></label>{{else}}<div class="empty">This archive is gone.</div>{{end}}{{end}}
 </div>{{end}}
 
-{{/* Two pictures side by side: the last one of the first video and the first one of the second. All that moves is
-     in stitch.js. */}}
-{{define "stitch"}}{{with .Dialog}}<div class="sidebody stitch" data-archive="{{.Archive}}">
-  <div class="diffhead"><h2>Stitch two videos</h2><span class="sp"></span>
-    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+{{/* Below the stage, where a prompt has its text. */}}
+{{define "arcfoot"}}<div class="arcfoot">
+  <span class="stitchhint" data-stitchhint role="status" hidden>Now click the video that comes after it. Esc stops.</span>
+  <input type="file" accept="image/*" multiple data-aifile hidden>
+</div>{{end}}
+
+{{/* The items, as the history of a prompt, but in the user's order: the first one is at the top left. */}}
+{{define "arcstrip"}}<aside class="col strip" id="strip" hx-get="/col/arcstrip" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>
+  <div class="striphead"><div class="colhead histhead"><span class="histname">Items</span>{{if .ArchiveFiles}}
+    <button type="button" class="hbtn" data-show="1" title="Play them one after another, from the one shown to the last" aria-label="Play the items one after another">{{template "ico-play"}}</button><span class="sp"></span>
+    <input type="range" class="tilesize" data-tiles="#strip .shots" data-size="thumb" data-least="72" aria-label="Item size" title="Item size (+ and -)">{{end}}</div></div>
+  {{if .ArchiveFiles}}<div class="shots">
+    {{range .ArchiveFiles}}{{$q := ($.Sel.WithItem .ID).Query}}<a class="thumb{{if eq .ID $.Item.ID}} on{{end}}" id="arc-{{.ID}}" href="/?{{$q}}" hx-get="/col/arcstage?{{$q}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$q}}"
+      draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{end}} title="{{or .Name "no name"}}">
+      <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false">{{if .Video}}{{template "playmark" .Length}}{{end}}{{if .Favorite}}<i class="star">★</i>{{end}}<span class="mseed" data-info="a{{.ID}}" role="button" aria-expanded="false" title="Details of {{or .Name "it"}}">{{or .Name "no name"}}</span></a>{{end}}
+  </div>{{end}}
+</aside>{{end}}
+
+{{/* One video, its slider, and the pieces it is cut into. All that moves is in split.js. */}}
+{{define "split"}}{{with .Dialog}}<div class="sidebody splitter" data-id="{{.ID}}" data-film="/vid/{{.UUID}}" data-frames="{{.Frames}}" data-fps="{{.FPS}}" role="group" aria-label="Split a video">
+  <button type="button" class="jclose" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button>
+  <div class="sidemain">
+    <section class="splitpic">
+      <div class="jpic"><span class="spinner" role="img" aria-label="Reading the video"></span></div>
+      <label class="framepick"><span class="jline"><input type="range" step="any" min="1" max="{{.Frames}}" value="1" autocomplete="off" disabled aria-label="Frame"><span class="piecebar" aria-hidden="true"></span></span> <output></output></label>
+      <div class="pieces" role="group" aria-label="Pieces"></div>
+    </section>
+    <div class="jcol">
+      <button type="button" class="cuthere" data-cut disabled title="This frame begins a new piece">{{template "ico-scissors"}} Cut here</button>
+      <button type="button" data-splay aria-pressed="false" disabled title="Only what stays, from the beginning. Space plays from where the slider is.">Play result</button>
+      <p class="jsay" role="status"></p>
+      <span class="sp"></span>
+      <label class="jname">Name<input type="text" value="{{.NewName}}" maxlength="195" autocomplete="off" disabled data-sname data-suggested title="More than one get a number after it"></label>
+      <button type="button" class="go" data-one disabled title="All that stays as one new video of this archive; this one stays as it is">Make video</button>
+      <button type="button" data-each hidden disabled title="Each piece that stays is a new video of this archive, with a number after the name">Make videos</button>
+    </div>
+  </div>
+</div>{{end}}{{end}}
+
+{{/* At the top two pictures side by side, the last one of the first video and the first one of the second, below
+     them the result to play. All that moves is in stitch.js. */}}
+{{define "stitch"}}{{with .Dialog}}<div class="sidebody stitch" data-archive="{{.Archive}}" role="group" aria-label="Stitch two videos">
+  <button type="button" class="jclose" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button>
   <div class="sidemain">
     <div class="joint">{{range $i, $p := .Parts}}
-      <section data-part data-id="{{.ID}}" data-film="/vid/{{.UUID}}" data-frames="{{.Frames}}" data-fps="{{.FPS}}">
-        <h3>{{if $i}}The second begins with{{else}}The first ends with{{end}} <span>{{with .Name}}{{.}}{{else}}(no name){{end}}</span></h3>
+      <section data-part data-id="{{.ID}}" data-film="/vid/{{.UUID}}" data-frames="{{.Frames}}" data-fps="{{.FPS}}" title="{{if $i}}The second begins with this frame: {{else}}The first ends with this frame: {{end}}{{or .Name "(no name)"}}">
         <div class="jpic"><span class="spinner" role="img" aria-label="Reading the video"></span></div>
         <label class="framepick"><input type="range" step="any" min="1" max="{{.Frames}}" value="{{if $i}}1{{else}}{{.Frames}}{{end}}" autocomplete="off" disabled aria-label="{{if $i}}First frame of the second video{{else}}Last frame of the first video{{end}}"> <output></output></label>
       </section>{{end}}
-      <div class="jplay" hidden></div>
     </div>
-    <p class="jsay" role="status"></p>
+    <div class="jsplit" role="separator" aria-orientation="horizontal" aria-label="Height of the two pictures and of the result" tabindex="0" title="Drag: more for the pictures or for the result. Double click: half each"></div>
+    <div class="jlow">
+      <div class="jcol">
+        <button type="button" data-jswap title="The second one first">Swap</button>
+        <span class="seg jmode" role="radiogroup" aria-label="How they go together">
+          <label title="One video ends, the next one begins: another scene"><input type="radio" name="jmode" value="cut" autocomplete="off" disabled>Cut</label>
+          <label title="The second goes on from the first: find where they fit, so that the cut is not seen"><input type="radio" name="jmode" value="merge" autocomplete="off" disabled checked>Merge</label></span>
+        <button type="button" data-jmatch disabled title="Look for the two frames near the joint that go together best">Find the best match</button>
+        <label class="toggle" title="Where the two overlap, show both, each by half, to see if they go together: move the sliders, or step with the arrow keys. Not while it plays; the new video has a plain cut."><input type="checkbox" role="switch" data-jghost autocomplete="off" disabled> Ghost view</label>
+        <fieldset class="jtrans" hidden><legend>Transition</legend>
+          {{range $k, $n := .Kinds}}<label><input type="radio" name="jtrans" value="{{$n.Value}}" autocomplete="off" disabled{{if not $k}} checked{{end}}>{{$n.Name}}</label>{{end}}
+          <span class="seg" role="radiogroup" aria-label="How long"><label><input type="radio" name="jlong" value="12" autocomplete="off" disabled>½ s</label><label><input type="radio" name="jlong" value="24" autocomplete="off" disabled checked>1 s</label><label><input type="radio" name="jlong" value="48" autocomplete="off" disabled>2 s</label></span>
+        </fieldset>
+        <p class="jsay" role="status"></p>
+      </div>
+      <section class="jresult">
+        <div class="jpic"></div>
+        <label class="framepick"><span class="jline"><input type="range" step="any" min="1" max="2" value="1" autocomplete="off" disabled aria-label="Frame of the result"><i class="jmap" aria-hidden="true"></i></span> <output></output></label>
+      </section>
+      <div class="jcol">
+        <button type="button" data-jplay="joint" disabled title="The last second before the joint and the first one after it">Play the joint</button>
+        <button type="button" data-jplay="all" disabled title="The whole result from the beginning, as it will be. Space plays from where the slider is.">Play result</button>
+        <span class="sp"></span>
+        <label class="jname">Name of the new video<input type="text" name="name" value="{{.Name}}" maxlength="200" autocomplete="off" data-jname data-suggested{{if .Own}} data-own{{end}}></label>
+        <button type="button" class="go" data-jgo disabled title="A new video in this archive; the two stay as they are">Stitch</button>
+      </div>
+    </div>
   </div>
-  <div class="nfgo"><div class="btns">
-    <button type="button" data-jmatch disabled title="Look for the two frames near the joint that go together best">Find the best match</button>
-    <button type="button" data-jswap title="The second one first">Swap</button><span class="sp"></span>
-    <button type="button" data-jplay disabled title="The last second before the joint and the first one after it (Space)">Play the joint</button>
-    <button type="button" class="go" data-jgo disabled title="A new video in this archive; the two stay as they are">Stitch</button></div></div>
 </div>{{end}}{{end}}
-
-{{define "archive"}}<div id="archive" class="cpage" hx-get="/col/archive" hx-trigger="mig:prompts from:body" hx-swap="outerHTML"{{with .Archive}} data-archive="{{.ID}}"{{end}}>
-{{if .ArchiveFiles}}
-  <div class="ctiles">
-  {{range $i, $f := .ArchiveFiles}}<div class="ctile" id="arc-{{.ID}}" tabindex="0" draggable="true" data-kind="aimage" data-id="{{.ID}}" data-image="a{{.ID}}" data-file="{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{end}} aria-label="{{if .Video}}Video{{else}}Picture{{end}} {{inc $i}}" title="{{with .Name}}{{.}}, {{end}}{{.Size}}{{if .SourceImageID.Valid}}, copy of {{.Media}} #{{.SourceImageID.Int64}}{{end}}{{range $k, $s := .Stitch}}{{if $k}} and {{else}}, stitched from {{end}}{{or $s.Name "(no name)"}} (frames {{$s.From}} to {{$s.To}}){{end}}">
-    <img src="/arc/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false" width="{{.Width}}" height="{{.Height}}">{{if .Video}}{{template "playmark" .Length}}{{end}}
-    <span class="cnum">{{inc $i}}</span>
-    <div class="cbar">
-      <button type="button" class="aname" data-name="{{.Name}}" title="{{with .Name}}{{.}}: {{end}}click to rename. Only a label: the file keeps using its internal name.">{{with .Name}}{{.}}{{else}}<i>no name</i>{{end}}</button>
-      {{if not .Video}}<button type="button" class="aedit" hx-get="/archive-files/{{.ID}}/edit" hx-target="#side" hx-swap="innerHTML" title="Edit this picture in a new prompt…" aria-label="Edit this picture in a new prompt">{{template "ico-brush"}}</button>{{if $.CanVideo}}
-      <button type="button" class="aedit" hx-get="/archive-files/{{.ID}}/video" hx-target="#side" hx-swap="innerHTML" title="Make a video from this picture…" aria-label="Make a video from this picture">{{template "ico-film"}}</button>{{end}}{{end}}
-      <button type="button" class="cdel" hx-get="/dlg/archive-file/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this {{if .Video}}video{{else}}picture{{end}}… (Delete key)" aria-label="Delete this {{if .Video}}video{{else}}picture{{end}}">×</button>
-    </div>
-  </div>{{end}}
-  </div>
-{{else if .Archive}}
-  <div class="empty"><p>Nothing here yet. Drop images above, or copy images and videos here with {{template "boxicon"}} beside them.</p></div>
-{{else}}<div class="empty">This archive is gone.</div>{{end}}
-</div>{{end}}
 
 {{define "arcdeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}{{if eq .What "video"}}Video{{else}}Picture{{end}} deleted.{{else}}{{.Deleted}} {{.What}}s deleted.{{end}}{{end}}
 <button type="button" hx-post="/archive-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="archive">Undo</button><button type="button" class="tclose" hx-post="/archive-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}
 
 {{define "arcfiledelete"}}{{with .Dialog}}
-<form class="dlgform" hx-post="/archive-files/{{.ID}}/delete" hx-target="#toast" hx-swap="innerHTML">
+<form class="dlgform" hx-post="/archive-files/{{.ID}}/delete?{{$.Sel.Query}}" hx-target="#toast" hx-swap="innerHTML">
   <h2>Delete this {{if .Video}}video{{else}}picture{{end}}?</h2>
   <div class="delone"><img src="/arc/{{.UUID}}.thumb" alt=""><div>
     {{with .Name}}<div><b>{{.}}</b></div>{{end}}

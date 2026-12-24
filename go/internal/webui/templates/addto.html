@@ -5,8 +5,8 @@
   <div class="diffhead"><h2>{{if .Archive}}Copy{{else}}Add{{end}} {{if eq $n 1}}this {{.Word}}{{else}}{{$n}} {{.Word}}s{{end}} to {{if .Archive}}an archive{{else}}a collection{{end}}</h2><span class="sp"></span>
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
   <div class="sidemain">
-    <div class="collthumbs">{{range $i, $img := .Images}}{{if lt $i 12}}<img src="/img/{{$img.UUID}}.thumb" alt="">{{end}}{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
-    {{if .Archive}}<p>The archive gets its own copy: it stays when the prompt is deleted.</p>{{end}}
+    <div class="collthumbs">{{range $i, $img := .Images}}{{if lt $i 12}}<img src="/{{if $.Dialog.Files}}arc{{else}}img{{end}}/{{$img.UUID}}.thumb" alt="">{{end}}{{end}}{{if gt $n 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
+    {{if .Archive}}<p>The archive gets its own copy: it stays when {{if .Files}}this one{{else}}the prompt{{end}} is deleted.</p>{{end}}
     {{if and $n .Last}}<form hx-post="{{$post}}" hx-swap="none" hx-disabled-elt="#side button">
       {{template "addids" .}}
       <h3>{{if .All}}Changed last{{else if .Archive}}Archives{{else}}Collections{{end}}</h3>
@@ -30,7 +30,7 @@
   </form>{{end}}
 </div>{{end}}{{end}}
 
-{{define "addids"}}{{range .Images}}<input type="hidden" name="id" value="{{.ID}}">{{end}}{{end}}
+{{define "addids"}}{{$files := .Files}}{{range .Images}}<input type="hidden" name="{{if $files}}file{{else}}id{{end}}" value="{{.ID}}">{{end}}{{end}}
 
 {{define "addrow"}}<button class="nfrow d0" name="{{.Kind}}" value="{{.ID}}"{{if .First}} autofocus{{end}}><span>{{with .Path}}<small>{{.}} / </small>{{end}}{{.Name}}</span><small class="count">{{.Count}}</small></button>{{end}}
 

@@ -120,9 +120,9 @@ document.addEventListener('htmx:historyRestore', showSelected);
 // comes anew with another prompt beside it.
 var paneWas = {};
 function eachPane(f) {
-  ['collection', 'source', 'archive'].forEach(function (id) {
+  ['collection', 'source'].forEach(function (id) {
     var c = document.getElementById(id);
-    if (c) f(id, c, c.dataset.collection || c.dataset.from || c.dataset.archive);
+    if (c) f(id, c, c.dataset.collection || c.dataset.from);
   });
 }
 document.addEventListener('htmx:beforeSwap', function () {
@@ -214,8 +214,8 @@ function pick(a, range) {
   picking.last = id;
   syncPicking();
 }
-// The images of the history, or of the collection shown instead.
-function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile, #archive .ctile, #flagged .ctile')); }
+// The images of the history, the items of an archive, or the images of the collection shown instead.
+function thumbs() { return Array.prototype.slice.call(document.querySelectorAll('#strip .thumb, #collection .ctile, #flagged .ctile')); }
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-select], [data-seldone], [data-selall], [data-selinvert], .selacts button');
   if (!b) return;
@@ -281,7 +281,7 @@ document.addEventListener('click', function (e) {
   if (e.detail === 1) {
     wasShown = t.classList.contains('on') && (big() || !covered());
   }
-  if (selecting() || !wasShown || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (selecting() || stitching() || !wasShown || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   e.stopPropagation();
   if (e.detail !== 1) return;
@@ -290,7 +290,7 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');
-  if (!t || e.target.closest('[data-flag], [data-info], [data-use]')) return;
+  if (!t || stitching() || e.target.closest('[data-flag], [data-info], [data-use]')) return;
   if (selecting()) {
     picking.ids = picking.before;
     syncPicking();

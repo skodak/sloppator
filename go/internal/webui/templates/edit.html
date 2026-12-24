@@ -10,19 +10,22 @@
   <div class="diffhead"><h2>Continue this video</h2><span class="sp"></span>
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
   <div class="sidemain contframe">
-    <p>The next video is a follow-up scene: it begins with the last frame of this one, or with an earlier one if the end went wrong.</p>
-    <div data-lastframe="/vid/{{.Video.UUID}}"><span class="spinner" role="img" aria-label="Reading the video"></span></div>
-    <label class="framepick"><input type="range" step="any" min="1" max="{{.Info.Frames}}" value="{{.Info.Frames}}" data-fps="{{.Info.FPS}}" autocomplete="off" disabled aria-label="Frame"> <output></output></label>
+    <p>The next video is a follow-up scene: it begins with a frame near the end of this one. The few frames after it overlap with the next video: room to find the best cut when you stitch them.</p>
+    {{template "framebox" .}}
     <p>Closed eyes, a turned face or a broken hand go on into the next video: then choose an earlier frame, or continue another try.</p>
     <h3>Where?</h3>
     <div class="nfcard">
       {{if .URL}}<a class="nfrow" href="{{.URL}}" hx-boost="true"><span><b>Open its new prompt</b><br>There is one already that goes on from this video.</span></a>{{end}}
       <button type="button" class="nfrow" data-continue="{{.Video.ID}}" disabled><span><b>New prompt</b><br>After this one, with the same text, size and length. Best for a story: each part keeps its own tries.</span></button>
-      <button type="button" class="nfrow" data-continue="{{.Video.ID}}" data-here disabled><span><b>This prompt</b><br>The frame goes to its start images, marked Begin. All parts are in one history.</span></button>
+      <button type="button" class="nfrow" data-continue="{{.Video.ID}}" data-here disabled><span><b>This prompt</b><br>The frame becomes a new start image here, marked Begin. The next part is just another revision, with all parts in one history.</span></button>
     </div>
-    <p>Then change the moves in the text to what happens next, and press Generate.</p>
+    <p>Then change the moves in the text to what happens next, and press Generate. Later you can stitch the videos together: copy them to an archive, and there click the stitch icon {{template "ico-stitch"}} beside the first one.</p>
   </div>
 </div>{{end}}{{end}}
+
+{{define "continueframe"}}{{template "framebox" .Dialog}}{{end}}
+{{define "framebox"}}<div data-lastframe="/vid/{{.Video.UUID}}"><span class="spinner" role="img" aria-label="Reading the video"></span></div>
+<label class="framepick"><input type="range" step="any" min="1" max="{{.Info.Frames}}" value="{{.Begin}}" data-fps="{{.Info.FPS}}" autocomplete="off" disabled aria-label="Frame"> <output></output></label>{{end}}
 
 {{define "startpick"}}<div id="startpick" class="startpick" data-upload="/prompts/{{.Prompt.ID}}/start">
   <p class="consent">Upload images of real people only with their permission!!!</p>

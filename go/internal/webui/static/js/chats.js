@@ -121,6 +121,8 @@ document.addEventListener('click', function (e) {
 // (that of the folder, until another is clicked), and the shape, size and length used last there.
 // With model presets for both, it makes an image or a video, as the answer says. The text goes as it is.
 var nf = null; // while it is open: { text, message, block, folder, media, preset: the one clicked or null }
+var nfTexts = {}; // what was changed in the text of a block, until the page is loaded anew
+document.addEventListener('input', function (e) { if (nf && e.target.matches('.nftext')) nf.text = nfTexts[nf.key] = e.target.value; });
 function newFrom() { return document.getElementById('newfrom'); }
 function newFromOpen() { var p = newFrom(); return !!p && !p.hidden; }
 function closeNewFrom() {
@@ -143,15 +145,16 @@ function folderPreset(id) {
 }
 function syncNewFrom() {
   var p = newFrom(), preset = nf.preset || folderPreset(nf.folder);
+  p.classList.toggle('cont', !!nf.cont);
   p.querySelectorAll('.nfrow').forEach(function (x) { x.setAttribute('aria-pressed', String(x === nf.row)); });
-  p.querySelectorAll('[data-nfkind]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfkind === nf.media)); });
+  p.querySelectorAll('[data-nfkind]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfkind === (nf.cont ? 'continue' : nf.media))); });
   p.querySelectorAll('[data-nfset]').forEach(function (x) { x.hidden = x.dataset.nfset !== nf.media; });
   p.querySelectorAll('[data-nfpreset]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfpreset === preset)); });
 }
 // "square 512x512": the shape and size chosen last, for a video also its seconds, kept per browser.
 var nfSizes = { image: 'square', video: 'landscape' }, nfKeys = { image: 'mig.nfsize', video: 'mig.nfvideo' };
 Object.keys(nfKeys).forEach(function (m) { try { nfSizes[m] = localStorage.getItem(nfKeys[m]) || nfSizes[m]; } catch (_) {} });
-function syncNfSize(change) { // { shape, size, secs }: what was chosen, else shows what is kept
+function syncNfSize(change, once) { // { shape, size, secs }: what was chosen, else shows what is kept; once = not to be remembered
   var p = nfSet(), was = nfSizes[nf.media].split(' '), c = change || {}, shape = c.shape || was[0];
   if (!p.querySelector('[data-nfsize="' + shape + '"]')) shape = p.querySelector('[data-nfsize]').dataset.nfsize;
   var list = p.querySelector('[data-nfsize="' + shape + '"]');
@@ -160,20 +163,58 @@ function syncNfSize(change) { // { shape, size, secs }: what was chosen, else sh
   nf.seconds = '';
   if (p.querySelector('[data-nfsecs]')) nf.seconds = c.secs || (p.querySelector('[data-nfsecs="' + was[2] + '"]') ? was[2] : '4');
   nfSizes[nf.media] = [shape, nf.size].concat(nf.seconds || []).join(' ');
-  if (change) try { localStorage.setItem(nfKeys[nf.media], nfSizes[nf.media]); } catch (_) {}
+  if (change && !once) try { localStorage.setItem(nfKeys[nf.media], nfSizes[nf.media]); } catch (_) {}
   p.querySelectorAll('[data-nfshape]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfshape === shape)); });
   p.querySelectorAll('[data-nfsize]').forEach(function (x) { x.hidden = x !== list; });
   p.querySelectorAll('[data-nfsecs]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.nfsecs === nf.seconds)); });
 }
 document.addEventListener('change', function (e) { if (nf && e.target.matches('[data-nfsize]')) syncNfSize({}); });
+// The images made from this chat, for a video to begin with, and the videos to go on from.
+function loadStarts() {
+  var to = document.getElementById('nfstarts'), mine = nf;
+  if (!to) return;
+  to.textContent = '';
+  htmx.ajax('GET', '/col/chatstarts?chat=' + new URLSearchParams(location.search).get('chat'), { target: to, swap: 'innerHTML' }).then(function () {
+    if (nf !== mine) return;
+    var c = newFrom().querySelector('[data-nfkind="continue"]');
+    if (c) c.hidden = !to.querySelector('[data-nfvideo]');
+    firstStart();
+  });
+}
+function firstStart() { // the first one is chosen already
+  var b = nf.media === 'video' && document.querySelector(nf.cont ? '[data-nfvideo]' : '[data-nfstart]');
+  if (b && nf.cont) chooseVideo(b); else if (b) chooseStart(b);
+}
+function chooseStart(b) { // null = none
+  nf.start = b ? b.dataset.nfstart : '';
+  document.querySelectorAll('[data-nfstart]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  if (!b) return;
+  var o = Array.prototype.find.call(nfSet().querySelectorAll('[data-nfsize] option'), function (o) { return o.value === b.dataset.size; });
+  if (!o) return;
+  o.parentNode.value = o.value;
+  syncNfSize({ shape: o.parentNode.dataset.nfsize }, true);
+}
+// The next part goes into the folder of the video, in its size.
+function chooseVideo(b) {
+  nf.video = b.dataset.nfvideo;
+  document.querySelectorAll('[data-nfvideo]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  nf.vsize = b.dataset.size;
+  var row = newFrom().querySelector('.nfrow[data-folder="' + b.dataset.folder + '"]');
+  if (row) { nf.row = row; nf.folder = row.dataset.folder; }
+  syncNewFrom();
+  htmx.ajax('GET', '/images/' + nf.video + '/continue?frame', { target: '#nfframe', swap: 'innerHTML' }); // video.js draws it
+}
 function openNewFrom(b) {
   var rows = foldRows(), p = newFrom(), code = b.closest('.mdcode'), msg = b.closest('.cmsg'), last = [], card;
   if (!rows.length) { toast('There is no folder yet: add one first.'); return; }
   var list = p.querySelector('.nffolders');
   nf = { text: code.querySelector('code').textContent, message: msg.id.slice(1), block: Array.prototype.indexOf.call(msg.querySelectorAll('.mdcode'), code), preset: null };
-  nf.media = b.dataset.media || p.dataset.media;
+  nf.media = 'image'; // also for a text for a video: from text alone those are mostly rubbish, it needs a start image first
   if (!nfSet()) nf.media = p.querySelector('[data-nfset]').dataset.nfset; // there is no model for that
-  p.querySelector('.nftext').textContent = nf.text;
+  nf.key = nf.message + '.' + nf.block;
+  if (nf.key in nfTexts) nf.text = nfTexts[nf.key];
+  p.querySelector('.nftext').value = nf.text;
+  p.querySelector('.nftext').scrollTop = 0;
   list.textContent = '';
   function head(what) { // and the card for the folders that follow
     var h = document.createElement('h3');
@@ -206,6 +247,7 @@ function openNewFrom(b) {
   nf.folder = nf.row.dataset.folder;
   syncNewFrom();
   syncNfSize();
+  loadStarts();
   (p.querySelector('.go') || p.querySelector('[data-nfgo]')).focus({ preventScroll: true });
 }
 document.addEventListener('click', function (e) {
@@ -214,12 +256,24 @@ document.addEventListener('click', function (e) {
   if (row) { nf.row = row; nf.folder = row.dataset.folder; syncNewFrom(); }
   if (chip) { nf.preset = chip.dataset.nfpreset; syncNewFrom(); }
   var kind = e.target.closest('[data-nfkind]');
-  if (kind && kind.dataset.nfkind !== nf.media) { nf.media = kind.dataset.nfkind; nf.preset = null; syncNewFrom(); syncNfSize(); }
+  if (kind && kind.getAttribute('aria-pressed') !== 'true') {
+    var media = kind.dataset.nfkind === 'image' ? 'image' : 'video';
+    if (media !== nf.media) nf.preset = null;
+    nf.media = media;
+    nf.cont = kind.dataset.nfkind === 'continue';
+    syncNewFrom();
+    syncNfSize();
+    firstStart();
+  }
+  var start = e.target.closest('[data-nfstart]');
+  if (start) chooseStart(start.dataset.nfstart === nf.start ? null : start);
+  var video = e.target.closest('[data-nfvideo]');
+  if (video) chooseVideo(video);
   var shape = e.target.closest('[data-nfshape]'), secs = e.target.closest('[data-nfsecs]');
   if (shape || secs) syncNfSize({ shape: shape && shape.dataset.nfshape, secs: secs && secs.dataset.nfsecs });
   if (go) {
     var gos = document.querySelectorAll('[data-nfgo]'), now = go.dataset.nfgo === 'generate';
-    var v = { folder: nf.folder, text: nf.text, message: nf.message, block: nf.block, media: nf.media, size: nf.size, seconds: nf.seconds, generate: now ? '1' : '' };
+    var v = { folder: nf.folder, text: nf.text, message: nf.message, block: nf.block, media: nf.media, size: nf.size, seconds: nf.seconds, start: nf.media === 'video' && !nf.cont && nf.start || '', generate: now ? '1' : '' };
     v.preset = nf.preset && nf.preset !== folderPreset(nf.folder) ? nf.preset : ''; // else it follows the folder
     gos.forEach(function (x) { x.disabled = true; });
     var done = function (e) {
@@ -229,7 +283,24 @@ document.addEventListener('click', function (e) {
       if (now && e.detail.successful) closeNewFrom();
     };
     document.addEventListener('htmx:afterRequest', done);
-    htmx.ajax('POST', '/prompts', { source: newFrom(), swap: 'none', values: v });
+    var send = function () { htmx.ajax('POST', '/prompts', { source: newFrom(), swap: 'none', values: v }); };
+    newFrom().removeAttribute('hx-encoding');
+    if (!nf.cont) { send(); return; }
+    v.size = nf.size = nf.vsize;
+    v.video = nf.video;
+    var box = document.getElementById('nfframe'), mine = nf;
+    frameOf(box, function (frame) {
+      if (nf === mine && newFromOpen() && frame) {
+        v.frame = Math.round(box.querySelector('.framepick input').value);
+        v.file = frame;
+        newFrom().setAttribute('hx-encoding', 'multipart/form-data');
+        send();
+        return;
+      }
+      document.removeEventListener('htmx:afterRequest', done);
+      gos.forEach(function (x) { x.disabled = false; });
+      if (!frame) toast('This browser could not read the frame.');
+    });
   }
   if (!b) return;
   var was = b.getAttribute('aria-expanded') === 'true' && newFromOpen();

@@ -237,7 +237,7 @@ document.addEventListener('pointermove', function (e) {
   if (!a) return;
   var on = big() || onPicture(a, e);
   a.classList.toggle('beside', !on);
-  a.title = big() ? '' : on ? 'Click: full view. Drag down or up: bigger or smaller.' : '';
+  a.title = big() ? '' : !on ? '' : document.querySelector('#main .editor') ? 'Click: full view. Drag down or up: bigger or smaller.' : 'Click: full view.';
 });
 ['click', 'auxclick'].forEach(function (type) { // aux: the middle button opens too
   document.addEventListener(type, function (e) {
@@ -253,7 +253,7 @@ document.addEventListener('pointermove', function (e) {
 });
 document.addEventListener('pointerdown', function (e) {
   sized = false;
-  if (big() || e.button !== 0 || e.pointerType === 'touch' || !stageLink(e) || !onPicture(stageLink(e), e)) return;
+  if (big() || !document.querySelector('#main .editor') || e.button !== 0 || e.pointerType === 'touch' || !stageLink(e) || !onPicture(stageLink(e), e)) return;
   var root = document.documentElement, main = document.getElementById('main');
   var from = e.clientY, height = main.querySelector('.editor').getBoundingClientRect().height;
   function move(ev) {

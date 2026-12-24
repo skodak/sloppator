@@ -167,6 +167,16 @@ func PersonalityName(dir, name string) string {
 	return DefaultPersonality
 }
 
+// VideoPersonality is the first one that writes prompts for videos, "" = there is none.
+func VideoPersonality(dir string) string {
+	for _, name := range Personalities(dir) {
+		if MakesVideos(name) {
+			return name
+		}
+	}
+	return ""
+}
+
 func personality(dir, name string) string {
 	name = PersonalityName(dir, name)
 	if s := ownPersonality(dir, name); s != "" {

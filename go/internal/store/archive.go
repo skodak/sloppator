@@ -2,9 +2,7 @@ package store
 
 import (
 	"bytes"
-	"cmp"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
@@ -32,7 +30,7 @@ type Archive struct {
 type ArchiveSummary struct {
 	Archive
 	Files   int
-	Cover   string // uuid of the first file ("" = none)
+	Cover   string // uuid of the starred file, else of the first ("" = none)
 	Updated string
 }
 
@@ -49,37 +47,35 @@ type ArchiveFile struct {
 	CreatedAt     string
 	Media         string        // MediaImage or MediaVideo
 	Length        time.Duration // of a video
-	Settings      string        // how it was made here, JSON: a note, nothing depends on it
+	Lineage       Lineage
+	Favorite      bool // the archive's tile
 }
 
 // StitchPart is one of the two videos a stitched one was made of: its item, which may be gone since, and which of its
 // frames were taken, from 1.
 type StitchPart struct {
 	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	UUID string `json:"uuid"`
 	From int    `json:"from"`
 	To   int    `json:"to"`
+	// Where it came from and its own parts, as they were then.
+	Origin *Origin      `json:"origin,omitempty"`
+	Parts  []StitchPart `json:"parts,omitempty"`
 }
 
-// Stitch are the parts of a stitched video, none of another item.
-func (f ArchiveFile) Stitch() (parts []StitchPart) {
-	var s struct{ Stitch []StitchPart }
-	_ = json.Unmarshal([]byte(f.Settings), &s)
-	return s.Stitch
+// AddCut stores a video made of pieces of another one, as the last item. still is its first picture.
+func (s *Store) AddCut(archiveID int64, mp4, still []byte, length time.Duration, name string, parts []StitchPart) (ArchiveFile, error) {
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: MediaVideo, Length: length, Lineage: Lineage{Stitch: parts}}, still, mp4, name, 0)
 }
 
 // AddStitched stores a video made of two others of the archive, as its last item. It begins as the first of them,
 // so that has its still.
-func (s *Store) AddStitched(first ArchiveFile, mp4 []byte, length time.Duration, name string, parts []StitchPart) (ArchiveFile, error) {
+func (s *Store) AddStitched(first ArchiveFile, mp4 []byte, length time.Duration, name string, parts []StitchPart, transition string, frames int) (ArchiveFile, error) {
 	still, err := os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(first.PNG())))
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	note, err := json.Marshal(map[string]any{"stitch": parts})
-	if err != nil {
-		return ArchiveFile{}, err
-	}
-	return s.addArchiveFile(first.ArchiveID, ArchiveFile{Media: MediaVideo, Length: length, Settings: string(note)}, still, mp4, name, 0)
+	return s.addArchiveFile(first.ArchiveID, ArchiveFile{Media: MediaVideo, Length: length, Lineage: Lineage{Stitch: parts, Transition: transition, TransitionFrames: frames}}, still, mp4, name, 0)
 }
 
 func (f ArchiveFile) Video() bool { return f.Media == MediaVideo }
@@ -96,7 +92,7 @@ func archivePath(archiveID int64, uuid, ext string) string {
 func (f ArchiveFile) Size() string { return strconv.Itoa(f.Width) + "x" + strconv.Itoa(f.Height) }
 
 const archiveCols = `id, folder_id, position, title`
-const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, settingsjson`
+const archiveFileCols = `id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, lineagejson, favorite`
 
 func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 	var a Archive
@@ -110,7 +106,9 @@ func scanArchive(r interface{ Scan(...any) error }) (Archive, error) {
 func scanArchiveFile(r interface{ Scan(...any) error }) (ArchiveFile, error) {
 	var f ArchiveFile
 	var ms int64
-	err := r.Scan(&f.ID, &f.ArchiveID, &f.Position, &f.UUID, &f.File, &f.Name, &f.Width, &f.Height, &f.SourceImageID, &f.CreatedAt, &f.Media, &ms, &f.Settings)
+	var lineage string
+	err := r.Scan(&f.ID, &f.ArchiveID, &f.Position, &f.UUID, &f.File, &f.Name, &f.Width, &f.Height, &f.SourceImageID, &f.CreatedAt, &f.Media, &ms, &lineage, &f.Favorite)
+	f.Lineage = parseLineage(lineage)
 	f.Length = time.Duration(ms) * time.Millisecond
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
@@ -128,7 +126,7 @@ func archiveByID(q querier, id int64) (Archive, error) {
 func (s *Store) Archives(folderID int64) ([]ArchiveSummary, error) {
 	rows, err := s.DB.Query(`SELECT `+archiveCols+`, updated_at,
 			(SELECT count(*) FROM archive_files f WHERE f.archive_id = a.id),
-			ifnull((SELECT uuid FROM archive_files f WHERE f.archive_id = a.id ORDER BY position, id LIMIT 1), '')
+			ifnull((SELECT uuid FROM archive_files f WHERE f.archive_id = a.id ORDER BY favorite DESC, position, id LIMIT 1), '')
 		FROM archives a WHERE ?1 = 0 OR folder_id = ?1 ORDER BY folder_id, position, id`, folderID)
 	if err != nil {
 		return nil, err
@@ -285,7 +283,30 @@ func (s *Store) CopyToArchive(archiveID int64, img Image) (ArchiveFile, error) {
 			return ArchiveFile{}, err
 		}
 	}
-	return s.addArchiveFile(archiveID, ArchiveFile{Media: img.Media, Length: img.Length}, pngData, mp4, name, img.ID)
+	from, err := s.OriginOf(img)
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: img.Media, Length: img.Length, Lineage: Lineage{Origin: from}}, pngData, mp4, name, img.ID)
+}
+
+// CopyArchiveFile stores a copy of an item as the archive's last one, with what is known about it.
+func (s *Store) CopyArchiveFile(archiveID, fileID int64) (ArchiveFile, error) {
+	f, err := s.ArchiveFile(fileID)
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	pngData, err := os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(f.PNG())))
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	var mp4 []byte
+	if f.Video() {
+		if mp4, err = os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(f.File))); err != nil {
+			return ArchiveFile{}, err
+		}
+	}
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: f.Media, Length: f.Length, Lineage: f.Lineage}, pngData, mp4, f.Name, f.SourceImageID.Int64)
 }
 
 // addArchiveFile takes the media and length from f. mp4 is nil for a picture.
@@ -327,9 +348,9 @@ func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, mp4 []by
 		if err := tx.QueryRow(`SELECT ifnull(max(position), -1) + 1 FROM archive_files WHERE archive_id = ?`, archiveID).Scan(&f.Position); err != nil {
 			return err
 		}
-		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, settingsjson)
+		res, err := tx.Exec(`INSERT INTO archive_files (archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, lineagejson)
 			VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?)`,
-			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds(), cmp.Or(f.Settings, "{}"))
+			archiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds(), f.Lineage.json())
 		if err != nil {
 			return err
 		}
@@ -366,6 +387,18 @@ func (s *Store) RenameArchiveFile(id int64, name string) error {
 			return err
 		}
 		return reindexSearch(tx, "archivefile", id, name)
+	})
+}
+
+// SetArchiveFavorite stars an item, making it the archive's tile, or takes the star away.
+func (s *Store) SetArchiveFavorite(id int64, on bool) error {
+	f, err := s.ArchiveFile(id)
+	if err != nil {
+		return err
+	}
+	return s.editArchive(f.ArchiveID, func(tx querier) error {
+		_, err := tx.Exec(`UPDATE archive_files SET favorite = (id = ?2 AND ?3) WHERE archive_id = ?1`, f.ArchiveID, id, on)
+		return err
 	})
 }
 
@@ -474,9 +507,10 @@ func (s *Store) UndoArchiveFile(f ArchiveFile) error {
 		if _, err := tx.Exec(`UPDATE archive_files SET position = position + 1 WHERE archive_id = ? AND position >= ?`, f.ArchiveID, f.Position); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, settingsjson)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?)`,
-			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds(), cmp.Or(f.Settings, "{}"))
+		_, err := tx.Exec(`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, width, height, source_drip_id, created_at, media, length_ms, lineagejson, favorite)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, (SELECT id FROM drips WHERE id = ?9), ?10, ?11, ?12, ?13,
+				?14 AND NOT EXISTS (SELECT 1 FROM archive_files WHERE archive_id = ?2 AND favorite = 1))`, // another one got the star meanwhile
+			f.ID, f.ArchiveID, f.Position, f.UUID, f.File, f.Name, f.Width, f.Height, f.SourceImageID, f.CreatedAt, f.Media, f.Length.Milliseconds(), f.Lineage.json(), f.Favorite)
 		if err != nil || f.Name == "" {
 			return err
 		}

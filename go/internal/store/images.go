@@ -61,6 +61,7 @@ type Image struct {
 	Media          string          // MediaImage or MediaVideo
 	Length         time.Duration   // how long a video plays
 	Settings       json.RawMessage // what only some media have, for show; nil = {}
+	Lineage        Lineage         // what it was made from; its source is added when it is stored
 	Favorite, Seen bool
 }
 
@@ -204,18 +205,21 @@ func (s *Store) addImage(tx querier, img *Image, pngData, mp4 []byte) (undo func
 		return nil, fmt.Errorf("image request is not valid JSON")
 	}
 
+	if img.Lineage.Origin, err = madeFrom(tx, *img, 0); err != nil {
+		return nil, err
+	}
 	// The source may have been deleted while this one was made from it.
 	res, err := tx.Exec(`INSERT INTO drips
 		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 		 preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-		 loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson)
-		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson, lineagejson)
+		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.PresetName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
 		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),
 		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen,
-		img.Media, img.Length.Milliseconds(), string(img.Settings))
+		img.Media, img.Length.Milliseconds(), string(img.Settings), img.Lineage.json())
 	if err != nil {
 		return nil, err
 	}

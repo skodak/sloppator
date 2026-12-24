@@ -2,15 +2,16 @@
 
 // Slideshow: the strip's images one after another, starting with the one on
 // the stage. It plays the way of the button that started it, left to newer images or
-// right to older ones, as the arrow keys go everywhere; a collection only forward.
+// right to older ones, as the arrow keys go everywhere; a collection and an archive only forward.
 // The images of the history are numbered by age, 1 is the oldest. The strip is read anew at
 // each step, so images that arrive meanwhile join in. The bar shows at the start, then
 // when the pointer nears the bottom.
 // The history of a video prompt plays as a film: its videos without the start images, from old to new.
 var show = { id: null, timer: null, hide: null, dir: 1, film: null, next: null }; // dir: 1 right, -1 left; film, next: players
 function showList() { return thumbs().filter(function (t) { return !('start' in t.dataset); }); }
-function filmHistory() { return !!document.querySelector('#strip .thumb[data-film]'); }
-function inHistory() { return !!document.querySelector('#strip .thumb'); }
+function inArchive() { return !!document.querySelector('#strip[data-archive]'); }
+function filmHistory() { return !inArchive() && !!document.querySelector('#strip .thumb[data-film]'); }
+function inHistory() { return !inArchive() && !!document.querySelector('#strip .thumb'); }
 function showOn() { var d = document.getElementById('show'); return !!(d && d.open); }
 function showEl(sel) { return document.querySelector('#show ' + sel); }
 function showAt() { return showList().findIndex(function (t) { return t.dataset.image === show.id; }); }
@@ -152,7 +153,7 @@ function stopFilm() {
 }
 document.addEventListener('ended', function (e) {
   if (e.target !== showEl('video') || !showOn() || !showEl('#showauto').checked || showList().length < 2) return;
-  if (filmHistory() && !repeats() && !showList()[showAt() + show.dir]) { filmControls(true); showBar(null); return; } // the end of the film
+  if ((filmHistory() || inArchive()) && !repeats() && !showList()[showAt() + show.dir]) { filmControls(true); showBar(null); return; } // the end of the film
   showStep(show.dir);
 }, true);
 // At the ends there is no further step, except where auto-advance starts over.
@@ -179,6 +180,7 @@ function showArm() {
   if (!showOn() || !auto || !v.hidden) return; // a video: when it ends
   show.timer = setTimeout(function () {
     if (document.hidden) { showArm(); return; } // nobody is looking
+    if (inArchive() && !repeats() && !showList()[showAt() + 1]) { showBar(null); return; } // the end
     showStep(show.dir);
   }, showSecs() * 1000);
 }
@@ -209,7 +211,7 @@ document.addEventListener('click', function (e) {
   if (play) { openShow(null, +play.dataset.show); return; }
   if (e.target.closest('[data-read]')) { readAs(''); openShow(showList()[0]); return; }
   if (e.target.closest('[data-scroll]')) { readAs('scroll'); openStrip(strip.from || showList()[0]); return; }
-  var page = e.target.closest('#collection .ctile, #archive .ctile');
+  var page = e.target.closest('#collection .ctile');
   if (page && !e.target.closest('.cbar')) { openPages(page); return; }
   if (!showOn() || !e.target.closest('#show')) return;
   var step = e.target.closest('[data-showstep]');
@@ -356,7 +358,7 @@ function stripFull() {
 }
 // The marked tile loses the focus to the button: remember it before.
 document.addEventListener('pointerdown', function (e) {
-  if (e.target.closest('[data-scroll]')) strip.from = document.activeElement.closest('#collection .ctile, #archive .ctile');
+  if (e.target.closest('[data-scroll]')) strip.from = document.activeElement.closest('#collection .ctile');
 }, true);
 document.addEventListener('click', function (e) {
   if (!stripOn() || !e.target.closest('#scroll')) return;
@@ -423,7 +425,7 @@ document.addEventListener('close', function (e) { if (e.target.id === 'scroll') 
 // The page of a collection: arrows move between its images, Space or Enter reads
 // from the one marked, Delete takes it out.
 function syncPages() {
-  var page = document.getElementById('collection') || document.getElementById('archive');
+  var page = document.getElementById('collection');
   if (!page) return;
   rootClass.remove('selecting', 'big'); // left over from a prompt, by Back
   syncSliders();

@@ -35,8 +35,7 @@
     <div class="cpanes">{{template "collection" .}}{{if .Source}}{{template "source" .}}{{end}}</div>
   {{else if .Archive}}
     {{template "archivebar" .}}
-    {{template "archivehead" .}}
-    <div class="cpanes">{{template "archive" .}}</div>
+    <div class="arcmain" data-upload="/archives/{{.Archive.ID}}/files" data-multi>{{template "arcstage" .}}{{template "arcfoot" .}}</div>
   {{else if and .Prompt .Prompt.Edits (not .Base)}}
     {{template "promptbar" .}}
     {{template "startpick" .}}
@@ -68,6 +67,8 @@
         <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
           hx-target="#again" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <span class="sp"></span>
+        {{/* Instead of Ask AI, whose instructions are for images. */}}
+        {{if .Prompt.Video}}{{with .VideoVoice}}<button type="button" class="askvoice" hx-get="/?chats&amp;personality={{urlquery .}}" hx-target="body" hx-push-url="true" title="A new chat with {{.}}, who writes texts for videos">Ask {{.}}</button>{{end}}{{end}}
         <button type="button" data-fullpage aria-pressed="false" title="The text over everything but the history (Esc goes back)">Full page</button>
       </div>
       </div>
@@ -92,7 +93,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Archive .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{template "strip" .}}{{template "sloppit" .}}
+  {{if not (or .Collection .Set .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{template "sloppit" .}}{{end}}
   {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Panel"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit

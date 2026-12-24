@@ -25,8 +25,9 @@ type infoRow struct {
 
 // infoImage is an image this one was made from, to open it.
 type infoImage struct {
-	ID                    int64
-	URL, UUID, Name, Rest string
+	Key                    string // data-image of its thumbnail in the history or the archive
+	URL, Thumb, Name, Rest string // no Thumb: only a link
+	Before                 string // text before the link
 }
 
 // Plain is a row that tells nothing: left out where there is little room.
@@ -36,10 +37,21 @@ func (r infoRow) Plain() bool {
 
 // sourceRow names another image. Its id is not taken again while an image made
 // from it exists: new ids are above all others.
-func (s *Server) sourceRow(label string, id int64, rest string) (infoRow, error) {
+// known is the lineage of that, for one that is deleted.
+func (s *Server) sourceRow(label string, id int64, rest string, known *store.Origin) (infoRow, error) {
 	row := infoRow{Label: label, Value: fmt.Sprintf("image #%d", id)}
 	img, err := s.st.Image(id)
+	if err == nil {
+		row.Value = fmt.Sprintf("%s #%d", img.Media, id)
+	}
 	if errors.Is(err, store.ErrNotFound) {
+		if known != nil && known.Drip == id {
+			row, err := s.originRow(label, *known)
+			if row.Value += rest; row.Image != nil {
+				row.Image.Rest += rest
+			}
+			return row, err
+		}
 		row.Value += " (deleted)" + rest
 		return row, nil
 	} else if err != nil {
@@ -49,7 +61,7 @@ func (s *Server) sourceRow(label string, id int64, rest string) (infoRow, error)
 	if err != nil {
 		return row, err
 	}
-	row.Image = &infoImage{ID: id, URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: id}.URL(), UUID: img.UUID, Name: row.Value, Rest: rest}
+	row.Image = &infoImage{Key: strconv.FormatInt(id, 10), URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: id}.URL(), Thumb: "/img/" + img.UUID + ".thumb", Name: row.Value, Rest: rest}
 	row.Value += rest
 	return row, nil
 }
@@ -115,14 +127,33 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		return d, err
 	}
 	if img.Origin == "start" {
-		from := infoRow{Label: "From", Value: orNone(rev.Note)}
-		if img.SourceImageID.Valid {
-			if from, err = s.sourceRow(s.startLabel(img), img.SourceImageID.Int64, ""); err != nil {
+		// Its lineage: the archive item it is a copy of, if any, then the image or video.
+		u := img.Lineage
+		var from []infoRow
+		if u.Item != 0 {
+			row := infoRow{Label: "Copy of", Value: fmt.Sprintf("archive item #%d (deleted), file %s", u.Item, u.ItemUUID)}
+			if f, err := s.st.ArchiveFile(u.Item); err == nil {
+				if row, err = s.itemRow("Copy of", f); err != nil {
+					return d, err
+				}
+			} else if !errors.Is(err, store.ErrNotFound) {
 				return d, err
 			}
+			from = append(from, row)
 		}
-		d.Rows = []infoRow{{Label: "Start image of", Value: promptName(p)}, from,
-			{Label: "Size", Value: img.Size}, {Label: "Added", Value: img.CreatedAt.Local().Format("2 Jan 2006 15:04")}, {Label: "File", Value: img.File}}
+		self, err := s.st.OriginOf(img)
+		if err != nil {
+			return d, err
+		}
+		rows, err := s.lineageRows(fromLabel(*self), self.From)
+		if err != nil {
+			return d, err
+		}
+		if from = append(from, rows...); len(from) == 0 {
+			from = []infoRow{{Label: "From", Value: orNone(rev.Note)}}
+		}
+		d.Rows = append(append([]infoRow{{Label: "Start image of", Value: promptName(p)}}, from...),
+			infoRow{Label: "Size", Value: img.Size}, infoRow{Label: "Added", Value: img.CreatedAt.Local().Format("2 Jan 2006 15:04")}, infoRow{Label: "File", Value: img.File})
 		return d, nil
 	}
 	req, source, err := mlx.ParseStored(img.Request)
@@ -164,7 +195,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			if x.id == 0 {
 				continue
 			}
-			row, err := s.sourceRow(x.label, x.id, "")
+			row, err := s.sourceRow(x.label, x.id, "", img.Lineage.Origin)
 			if err != nil {
 				return d, err
 			}
@@ -189,14 +220,14 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		if img.Origin == gen.Edit {
 			label = "Edited from"
 		}
-		row, err := s.sourceRow(label, source, rest)
+		row, err := s.sourceRow(label, source, rest, img.Lineage.Origin)
 		if err != nil {
 			return d, err
 		}
 		d.Rows = append(d.Rows, row)
 	}
 	if img.Origin == gen.Regenerate && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
-		row, err := s.sourceRow("Regenerated from", img.SourceImageID.Int64, "")
+		row, err := s.sourceRow("Regenerated from", img.SourceImageID.Int64, "", img.Lineage.Origin)
 		if err != nil {
 			return d, err
 		}
@@ -277,18 +308,13 @@ func (s *Server) handleImageInfo(w http.ResponseWriter, r *http.Request) {
 		}
 		return 1
 	})
+	copies, err := s.copyRows(img) // and at the end where it went
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	d.Rows = append(d.Rows, copies...)
 	v := s.baseView(r)
 	v.Dialog = d
 	s.render(w, http.StatusOK, "imageinfo", v)
-}
-
-// startLabel says what a start image with a source is.
-func (s *Server) startLabel(img store.Image) string {
-	if src, err := s.st.Image(img.SourceImageID.Int64); err == nil && src.Video() {
-		if at := img.Use().At; at > 0 {
-			return fmt.Sprintf("Frame %d of", at)
-		}
-		return "Last frame of"
-	}
-	return "Copy of"
 }

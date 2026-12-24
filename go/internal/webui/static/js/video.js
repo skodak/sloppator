@@ -36,6 +36,27 @@ document.addEventListener('click', function (e) {
   post('/images/' + id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
 }, true);
 
+// seekFrame shows frame n (from 1) and calls done when it can be drawn. "seeked" alone is not enough: a busy
+// browser says it before the new picture is there, and draws the one before.
+function seekFrame(v, n, fps, done) {
+  var over = false, there = !v.requestVideoFrameCallback, seeked = false;
+  function end() {
+    if (over || !there || !seeked) return;
+    over = true;
+    done();
+  }
+  function look(now, frame) {
+    if (over) return;
+    if (Math.round(frame.mediaTime * fps) + 1 === n) { there = true; end(); } else v.requestVideoFrameCallback(look);
+  }
+  if (!there) v.requestVideoFrameCallback(look);
+  v.addEventListener('seeked', function () {
+    seeked = true;
+    end();
+    setTimeout(function () { there = true; end(); }, 400); // it was there already, or no word comes
+  }, { once: true });
+  v.currentTime = (n - 0.9) / fps; // just after its start: from the middle on Chromium shows the next one
+}
 // The keys of a slider that glides over frames (.framepick): the arrows go one frame, Page Up and Down a second.
 function pickKeys(pick, fps, changed) {
   pick.addEventListener('keydown', function (e) {
@@ -48,10 +69,21 @@ function pickKeys(pick, fps, changed) {
     changed();
   });
 }
+// frameOf gives the frame shown in a panel as a file, null when it cannot be read.
+function frameOf(panel, done) {
+  var pick = panel.querySelector('.framepick input'), until = Date.now() + 20000;
+  (function look() { // the slider may be ahead of the picture
+    var c = panel.querySelector('canvas');
+    if (pick && c && +c.dataset.frame === Math.round(pick.value)) {
+      c.toBlob(function (b) { done(b && new File([b], 'frame.png', { type: 'image/png' })); }, 'image/png');
+    } else if (Date.now() > until || !panel.isConnected) done(null);
+    else setTimeout(look, 30);
+  })();
+}
 // "Continue this video": the browser reads its frames, as Sloppator cannot, shows the last one or the one
 // chosen with the slider, and sends it. A second player of its own, so that the one on the stage stays as it is.
 document.addEventListener('htmx:afterSwap', function (e) {
-  var box = e.target.id === 'side' && e.target.querySelector('[data-lastframe]'), f = film();
+  var box = /^(side|nfframe)$/.test(e.target.id) && e.target.querySelector('[data-lastframe]'), f = film();
   if (!box) return;
   if (f) f.pause();
   var panel = box.parentNode, pick = panel.querySelector('.framepick input'), out = panel.querySelector('.framepick output');
@@ -64,9 +96,9 @@ document.addEventListener('htmx:afterSwap', function (e) {
     out.textContent = 'Frame ' + n + ' of ' + pick.max + ', ' + (n / fps).toFixed(1) + ' s';
     if (asked || n === drawn) return;
     asked = n;
-    v.currentTime = (asked - 0.9) / fps; // just after its start: from the middle on Chromium shows the next one
+    seekFrame(v, asked, fps, draw);
   }
-  v.addEventListener('seeked', function () {
+  function draw() {
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
@@ -81,8 +113,8 @@ document.addEventListener('htmx:afterSwap', function (e) {
     if (drawn !== chosen()) { seek(); return; }
     if (!first) return;
     panel.querySelectorAll('[data-continue]').forEach(function (b) { b.disabled = false; });
-    if (box.isConnected) panel.querySelector('.nfrow').focus({ preventScroll: true });
-  });
+    if (box.isConnected && e.target.id === 'side') panel.querySelector('.nfrow').focus({ preventScroll: true });
+  }
   v.addEventListener('error', failed);
   v.addEventListener('loadeddata', seek, { once: true });
   pick.addEventListener('input', seek);
@@ -100,24 +132,19 @@ document.addEventListener('click', function (e) {
   function again(text) { all.forEach(function (x) { x.disabled = false; }); pick.disabled = false; toast(text); }
   all.forEach(function (x) { x.disabled = true; });
   pick.disabled = true;
-  // The slider may be ahead of the picture.
-  (function send() {
-    var c = panel.querySelector('canvas');
-    if (+c.dataset.frame !== Math.round(pick.value)) { setTimeout(send, 30); return; }
-    c.toBlob(function (frame) {
-      if (!frame) { again('This browser could not read the frame.'); return; }
-      var fd = new FormData();
-      fd.append('file', new File([frame], 'frame.png', { type: 'image/png' }));
-      fd.append('frame', Math.round(pick.value));
-      if (here) fd.append('here', '1');
-      fetch('/images/' + b.dataset.continue + '/continue', {
-        method: 'POST', body: fd, credentials: 'same-origin',
-        headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
-      }).then(function (r) {
-        if (!r.ok) return r.text().then(function (t) { again(t.trim() || 'Request failed'); });
-        try { sessionStorage.setItem('mig.say', (here ? 'The next video of this prompt' : 'This new prompt') + ' begins with that frame. Change the moves in the text to what happens next.'); } catch (_) {}
-        location.assign(r.headers.get('HX-Redirect'));
-      }, function () { again('sloppator is not reachable.'); });
-    }, 'image/png');
-  })();
+  frameOf(panel, function (frame) {
+    if (!frame) { again('This browser could not read the frame.'); return; }
+    var fd = new FormData();
+    fd.append('file', frame);
+    fd.append('frame', Math.round(pick.value));
+    if (here) fd.append('here', '1');
+    fetch('/images/' + b.dataset.continue + '/continue', {
+      method: 'POST', body: fd, credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { again(t.trim() || 'Request failed'); });
+      try { sessionStorage.setItem('mig.say', (here ? 'The next video of this prompt' : 'This new prompt') + ' begins with that frame. Change the moves in the text to what happens next.'); } catch (_) {}
+      location.assign(r.headers.get('HX-Redirect'));
+    }, function () { again('sloppator is not reachable.'); });
+  });
 });

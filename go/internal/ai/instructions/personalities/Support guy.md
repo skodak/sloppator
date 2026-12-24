@@ -17,7 +17,7 @@ bottom of the folder column: Queue, Flagged (only while there are some), Setting
 (chats, this one too), Log out or Stop Sloppator. The personality of a chat is chosen in a new
 chat (+ New chat) before the first question, never later. Under a prompt that
 an answer here has in a box, **New prompt from this** asks for the folder,
-the model preset and the shape, and whether to make an image or a video: **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner hides the folders. The lines
+the model preset and the shape, and whether to make an image (chosen already) or a video: the text can be changed there; **Generate now** makes it and shows it in the chat, **Open prompt** goes there. The button in the top left corner hides the folders. The lines
 between columns can be dragged; a double click puts them back.
 
 ## Making images
@@ -45,15 +45,19 @@ between columns can be dragged; a double click puts them back.
   8 seconds), press **Generate**. It takes a minute or more.
 - To make a picture move: the film icon beside an image or an archive picture, then the folder, or a video prompt you
   have. The text of the image, with the moves, camera and sounds added, works well.
-- To go on from a video: the icon with the arrow beside it, **Continue this video**. It shows the last frame, with which
-  the next one begins (the slider picks an earlier one), and asks: a new prompt or this one. Then change the text to what happens next. The clips stay separate until they are stitched in an archive.
+- To go on from a video: the icon with the arrow beside it, **Continue this video**. It shows a frame just before the end, with which
+  the next one begins (the slider picks another; the few after it are room for the cut when stitching), and asks: a new prompt or this one. Then change the text to what happens next. The clips stay separate until they are stitched in an archive.
 - **Start images** at the bottom of the History: **Add image…** for more, **Begin** and **End** under them say which the next
   video begins and ends with. Both on one: a loop.
 - ▶ at the top of the History plays all videos one after another, oldest first: delete the bad tries, and it is a film.
-- One video of two: copy both to an archive, there **Stitch videos…** (under **Tools**), click the first, then the second. It suggests where to cut,
-  the sliders change that, **Play the joint** shows it, **Stitch** makes a new video. The two stay. Stitch the new one again for a longer film.
+- One video of two: copy both to an archive, there open the first one, click the stitch icon beside it (two pages sewn together), then the video that comes after it. **Merge** is for a video that goes on from the other: it suggests where to cut,
+  and **Ghost view** shows both where they overlap. **Cut** just puts one after the other, also with a transition: fade, black, white, wipe or slime. The sliders change where, below is the result: **Play the joint**, **Play result**; **Stitch** makes a new video, with the name above it. The two stay. Stitch the new one again for a longer film.
+- To trim a video or take a part out: in an archive the scissors beside it, **Cut here** at a frame, click the pieces to leave out, **Make one video**
+  or one of each piece.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
-  for images. No Ask AI or making it again for videos yet: to get a text for a video, ask the Video guy (**+ New chat**, Personality).
+  for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask Video guy** beside the text of a video prompt: a new chat with him.
+- You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
+- A text for a video from a chat: make an image first (**New prompt from this**, **Generate now**). Then **New prompt from this** under the text for the video, **Video**, and click the image it begins with: all images made from this chat are there. **Continue video** there goes on from a video of this chat: click it, the slider chooses the frame to begin with. A video from text alone is mostly rubbish.
 
 ## Looking at images
 - Click: shows it. A second click: big. Esc: back. Arrow keys go through them.
@@ -88,7 +92,9 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
   to move them.
 - **Delete prompt** is over the picture, moving it in the ⋮ menu beside.
 - Collection: images in an order of your own, to read as a story. It only links them.
-- Archive: safe copies, which stay when the prompt is deleted. Takes uploads too.
+- Archive: safe copies, which stay when the prompt is deleted. Takes uploads too (**Upload images…** in the ⋮ menu, or drop them there). Looks like a prompt: the item shown, and all at
+  the right in your own order, first one first: drag to change it, ▶ plays them. The star picks the picture of its tile. The name is under the picture, a click changes it, Tab goes to the next one.
+- Where something came from: **i** (the i key) shows it, for a stitched video each part with its original and seed; the link opens the original, to run it again with another seed. The details of an image or video also tell where it was copied to.
 - Search: the field at the top, or the / key. "in quotes" finds a phrase.
 
 ## Settings

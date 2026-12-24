@@ -97,15 +97,10 @@ func markdownBlocks(text string) []template.HTML {
 
 // mdCode writes the code block whose fence is lines[i] and returns the line of its end. Its
 // text is exact, but for the indent of the fence (in a list). Any block can be a prompt the
-// model wrote, whatever its label says, so each has the buttons for that (chats.js); the labels
-// "image" and "video" say what it is for.
+// model wrote, whatever its label says, so each has the buttons for that (chats.js).
 func mdCode(b *strings.Builder, lines []string, i int) int {
 	line := strings.TrimLeft(lines[i], " \t")
 	fence, indent := line[:3], len(lines[i])-len(line)
-	media := ""
-	if label := strings.ToLower(strings.TrimSpace(strings.TrimLeft(line, fence[:1]))); label == "image" || label == "video" {
-		media = ` data-media="` + label + `"`
-	}
 	var code []string
 	for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), fence); i++ {
 		l := lines[i]
@@ -115,7 +110,7 @@ func mdCode(b *strings.Builder, lines []string, i int) int {
 		code = append(code, l)
 	}
 	b.WriteString(`<div class="mdcode"><pre><code>` + html.EscapeString(strings.Join(code, "\n")) + `</code></pre><div class="mdacts">` +
-		`<button type="button" data-newfrom` + media + ` aria-expanded="false">New prompt from this</button>` +
+		`<button type="button" data-newfrom aria-expanded="false">New prompt from this</button>` +
 		`<button type="button" class="ccopy" data-copytext title="Copy this text" aria-label="Copy this text">` + string(copyIcon) + mdCodeEnd)
 	return i
 }

@@ -116,7 +116,8 @@ CREATE TABLE drips (
     duration_ms       INTEGER NOT NULL DEFAULT 0,      -- how long it took to make
     favorite          INTEGER NOT NULL DEFAULT 0,  -- starred: the prompt's tile, at most one per prompt
     seen              INTEGER NOT NULL DEFAULT 0,
-    viewed_at         TEXT                  -- when it was last shown on the stage
+    viewed_at         TEXT,                 -- when it was last shown on the stage
+    lineagejson       TEXT    NOT NULL DEFAULT '{}'  -- what it was made from, and that in turn, only ids, uuids and numbers (origins.go): stays when that is deleted
 );
 CREATE INDEX drips_prompt  ON drips(prompt_id, id);
 CREATE INDEX drips_revision ON drips(prompt_revision_id);
@@ -175,7 +176,9 @@ CREATE TABLE archive_files (
     source_drip_id INTEGER REFERENCES drips(id) ON DELETE SET NULL,  -- copied from; a label only
     created_at      TEXT    NOT NULL,
     viewed_at       TEXT,                   -- looked at last: the "Last viewed" of new edits
-    settingsjson    TEXT    NOT NULL DEFAULT '{}'  -- how it was made here, only a note: "stitch" of a video, its two parts and their cuts
+    settingsjson    TEXT    NOT NULL DEFAULT '{}', -- what only some kinds have; nothing yet
+    lineagejson     TEXT    NOT NULL DEFAULT '{}', -- as that of drips; of a stitched video its two parts, their cuts and lineages
+    favorite        INTEGER NOT NULL DEFAULT 0  -- starred: the archive's tile, at most one; none = the first item
 );
 CREATE INDEX archive_files_order ON archive_files(archive_id, position);
 CREATE INDEX archive_files_viewed ON archive_files(viewed_at);

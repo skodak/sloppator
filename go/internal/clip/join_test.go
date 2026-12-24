@@ -109,7 +109,7 @@ func TestJoin(t *testing.T) {
 	}{{"same number", a, b, 47, 5}, {"both second", a, b, 48, 4}, {"other number", a, b, 48, 5}, {"whole", a, b, 50, 1}, {"one each", a, b, 1, 40}, {"mute first", mute, a, 30, 1}, {"mute second", a, mute, 20, 3}} {
 		t.Run(c.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := Join(&out, c.a, c.b, c.end, c.begin); err != nil {
+			if err := Join(&out, c.a, c.b, c.end, c.begin, Transition{}); err != nil {
 				t.Fatal(err)
 			}
 			j := read(out.Bytes())
@@ -127,14 +127,14 @@ func TestJoin(t *testing.T) {
 			}
 			// Again with the result: rinse and repeat.
 			var twice bytes.Buffer
-			if err := Join(&twice, j, c.a, n-1, 2); err != nil || len(read(twice.Bytes()).Frames) != n-1+len(c.a.Frames)-1 {
+			if err := Join(&twice, j, c.a, n-1, 2, Transition{}); err != nil || len(read(twice.Bytes()).Frames) != n-1+len(c.a.Frames)-1 {
 				t.Errorf("again: %v", err)
 			}
 		})
 	}
 	// The pictures are those of the two files, to the bit.
 	var out bytes.Buffer
-	Join(&out, a, b, 47, 5)
+	Join(&out, a, b, 47, 5, Transition{})
 	size := 178 * 98 * 3 / 2
 	want := append(append([]byte(nil), pictures(A)[:47*size]...), pictures(B)[4*size:]...)
 	if got := pictures(out.Bytes()); !bytes.Equal(got, want) {
@@ -142,11 +142,11 @@ func TestJoin(t *testing.T) {
 	}
 
 	for _, no := range [][2]int{{0, 1}, {51, 1}, {1, 0}, {1, 41}} {
-		if Join(&out, a, b, no[0], no[1]) == nil {
+		if Join(&out, a, b, no[0], no[1], Transition{}) == nil {
 			t.Errorf("%v", no)
 		}
 	}
-	if Join(&out, a, &Clip{W: 64, H: 64, FPS: 24, Frames: a.Frames}, 1, 1) == nil {
+	if Join(&out, a, &Clip{W: 64, H: 64, FPS: 24, Frames: a.Frames}, 1, 1, Transition{}) == nil {
 		t.Error("another size")
 	}
 	for _, bad := range [][]byte{nil, []byte("hello"), A[:len(A)/2], A[:200]} {
@@ -155,3 +155,131 @@ func TestJoin(t *testing.T) {
 		}
 	}
 }
+
+// A transition takes the place of frames; what is before and after it stays to the bit, and the sound is as long as the picture.
+func TestTransition(t *testing.T) {
+	a, err := Read(film(t, 0, 50, tone(34000, 0.05)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(film(t, 100, 40, tone(27000, 0.02)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := func(n int) (out [][]byte) {
+		for i := range n {
+			out = append(out, picture(178, 98, 300+i))
+		}
+		return out
+	}
+	level := func(pcm []byte, from, to int) (most int) {
+		for i := from * 16000 / 24 * 4; i < to*16000/24*4; i += 2 {
+			v := int(int16(binary.LittleEndian.Uint16(pcm[i:])))
+			most = max(most, v, -v)
+		}
+		return most
+	}
+	for _, c := range []struct {
+		over        bool
+		n, end      int
+		begin, left int // left: frames of a that stay
+		total       int
+	}{{true, 12, 48, 3, 36, 48 + 38 - 12}, {false, 12, 48, 3, 42, 48 + 38}, {true, 48, 50, 1, 0, 0}, {true, 38, 38, 3, 0, 38}, {false, 2, 50, 1, 49, 90}} {
+		var out bytes.Buffer
+		err := Join(&out, a, b, c.end, c.begin, Transition{Pictures: drawn(c.n), Over: c.over})
+		if c.total == 0 {
+			if err == nil {
+				t.Errorf("%+v is too long", c)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(c, err)
+		}
+		j, err := Read(out.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(j.Frames) != c.total || abs(len(j.Sound)/4-c.total*16000/24) > 1 {
+			t.Fatalf("%+v: %d frames, %d samples", c, len(j.Frames), len(j.Sound)/4)
+		}
+		for i := 1; i < len(j.Frames); i++ {
+			if idrID(j.Frames[i]) == idrID(j.Frames[i-1]) {
+				t.Errorf("%+v: frames %d and %d have the same number", c, i, i+1)
+			}
+		}
+		for i := range c.left {
+			if !bytes.Equal(j.Frames[i], a.Frames[i]) {
+				t.Fatalf("%+v: frame %d is new", c, i+1)
+			}
+		}
+		if n := len(j.Frames) - 1; !c.over && !bytes.Equal(withIDR(j.Frames[n], 0), withIDR(b.Frames[39], 0)) {
+			t.Errorf("%+v: the last frame is another", c)
+		}
+		if c.left > 0 && !bytes.Equal(j.Sound[:c.left*16000/24*4], a.Sound[:c.left*16000/24*4]) {
+			t.Errorf("%+v: the sound before it is another", c)
+		}
+		if !c.over && c.n > 2 {
+			if quiet := level(j.Sound, c.end, c.end+1); quiet > 9000/4 {
+				t.Errorf("%+v: %d in the middle", c, quiet)
+			}
+		}
+	}
+	var out bytes.Buffer
+	if Join(&out, a, b, 40, 5, Transition{Pictures: [][]byte{{1, 2, 3}, {4}}, Over: true}) == nil {
+		t.Error("pictures of another size")
+	}
+}
+
+// Pieces of a clip are its own frames and its own sound, but for the moment after a joint.
+func TestCut(t *testing.T) {
+	c, err := Read(film(t, 0, 50, tone(34000, 0.05)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pieces := range [][]Piece{{{11, 30}}, {{1, 10}, {31, 50}}, {{1, 10}, {12, 12}, {14, 50}}, {{1, 25}, {26, 50}}, {{40, 50}, {1, 5}}} {
+		var out bytes.Buffer
+		if err := Cut(&out, c, pieces); err != nil {
+			t.Fatal(err)
+		}
+		j, err := Read(out.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, samples := 0, 0
+		for _, p := range pieces {
+			for f := p.From; f <= p.To; f++ {
+				if !bytes.Equal(withIDR(j.Frames[n], 0), withIDR(c.Frames[f-1], 0)) {
+					t.Fatalf("%v: frame %d is not %d", pieces, n+1, f)
+				}
+				if n++; n > 1 && idrID(j.Frames[n-1]) == idrID(j.Frames[n-2]) {
+					t.Errorf("%v: frames %d and %d have the same number", pieces, n-1, n)
+				}
+			}
+			from, to := (p.From-1)*16000/24, p.To*16000/24
+			skip := min(16000*blend/1000, to-from)
+			if !bytes.Equal(j.Sound[(samples+skip)*4:(samples+to-from)*4], c.Sound[(from+skip)*4:to*4]) {
+				t.Errorf("%v: another sound in %v", pieces, p)
+			}
+			samples += to - from
+		}
+		if n != len(j.Frames) || samples*4 != len(j.Sound) {
+			t.Errorf("%v: %d frames, %d samples", pieces, len(j.Frames), len(j.Sound)/4)
+		}
+		if len(pieces) == 2 && pieces[1].From == 26 && !bytes.Equal(j.Sound, c.Sound[:len(j.Sound)]) {
+			t.Error("a cut with nothing thrown out is heard")
+		}
+	}
+	var out bytes.Buffer
+	for _, no := range [][]Piece{nil, {{0, 5}}, {{5, 4}}, {{1, 51}}} {
+		if Cut(&out, c, no) == nil {
+			t.Errorf("%v", no)
+		}
+	}
+	mute, _ := Read(film(t, 0, 20, nil))
+	if err := Cut(&out, mute, []Piece{{2, 5}, {8, 9}}); err != nil {
+		t.Error(err)
+	}
+}
+
+func abs(n int) int { return max(n, -n) }

@@ -159,6 +159,12 @@ type continuePanel struct {
 	URL   string // of the prompt that goes on from it already, "" = none
 }
 
+// overlap is how many frames the slider leaves after the one that the next video begins with: only a suggestion. Both
+// videos show those, so there is something to compare in the ghost view, and the last frames of a clip can be its worst.
+const overlap = 5
+
+func (d continuePanel) Begin() int { return max(1, d.Info.Frames-overlap) }
+
 func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	img, err := s.st.Image(id)
@@ -182,6 +188,10 @@ func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.baseView(r)
 	v.Dialog = d
+	if r.URL.Query().Has("frame") { // only that, for "New prompt from this" of a chat
+		s.render(w, http.StatusOK, "continueframe", v)
+		return
+	}
 	s.render(w, http.StatusOK, "continuepanel", v)
 }
 
@@ -189,33 +199,15 @@ func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 // It begins with a frame of it, the last or another, which the browser sends (video.js).
 func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
-	img, err := s.st.Image(id)
-	if err == nil && !img.Video() {
-		err = errors.New("only a video can be continued")
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
 	data, _, err := uploaded(w, r)
-	if err == nil && data == nil {
-		err = errors.New("the frame is missing")
-	}
-	if err == nil {
-		data, err = pic.PNG(data, maxStart)
-	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	var info gen.VideoInfo
-	_ = json.Unmarshal(img.Settings, &info)
-	at := int(formID(r, "frame"))
-	if at < 1 || at > info.Frames {
-		http.Error(w, "The video has no such frame.", http.StatusBadRequest)
+	img, data, at, err := s.frameOf(id, data, int(formID(r, "frame")))
+	if err != nil {
+		fail(w, err)
 		return
-	} else if at == info.Frames {
-		at = 0 // the last one
 	}
 	if r.PostFormValue("here") != "" {
 		p, err := s.st.Prompt(img.PromptID)
@@ -241,6 +233,32 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+}
+
+// frameOf checks a frame of a video that the browser sent as a picture. at is its number as in store.StartUse.
+func (s *Server) frameOf(videoID int64, picture []byte, frame int) (video store.Image, data []byte, at int, err error) {
+	video, err = s.st.Image(videoID)
+	if err == nil && !video.Video() {
+		err = errors.New("only a video can be continued")
+	}
+	if err == nil && picture == nil {
+		err = errors.New("the frame is missing")
+	}
+	if err == nil {
+		data, err = pic.PNG(picture, maxStart)
+	}
+	if err != nil {
+		return video, nil, 0, err
+	}
+	var info gen.VideoInfo
+	_ = json.Unmarshal(video.Settings, &info)
+	switch {
+	case frame < 1 || frame > info.Frames:
+		return video, nil, 0, errors.New("the video has no such frame")
+	case frame == info.Frames:
+		frame = 0 // the last one
+	}
+	return video, data, frame, nil
 }
 
 // toVideo: the same handlers also make a video that begins with an image, by their address.

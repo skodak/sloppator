@@ -22,7 +22,7 @@ function fire(topic, data) {
   document.body.dispatchEvent(new CustomEvent('mig:' + topic, { detail: { data: data || '' } }));
 }
 // The selection in the URL changed without a click (a delete moved it on).
-document.addEventListener('mig:moved', function () { fire('images'); });
+document.addEventListener('mig:moved', function () { fire(inArchive() ? 'prompts' : 'images'); });
 function liveRegion(e) {
   var el = e.detail.elt;
   return el && el.id && el.getAttribute('hx-trigger') && el.getAttribute('hx-trigger').indexOf('from:body') >= 0 ? el : null;

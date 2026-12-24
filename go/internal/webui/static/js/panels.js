@@ -22,7 +22,8 @@ function closeInfo() {
 function loadInfo() {
   var now = info, el = infoSheet();
   now.for = shownId();
-  fetch('/dlg/image/' + now.id + '/info?with=' + now.for, { credentials: 'same-origin' }).then(function (r) {
+  var item = now.id.charAt(0) === 'a'; // of an archive
+  fetch((item ? '/archive-files/' + now.id.slice(1) : '/dlg/image/' + now.id) + '/info?with=' + now.for.replace('a', ''), { credentials: 'same-origin' }).then(function (r) {
     return r.text().then(function (t) {
       if (info !== now || el !== infoSheet()) return;
       if (!r.ok) { closeInfo(); if (r.status !== 404) toast(t.trim() || 'Request failed'); return; }
@@ -109,7 +110,7 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('click', function (e) {
   if (e.target.closest('[data-infoclose]')) closeInfo();
-  else if (e.target.closest('[data-infostage]') || e.target.closest('[data-infobar]') && !e.target.closest('button, a')) toggleInfo(shownId(), 'stage');
+  else if (e.target.closest('[data-infostage]') || e.target.closest('[data-infobar]') && !e.target.closest('button, a, input')) toggleInfo(shownId(), 'stage');
   // An image it was made from: as a click on it in the history, where it is there.
   var a = e.target.closest(':is(#imginfo, #again) [data-toimage]');
   var t = a && !e.metaKey && !e.ctrlKey && !e.shiftKey && document.querySelector('#strip .thumb[data-image="' + a.dataset.toimage + '"]');

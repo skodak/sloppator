@@ -7,4 +7,12 @@
 {{end}}{{end}}
 
 {{/* What an image was made from; also in the panel that makes it again. */}}
-{{define "infolist"}}{{$name := .Name}}<dl class="infolist">{{range .Rows}}{{if not .Plain}}<dt>{{.Label}}</dt><dd{{if .Shown}} class="differs"{{end}}>{{with .Image}}<a class="infoimg" href="{{.URL}}" data-toimage="{{.ID}}" title="Show {{.Name}}"><img src="/img/{{.UUID}}.thumb" alt=""> <span class="link">{{.Name}}</span></a>{{.Rest}}{{else}}{{.Value}}{{end}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}{{with .Shown}} <span class="infoshown">shown: {{.}}</span>{{end}}</dd>{{end}}{{end}}</dl>{{end}}
+{{define "infolist"}}{{$name := .Name}}<dl class="infolist">{{range .Rows}}{{if not .Plain}}<dt>{{.Label}}</dt><dd{{if .Shown}} class="differs"{{end}}>{{with .Image}}{{.Before}}<a class="infoimg" href="{{.URL}}"{{with .Key}} data-toimage="{{.}}"{{end}} title="Show {{.Name}}">{{with .Thumb}}<img src="{{.}}" alt=""> {{end}}<span class="link">{{.Name}}</span></a>{{.Rest}}{{else}}{{.Value}}{{end}}{{with .Now}} <span class="infonow">({{$name}} now: {{.}})</span>{{end}}{{with .Shown}} <span class="infoshown">shown: {{.}}</span>{{end}}</dd>{{end}}{{end}}</dl>{{end}}
+
+{{/* The same of an archive item. */}}
+{{define "iteminfo"}}{{with .Dialog}}
+{{template "infolist" .}}
+<div class="copytext" hidden>{{.Text}}</div>
+<div class="infobtns"><button type="button" data-copytext title="Copy all of this as text">Copy</button><span class="sp"></span>
+  <button type="button" data-infoclose title="Close (Esc or I)">Close</button></div>
+{{end}}{{end}}

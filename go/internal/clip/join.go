@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"runtime"
 	"slices"
 
 	"github.com/abema/go-mp4"
@@ -115,9 +116,26 @@ func samplesOf(file []byte, sizes *mp4.Stsz, runs *mp4.Stsc, places *mp4.Stco) (
 // blend is how long the sound of the first clip fades into that of the second, in milliseconds.
 const blend = 120
 
+// Transition are the pictures between two clips, drawn by the browser, as there is no decoder here: W*H*3 bytes of RGB
+// each. Over: they show the end of the first clip and the beginning of the second at the same time, so they take the place of as
+// many frames of both. Else the first half is made of the one and the second half of the other.
+type Transition struct {
+	Pictures [][]byte
+	Over     bool
+}
+
+// sides are how many frames at the end of the first clip and at the beginning of the second it takes the place of.
+func (t Transition) sides() (int, int) {
+	if n := len(t.Pictures); t.Over {
+		return n, n
+	} else {
+		return n / 2, n - n/2
+	}
+}
+
 // Join writes the first frames of a, up to and with number end, and then b from its number begin (both from
-// 1), as one file. The frames are copied, so nothing is lost however often it is done.
-func Join(w io.Writer, a, b *Clip, end, begin int) error {
+// 1), as one file. The frames are copied, so nothing is lost however often it is done; only those of a transition are new.
+func Join(w io.Writer, a, b *Clip, end, begin int, t Transition) error {
 	if a.W != b.W || a.H != b.H || a.FPS != b.FPS {
 		return errors.New("the videos must have the same size")
 	}
@@ -131,24 +149,103 @@ func Join(w io.Writer, a, b *Clip, end, begin int) error {
 	if err != nil {
 		return err
 	}
-	frames := slices.Concat(a.Frames[:end], b.Frames[begin-1:])
-	// Two pictures in a row must differ in this number, or a player may take them for one.
-	if last, first := idrID(frames[end-1]), idrID(frames[end]); last == first {
-		next := first
-		if end+1 < len(frames) {
-			next = idrID(frames[end+1])
-		}
-		for id := range uint32(3) {
-			if id != last && id != next {
-				frames[end] = withIDR(frames[end], id)
-				break
-			}
-		}
+	left, right := t.sides()
+	if left > end || right > len(b.Frames)-begin+1 {
+		return errors.New("the videos are too short for that transition")
+	}
+	film := &Film{e: e, busy: make(chan struct{}, runtime.GOMAXPROCS(0))}
+	for _, rgb := range t.Pictures {
+		film.Add(rgb)
+	}
+	drawn, err := film.done()
+	if err != nil {
+		return err
+	}
+	frames := slices.Concat(a.Frames[:end-left], drawn, b.Frames[begin-1+right:])
+	for i := max(1, end-left); i < len(frames) && i <= end-left+len(drawn); i++ {
+		otherIDR(frames, i)
 	}
 	var sound *FLAC
 	if a.Sound != nil || b.Sound != nil {
 		rate, channels := max(a.Rate, b.Rate), max(a.Channels, b.Channels)
-		if sound, err = NewFLAC(joinSound(a, b, end, begin, rate, channels), rate, channels); err != nil {
+		if sound, err = NewFLAC(joinSound(a, b, end, begin, rate, channels, t), rate, channels); err != nil {
+			return err
+		}
+	}
+	return e.MP4(w, frames, sound)
+}
+
+// otherIDR gives frame i another idr_pic_id if it is that of the one before: two pictures in a row must differ in it, or a
+// player may take them for one.
+func otherIDR(frames [][]byte, i int) {
+	last, next := idrID(frames[i-1]), idrID(frames[i])
+	if last != next {
+		return
+	}
+	if i+1 < len(frames) {
+		next = idrID(frames[i+1])
+	}
+	for id := range uint32(3) {
+		if id != last && id != next {
+			frames[i] = withIDR(frames[i], id)
+			return
+		}
+	}
+}
+
+// Piece is a part of a clip, from one frame up to and with another, from 1.
+type Piece struct{ From, To int }
+
+// Cut writes only some pieces of a clip, one after another. The frames are copied. The sound of each fades into that of the
+// next, as in Join.
+func Cut(w io.Writer, c *Clip, pieces []Piece) error {
+	e, err := NewH264(c.W, c.H, c.FPS, DefaultQP)
+	if err != nil {
+		return err
+	}
+	if len(pieces) == 0 {
+		return errors.New("nothing is left of the video")
+	}
+	at := func(frames int) int { return int(int64(frames) * int64(c.Rate) / int64(c.FPS)) } // in samples
+	get := func(i, ch int) int {
+		if k := (i*c.Channels + ch) * 2; k+2 <= len(c.Sound) {
+			return int(int16(binary.LittleEndian.Uint16(c.Sound[k:])))
+		}
+		return 0
+	}
+	var frames [][]byte
+	var pcm []byte
+	tail := 0 // where the sound of the piece before would go on
+	for n, p := range pieces {
+		if p.From < 1 || p.To < p.From || p.To > len(c.Frames) {
+			return errors.New("the video has no such frame")
+		}
+		frames = append(frames, c.Frames[p.From-1:p.To]...)
+		if n > 0 {
+			otherIDR(frames, len(frames)-(p.To-p.From+1))
+		}
+		if c.Sound == nil {
+			continue
+		}
+		fade := 0
+		if n > 0 {
+			fade = max(0, min(c.Rate*blend/1000, len(c.Sound)/2/c.Channels-tail))
+		}
+		from := at(p.From - 1)
+		for i := range at(p.To) - from {
+			for ch := range c.Channels {
+				v := get(from+i, ch)
+				if i < fade {
+					v = (v*i + get(tail+i, ch)*(fade-i)) / fade
+				}
+				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(int16(v)))
+			}
+		}
+		tail = at(p.To)
+	}
+	var sound *FLAC
+	if len(pcm) > 0 {
+		if sound, err = NewFLAC(pcm, c.Rate, c.Channels); err != nil {
 			return err
 		}
 	}
@@ -156,36 +253,68 @@ func Join(w io.Writer, a, b *Clip, end, begin int) error {
 }
 
 // joinSound cuts the sounds where the pictures are cut. What a still has after its cut fades out while b fades
-// in; a sound that is missing or shorter than its picture is silent there.
-func joinSound(a, b *Clip, end, begin, rate, channels int) []byte {
+// in; a sound that is missing or shorter than its picture is silent there. In a transition the sounds fade with the pictures.
+func joinSound(a, b *Clip, end, begin, rate, channels int, t Transition) []byte {
 	at := func(frames int) int { return int(int64(frames) * int64(rate) / int64(a.FPS)) } // in samples
-	from, cut := at(begin-1), at(end)
-	total := cut + at(len(b.Frames)) - from
-	get := func(c *Clip, i, ch int) (int, bool) {
-		if k := (i*channels + ch) * 2; i >= 0 && k+2 <= len(c.Sound) {
-			return int(int16(binary.LittleEndian.Uint16(c.Sound[k:]))), true
-		}
-		return 0, false
+	left, right := t.sides()
+	over := 0
+	if t.Over {
+		over = left
 	}
-	n := rate * blend / 1000
+	from, cut := at(begin-1), at(end-over) // where b begins, in itself and in the result
+	total := cut + at(len(b.Frames)) - from
+	get := func(c *Clip, i, ch int) int {
+		if k := (i*channels + ch) * 2; i >= 0 && k+2 <= len(c.Sound) {
+			return int(int16(binary.LittleEndian.Uint16(c.Sound[k:])))
+		}
+		return 0
+	}
+	// How loud each is at sample i of the result, out of loud, by the way from its first sample in the fade to the last.
+	const loud = 1 << 12
+	ramp := func(i, from, to int) int {
+		if to <= from {
+			from = to - 1
+		}
+		return max(0, min(loud, int(int64(i-from)*loud/int64(to-from))))
+	}
+	var fadeA, fadeB func(i int) int
+	switch {
+	case t.Over && over > 0:
+		fadeB = func(i int) int { return ramp(i, cut, at(end)) }
+		fadeA = func(i int) int { return loud - fadeB(i) }
+	case len(t.Pictures) > 0:
+		fadeA = func(i int) int { return loud - ramp(i, at(end-left), cut) }
+		fadeB = func(i int) int {
+			if i < cut {
+				return 0
+			}
+			return ramp(i, cut, at(end+right))
+		}
+	default:
+		// The tail of a may be shorter: then it is out by its end.
+		tail := min(rate*blend/1000, len(a.Sound)/2/channels-cut)
+		fadeB = func(i int) int {
+			if i < cut {
+				return 0
+			} else if tail <= 0 {
+				return loud
+			}
+			return ramp(i, cut, cut+tail)
+		}
+		fadeA = func(i int) int { return loud - fadeB(i) }
+	}
 	out := make([]byte, 0, total*channels*2)
 	for i := range total {
+		la, lb := fadeA(i), fadeB(i)
 		for ch := range channels {
 			v := 0
-			if i < cut {
-				v, _ = get(a, i, ch)
-			} else {
-				v, _ = get(b, from+i-cut, ch)
-				if k := i - cut; k < n {
-					// The tail of a may be shorter: then it is out by its end.
-					m := min(n, len(a.Sound)/2/channels-cut)
-					if k < m {
-						x, _ := get(a, i, ch)
-						v = (v*k + x*(m-k)) / m
-					}
-				}
+			if la > 0 {
+				v += get(a, i, ch) * la
 			}
-			out = binary.LittleEndian.AppendUint16(out, uint16(int16(v)))
+			if lb > 0 {
+				v += get(b, from+i-cut, ch) * lb
+			}
+			out = binary.LittleEndian.AppendUint16(out, uint16(int16(v/loud)))
 		}
 	}
 	return out

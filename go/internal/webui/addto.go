@@ -17,6 +17,7 @@ import (
 type addTo struct {
 	Kind    string // collection or archive
 	Images  []store.Image
+	Files   bool        // they are items of an archive
 	Last    []addChoice // changed last, when there are many
 	All     []addGroup  // then all of them, as in the tree
 	Folder  int64       // of a new one: that of the first image, until another is chosen
@@ -78,6 +79,9 @@ func (s *Server) handleArchiveCopyPanel(w http.ResponseWriter, r *http.Request) 
 	}
 	var to []addChoice
 	for _, a := range arcs {
+		if len(formIDs(r, "file")) > 0 && a.ID == parseSel(r.URL.Query()).Archive {
+			continue // they are there
+		}
 		to = append(to, addChoice{ID: a.ID, Folder: a.FolderID, Name: archiveName(a.Archive), Count: a.Files, Updated: a.Updated})
 	}
 	s.addPanel(w, r, "archive", to)
@@ -102,13 +106,35 @@ func (s *Server) withoutVideos(ids []int64) (out []int64, err error) {
 	return out, nil
 }
 
-// addPanel shows the images of the request (id, or all flagged ones) and where they can go.
+// addPanel shows the images of the request (id, all flagged ones, or file: items of an archive) and where they can go.
 func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, to []addChoice) {
 	d := addTo{Kind: kind, Flagged: r.FormValue("flagged") == "1"}
 	if d.Flagged {
 		var err error
 		if d.Images, err = s.st.Flagged(); err != nil {
 			serverError(w, err)
+			return
+		}
+	} else if files := formIDs(r, "file"); len(files) > 0 && d.Archive() {
+		d.Files = true
+		for _, id := range files {
+			f, err := s.st.ArchiveFile(id)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			} else if err != nil {
+				serverError(w, err)
+				return
+			}
+			a, err := s.st.Archive(f.ArchiveID)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			d.Folder = a.FolderID
+			d.Images = append(d.Images, store.Image{ID: f.ID, UUID: f.UUID, Media: f.Media}) // all that the panel shows
+		}
+		if len(d.Images) == 0 {
+			fail(w, store.ErrNotFound)
 			return
 		}
 	} else {
@@ -140,7 +166,7 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 		fail(w, errOnlyVideos)
 		return
 	}
-	if len(d.Images) > 0 {
+	if len(d.Images) > 0 && !d.Files {
 		p, err := s.st.Prompt(d.Images[0].PromptID)
 		if err != nil {
 			fail(w, err)

@@ -16,7 +16,11 @@ import (
 
 func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 	var p store.Prompt
-	var err error
+	frame, _, err := uploaded(w, r) // of the video that a prompt from a chat goes on from
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if r.PostFormValue("kind") == store.KindEdit {
 		p, err = s.st.CreateEditPrompt(formID(r, "folder"))
 	} else if r.PostForm.Has("text") { // a code block of a chat
@@ -25,7 +29,7 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "There is no text in it.", http.StatusBadRequest)
 			return
 		}
-		s.promptFromChat(w, r, text)
+		s.promptFromChat(w, r, text, frame)
 		return
 	} else {
 		media := config.Image
@@ -43,8 +47,9 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 }
 
 // promptFromChat makes a prompt of a code block and opens it, or with "generate" makes its
-// first image or video at once; then the page stays.
-func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text string) {
+// first image or video at once; then the page stays. A video can begin with an image ("start"), or go on
+// from a video ("video") with frame, its "frame".
+func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text string, frame []byte) {
 	media := config.Image
 	if r.PostForm.Get("media") == config.Video {
 		media = config.Video
@@ -71,9 +76,26 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 	} else if size == "" {
 		size = s.cfg().SizeList()[0]
 	}
+	var before store.Image // the video it goes on from
+	at := 0
+	if id := formID(r, "video"); id != 0 && media == config.Video {
+		if before, frame, at, err = s.frameOf(id, frame, int(formID(r, "frame"))); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	p, err := s.st.CreatePromptFromChat(formID(r, "folder"), media, text, formID(r, "message"), int(formID(r, "block")))
 	if err == nil {
 		err = s.promptPreset(&p, preset)
+		if start := formID(r, "start"); err == nil && start != 0 && media == config.Video {
+			err = s.startFrom(p.ID, start)
+		}
+		if err == nil && before.ID != 0 {
+			err = s.st.ContinueIn(p.ID, before, frame, at)
+		}
+		if err != nil {
+			_ = s.st.DeletePrompt(p.ID) // just made, for nothing
+		}
 	}
 	if err != nil {
 		fail(w, err)

@@ -8,15 +8,19 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/pic"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
 // An archive owns its pictures: uploads and copies of images, kept when their
-// prompts are deleted. Its page takes the place of the prompt and the history.
+// prompts are deleted. Its page looks like a prompt with its history: the stage, and the items at the right,
+// in the user's order.
 
 func archiveName(a store.Archive) string {
 	if a.Title != "" {
@@ -162,6 +166,11 @@ func (s *Server) handleArchiveFileDeleteDialog(w http.ResponseWriter, r *http.Re
 	s.render(w, http.StatusOK, "arcfiledelete", v)
 }
 
+func (s *Server) handleArchiveFileFavorite(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	s.collectionDone(w, s.st.SetArchiveFavorite(id, r.PostFormValue("on") == "1"))
+}
+
 func (s *Server) handleArchiveFileRename(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	s.collectionDone(w, s.st.RenameArchiveFile(id, r.PostFormValue("name")))
@@ -171,10 +180,25 @@ func (s *Server) handleArchiveFileRename(w http.ResponseWriter, r *http.Request)
 // while the notice of an earlier one shows joins it (join), as images do.
 func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
+	cur, next := parseSel(r.URL.Query()), int64(0)
+	if cur.Item == id { // the one after it is shown then, or the last one
+		all, err := s.st.ArchiveFiles(cur.Archive)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if i := slices.IndexFunc(all, func(f store.ArchiveFile) bool { return f.ID == id }); i >= 0 && len(all) > 1 {
+			next = append(all[:i], all[i+1:]...)[min(i, len(all)-2)].ID
+		}
+	}
 	f, err := s.st.DeleteArchiveFile(id)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if cur.Item == id { // as handleImagesDelete
+		w.Header().Set("HX-Replace-Url", cur.WithItem(next).URL())
+		w.Header().Set("HX-Trigger-After-Swap", "mig:moved")
 	}
 	s.settle()
 	trigger2(w, "mig:dlgclose")
@@ -249,10 +273,10 @@ func (s *Server) handleArchiveFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, file)
 }
 
-// handleArchiveCopy copies the images, in their order, as new files of the archive.
+// handleArchiveCopy copies the images (id) or items of an archive (file), in their order, as new files of the archive.
 func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
-	ids, id := imageIDs(r), formID(r, "archive")
-	if len(ids) == 0 {
+	ids, files, id := imageIDs(r), formIDs(r, "file"), formID(r, "archive")
+	if len(ids)+len(files) == 0 {
 		http.Error(w, "Select the images to copy first.", http.StatusBadRequest)
 		return
 	}
@@ -275,6 +299,18 @@ func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			_, err = s.st.CopyToArchive(a.ID, img)
+		}
+		if err != nil {
+			s.settle()
+			fail(w, err)
+			return
+		}
+		n++
+	}
+	for _, fileID := range files {
+		_, err := s.st.CopyArchiveFile(a.ID, fileID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
 		}
 		if err != nil {
 			s.settle()
@@ -306,7 +342,7 @@ func (s *Server) startFromArchive(promptID, fileID int64) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.st.SetStart(promptID, data, 0, cmp.Or(f.Name, "copy from an archive"))
+	_, err = s.st.SetStartItem(promptID, data, f)
 	return err
 }
 
@@ -349,4 +385,230 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+}
+
+// handleArchiveFileInfo tells about an item what the details of an image tell about that.
+func (s *Server) handleArchiveFileInfo(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	f, err := s.st.ArchiveFile(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	d, err := s.itemInfo(f)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	// The one on the stage, to mark what is different.
+	if with, _ := strconv.ParseInt(r.FormValue("with"), 10, 64); with > 0 && with != id {
+		if other, err := s.st.ArchiveFile(with); err == nil && other.ArchiveID == f.ArchiveID {
+			compareInfo(&d, &infoDialog{Rows: itemRows(other)})
+		}
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "iteminfo", v)
+}
+
+// itemRows is what the item itself tells.
+func itemRows(f store.ArchiveFile) []infoRow {
+	rows := []infoRow{{Label: "Size", Value: f.Size()}}
+	if f.Video() {
+		rows = append(rows, infoRow{Label: "Length", Value: fmt.Sprintf("%.1f s", f.Length.Seconds())})
+	}
+	added := f.CreatedAt
+	if t, err := time.Parse(time.RFC3339Nano, f.CreatedAt); err == nil {
+		added = t.Local().Format("2 Jan 2006 15:04")
+	}
+	return append(rows, infoRow{Label: "Added", Value: added}, infoRow{Label: "File", Value: f.File})
+}
+
+// itemInfo begins with what it was made from: its parts, or the image it is a copy of.
+func (s *Server) itemInfo(f store.ArchiveFile) (infoDialog, error) {
+	d := infoDialog{}
+	if err := s.stitchRows(&d.Rows, f.Stitch(), "Part "); err != nil {
+		return d, err
+	}
+	if l := f.Lineage; l.Transition != "" {
+		d.Rows = append(d.Rows, infoRow{Label: "Transition", Value: fmt.Sprintf("%s, %d frames", l.Transition, l.TransitionFrames)})
+	}
+	if o := f.Origin(); o != nil {
+		rows, err := s.lineageRows("Copy of", o)
+		if err != nil {
+			return d, err
+		}
+		d.Rows = append(d.Rows, rows...)
+	}
+	d.Rows = append(append(d.Rows, infoRow{Label: "Name", Value: orNone(f.Name)}), itemRows(f)...)
+	// And what was made of it.
+	films, err := s.st.StitchedFrom(f.ID)
+	if err != nil {
+		return d, err
+	}
+	for _, film := range films {
+		row, err := s.itemRow("Stitched into", film)
+		if err != nil {
+			return d, err
+		}
+		d.Rows = append(d.Rows, row)
+	}
+	ps, err := s.st.PromptsBeginningWithItem(f.ID)
+	if err != nil {
+		return d, err
+	}
+	d.Rows = append(d.Rows, promptRows("Start image of", ps)...)
+	return d, nil
+}
+
+// lineageRows tells what a copy was made from, and that in turn, back to the beginning.
+func (s *Server) lineageRows(label string, o *store.Origin) (rows []infoRow, err error) {
+	for ; o != nil && len(rows) < maxParts; o = o.From {
+		row, err := s.originRow(label, *o)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+		label = fromLabel(*o)
+	}
+	return rows, nil
+}
+
+// fromLabel says what o.From is to o.
+func fromLabel(o store.Origin) string {
+	switch {
+	case o.Made == gen.Edit:
+		return "Edited from"
+	case o.Made == gen.Regenerate:
+		return "Regenerated from"
+	case o.Made == "start" && o.At > 0:
+		return fmt.Sprintf("Frame %d of", o.At)
+	case o.Made == "start" && o.From != nil && o.From.Media == store.MediaVideo:
+		return "Last frame of"
+	case o.Made == "start":
+		return "Copy of"
+	case o.Media == store.MediaVideo:
+		return "Begins with"
+	}
+	return "Redrawn from"
+}
+
+// originRow tells what a copy was made from, as the database has it now, as the lineage itself has only ids: the original while it is there, else its prompt, where the seed can be typed
+// to make it again.
+func (s *Server) originRow(label string, o store.Origin) (infoRow, error) {
+	what := fmt.Sprintf("%s #%d", o.Media, o.Drip)
+	rest := ""
+	if o.Made != "start" {
+		rest = fmt.Sprintf(", seed %d", o.Seed)
+	}
+	p, err := s.st.Prompt(o.Prompt)
+	if errors.Is(err, store.ErrNotFound) {
+		return infoRow{Label: label, Value: fmt.Sprintf("%s (deleted with its prompt #%d)%s, file %s", what, o.Prompt, rest, o.UUID)}, nil
+	} else if err != nil {
+		return infoRow{}, err
+	}
+	in := fmt.Sprintf("rev%d of %s", o.Rev, promptName(p))
+	if o.Made == "start" {
+		in = "a start image of " + promptName(p)
+	}
+	img, err := s.st.Image(o.Drip)
+	if errors.Is(err, store.ErrNotFound) {
+		to := sel{Folder: p.FolderID, Prompt: p.ID}
+		if _, err := s.st.Revision(o.Revision); err == nil && o.Rev > 0 {
+			to = to.WithDiff(o.Revision)
+		}
+		return infoRow{Label: label, Value: what + " (deleted), " + in + rest + ", file " + o.UUID,
+			Image: &infoImage{URL: to.URL(), Name: in, Before: what + " (deleted), ", Rest: rest + ", file " + o.UUID}}, nil
+	} else if err != nil {
+		return infoRow{}, err
+	}
+	if o.Made != "start" {
+		rest += ", " + img.PresetName
+	}
+	return infoRow{Label: label, Value: what + ", " + in + rest, Image: &infoImage{Key: strconv.FormatInt(o.Drip, 10),
+		URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: o.Drip}.URL(), Thumb: "/img/" + img.UUID + ".thumb", Name: what + ", " + in, Rest: rest}}, nil
+}
+
+// itemRow names an archive item, to open it.
+func (s *Server) itemRow(label string, f store.ArchiveFile) (infoRow, error) {
+	a, err := s.st.Archive(f.ArchiveID)
+	if err != nil {
+		return infoRow{}, err
+	}
+	i := &infoImage{Key: "a" + strconv.FormatInt(f.ID, 10), URL: sel{Folder: a.FolderID, Archive: a.ID, Item: f.ID}.URL(),
+		Thumb: "/arc/" + f.UUID + ".thumb", Name: cmp.Or(f.Name, "(no name)"), Rest: ", in the archive " + archiveName(a)}
+	return infoRow{Label: label, Value: i.Name + i.Rest, Image: i}, nil
+}
+
+func promptRows(label string, ps []store.Prompt) (rows []infoRow) {
+	for _, p := range ps {
+		rows = append(rows, infoRow{Label: label, Value: promptName(p), Image: &infoImage{URL: sel{Folder: p.FolderID, Prompt: p.ID}.URL(), Name: promptName(p)}})
+	}
+	return rows
+}
+
+// copyRows tell where an image or video went.
+func (s *Server) copyRows(img store.Image) (rows []infoRow, err error) {
+	files, err := s.st.CopiesOf(img.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		row, err := s.itemRow("Copied to", f)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+	}
+	ps, err := s.st.PromptsBeginningWith(img.ID)
+	if err != nil {
+		return nil, err
+	}
+	label := "Start image of"
+	if img.Video() {
+		label = "Continued in"
+	}
+	return append(rows, promptRows(label, ps)...), nil
+}
+
+// maxParts is where the list of parts stops: a film stitched to itself again and again has no end of them.
+const maxParts = 60
+
+// stitchRows adds the parts of a stitched video, each followed by what it is a copy of, or by its own parts: "Part 1",
+// "Part 1.1". A part that is gone since is told as it was noted then.
+func (s *Server) stitchRows(rows *[]infoRow, parts []store.StitchPart, label string) error {
+	for i, p := range parts {
+		if len(*rows) >= maxParts {
+			return nil
+		}
+		name := label + strconv.Itoa(i+1)
+		row := infoRow{Label: name}
+		frames := fmt.Sprintf(", frames %d to %d", p.From, p.To)
+		f, err := s.st.ArchiveFile(p.ID)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			row.Value = fmt.Sprintf("item #%d (deleted)%s, file %s", p.ID, frames, p.UUID)
+		case err != nil:
+			return err
+		default:
+			if row, err = s.itemRow(name, f); err != nil {
+				return err
+			}
+			row.Image.Rest = frames
+			row.Value = row.Image.Name + frames
+			p.Origin, p.Parts = f.Origin(), f.Stitch()
+		}
+		*rows = append(*rows, row)
+		if p.Origin != nil {
+			from, err := s.lineageRows("Copy of", p.Origin)
+			if err != nil {
+				return err
+			}
+			*rows = append(*rows, from...)
+		}
+		if err := s.stitchRows(rows, p.Parts, name+"."); err != nil {
+			return err
+		}
+	}
+	return nil
 }

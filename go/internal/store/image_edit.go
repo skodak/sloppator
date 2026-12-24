@@ -11,7 +11,7 @@ import (
 
 const imageCols = `id, uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 	preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-	loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson`
+	loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson, lineagejson`
 
 func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	var (
@@ -22,12 +22,13 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 		durationMS int64
 		lengthMS   int64
 		settings   string
+		lineage    string
 		guidance   sql.NullFloat64
 	)
 	err := r.Scan(&img.ID, &img.UUID, &img.PromptID, &img.RevisionID, &img.JobID, &img.Origin, &img.SourceImageID,
 		&created, &img.File, &img.PresetName, &img.Endpoint, &img.Model, &img.Prompt, &img.NegativePrompt,
 		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &request, &durationMS, &img.Favorite, &img.Seen,
-		&img.Media, &lengthMS, &settings)
+		&img.Media, &lengthMS, &settings, &lineage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return img, ErrNotFound
 	}
@@ -43,6 +44,7 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	img.Duration = time.Duration(durationMS) * time.Millisecond
 	img.Length = time.Duration(lengthMS) * time.Millisecond
 	img.Settings = json.RawMessage(settings)
+	img.Lineage = parseLineage(lineage)
 	return img, nil
 }
 
@@ -207,12 +209,12 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 		loras = []byte("[]")
 	}
 	_, err = tx.Exec(`INSERT INTO drips (`+imageCols+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		img.ID, img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.PresetName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
 		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen,
-		img.Media, img.Length.Milliseconds(), string(img.Settings))
+		img.Media, img.Length.Milliseconds(), string(img.Settings), img.Lineage.json())
 	if err != nil {
 		return err
 	}

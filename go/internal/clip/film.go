@@ -46,13 +46,22 @@ func (f *Film) Add(rgb []byte) {
 
 // WriteMP4 finishes the pictures and writes the file, with their sound (nil = none).
 func (f *Film) WriteMP4(w io.Writer, sound *FLAC) error {
+	frames, err := f.done()
+	if err != nil {
+		return err
+	}
+	return f.e.MP4(w, frames, sound)
+}
+
+// done waits for the frames.
+func (f *Film) done() ([][]byte, error) {
 	f.wg.Wait()
 	if f.err != nil {
-		return f.err
+		return nil, f.err
 	}
 	frames := make([][]byte, len(f.frames))
 	for i, b := range f.frames {
 		frames[i] = *b
 	}
-	return f.e.MP4(w, frames, sound)
+	return frames, nil
 }

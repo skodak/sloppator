@@ -286,7 +286,7 @@ func (s *Store) addPlace(res *SearchResults, kind string, id int64, limit int, p
 			WHERE ci.collection_id = c.id ORDER BY ci.cover DESC, ci.position LIMIT 1), '') FROM collections c WHERE c.id = ?`
 	case "archive":
 		group, q = &res.Archives, `SELECT a.folder_id, a.title, ifnull((SELECT uuid FROM archive_files f
-			WHERE f.archive_id = a.id ORDER BY f.position LIMIT 1), '') FROM archives a WHERE a.id = ?`
+			WHERE f.archive_id = a.id ORDER BY f.favorite DESC, f.position LIMIT 1), '') FROM archives a WHERE a.id = ?`
 	case "archivefile":
 		if len(res.ArchiveFiles) >= limit {
 			return nil

@@ -19,15 +19,16 @@
   {{template "chatcompose" .}}
   </section>
   {{/* "New prompt from this" of a code block: filled by chats.js, outside the log, which is replaced at any moment. */}}
-  <aside id="newfrom" class="sidepanel" aria-label="New prompt from this" data-media="{{.Chat.Media}}" hidden>
+  <aside id="newfrom" class="sidepanel" aria-label="New prompt from this" hidden>
     <div class="diffhead"><h2>New prompt from this</h2><span class="sp"></span>
       <button type="button" class="hbtn close" data-newfromclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
-    <div class="nftext" tabindex="0" role="region" aria-label="Text of the prompt"></div>
+    <textarea class="nftext" rows="6" autocomplete="off" aria-label="Text of the prompt" title="Change it here before it is used; the chat keeps what was written"></textarea>
     <div class="nffolders"></div>
     {{/* No settings here but model and shape: generate as things are, or open the prompt for all else. */}}
     <div class="nfgo">{{if gt (len .Chat.Makes) 1}}<div class="nfmodels nfkinds" role="group" aria-label="What to make">
-      <button type="button" data-nfkind="image" aria-pressed="false">Image</button><button type="button" data-nfkind="video" aria-pressed="false">Video</button></div>{{end}}
+      <button type="button" data-nfkind="image" aria-pressed="false">Image</button><button type="button" data-nfkind="video" aria-pressed="false">Video</button><button type="button" data-nfkind="continue" aria-pressed="false" title="A video that goes on from one of this chat" hidden>Continue video</button></div>{{end}}
       {{$some := false}}{{range .Chat.Makes}}<div class="nfset" data-nfset="{{.Media}}" data-default="{{.Default}}">
+      {{if eq .Media "video"}}<div id="nfstarts"></div>{{end}}
       {{if .Presets}}{{$some = true}}<div class="nfmodels" role="group" aria-label="Model preset">
       {{range .Presets}}<button type="button" data-nfpreset="{{.}}" aria-pressed="false">{{.}}</button>{{end}}</div>{{end}}
       <div class="nfmodels nfsizes"><span role="group" aria-label="Shape">
@@ -38,6 +39,14 @@
       {{if $some}}<button type="button" class="go" data-nfgo="generate" title="Put it into the folder and make it once; the chat shows it">Generate now</button>{{end}}</div></div>
   </aside>
 </div>{{end}}
+
+{{/* The images made from the chat, for a video to begin with, and the videos to go on from (chats.js). */}}
+{{define "chatstarts"}}{{with .Dialog}}<div class="nfimages">{{if .Images}}<p>Begin with an image of this chat:</p>
+  <div class="recent">{{range .Images}}<button type="button" data-nfstart="{{.ID}}" data-size="{{.Size}}" aria-pressed="false" title="The video begins with this image; click again for none"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}</div>
+  {{- else}}<p>No image in this chat yet. A video from text alone is mostly rubbish: make an image first, then it can begin with that.</p>{{end}}</div>
+  {{if .Videos}}<div class="nfvideos"><p>Go on from a video of this chat. The new one begins with this frame:</p>
+  <div id="nfframe" class="contframe"></div>
+  <div class="recent">{{range .Videos}}<button type="button" data-nfvideo="{{.ID}}" data-size="{{.Size}}" data-folder="{{.Folder}}" aria-pressed="false" title="Go on from this video"><img src="/img/{{.UUID}}.thumb" alt="video #{{.ID}}" loading="lazy">{{template "playmark" .Length}}</button>{{end}}</div></div>{{end}}{{end}}{{end}}
 
 {{define "chatlist"}}<nav id="chatlist" class="chatlist" aria-label="Chats" hx-get="/col/chatlist?{{.Sel.Query}}" hx-trigger="mig:ai from:body" hx-swap="outerHTML">
   <a class="siderow{{if not .Sel.Chat}} on{{end}}" href="/?chats" hx-boost="true">{{template "ico-plus"}} New chat</a>

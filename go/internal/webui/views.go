@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skodak/sloppator/go/internal/ai"
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
@@ -24,7 +25,7 @@ import (
 // Handler is the whole UI: the mux under the guard and security headers.
 //
 // The selection lives in the URL of the page, /?folder=F&prompt=P&image=I&diff=V&to=V or
-// /?folder=F&collection=C, /?folder=F&archive=A, or /?settings=PAGE&preset=NAME,
+// /?folder=F&collection=C, /?folder=F&archive=A&item=I, or /?settings=PAGE&preset=NAME,
 // so reload, back and links work. Each column is also addressable alone
 // (/col/<name>?same query) for htmx to refresh it.
 func (s *Server) Handler() http.Handler {
@@ -39,7 +40,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /stop", s.handleStop)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "archive", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -132,10 +133,14 @@ func (s *Server) Handler() http.Handler {
 	p("POST /archives/{id}/files", s.handleArchiveUpload)
 	p("GET /archives/{id}/stitch", s.handleStitchPanel)
 	p("POST /archives/{id}/stitch", s.handleStitch)
+	p("GET /archive-files/{id}/split", s.handleSplitPanel)
+	p("POST /archive-files/{id}/split", s.handleSplit)
 	p("POST /archive-files/{id}/move", s.handleArchiveFileMove)
 	p("GET /dlg/archive-file/{id}/delete", s.handleArchiveFileDeleteDialog)
+	p("POST /archive-files/{id}/favorite", s.handleArchiveFileFavorite)
 	p("POST /archive-files/{id}/rename", s.handleArchiveFileRename)
 	p("POST /archive-files/{id}/delete", s.handleArchiveFileDelete)
+	p("GET /archive-files/{id}/info", s.handleArchiveFileInfo)
 	p("GET /archive-files/{id}/edit", s.handleArchiveFileEditPanel)
 	p("POST /archive-files/{id}/edit", s.handleArchiveFileEdit)
 	p("GET /archive-files/{id}/video", s.handleArchiveFileEditPanel)
@@ -167,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/chatlog", s.chatPart("chatlog"))
 	p("GET /col/chatwait", s.chatPart("chatwait"))
 	p("GET /col/chatmade", s.handleChatMade)
+	p("GET /col/chatstarts", s.handleChatStarts)
 	p("GET /col/chatlist", s.chatPart("chatlist"))
 	p("POST /chats", s.handleChatNew)
 	p("POST /chats/{id}/send", s.handleChatSend)
@@ -216,6 +222,7 @@ type sel struct {
 	Folder, Prompt, Image int64
 	Collection            int64  // shown instead of a prompt
 	Archive               int64  // the same
+	Item                  int64  // of the archive, on the stage
 	From                  int64  // the prompt beside a collection, to take images from
 	Diff, To              int64  // the revision whose page is open, and the one it is compared with (0: see revisionPage)
 	View                  string // what that page shows: a view… below, "" = what it begins with
@@ -227,6 +234,7 @@ type sel struct {
 	Search                string // what is searched for
 	Chats                 bool   // the chat page (chats.go), the same
 	Chat                  int64  // the chat open on it, 0 = a new one
+	Voice                 string // the personality a new one begins with, "" = the one used last
 }
 
 const (
@@ -256,9 +264,9 @@ func parseSel(q url.Values) sel {
 		return sel{Searching: true, Search: q.Get("search")}
 	}
 	if q.Has("chats") || q.Has("chat") {
-		return sel{Chats: true, Chat: id("chat")}
+		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality")}
 	}
-	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), From: id("from"), Diff: id("diff")}
+	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
 	if s.Diff != 0 {
 		s.To, s.Spaces = id("to"), q.Get("spaces") != ""
 		if v := q.Get("view"); v == viewRead || v == viewRaw || v == viewChanges {
@@ -284,6 +292,7 @@ func (s sel) Query() template.URL {
 	set("image", s.Image)
 	set("collection", s.Collection)
 	set("archive", s.Archive)
+	set("item", s.Item)
 	set("from", s.From)
 	set("diff", s.Diff)
 	set("to", s.To)
@@ -313,14 +322,29 @@ func (s sel) Query() template.URL {
 			q.Set("chat", strconv.FormatInt(s.Chat, 10))
 		} else {
 			q.Set("chats", "")
+			if s.Voice != "" {
+				q.Set("personality", s.Voice)
+			}
 		}
 	}
 	return template.URL(q.Encode())
 }
 
+// CanStitch tells whether the archive has another video for the one on the stage.
+func (v view) CanStitch() bool {
+	n := 0
+	for _, f := range v.ArchiveFiles {
+		if f.Video() {
+			n++
+		}
+	}
+	return n > 1
+}
+
 func (s sel) URL() string { return "/?" + string(s.Query()) }
 
 func (s sel) WithImage(id int64) sel { s.Image = id; return s }
+func (s sel) WithItem(id int64) sel  { s.Item = id; return s }
 
 // WithDiff opens the page of a revision, in the view it begins with.
 func (s sel) WithDiff(id int64) sel { s.Diff, s.To, s.View, s.Spaces = id, 0, "", false; return s }
@@ -347,7 +371,9 @@ type view struct {
 
 	Archive      *store.Archive // shown instead of a prompt
 	ArchiveFiles []store.ArchiveFile
-	New          []newTile // the row under the history
+	Item         *store.ArchiveFile // the one on the stage
+	From         *infoImage         // the image or video it is a copy of, or at least its prompt
+	New          []newTile          // the row under the history
 
 	Prompt        *store.Prompt
 	Inherited     string            // the preset the prompt inherits when it sets none
@@ -381,10 +407,11 @@ type view struct {
 	PresetName string
 	Size       string // the size selected: a preset or "custom"
 	CustomSize string
-	Seconds    int  // of a video
-	CanVideo   bool // there is a model preset for videos
-	RunOOB     bool // the model and size fields come along with a dialog
-	AdvOOB     bool // the settings of the next images come along with those
+	Seconds    int    // of a video
+	CanVideo   bool   // there is a model preset for videos
+	VideoVoice string // the personality to ask for the text of a video, "" = there is none
+	RunOOB     bool   // the model and size fields come along with a dialog
+	AdvOOB     bool   // the settings of the next images come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -414,6 +441,54 @@ type diffView struct {
 	HTML       template.HTML   // of viewRead and viewChanges
 	Same       bool            // viewChanges: the texts are equal
 	OnlySpaces bool            // viewChanges: only whitespace differs, so it is marked anyway
+	Choices    []diffChoice    // to compare with
+	Also       []alsoIn        // where else exactly this text is
+}
+
+// diffChoice is a revision to compare with. Who goes back and forth between texts has the same one more than once.
+type diffChoice struct {
+	revisionItem
+	Equal  bool // the text of the page
+	SameAs int  // else the number of the first revision with its text, 0 = itself
+}
+
+type alsoIn struct {
+	store.SameText
+	Here bool // in this prompt
+	URL  template.URL
+}
+
+// maxAlso is the most of them listed.
+const maxAlso = 24
+
+// sameTexts finds the other revisions with the text of the page: those of this prompt first.
+func (s *Server) sameTexts(v *view) error {
+	if v.Diff == nil {
+		return nil
+	}
+	ts, err := s.st.SameTexts(v.Diff.Revision, maxAlso)
+	if err != nil {
+		return err
+	}
+	for _, t := range ts {
+		a := alsoIn{SameText: t, Here: t.Prompt.ID == v.Prompt.ID}
+		if a.Here {
+			a.URL = v.Sel.WithDiff(t.RevisionID).Query()
+		} else {
+			a.URL = sel{Folder: t.FolderID, Prompt: t.Prompt.ID}.WithDiff(t.RevisionID).Query()
+		}
+		v.Diff.Also = append(v.Diff.Also, a)
+	}
+	slices.SortStableFunc(v.Diff.Also, func(a, b alsoIn) int {
+		switch {
+		case a.Here == b.Here:
+			return 0
+		case a.Here:
+			return -1
+		}
+		return 1
+	})
+	return nil
 }
 
 // revisionPage fills the page of the revision v.Sel.Diff. An older one begins with its
@@ -437,6 +512,22 @@ func (v *view) revisionPage() {
 	}
 	if to < len(revs) {
 		d.To = &revs[to].Revision
+	}
+	first := map[string]int{}
+	for _, it := range slices.Backward(revs) {
+		if first[it.Text] == 0 {
+			first[it.Text] = it.Number
+		}
+	}
+	for _, it := range revs {
+		if it.ID == d.ID {
+			continue
+		}
+		c := diffChoice{revisionItem: it, Equal: it.Text == d.Text}
+		if n := first[it.Text]; !c.Equal && n != it.Number {
+			c.SameAs = n
+		}
+		d.Choices = append(d.Choices, c)
 	}
 	if d.View == "" && !d.Current {
 		d.View = viewChanges
@@ -519,9 +610,24 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 			return v, err
 		default:
 			v.Archive, v.Prompt, v.Collection = &a, nil, nil
-			v.Sel = sel{Folder: a.FolderID, Archive: a.ID}
+			v.Sel = sel{Folder: a.FolderID, Archive: a.ID, Item: v.Sel.Item}
 			if v.ArchiveFiles, err = s.st.ArchiveFiles(a.ID); err != nil {
 				return v, err
+			}
+			for i := range v.ArchiveFiles { // the first one, unless another is chosen
+				if f := &v.ArchiveFiles[i]; i == 0 || f.ID == v.Sel.Item {
+					v.Item = f
+				}
+			}
+			if v.Item == nil || v.Item.ID != v.Sel.Item {
+				v.Sel.Item = 0
+			}
+			if v.Item != nil && v.Item.Origin() != nil {
+				row, err := s.originRow("", *v.Item.Origin())
+				if err != nil {
+					return v, err
+				}
+				v.From = row.Image
 			}
 		}
 	}
@@ -565,6 +671,7 @@ func (s *Server) promptView(v *view) error {
 	var err error
 	if p.Video() {
 		v.Presets, v.Sizes = s.cfg().PresetsFor(config.Video), gen.VideoSizes(s.cfg().SizeList())
+		v.VideoVoice = ai.VideoPersonality(s.instrDir)
 		if v.Seconds, err = s.st.LastSeconds(p.ID); err != nil {
 			return err
 		}
@@ -622,6 +729,9 @@ func (s *Server) promptView(v *view) error {
 		}
 	}
 	v.revisionPage()
+	if err := s.sameTexts(v); err != nil {
+		return err
+	}
 	presetName, err := s.effectivePreset(*p)
 	if err != nil {
 		return err
@@ -866,7 +976,8 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 	},
-	"base": filepath.Base,
+	"base":       filepath.Base,
+	"promptname": promptName,
 	"label": func(p store.PromptSummary) string {
 		if p.Title != "" {
 			return p.Title

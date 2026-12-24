@@ -96,7 +96,7 @@ func (s *Server) searchView(v *view) error {
 	}
 	var items []searchItem
 	for _, h := range res.ArchiveFiles {
-		u := sel{Folder: h.FolderID, Archive: h.ArchiveID}.URL() + "#arc-" + strconv.FormatInt(h.ID, 10)
+		u := sel{Folder: h.FolderID, Archive: h.ArchiveID, Item: h.ID}.URL()
 		items = append(items, searchItem{SearchHit: h, URL: u, Thumb: thumb("/arc/", h.Thumb)})
 	}
 	var chats []searchItem
@@ -131,7 +131,7 @@ func (s *Server) searchJump(w http.ResponseWriter, r *http.Request) bool {
 			}
 		} else if found.Archive != nil {
 			if a, err := s.st.Archive(found.Archive.ArchiveID); err == nil {
-				to = sel{Folder: a.FolderID, Archive: a.ID}
+				to = sel{Folder: a.FolderID, Archive: a.ID, Item: found.Archive.ID}
 			}
 		}
 		if to != (sel{}) {

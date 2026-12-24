@@ -12,6 +12,7 @@ the plan; keep it true when you change something it describes.
   `schema.sql` needs a step in `go/internal/store/upgrade.go`; a released step
   is never edited. The versions began again at 1 on 2026-12-23, with a mark in the database (`appID`): one from before, without it, is refused and left as it is.
   A column that holds one of a few words gets no CHECK if words may be added later: they are listed in `words` of `store/doctor.go`, a new one goes there.
+- **Never lose the way back.** A feature that copies or makes something from something else records its lineage (below).
 - **A database in use is never copied as a file**: `VACUUM INTO`, as `--backup` does.
 - **Never test on the default stash.** Use `--stash=` with a scratch folder, or
   a scratch `HOME`, its own `web.listen` port and a fake mlx-serve. Try schema
@@ -137,18 +138,28 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   history) makes a new file under a new uuid, in `archives/<archive id>/`, so that one
   archive can be taken from the stash without Sloppator. A file never moves: another
   archive gets a copy of its own. An item is a set of files with one uuid, a video with its still and thumbnail, so they never collide and it is known what belongs together
-  (`allFiles`). Videos come only as copies, no uploads yet: those would need their metadata removed and a format browsers play. A click on one plays it in the slideshow, where Space
-  then pauses instead of going on, and auto-advance waits for its end. Deleting a prompt keeps them; deleting an item asks (it is
+  (`allFiles`). Videos come only as copies, no uploads yet: those would need their metadata removed and a format browsers play. Its page looks and works as that of a prompt, with the same ids and classes
+  (`arcstage`, `arcstrip`, `item` in the URL, `inArchive()` in the scripts; an item is `a<id>` in `data-image`): the stage, and at the right the items as in the history, but in the user's own order, dragged, the first at the top left; the keys
+  and ▶ go forward, as in any player, and stop at the last one unless Repeat is on. "i" tells its lineage, and the line under the picture leads to the original. "Upload images…" is in the ⋮ menu, as it is not what archives are for in the first place; files can be dropped anywhere. Deleting a prompt keeps them; deleting an item asks (it is
   the safety copy) and has Undo, joined as image deletes are, deleting the archive or its folder asks and takes the files.
   An item has a name, only a label, to organise them: the uploaded file's name, or for a copy
   of an image its prompt and revision ("Hero rev3", `Store.ImageLabel`, fixed when copied);
-  a click on it makes it a field (Enter saves, Esc does not, Tab saves and goes on to the next), and search finds it.
-  The brush on an item makes a new edit of it, in a folder chosen first. Its tile counts "items",
+  a field under the picture (Enter saves, Esc does not, Tab saves and goes on to the next), and search finds it.
+  The brush beside it makes a new edit of it, in a folder chosen first. ★ picks the picture of its tile, else it is the first item. The tile counts "items",
   as sounds and more come later. No duplicate check yet.
-  A prompt is for making, an archive for finishing: it has **tools** (a row under its heading), and each makes a new item, a plain file, and leaves the
-  old ones as they are; how it was made is only a note (`settingsjson`). The first is "Stitch videos…" (`stitch.go`, `stitch.js`, `clip.Join`): a click on two videos opens a panel with the last
-  picture of one and the first of the other, a slider under each and "Play the joint". The browser looks for the two frames that go together best, by their pictures and movement (`matchJoint`).
-  The frames are copied, so nothing is lost however often the result is stitched again; the picture is cut, only the sound blends (120 ms). Both must have the same size. Planned: trimming videos and images, music.
+  A prompt is for making, an archive for finishing: it has **tools** (icons beside the picture, as they begin with the item shown), and each makes a new item, a plain file, and leaves the
+  old ones as they are; how it was made is in its lineage. The first is "Stitch" (`stitch.go`, `stitch.js`, `clip.Join`; there when the archive has another video): the video shown comes first, a click on the one that follows opens a panel: at the top the last
+  picture of one and the first of the other, a slider under each, and under a divider (`mig.jsplit`) the result with a slider of its own, played by two players on top of each other (`resultOf`), as the file is made only at the end.
+  It has two modes: "Cut" puts one after the other, "Merge" is for a video that goes on from the other, with "Find the best match" and "Ghost view"; it opens in Merge when two frames look alike, else in Cut with both whole. Only Cut has transitions (none, fade over, black, white, wipe, slime; ½, 1 or 2 s): `transitions.js` draws each frame for the slider, once ahead for playing (three things at a time would be choppy), and in full size for the file. The browser
+  sends them as PNG with "Stitch", as there is no decoder here, and only these are encoded (`clip.Transition`). A new kind: a function there and its name in `stitch.go`.
+  "Ghost view" shows both by half where they overlap, to compare while it stands still (off while it plays: two videos at once were choppy); the file has a plain cut and the name typed above "Stitch". The browser looks for the two frames that go together best, by their pictures and movement (`matchJoint`).
+  The frames are copied, so nothing is lost however often the result is stitched again; the picture is cut, only the sound blends (120 ms). Both must have the same size. Planned: trimming images, music.
+  The second tool is the scissors beside a video, "Split this video" (`split.go`, `split.js`, `clip.Cut`): "Cut here" at a frame, a click on a piece leaves it out, and what stays becomes one new video, or one of each piece
+  with a number after the one name (names are changed faster in the archive, with Tab). So it trims too: two cuts, and the ends out. Frames are copied; the browser sends the first picture of each new video, as its still.
+- **Lineage** (`store/origins.go`, `lineagejson` of images, videos and archive items): what a thing was made from, and that in turn: ids, uuids (the names of the files), revision, seed, frame,
+  of a stitched video its parts. **Whatever makes a copy, or a new thing from an old one, takes the lineage along and adds to it**: files have no metadata, so it is the only way back. It is for finding what
+  went wrong: from a bad part of a film to the video and its seed, to run it again. It stays when the original or its prompt is deleted. **Never a name or a text in it**: they come from prompts, and who deletes one wants it gone. The links to what is still there are
+  looked up; the details show both ways, also "Copied to", "Continued in" and "Stitched into".
 - **Chat**: a conversation with the chat model about anything, not tied to images
   (`store/chats.go`, `webui/chats.go`): "Help" under Settings opens a page beside the
   folders (`?chats`, `?chat=ID`), the list on the left; it opens the chat used last in this browser tab, if any. A question is stored at once and
@@ -158,9 +169,11 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   "New prompt from this" under it (`mdCode`, `openNewFrom`) opens a panel over the right half of the window: the text, the
   four folders visited last (`mig.visited`, per browser) and then all of them as rows, the model presets as chips; no dropdown (the user finds those fiddly) and no
   settings but the shape (square, landscape, portrait) as chips and a dropdown with the sizes of that shape (kept per browser), only quick actions. With model presets for both kinds, two chips at the top say
-  Image or Video, and the rest follows, for a video also its length. The label of the block (```video, ```image) chooses, else the personality: a video with who has "video" in
-  the name (`ai.MakesVideos`), an image with all others. The folder
-  visited last and its model preset are chosen already. "Generate now" makes the prompt and one image or video and stays in the chat; "Open prompt" goes there, to change things first. The text is exactly the prompt's first revision.
+  Image or Video, and the rest follows, for a video also its length. It always opens with Image, also for a text for a video: a video from
+  text alone is mostly rubbish, the text makes a usable start image. Video then offers the images made
+  from this chat to begin with (`/col/chatstarts`): the newest prompt first, its starred one first, and the first is chosen already, with the nearest shape; a click on it again is for text alone. Once the chat has videos,
+  a third choice "Continue video" goes on from one: the same frame and slider as "Continue this video" (`framebox`, `frameOf`), in the size and folder of that video. The folder
+  visited last and its model preset are chosen already. "Generate now" makes the prompt and one image or video and stays in the chat; "Open prompt" goes there, to change things first. The text can be changed in the panel (kept for its block until the page is loaded anew; the chat stays as it was) and is exactly the prompt's first revision.
   The block then shows the prompts made from it (`chat_prompts`, `madeprompts`), each with its tile picture (starred, else newest), folder and state, kept up to date;
   a click on the picture shows it big, on the text opens the prompt. Deleting either side only takes the link. The instructions
   ask for image prompts in such blocks. "What does a horse look like?" is answered with one (`show.md`), but not by who has "support" in the name: he is there to support, and does not get that file. Nor does who has "video" in the name; all others get `video.md`, which sends
@@ -176,7 +189,9 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   file name is its name; chosen at the top of a new chat, which begins with the one of the chat started last ("Let's discuss this" does not count), and fixed from the first question on (`chats.personality`): the model would copy how the one before talked, and "You picked him, now he's your mate." "Good bloke" is
   there in the first chat; the list does not tell where he is from, people are to find out. "Support guy" has a guide to Sloppator in his file, the only
   user documentation there is: keep it true when a button, page or key changes, and short, as small models get lost in long texts.
-  "Video guy", an eccentric from Wellington, writes prompts for LTX; the rules for them and one good example are in his file.
+  "Video guy", an eccentric from Wellington, writes prompts for LTX; the rules for them and one good example are in his file. He always gives two, the start image and then the video, which
+  describes the picture again and so also works alone, for who feels lucky. When the example had only the video, he offered no image: the example counts more than the rule.
+  He also knows how to plan shots, where to cut and how to write the clip that goes on from another (from its prompt, as chats have no pictures), but no buttons except "New prompt from this" with its "Continue video": he understands the art, for what to click he sends people to the Support guy, who sends questions of art to him.
   Any personality with "support" in its name, also the user's own, is told what is installed (`installed.go`), asked anew for each answer: model presets with their
   LoRAs and notes, the other models of the server, its LoRAs with what they fit and their trigger words. It stands after the personality, before the line about the model. The others send users with such questions to him; so the entry
   in the folder column is "Help", while what is in it is a chat: the others give general help, he technical support. They are only for chats: jokes and slang in the
@@ -367,10 +382,11 @@ The film icon beside an image or an archive picture makes a new video prompt wit
 already (`VideoSizeLike`); the squares are not of LTX, but 640x640 works well (2026-12-24). Beside Generate are the sizes of the common list a video can have, multiples of 64 (`gen.VideoSizes`), and the length, 2 to 8 seconds; mlx-serve sends 768 MB of raw picture at the most, so
 the biggest sizes cannot be that long (`CheckVideo`). The file is made while the frames arrive. The stage has the browser's own player, without its download; Space plays and pauses,
 a second click in the history makes it big. Repeat is the top icon beside it (`mig.repeat`, per browser), off by default: a video plays once. It keeps playing while the stage is refreshed (`hx-preserve`). A video can be starred, flagged, deleted and copied to an archive. Collections stay for images, which are read at one's own pace: the order of clips is for a storyboard. "Continue this video" (`handleVideoContinue`, `video.js`)
-is a side panel that shows its last frame, to see if it is good, with a slider for an earlier one where the end went wrong (`StartUse.At`, for joining later), and asks where the next one that begins with it goes: into a new prompt after this one, with the text as a draft, the same size and length
+is a side panel that shows a frame near its end, to see if it is good, with a slider for another one (`StartUse.At`, for joining later). It begins 5 frames before the last (`overlap`; 10 was tried, too often the hands were still moving there): a hint, as those are what the ghost view has to compare when the two are stitched. It asks where the next one that begins with it goes: into a new prompt after this one, with the text as a draft, the same size and length
 (one prompt is one shot, with its tries in the history; a frame has one such prompt), or into this one, as a start image marked "Begin". Done at once without a word it was chaos. For longer stories than one clip, until there is a storyboard. The browser
 takes the frame, as there is no decoder here; each frame of our files is whole. Not yet, hidden and refused:
-Ask AI, making it again, an edit from it, and the settings of the next ones. ▶ in the heading of the history plays all videos in the slideshow from old to new, without a gap (`showFilm`) and
+making it again, an edit from it, and the settings of the next ones. Nor is Ask AI there; beside the text is "Ask Video guy" instead, a new chat with the first
+personality that has "video" in its name (`ai.VideoPersonality`, `personality` in the URL), as a text for a video begins with an image. ▶ in the heading of the history plays all videos in the slideshow from old to new, without a gap (`showFilm`) and
 each only to the frame from which the next one goes on (`watchCut`), with 3 frames left out at each side of a joint (`TRIM`), as clips can begin and end badly, and the sound of the one before fading out over the next (`fadeOut`); the picture is cut, as fading it over was seen more; at the end it stops, unless Repeat is on. So a history with the bad tries deleted is a film.
 
 **Live updates.** One SSE stream per page (`/events`). Events are hints without
@@ -418,7 +434,7 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - The divider at the left of the history sets its width: a share of the window, kept per browser
   (`mig.histw`), so that it fits another monitor; a quarter by default (double click), and both sides
   keep a least width (the CSS of `.app`, `setHistw`). The slider in the heading sets the size of the
-  thumbnails there (`mig.thumb`); collections and archives share another one (`mig.tile`).
+  thumbnails there (`mig.thumb`); archives share it, collections have another one (`mig.tile`).
   From 160 px they show all of the image instead of a square, and its revision before the seed, as its heading is
   soon out of view. Drawn bigger than the stored 256 px they
   become the full images, only near what is in view (`sharpen`), also on the Flagged page.
@@ -540,7 +556,8 @@ They open a page beside the folders, in place of all to their right (`?flagged`,
 - A click on a revision in the history opens its page (`#diff`, `revisionPage` in `views.go`, `diff` and `view` in
   the URL) over everything but the history; another one, Esc, × or a click on an image closes it. An older one begins with
   its changes up to the current one, the current one with its text ("Read"); its changes are those since the one before,
-  or another chosen there. Changes always read from old to new. Nothing chosen there is remembered: that was not useful.
+  or another chosen there; that list marks with = the ones with the same text, and tells which others are the same, for who goes back and forth. At the bottom is where else exactly this text is, in all prompts
+  (`SameTexts`, looked up, nothing stored). Changes always read from old to new. Nothing chosen there is remembered: that was not useful.
   "Read" shows only headings, lists and bold (`promptMarkdown`), all else as typed, also HTML tags and `<lora:…>`, as
   it can matter to a LoRA; "Raw" is the exact text.
 - "Show changes" compares the editor with the current revision, whitespace
@@ -607,8 +624,14 @@ LTX 2.5 4-bit (2026-12-24, 704x448, one stage, 8 steps): 4 s of video with sound
 - For a person (the user, 2026-12-24): first an image already in motion, not posing, then the video with the same text, two or three small, slow
   moves, the camera and the sound. With the same seed that went much better than vague text. Many or fast moves from text alone gave
   four hands and flipping faces. The rest is gambling with seeds.
+- A rider in a river ford (the user, 2026-12-24) went very well: a helmet hides the face, water has no wrong shape. Best was a text in three paragraphs: the picture, then one plain sentence
+  with what happens and why ("The rider is tired, so he drops the bike into water and walks away cursing"), then the camera and the sound. So neither one paragraph nor small steps are a must.
+  Told what only a wheel does, the bike stays in place; told that the wheel is not spinning, it spins more.
 - A storyboard is ours to make, the server knows only single clips: each shot is a request that begins with the last frame of the one before, which
   comes twice and is left out once. The joint is smooth in the picture, only a trace brighter after it. The sound begins anew in each shot.
+- An end image (2026-12-24, 2 and 4 s): it is reached without a jump, a third of a second or more before the end, then all stands still. How depends on the two pictures. From one shot, with a way that can be filmed (gone from
+  the table, turning the head away and back, the same picture at both ends as a loop), it acts it out. An apron of another colour changes by itself; told in the text (it looks down, the cloth turns red), it becomes a little scene. A quite different picture
+  (kitchen to forest) is only faded over, for a second or two, whatever the text says about transforming and "without cuts". So make the end image as an edit of the first one.
 - Previews come at each step, but tiny (22 pixels wide), good for the mood only.
 - The sound is 16 kHz stereo and a thirtieth of a second shorter than the picture: fill it up before joining. The "total" of the
   progress is wrong while the prompt is read.
@@ -644,6 +667,8 @@ collections, search, chats and a new look of the middle panel are done. Next:
    never H.265. Its tests compare with ffmpeg to the bit where it is installed, and are skipped elsewhere. Chromium and QuickTime play it (2026-12-24), Safari is to be tried.
 4. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
    image, several times; what makes them stop and think gets fixed.
+
+Then Select in archives as in the history: delete, copy to another archive, move to the beginning or the end.
 
 Maybe later: captions in collections, two pages of them at once, dragging images from the history onto a
 collection; filter and compare as modes of the history.

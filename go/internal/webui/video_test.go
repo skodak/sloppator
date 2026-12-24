@@ -401,11 +401,21 @@ func TestVideoFromChat(t *testing.T) {
 	must(t, c.act("/chats", url.Values{"text": {"A video"}, "personality": {"Video guy"}}), 204)
 	fake.answer = "Two:\n```video\nA possum runs.\n```\n```\nA possum sits.\n```\n```Image\nA possum.\n```"
 	drain(s)
+	// A video prompt has a button for a new chat with who writes texts for videos, an image prompt Ask AI.
+	vp, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(vp.ID)), 200, `hx-get="/?chats&amp;personality=Video&#43;guy"`, ">Ask Video guy<")
+	ip, _ := st.CreatePromptFor(f.ID, store.MediaImage)
+	if body := must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ip.ID)), 200, `class="aiask"`); strings.Contains(body, "Ask Video guy") {
+		t.Error("an image prompt sends to the Video guy")
+	}
+	must(t, c.get("/?chats&personality=Bro"), 200, "<option selected>Bro<")
+	must(t, c.get("/?chats&personality=Video+guy"), 200, "<option selected>Video guy<")
+	_ = st.DeletePrompt(vp.ID)
+	_ = st.DeletePrompt(ip.ID)
 	list, _ := st.Chats()
 	ms, _ := st.ChatMessages(list[0].ID)
 	chat, msg := itoa(list[0].ID), itoa(ms[1].ID)
-	body := must(t, c.get("/?chat="+chat), 200, `data-newfrom data-media="video"`, `data-newfrom aria-expanded`, `data-newfrom data-media="image"`,
-		`aria-label="New prompt from this" data-media="video"`, `data-nfset="image"`)
+	body := must(t, c.get("/?chat="+chat), 200, `data-newfrom aria-expanded`, `data-nfset="image"`)
 	if strings.Contains(body, "data-nfkind") || strings.Contains(body, `data-nfset="video"`) {
 		t.Error("nothing here can make a video")
 	}
@@ -432,6 +442,76 @@ func TestVideoFromChat(t *testing.T) {
 	v.Set("generate", "")
 	if rec := c.act("/prompts", v); !strings.Contains(rec.Header().Get("HX-Redirect"), "prompt=") {
 		t.Errorf("open: %d %v", rec.Code, rec.Header())
+	}
+
+	// A video can begin with an image made from the same chat; a video is not offered.
+	starts := "/col/chatstarts?chat=" + chat
+	must(t, c.get(starts), 200, "No image in this chat yet")
+	must(t, c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "text": {"A possum."}, "message": {msg}, "block": {"2"}, "media": {"image"}, "generate": {"1"}}), 200)
+	drain(s)
+	ps, _ = st.Prompts(f.ID)
+	imgs, _ := st.Images(ps[len(ps)-1].ID)
+	if len(imgs) != 1 {
+		t.Fatal(imgs)
+	}
+	if body := must(t, c.get(starts), 200, `data-nfstart="`+itoa(imgs[0].ID)+`" data-size="`); strings.Count(body, "data-nfstart") != 1 {
+		t.Error(body)
+	}
+	v.Set("generate", "1")
+	v.Set("start", "99999")
+	if rec := c.act("/prompts", v); rec.Code < 400 {
+		t.Error("began with an image that is gone")
+	}
+	if now, _ := st.Prompts(f.ID); len(now) != len(ps) {
+		t.Error("a prompt is left over")
+	}
+	v.Set("start", itoa(imgs[0].ID))
+	must(t, c.act("/prompts", v), 200)
+	drain(s)
+	ps, _ = st.Prompts(f.ID)
+	last := ps[len(ps)-1]
+	if all, first, _, _ := st.StartImages(last.ID); len(all) != 1 || first == nil || last.Images == 0 {
+		t.Errorf("%+v begins with %v", last, first)
+	}
+
+	// Or go on from a video of the chat, with a frame of it that the browser sends.
+	imgs, _ = st.Images(last.ID)
+	film := imgs[slices.IndexFunc(imgs, store.Image.Video)]
+	must(t, c.get(starts), 200, `data-nfvideo="`+itoa(film.ID)+`" data-size="`+film.Size+`" data-folder="`+itoa(f.ID)+`"`)
+	if body := must(t, c.get("/images/"+itoa(film.ID)+"/continue?frame"), 200, "/vid/"+film.UUID, `value="44"`); strings.Contains(body, "New prompt") {
+		t.Error("more than the frame")
+	}
+	send := func(video, frame string, picture bool) *httptest.ResponseRecorder {
+		var b bytes.Buffer
+		m := multipart.NewWriter(&b)
+		if picture {
+			w, _ := m.CreateFormFile("file", "frame.png")
+			w.Write(sized(t, 640, 640))
+		}
+		v.Del("start")
+		for k := range v {
+			m.WriteField(k, v.Get(k))
+		}
+		m.WriteField("video", video)
+		m.WriteField("frame", frame)
+		m.Close()
+		req := httptest.NewRequest("POST", "/prompts", &b)
+		req.Header.Set("Content-Type", m.FormDataContentType())
+		return c.upload(req)
+	}
+	must(t, send(itoa(film.ID), "40", false), 400, "frame is missing")
+	must(t, send(itoa(film.ID), "50", true), 400, "no such frame")
+	must(t, send(itoa(first(st.StartImages(last.ID)).ID), "40", true), 400, "Only a video")
+	if now, _ := st.Prompts(f.ID); len(now) != len(ps) {
+		t.Error("a prompt is left over")
+	}
+	must(t, send(itoa(film.ID), "40", true), 200)
+	drain(s)
+	ps, _ = st.Prompts(f.ID)
+	next := ps[len(ps)-1]
+	begin := first(st.StartImages(next.ID))
+	if begin == nil || begin.SourceImageID.Int64 != film.ID || begin.Use().At != 40 || next.Images == 0 {
+		t.Errorf("%+v begins with %+v", next, begin)
 	}
 }
 
@@ -466,7 +546,7 @@ func TestContinueVideo(t *testing.T) {
 	}
 	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/continue"`)
 	path := "/images/" + itoa(film.ID) + "/continue"
-	must(t, c.get(path), 200, "/vid/"+film.UUID, "<b>New prompt</b>", "<b>This prompt</b>")
+	must(t, c.get(path), 200, `value="44"`, "/vid/"+film.UUID, "<b>New prompt</b>", "<b>This prompt</b>")
 	must(t, c.act(path, nil), 400, "frame is missing")
 	send := func(frame string) *httptest.ResponseRecorder {
 		var b bytes.Buffer
@@ -543,3 +623,5 @@ func TestContinueVideo(t *testing.T) {
 	_, first, _, _ = st.StartImages(ps[1].ID)
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ps[1].ID)), 200, ` data-start data-of="`+itoa(film.ID)+`" data-at="30"`)
 }
+
+func first(_ []store.Image, first, _ *store.Image, _ error) *store.Image { return first }

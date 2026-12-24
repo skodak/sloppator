@@ -4,7 +4,7 @@
   {{/* Big icons beside the picture, top to bottom; delete alone at the bottom. */}}
   <div class="stagetools">
     {{if .Video}}<button type="button" data-repeat aria-pressed="false" title="Repeat: play videos again and again" aria-label="Repeat">{{template "ico-repeat"}}</button>
-    <button type="button" class="dl" hx-get="/images/{{.ID}}/continue" hx-target="#side" hx-swap="innerHTML" title="Continue this video: the next one begins with a frame of it, mostly the last…" aria-label="Continue this video">{{template "ico-continue"}}</button>{{end}}
+    <button type="button" class="dl" hx-get="/images/{{.ID}}/continue" hx-target="#side" hx-swap="innerHTML" title="Continue this video: the next one begins with a frame near its end…" aria-label="Continue this video">{{template "ico-continue"}}</button>{{end}}
     <button type="button" class="fav" aria-pressed="{{.Favorite}}" hx-post="/images/{{.ID}}/favorite?{{($.Sel.WithImage .ID).Query}}"
       hx-vals='{"on":"{{if .Favorite}}0{{else}}1{{end}}"}' hx-target="#stage" hx-swap="outerHTML" title="{{if .Favorite}}This is the prompt's tile image: click to go back to the newest one{{else}}Use this {{.Media}} as the prompt's tile{{end}}" aria-label="Prompt tile image">{{template "ico-star"}}</button>
     {{if not $start}}<button type="button" class="sflag{{if index $.Flagged .ID}} on{{end}}" data-flag="{{.ID}}" role="checkbox" aria-checked="{{if index $.Flagged .ID}}true{{else}}false{{end}}" title="Flag (F): the Flagged page, to make it again with another model preset, add to a collection…" aria-label="Flag">{{template "ico-flag"}}</button>{{end}}

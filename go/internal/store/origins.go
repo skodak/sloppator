@@ -1,0 +1,161 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+)
+
+// Lineage: where things come from and where they went. Copies are files of their own, so all that ties them together is
+// written down when they are made. Whatever makes a copy takes the whole lineage so far along and adds to it. It has to
+// tell enough to find the original, also its file in a backup. Only ids, uuids (the names of the files) and numbers, never
+// a name or a text: they come from prompts, and who deletes a prompt wants it gone.
+
+// Lineage is the lineagejson of an image, a video or an archive item.
+type Lineage struct {
+	Origin *Origin `json:"origin,omitempty"` // what it was made from
+	// The archive item that a start image is a copy of.
+	Item             int64        `json:"item,omitempty"`
+	ItemUUID         string       `json:"itemuuid,omitempty"`
+	Stitch           []StitchPart `json:"stitch,omitempty"` // of a stitched video, and the kind of the transition between them, with its frames
+	Transition       string       `json:"transition,omitempty"`
+	TransitionFrames int          `json:"transitionframes,omitempty"`
+}
+
+func (l Lineage) json() string {
+	b, _ := json.Marshal(l) // nothing in it can fail
+	return string(b)
+}
+
+func parseLineage(text string) (l Lineage) {
+	_ = json.Unmarshal([]byte(text), &l)
+	return l
+}
+
+// Origin is an image or video that something was made from.
+type Origin struct {
+	Drip     int64  `json:"drip"` // ids are never given twice: it may be gone, but never another one
+	UUID     string `json:"uuid"`
+	Media    string `json:"media"`
+	Prompt   int64  `json:"prompt"`
+	Revision int64  `json:"revision"`
+	Rev      int    `json:"rev"`
+	Made     string `json:"made"` // Image.Origin
+	Seed     int64  `json:"seed"`
+	At       int    `json:"at,omitempty"` // of a start image: the frame of From, as in StartUse
+	// What that was made from in turn: the start image of a video, the image that was edited or redrawn, the source of a start image.
+	From *Origin `json:"from,omitempty"`
+}
+
+// maxLineage is how far back it goes.
+const maxLineage = 100
+
+// Origin is nil for an upload and a stitched video.
+func (f ArchiveFile) Origin() *Origin { return f.Lineage.Origin }
+
+// Stitch are the parts of a stitched video, none of another item.
+func (f ArchiveFile) Stitch() []StitchPart { return f.Lineage.Stitch }
+
+// originOf is an image or video as a copy of it remembers it, with its lineage.
+func originOf(q querier, img Image, deep int) (*Origin, error) {
+	o := &Origin{Drip: img.ID, UUID: img.UUID, Media: img.Media, Prompt: img.PromptID, Revision: img.RevisionID, Made: img.Origin,
+		Seed: img.Seed}
+	if err := q.QueryRow(`SELECT number FROM prompt_revisions WHERE id = ?`, img.RevisionID).Scan(&o.Rev); err != nil {
+		return nil, err
+	}
+	if img.Origin == "start" {
+		o.At = img.Use().At
+	}
+	var err error
+	o.From, err = madeFrom(q, img, deep)
+	return o, err
+}
+
+// madeFrom is what an image or video was made from: as it is now, else as it was noted. nil: nothing.
+func madeFrom(q querier, img Image, deep int) (*Origin, error) {
+	if !img.SourceImageID.Valid || deep >= maxLineage {
+		return img.Lineage.Origin, nil
+	}
+	src, err := scanImage(q.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, img.SourceImageID.Int64))
+	if errors.Is(err, ErrNotFound) {
+		return img.Lineage.Origin, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return originOf(q, src, deep+1)
+}
+
+// OriginOf is an image or video with its lineage, from itself back.
+func (s *Store) OriginOf(img Image) (*Origin, error) { return originOf(s.DB, img, 0) }
+
+// maxPartsNote is how long the parts of a part may be, as JSON: they are left out of a film stitched to itself too often.
+const maxPartsNote = 32 << 10
+
+// StitchPartOf is a part of a stitched video with all that is known about it, as it can be deleted later.
+func StitchPartOf(f ArchiveFile, from, to int) StitchPart {
+	p := StitchPart{ID: f.ID, UUID: f.UUID, From: from, To: to, Origin: f.Origin(), Parts: f.Stitch()}
+	if b, _ := json.Marshal(p.Parts); len(b) > maxPartsNote {
+		p.Parts = nil
+	}
+	return p
+}
+
+// CopiesOf are the items of archives that are copies of an image or video, or copies of such copies.
+func (s *Store) CopiesOf(imageID int64) ([]ArchiveFile, error) {
+	return s.itemsOf(`SELECT id FROM archive_files WHERE json_extract(lineagejson, '$.origin.drip') = ?1 OR source_drip_id = ?1 ORDER BY id`, imageID)
+}
+
+// StitchedFrom are the stitched videos that an item is a part of.
+func (s *Store) StitchedFrom(fileID int64) ([]ArchiveFile, error) {
+	return s.itemsOf(`SELECT id FROM archive_files WHERE EXISTS (SELECT 1 FROM json_each(archive_files.lineagejson, '$.stitch') p
+		WHERE json_extract(p.value, '$.id') = ?1) ORDER BY id`, fileID)
+}
+
+func (s *Store) itemsOf(idQuery string, arg any) ([]ArchiveFile, error) {
+	ids, err := int64List(s.DB, idQuery, arg)
+	if err != nil {
+		return nil, err
+	}
+	var out []ArchiveFile
+	for _, id := range ids {
+		f, err := s.ArchiveFile(id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// PromptsBeginningWith are the prompts with a start image that is a copy of an image, or a frame of a video.
+func (s *Store) PromptsBeginningWith(imageID int64) ([]Prompt, error) {
+	return s.promptsOf(`SELECT prompt_id FROM drips WHERE origin = 'start' AND source_drip_id = ? ORDER BY id`, imageID)
+}
+
+// PromptsBeginningWithItem is the same for an archive item.
+func (s *Store) PromptsBeginningWithItem(fileID int64) ([]Prompt, error) {
+	return s.promptsOf(`SELECT prompt_id FROM drips WHERE origin = 'start' AND json_extract(lineagejson, '$.item') = ? ORDER BY id`, fileID)
+}
+
+func (s *Store) promptsOf(idQuery string, arg any) ([]Prompt, error) {
+	ids, err := int64List(s.DB, idQuery, arg)
+	if err != nil {
+		return nil, err
+	}
+	var out []Prompt
+	for i, id := range ids {
+		if slices.Contains(ids[:i], id) {
+			continue
+		}
+		p, err := s.Prompt(id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}

@@ -206,3 +206,51 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 		})
 	}
 }
+
+// Copies made before 3 get a note of what they are copies of, stitched videos one of their parts; uploads none.
+func TestUpgradeOrigins(t *testing.T) {
+	db, path := oldest(t)
+	if err := initSchema(db, path, schema, upgrades[:1]); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO drips (id, uuid, prompt_id, prompt_revision_id, created_at, file, media, preset_name, endpoint, model, prompt, size, seed, request)
+			VALUES (5, 'u5', 7, 1, 'x', 'f', 'video', 'LTX', 'e', 'm', 'a lighthouse', '704x448', 42, '{}')`,
+		`INSERT INTO drips (id, uuid, prompt_id, prompt_revision_id, created_at, file, origin, source_drip_id, preset_name, endpoint, model, prompt, size, seed, request)
+			VALUES (6, 'u6', 7, 1, 'x', 'f', 'start', 5, '', '', '', '', '704x448', 0, '{}')`,
+		`INSERT INTO archives (id, folder_id, position, created_at, updated_at) VALUES (1, 1, 0, 'x', 'x')`,
+		`INSERT INTO archive_files (id, archive_id, position, uuid, file, name, media, width, height, source_drip_id, created_at, settingsjson) VALUES
+			(1, 1, 0, 'a1', 'f1', 'one', 'video', 8, 8, 5, 'x', '{}'), (2, 1, 1, 'a2', 'f2', 'up', 'image', 8, 8, NULL, 'x', '{}'),
+			(3, 1, 2, 'a3', 'f3', 'film', 'video', 8, 8, NULL, 'x', '{"stitch":[{"id":1,"name":"one","from":1,"to":45},{"id":99,"name":"gone","from":3,"to":49}]}')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := initSchema(db, path, schema, upgrades); err != nil {
+		t.Fatal(err)
+	}
+	st := &Store{DB: db}
+	one, err := st.ArchiveFile(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Origin{Drip: 5, UUID: "u5", Media: "video", Prompt: 7, Revision: 1, Rev: 1, Made: "generate", Seed: 42}
+	if one.Origin() == nil || *one.Origin() != want {
+		t.Errorf("origin %+v", one.Origin())
+	}
+	if up, _ := st.ArchiveFile(2); up.Origin() != nil || up.Lineage.Stitch != nil {
+		t.Errorf("upload %+v", up)
+	}
+	if start, _ := st.Image(6); !start.Use().First || start.Lineage.Origin == nil || *start.Lineage.Origin != want {
+		t.Errorf("start image %+v", start.Lineage)
+	}
+	film, _ := st.ArchiveFile(3)
+	if p := film.Stitch(); len(p) != 2 || p[0].ID != 1 || p[0].To != 45 || p[0].Origin == nil || *p[0].Origin != want || p[0].Parts != nil || p[0].UUID != "a1" || p[1].ID != 99 || p[1].Origin != nil {
+		t.Errorf("parts %+v", p)
+	}
+	// Names can be words of a prompt: none in it.
+	if n := scan[int](t, db, `SELECT count(*) FROM archive_files WHERE lineagejson || settingsjson LIKE '%name%' OR lineagejson || settingsjson LIKE '%gone%'`); n != 0 {
+		t.Errorf("%d with names", n)
+	}
+}

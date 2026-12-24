@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -51,10 +52,15 @@ func (s *Store) CreateEditPrompt(folderID int64) (Prompt, error) {
 // The first one of a video prompt is what the video begins with; more only wait there (SetStartUse). from is
 // the image it is a copy of, 0 for a file; note says which file.
 func (s *Store) SetStart(promptID int64, pngData []byte, from int64, note string) (Image, error) {
-	return s.setStart(promptID, pngData, from, note, 0)
+	return s.setStart(promptID, pngData, from, note, StartUse{}, Lineage{})
 }
 
-func (s *Store) setStart(promptID int64, pngData []byte, from int64, note string, at int) (Image, error) {
+// SetStartItem is SetStart with a copy of an archive item.
+func (s *Store) SetStartItem(promptID int64, pngData []byte, item ArchiveFile) (Image, error) {
+	return s.setStart(promptID, pngData, 0, cmp.Or(item.Name, "copy from an archive"), StartUse{}, Lineage{Origin: item.Origin(), Item: item.ID, ItemUUID: item.UUID})
+}
+
+func (s *Store) setStart(promptID int64, pngData []byte, from int64, note string, use StartUse, made Lineage) (Image, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Image{}, err
@@ -67,7 +73,6 @@ func (s *Store) setStart(promptID int64, pngData []byte, from int64, note string
 	if !p.Edits() && !p.Video() {
 		return Image{}, errors.New("this prompt does not begin with an image")
 	}
-	use := StartUse{At: at}
 	if p.Video() {
 		starts, err := startImages(tx, promptID)
 		if err != nil {
@@ -79,7 +84,7 @@ func (s *Store) setStart(promptID int64, pngData []byte, from int64, note string
 	} else if !errors.Is(err, ErrNotFound) {
 		return Image{}, err
 	}
-	img, undo, err := s.addStart(tx, promptID, pngData, from, note, use)
+	img, undo, err := s.addStart(tx, promptID, pngData, from, note, use, made)
 	if err != nil {
 		return Image{}, err
 	}
@@ -165,11 +170,17 @@ func (s *Store) ContinueHere(video Image, frame []byte, at int) (Image, error) {
 		}
 	}
 	if img.ID == 0 {
-		if img, err = s.setStart(video.PromptID, frame, video.ID, "a frame of a video", at); err != nil {
+		if img, err = s.setStart(video.PromptID, frame, video.ID, "a frame of a video", StartUse{At: at}, Lineage{}); err != nil {
 			return Image{}, err
 		}
 	}
 	return img, s.SetStartUse(img.ID, StartUse{First: true, Last: img.Use().Last})
+}
+
+// ContinueIn makes the videos of another prompt begin with frame, number at (as in StartUse) of a video.
+func (s *Store) ContinueIn(promptID int64, video Image, frame []byte, at int) error {
+	_, err := s.setStart(promptID, frame, video.ID, "a frame of a video", StartUse{First: true, At: at}, Lineage{})
+	return err
 }
 
 // ContinueVideo makes the prompt for what comes after a video, right after the prompt of that: it begins with
@@ -201,7 +212,7 @@ func (s *Store) ContinueVideo(video Image, frame []byte, at int, preset string) 
 	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
 		return Prompt{}, err
 	}
-	_, undo, err := s.addStart(tx, id, frame, video.ID, "a frame of a video", StartUse{First: true, At: at})
+	_, undo, err := s.addStart(tx, id, frame, video.ID, "a frame of a video", StartUse{First: true, At: at}, Lineage{})
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -217,7 +228,7 @@ func (s *Store) ContinueVideo(video Image, frame []byte, at int, preset string) 
 }
 
 // addStart puts a start image on revision 0, which it makes when there is none.
-func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64, note string, use StartUse) (Image, func(), error) {
+func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64, note string, use StartUse, lineage Lineage) (Image, func(), error) {
 	c, err := png.DecodeConfig(bytes.NewReader(pngData))
 	if err != nil {
 		return Image{}, nil, fmt.Errorf("start image: %w", err)
@@ -242,7 +253,7 @@ func (s *Store) addStart(tx querier, promptID int64, pngData []byte, from int64,
 		}
 	}
 	img := Image{PromptID: promptID, RevisionID: revision, Origin: "start", SourceImageID: nullID(from), CreatedAt: time.Now(),
-		Size: fmt.Sprintf("%dx%d", c.Width, c.Height), Request: []byte("{}"), Seen: true}
+		Size: fmt.Sprintf("%dx%d", c.Width, c.Height), Request: []byte("{}"), Seen: true, Lineage: lineage}
 	if img.Settings, err = json.Marshal(use); err != nil {
 		return Image{}, nil, err
 	}
@@ -289,7 +300,7 @@ func (s *Store) copyOneStart(tx querier, img Image, to int64) (undo func(), err 
 	if err != nil {
 		return nil, err
 	}
-	_, undo, err = s.addStart(tx, to, data, img.ID, v.Note, img.Use())
+	_, undo, err = s.addStart(tx, to, data, img.ID, v.Note, img.Use(), Lineage{Item: img.Lineage.Item, ItemUUID: img.Lineage.ItemUUID})
 	return undo, err
 }
 

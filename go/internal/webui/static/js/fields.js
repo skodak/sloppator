@@ -32,6 +32,19 @@ document.addEventListener('focusin', function (e) {
   if (f.matches('textarea')) f.scrollTop = f.scrollHeight;
 });
 
+// A name that is only suggested (data-suggested) is there to be replaced: the first click into the field selects it, the next
+// one puts the cursor. Not once it was changed, nor when the mouse selected a part of it.
+var suggestedClick = null;
+document.addEventListener('pointerdown', function (e) {
+  var f = e.target.closest && e.target.closest('[data-suggested]');
+  suggestedClick = f && f !== document.activeElement && f.value === f.defaultValue ? f : null;
+}, true);
+document.addEventListener('click', function (e) {
+  var f = suggestedClick;
+  suggestedClick = null;
+  if (f && e.target === f && f.selectionStart === f.selectionEnd) f.select();
+});
+
 // Token field: the ticked things are
 // pills in front of a text input; typing, a click or an arrow lists the
 // others. Each pill holds its checkbox, so the form needs nothing from here.

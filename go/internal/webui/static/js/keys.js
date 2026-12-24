@@ -4,7 +4,7 @@
 // them by itself; a field that has a use of its own for Esc takes it first (preventDefault).
 // A new panel needs only a line here.
 var closable = [
-  { open: function () { return stitching(); }, close: function () { setStitching(false); } },
+  { open: function () { return stitching(); }, close: function () { setStitching(''); } },
   { open: function (e) { return e.target.closest('#newfolder'); }, close: function () { closeNewFolder(); } },
   { open: function () { return sideOpen(); }, close: function () { closeSide(); } },
   { open: function () { return newFromOpen(); }, close: function () { closeNewFrom(); } },
@@ -43,6 +43,14 @@ function stepImage(delta) {
 function stepRevision(delta) {
   var on = document.querySelector('#strip .thumb.on');
   if (!on) return stepImage(delta);
+  if (inArchive()) { // no revisions: the row above or below
+    var row = rowStep(Array.prototype.slice.call(document.querySelectorAll('#strip .thumb')), on, delta > 0);
+    if (!row) return false;
+    row.click();
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#strip')) row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
   var groups = Array.prototype.slice.call(document.querySelectorAll('#strip .shots'));
   var g = groups.indexOf(on.parentNode), to = groups[g + delta];
   if (g < 0 || !to) return false;
@@ -68,7 +76,7 @@ document.addEventListener('keydown', function (e) {
   var on = document.querySelector('#strip .thumb.on');
   if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat || e.defaultPrevented || showOn() || !on) return;
   e.preventDefault();
-  htmx.ajax('GET', '/dlg/images/delete' + (location.search ? location.search + '&' : '?') + 'id=' + on.dataset.image,
+  htmx.ajax('GET', inArchive() ? '/dlg/archive-file/' + on.dataset.id + '/delete' + location.search : '/dlg/images/delete' + (location.search ? location.search + '&' : '?') + 'id=' + on.dataset.image,
     { target: '#dlgbody', swap: 'innerHTML' });
 });
 // Up and down belong to the column whose item was clicked (or reached with Tab) last: in
@@ -131,7 +139,7 @@ document.addEventListener('htmx:pushedIntoHistory', keyStop);
 // are clearly bigger than the ones before (momentum only decays; averaging
 // 8 events keeps its jitter from looking like a new swipe). Steps are at
 // least 300 ms apart. The selection follows the finger: swipe left goes to
-// the image on the left in the strip (newer), right to the older one. A collection reads
+// the image on the left in the strip (newer), right to the older one. A collection and an archive go
 // forward, so there the page follows the finger, as in a book: swipe left goes on.
 // The pointer position is checked, not the event target: the image under
 // the pointer is replaced by each step.
@@ -171,7 +179,7 @@ window.addEventListener('wheel', function (e) {
     swipe.stepAt = now;
     swipe.dir = swipe.acc > 0 ? 1 : -1;
     var step = swipe.acc > 0 ? -1 : 1;
-    if (document.getElementById('collection') || document.getElementById('archive')) step = -step;
+    if (document.getElementById('collection') || inArchive()) step = -step;
     (showOn() ? showStep : stepImage)(step);
   }
 }, { passive: false, capture: true });

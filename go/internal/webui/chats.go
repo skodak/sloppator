@@ -9,6 +9,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,14 +50,6 @@ func (s *Server) chatMakes() []chatMakes {
 		return []chatMakes{video}
 	}
 	return []chatMakes{image, video}
-}
-
-// Media is what a prompt in an answer is for when the answer does not say.
-func (cv chatView) Media() string {
-	if ai.MakesVideos(cv.Voice) {
-		return config.Video
-	}
-	return config.Image
 }
 
 // chatMessage is a message, an answer cut after each of its code blocks.
@@ -135,6 +128,65 @@ func (s *Server) handleChatMade(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "chatmade", v)
 }
 
+// chatStart is an image a video made from a chat can begin with, or a video it can go on from.
+type chatStart struct {
+	store.Image
+	Size   string // of the new video: the nearest shape, or that of the video
+	Folder int64
+}
+
+type chatStarts struct{ Images, Videos []chatStart }
+
+// maxChatStarts is how many images of a chat are offered, and how many videos.
+const maxChatStarts = 60
+
+// handleChatStarts shows the images made from a chat, for a video to begin with, and the videos to go on
+// from: those of the newest prompt first, of each the starred one first. The first is chosen.
+func (s *Server) handleChatStarts(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.URL.Query().Get("chat"), 10, 64)
+	ps, err := s.st.ChatPrompts(id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	var out chatStarts
+	seen := map[int64]bool{}
+	for _, p := range slices.Backward(ps) {
+		if seen[p.ID] {
+			continue
+		}
+		seen[p.ID] = true
+		imgs, err := s.st.Images(p.ID)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		slices.SortStableFunc(imgs, func(a, b store.Image) int {
+			switch {
+			case a.Favorite == b.Favorite:
+				return cmp.Compare(b.ID, a.ID)
+			case a.Favorite:
+				return -1
+			}
+			return 1
+		})
+		for _, img := range imgs {
+			switch {
+			case img.Origin == "start":
+			case img.Video():
+				if len(out.Videos) < maxChatStarts {
+					out.Videos = append(out.Videos, chatStart{img, img.Size, p.FolderID})
+				}
+			case len(out.Images) < maxChatStarts:
+				out.Images = append(out.Images, chatStart{img, s.videoSize(&img, nil), p.FolderID})
+			}
+		}
+	}
+	v := s.baseView(r)
+	v.Dialog = out
+	s.render(w, http.StatusOK, "chatstarts", v)
+}
+
 // chatWait is the state of the answer to the last question.
 type chatWait struct {
 	JobID   int64
@@ -158,6 +210,9 @@ func (s *Server) chatView(v *view) error {
 	last, err := s.st.LastPersonality()
 	if err != nil {
 		return err
+	}
+	if v.Sel.Voice != "" {
+		last = v.Sel.Voice
 	}
 	cv.Voice = ai.PersonalityName(s.instrDir, last) // of a new chat
 	if v.Sel.Chat == 0 {
