@@ -35,6 +35,27 @@ document.addEventListener('mig:settext', function (e) {
     ed.dispatchEvent(new Event('input', { bubbles: true }));
   }
 });
+// The draft is saved a moment after the last key (page.html). Who leaves sooner, by a click, Back, a reload
+// or closing the tab, takes that field away, and its save with it: then it is sent here.
+var typed = null; // the editor with text that is not saved yet
+document.addEventListener('input', function (e) { if (e.target.matches && e.target.matches('textarea.ed')) typed = e.target; });
+document.addEventListener('htmx:beforeRequest', function (e) { if (e.target === typed) typed.dataset.sent = typed.value; });
+document.addEventListener('htmx:afterRequest', function (e) {
+  if (e.target === typed && e.detail.successful && typed.dataset.sent === typed.value) typed = null;
+});
+function saveTyped() {
+  if (!typed) return;
+  var body = new URLSearchParams({ text: typed.value }), id = typed.id.replace('editor-', '');
+  typed = null;
+  fetch('/prompts/' + id + '/draft', {
+    method: 'POST', credentials: 'same-origin', body: body,
+    keepalive: body.toString().length < 60000, // survives the page; browsers take only 64 KB so
+    headers: { 'X-CSRF-Token': document.body.dataset.csrf }
+  }).catch(function () { toast('sloppator is not reachable: the last change of the text is not saved.'); });
+}
+document.addEventListener('htmx:beforeSwap', function (e) { if (typed && e.detail.target && e.detail.target.contains(typed)) saveTyped(); });
+// beforeunload comes before the next page is asked for, so that a reload shows it; pagehide where there is none.
+['popstate', 'beforeunload', 'pagehide'].forEach(function (type) { window.addEventListener(type, saveTyped); });
 // A shortcut of edits: Request edit before the first instruction, with the editor empty and
 // a request in the Ask field (data-first), asks the AI.
 document.addEventListener('click', function (e) {
