@@ -1,4 +1,4 @@
-# Sloppator
+# Do you like Sloppator? Sell the house, get the Studio!
 
 <img src="logo.png" alt="Sloppator logo: the slopglass, an hourglass of slime" width="96" align="right">
 
