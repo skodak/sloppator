@@ -143,6 +143,11 @@ func CleanEndpoint(s string) (string, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" {
 		return "", fmt.Errorf("%q is not an address of mlx-serve, e.g. %s", typed, DefaultEndpoint)
 	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return "", fmt.Errorf("%s is not a port: they go from 1 to 65535, and mlx-serve has 11234", p)
+		}
+	}
 	if bare && u.Port() == "" {
 		u.Host += ":11234"
 	}

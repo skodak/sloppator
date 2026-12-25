@@ -380,3 +380,26 @@ func TestScripts(t *testing.T) {
 		t.Errorf("%d scripts loaded, %d there", n, len(files))
 	}
 }
+
+// What the terminal says about mlx-serve at the start.
+func TestModelsLine(t *testing.T) {
+	s, _, _ := settingsServer(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"a","capabilities":["image"]},{"id":"b","capabilities":["image"]},{"id":"c","capabilities":["chat"]},{"id":"d","capabilities":["audio"]}]}`))
+	}))
+	s.cfg().Endpoint = srv.URL
+	if got, want := s.modelsLine(t.Context()), "mlx-serve at "+srv.URL+": 4 models (2 image, 0 video, 1 chat)"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if info, _, at := s.lastInfo(); at.IsZero() || len(info.Models) != 4 {
+		t.Error("the pages do not know the list")
+	}
+	srv.Close()
+	if got := s.modelsLine(t.Context()); !strings.HasSuffix(got, "Is mlx-serve running?") {
+		t.Errorf("off: %q", got)
+	}
+}

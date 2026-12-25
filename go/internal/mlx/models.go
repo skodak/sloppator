@@ -24,6 +24,7 @@ const (
 // Model is one model mlx-serve has on its disk.
 type Model struct {
 	ID    string
+	Alias string   // the short name its user gave it, "" = none
 	Kind  string   // "" when the server does not say
 	Bytes int64    // on disk
 	Types []string // what it can do, in the words of the server
@@ -173,6 +174,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 	var list struct {
 		Data []struct {
 			ID           string   `json:"id"`
+			Alias        any      `json:"alias"`
 			Capabilities []string `json:"capabilities"`
 			Loaded       bool     `json:"loaded"`
 			OwnedBy      string   `json:"owned_by"`
@@ -202,7 +204,8 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		case len(m.Capabilities) > 0:
 			kind = KindOther
 		}
-		info.Models = append(info.Models, Model{ID: m.ID, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded, OwnedBy: m.OwnedBy, Context: m.Context})
+		alias, _ := m.Alias.(string) // whatever other servers mean by it, the list must not fail
+		info.Models = append(info.Models, Model{ID: m.ID, Alias: alias, Kind: kind, Bytes: m.Bytes, Types: m.Capabilities, Loaded: m.Loaded, OwnedBy: m.OwnedBy, Context: m.Context})
 	}
 	return info, nil
 }

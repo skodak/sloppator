@@ -7,6 +7,7 @@ package webui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -181,9 +182,9 @@ func gib(m mlx.Model) string {
 	return fmt.Sprintf("%s (%.1f GB)", m.ID, float64(m.Bytes)/1e9)
 }
 
-// named is gib with the name for people before it, where there is one.
+// named is gib after the alias or the name for people, where there is one.
 func named(m mlx.Model) string {
-	if name := setup.Label(m.ID); name != "" {
+	if name := cmp.Or(m.Alias, setup.Label(m.ID)); name != "" {
 		return name + ": " + gib(m)
 	}
 	return gib(m)

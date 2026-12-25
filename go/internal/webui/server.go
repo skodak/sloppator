@@ -221,11 +221,34 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	default:
 		fmt.Fprintln(out, "warning: other machines can connect, and without an HTTPS proxy the password and images travel unencrypted")
 	}
-	fmt.Fprintf(out, "Ctrl+C stops it\n\n  %s\n\n", browserURL(tcp))
+	go func() { // it can be off or slow: only these lines wait for it, the pages are served already
+		line := s.modelsLine(ctx)
+		if ctx.Err() == nil {
+			fmt.Fprintf(out, "%s\nCtrl+C stops it\n\n  %s\n\n", line, browserURL(tcp))
+		}
+	}()
 	if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+// modelsLine asks mlx-serve for its models and tells in one line where it is and what it has.
+func (s *Server) modelsLine(ctx context.Context) string {
+	at := "mlx-serve at " + s.cfg().Endpoint + ": "
+	info, why := s.askInfo(ctx)
+	if why != "" {
+		return at + why
+	}
+	n := map[string]int{}
+	for _, m := range info.Models {
+		n[m.Kind]++
+	}
+	line := fmt.Sprintf("%s%d models", at, len(info.Models))
+	if len(info.Models) == 1 {
+		line = at + "1 model"
+	}
+	return line + fmt.Sprintf(" (%d image, %d video, %d chat)", n[mlx.KindImage], n[mlx.KindVideo], n[mlx.KindChat])
 }
 
 // browserURL is what to open on this machine, or on the Mac around the sandbox.

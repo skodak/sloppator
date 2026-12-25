@@ -328,3 +328,18 @@ func TestChatModel(t *testing.T) {
 	}
 	must(t, c.act("/chats/model", url.Values{"model": {""}}), 400)
 }
+
+// The alias of a model is where one is chosen, and never under an answer.
+func TestChatModelAlias(t *testing.T) {
+	s, _, c := settingsServer(t)
+	s.cfg().Chat.Model = "x/big-chat"
+	s.models.info = mlx.Info{Models: []mlx.Model{{ID: "x/big-chat", Kind: mlx.KindChat, Alias: "littleone"}, {ID: "x/other", Kind: mlx.KindChat}}}
+	s.models.at, s.models.endpoint, s.models.key = time.Now(), s.cfg().Endpoint, s.cfg().APIKey
+	must(t, c.get("/?settings=server"), 200, `value="x/big-chat" selected>littleone: `, ">x/other")
+	if l := s.chatLLM(); len(l.Options) != 2 || l.Options[0].Label != "littleone" || l.Options[1].Label != "other" {
+		t.Errorf("in the chats: %+v", l.Options)
+	}
+	if by := (chatMessage{ChatMessage: store.ChatMessage{Model: "x/big-chat"}}).By(); by != "big-chat" {
+		t.Errorf("under an answer: %s", by)
+	}
+}

@@ -95,6 +95,9 @@ func TestClean(t *testing.T) {
 		"http://mac:1/v1/":      "http://mac:1",
 		"https://x.example/llm": "https://x.example/llm",
 		"ftp://x":               "",
+		"http://mac:112344":     "",
+		"mac:0":                 "",
+		"mac:65535":             "http://mac:65535",
 		"":                      "",
 		"http://u:p@x":          "",
 	} {

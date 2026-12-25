@@ -280,7 +280,7 @@ func (s *Server) chatLLM() chatLLM {
 	for i, o := range l.Options { // short, as there is little room; Settings shows all
 		for _, m := range models {
 			if m.ID == o.ID {
-				l.Options[i].Label = shortName(m.ID)
+				l.Options[i].Label = nickName(m)
 				if m.Bytes > 0 {
 					l.Options[i].Label += fmt.Sprintf(" (%.1f GB)", float64(m.Bytes)/1e9)
 				}
@@ -343,13 +343,19 @@ func (s *Server) roomier(full bool) []modelOption {
 		if m.ID == now || full && m.Context > 0 && m.Context <= room {
 			continue
 		}
-		label := shortName(m.ID)
+		label := nickName(m)
 		if full && m.Context > 0 {
 			label += fmt.Sprintf(" (%d,000 tokens)", m.Context/1000)
 		}
 		out = append(out, modelOption{ID: m.ID, Label: label})
 	}
 	return out
+}
+
+// nickName is the alias, where the user gave the model one, else shortName. Only to choose from: an alias can
+// be another model tomorrow, so nothing is stored or signed with it.
+func nickName(m mlx.Model) string {
+	return cmp.Or(m.Alias, shortName(m.ID))
 }
 
 // By names the model that wrote an answer, for people.
