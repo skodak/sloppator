@@ -89,7 +89,7 @@ var keyCol = '', keyTo = null, keyTimer = 0;
 function keyArea(e) {
   var t = e.target.closest ? e.target : document.body;
   if (t.closest('#menu, dialog')) return; // they belong to the column they came from
-  var item = t.closest('.row, .pitem, .setitem');
+  var item = !t.closest('a:is(.own, .total)') && t.closest('.row, .pitem, .setitem'); // the number of new images leads to one
   keyCol = !item ? '' : item.closest('.left') ? '.left' : item.closest('.mid') ? '.mid' : '';
   keyStop();
 }

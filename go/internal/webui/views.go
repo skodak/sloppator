@@ -454,6 +454,8 @@ type folderRow struct {
 	Selected bool
 	Unseen   int // in it and below
 	Own      int // in it alone
+	First    sel // the oldest of Unseen
+	OwnFirst sel // the oldest of Own
 	Kids     bool
 	Shelf    *shelf // on the page of all folders
 }
@@ -893,7 +895,14 @@ func flattenFolders(all []store.Folder, counts map[int64]store.FolderCounts, sel
 			c := counts[f.ID]
 			out = append(out, folderRow{Folder: f, Depth: depth, Index: i, Selected: f.ID == selected})
 			out[at].Own, out[at].Kids = c.Unseen, len(kids[f.ID]) > 0
+			out[at].OwnFirst = sel{Folder: f.ID, Prompt: c.Prompt, Image: c.Oldest}
 			out[at].Unseen = c.Unseen + walk(f.ID, depth+1)
+			out[at].First = out[at].OwnFirst
+			for _, below := range out[at+1:] {
+				if x := below.OwnFirst; x.Image != 0 && (out[at].First.Image == 0 || x.Image < out[at].First.Image) {
+					out[at].First = x
+				}
+			}
 			unseen += out[at].Unseen
 		}
 		return

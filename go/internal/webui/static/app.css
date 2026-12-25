@@ -75,7 +75,7 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .fold{flex:none;width:18px;height:22px;margin:0 -4px;padding:0;background:none;color:var(--ink2)}.fold:hover{background:var(--ctl)}
 .fold .ico{width:14px;height:14px;margin:auto;stroke-width:2.6}.fold[aria-expanded=true] .ico{rotate:90deg}
 .folders:has(.fold) .row:not(:has(.fold)) .n{margin-left:16px}
-.row.folded .own,.row:not(.folded) .total{display:none}
+:is(.own,.total):hover .splash{scale:1.2}.row.folded .own,.row:not(.folded) .total{display:none}
 .foldalls{flex:none;display:none;margin-right:-6px}.left:has(.fold) .foldalls{display:flex}
 .colhead .foldalls button{padding:3px 4px}.foldalls button:hover{background:var(--ctl)}.foldalls .ico{width:16px;height:16px;stroke-width:2.2}
 /* ⋮ menus: on a folder row shown on hover, focus and for the selected one. */

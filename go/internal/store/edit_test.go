@@ -110,7 +110,7 @@ func TestFolderDeleteAndCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts[top.ID] != (FolderCounts{Unseen: 1}) || counts[topF.ID] != (FolderCounts{}) {
+	if counts[top.ID].Unseen != 1 || counts[topF.ID] != (FolderCounts{}) {
 		t.Errorf("counts %v", counts)
 	}
 	c, _ := st.FolderContents(topF.ID)

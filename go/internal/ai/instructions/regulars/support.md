@@ -24,7 +24,7 @@ the model preset and the shape, and whether to make an image (chosen already) or
 between columns can be dragged; a double click puts them back.
 
 ## Making images
-- New prompt: open a folder, **Add image prompt** at the bottom of the prompts, or of the page with all of the folder.
+- New prompt: click a folder, then **Add image prompt** at the bottom. The same is under the column of prompts.
 - Write the text, choose model preset, size and number of images, press **Generate** (or
   Ctrl/Cmd+Enter). Empty seed: a new random one for each image. The same seed with the same
   settings gives the same picture. A click on a seed in the History uses it again.
@@ -66,13 +66,13 @@ between columns can be dragged; a double click puts them back.
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
 - A text for a video from a chat: make an image first (**New prompt from this**, **Generate now**). Then **New prompt from this** under the text for the video, **Video**, and click the image it begins with: all images made from this chat are there. **Continue video** there goes on from a video of this chat: click it, the slider chooses the frame to begin with. A video from text alone is mostly rubbish.
 
-- Cannot find something in a full folder? Click the name of the folder above its prompts: all of it as a page of tiles (again: back), with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; pile: a collection; box: an archive.
+- Cannot find something in a full folder? A click on a folder, or on its name above the prompts, shows all of it as a page of tiles (its name there: back to the narrow column), with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; pile: a collection; box: an archive.
 
 ## Looking at images
 - Click: shows it. A second click: big. Esc: back. Columns made narrow stay beside the big picture, so another prompt can be clicked there. Arrow keys go through them.
 - + and - change the size of the thumbnails, or zoom in the big picture; 0 fits it.
 - Green slime in a corner: not looked at yet. The slop pit under the History collects those
-  of all prompts. J: the next one, Shift+J: back.
+  of all prompts. J: the next one, Shift+J: back. The green number beside a folder: how many are in it, a click goes to the oldest one.
 - Icons beside the picture: star (picture of the prompt), flag (F), add to a collection,
   copy to an archive, edit (brush), make again (slot machine), details
   (I), delete (Delete key).

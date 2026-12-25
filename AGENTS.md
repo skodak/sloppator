@@ -102,7 +102,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   clear at once. In the database it is the plain name (`drips`, `drip_id`).
 - **Slop drip** (`slopdrip.go`): the shape in the corner of a drip, drawn from its uuid: green at the top
   left of a fresh one, dark at the top right of a flagged one. **Splash**: the same for a number of them,
-  on prompts and folders. **Slop pit**: the row under the history with the fresh drips of all prompts.
+  on prompts and folders; a click on it goes to the oldest one there. **Slop pit**: the row under the history with the fresh drips of all prompts.
 - **Flag** (`store/flags.go`): puts an image into one ordered list of the whole stash, the Flagged page,
   which acts on all at once: collection, clear, "Regenerate…" with another model preset, to run
   overnight. More actions on many images go there.
@@ -296,8 +296,8 @@ only, desktop browser first.
   So every row there needs an icon of its own. Only the tree of folders has none, and is gone then.
 - "Manage folders" opens the tree as a page (`tree` in the URL, `treepage`), with the items of each; folders are added only
   there. It is the tree of the column in another place, never both.
-- The name of the folder over its prompts opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find
-  things and drag them into order or into other folders. The folders beside it then lead to the same view, and a click on
+- A click on a folder opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find things and drag them
+  into order or into other folders, and so does its name over its prompts. A click on
   an item goes inside it, and so ends it; the name over the tiles goes back to the column. What can be added (`addfoot`) is under both: rows in the column, cards with a line about each here.
 - A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, a collection is a
   pile, an archive a box with a lid. A new kind gets a shape of its own.

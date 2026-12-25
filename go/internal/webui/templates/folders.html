@@ -2,10 +2,10 @@
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
       draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
     {{if .Kids}}<button type="button" class="fold" data-fold aria-expanded="true" aria-label="What is in {{.Name}}">{{template "ico-fold"}}</button>{{end}}
-    <a class="n" href="/?folder={{.ID}}{{if or $.Sel.Overview $.Sel.Tree}}&amp;all{{end}}" hx-boost="true" draggable="false">{{.Name}}</a>
+    <a class="n" href="/?folder={{.ID}}&amp;all" hx-boost="true" draggable="false">{{.Name}}</a>
     {{with .PresetName.String}}<span class="tag" title="Model preset for everything inside">{{.}}</span>{{end}}
     {{/* Folded, it also counts what is in it (folders.js). */}}
-    {{if .Own}}<span class="own">{{template "splash" .Own}}</span>{{end}}{{if and .Kids .Unseen}}<span class="total">{{template "splash" .Unseen}}</span>{{end}}
+    {{if .Own}}<a class="own" href="{{.OwnFirst.URL}}" hx-boost="true" draggable="false" title="Go to the oldest new image in {{.Name}}">{{template "splashnum" .Own}}</a>{{end}}{{if and .Kids .Unseen}}<a class="total" href="{{.First.URL}}" hx-boost="true" draggable="false" title="Go to the oldest new image in {{.Name}} and the folders inside">{{template "splashnum" .Unseen}}</a>{{end}}
     {{with .Shelf}}<div class="shelf">{{if .Items}}{{template "pitems" .}}{{end}}</div><span class="count">{{.Count}} item{{if ne .Count 1}}s{{end}}</span>{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.Name}}" title="{{if $.Sel.Tree}}Add folder, s{{else}}S{{end}}ettings, delete…">⋮<template>{{if $.Sel.Tree}}
       <button type="button" role="menuitem" data-addfolder="{{.ID}}">Add folder…</button>

@@ -303,11 +303,14 @@ func (s *Store) deleteWithImages(listQ string, arg any, del func(querier) error)
 // (the tree view adds up its children).
 type FolderCounts struct {
 	Unseen int
+	Oldest int64 // of these images
+	Prompt int64 // which it belongs to
 }
 
 // AllFolderCounts returns the direct counts of every folder that has any.
 func (s *Store) AllFolderCounts() (map[int64]FolderCounts, error) {
-	rows, err := s.DB.Query(`SELECT p.folder_id, count(*) FROM drips i JOIN prompts p ON p.id = i.prompt_id
+	// SQLite takes prompt_id from the row with the min.
+	rows, err := s.DB.Query(`SELECT p.folder_id, count(*), min(i.id), i.prompt_id FROM drips i JOIN prompts p ON p.id = i.prompt_id
 		WHERE i.seen = 0 GROUP BY p.folder_id`)
 	if err != nil {
 		return nil, err
@@ -317,7 +320,7 @@ func (s *Store) AllFolderCounts() (map[int64]FolderCounts, error) {
 	for rows.Next() {
 		var id int64
 		var c FolderCounts
-		if err := rows.Scan(&id, &c.Unseen); err != nil {
+		if err := rows.Scan(&id, &c.Unseen, &c.Oldest, &c.Prompt); err != nil {
 			return nil, err
 		}
 		if c != (FolderCounts{}) {

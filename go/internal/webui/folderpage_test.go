@@ -19,7 +19,7 @@ func TestFolderPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	fid, gid, pid := itoa(f.ID), itoa(g.ID), itoa(p.ID)
-	if body := must(t, c.get("/?folder="+fid), 200, `<a class="fall" href="/?folder=`+fid+`&amp;all"`, `class="n" href="/?folder=`+gid+`"`, `id="prompts"`); strings.Contains(body, `id="folderpage"`) {
+	if body := must(t, c.get("/?folder="+fid), 200, `<a class="fall" href="/?folder=`+fid+`&amp;all"`, `class="n" href="/?folder=`+gid+`&amp;all"`, `id="prompts"`); strings.Contains(body, `id="folderpage"`) {
 		t.Error("not asked for")
 	}
 	body := must(t, c.get("/?folder="+fid+"&all"), 200, `id="folderpage"`, "2 items", `<h1 class="fname"><a class="fall" href="/?folder=`+fid+`"`, `class="n" href="/?folder=`+gid+`&amp;all"`, `href="/?folder=`+fid+`&amp;prompt=`+pid+`"`, `data-kind="collection"`)
