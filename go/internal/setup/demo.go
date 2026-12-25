@@ -77,6 +77,9 @@ func DemoMissing(info mlx.Info) (out []DemoModel) {
 	if len(videoModels(info)) == 0 {
 		out = append(out, DemoModel{VideoModel, "~32GB", "videos", false})
 	}
+	if c.Default != "" && c.Sound == "" {
+		out = append(out, DemoModel{SoundModel, "~2GB", "sounds", false})
+	}
 	if c.Chat == "" {
 		out = append(out, DemoModel{ChatModel, "~9GB", "chats and Ask AI", false})
 	}
@@ -98,6 +101,21 @@ func DemoFill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
 			name := Name(ids[0], n.Presets)
 			n.Presets[name] = config.Preset{Media: config.Video, Model: ids[0]}
 			n.SetDefault(config.Video, name)
+		}
+		if c := Choose(info); c.Sound != "" && len(n.PresetsFor(config.Audio)) == 0 {
+			name := Free(c.Sound, n.Presets)
+			n.Presets[name] = c.Presets[c.Sound]
+			n.SetDefault(config.Audio, name)
+		}
+		if c := Choose(info); c.Music != "" && len(n.PresetsFor(config.Music)) == 0 {
+			name := Free(c.Music, n.Presets)
+			n.Presets[name] = c.Presets[c.Music]
+			n.SetDefault(config.Music, name)
+		}
+		if c := Choose(info); c.Speech != "" && len(n.PresetsFor(config.Speech)) == 0 {
+			name := Free(c.Speech, n.Presets)
+			n.Presets[name] = c.Presets[c.Speech]
+			n.SetDefault(config.Speech, name)
 		}
 		return nil
 	})
@@ -284,6 +302,25 @@ func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
 		changed()
 	}
 
+	if len(d.cfg.PresetsFor(config.Audio)) > 0 {
+		if err := d.sounds("Roof at 3 am", config.Audio, demoRoof, 4); err != nil {
+			return err
+		}
+		changed()
+	}
+	if len(d.cfg.PresetsFor(config.Speech)) > 0 {
+		if err := d.sounds("Night shift report", config.Speech, demoReport, 1); err != nil {
+			return err
+		}
+		changed()
+	}
+	if len(d.cfg.PresetsFor(config.Music)) > 0 {
+		if err := d.song("Ballad of the biscuit tin", demoBallad); err != nil {
+			return err
+		}
+		changed()
+	}
+
 	f, err := d.st.CreateFolder(d.folder, "Do not open")
 	if err != nil {
 		return err
@@ -395,6 +432,50 @@ const demoFinal = `A possum in a captain's hat stands at the back of a small row
 It holds the salute, very serious. Then it slowly lowers the paw and turns its head to the horizon, while the boat drifts gently and its tail sways behind it.
 
 The camera stays still. Soft waves against the wood, a creak of the boat, one distant seagull, a ship's bell at the end.`
+
+const demoRoof = `A brushtail possum hisses and growls, then runs over a corrugated iron roof and knocks over a metal bucket. Night, close, no music.`
+
+const demoReport = `Good evening. This is the possum on duty. One roof was crossed, twice. One rubbish bin was inspected, and found to be excellent. The biscuits are gone. That is all.`
+
+// sounds makes a prompt for sounds or speech and queues n of it.
+func (d *DemoRun) sounds(title, media, text string, n int) error {
+	id, revs, err := d.prompt(title, media, text)
+	if err != nil {
+		return err
+	}
+	var jobs []store.NewJob
+	for range n {
+		jobs = append(jobs, d.job(id, gen.Spec{RevisionID: revs[0], PresetName: d.cfg.DefaultName(media)}))
+	}
+	_, err = d.st.Enqueue(store.LanePriority, jobs)
+	return err
+}
+
+const demoBallad = `slow country ballad, acoustic guitar, brushed drums, harmonica, sad deep male voice
+
+[verse]
+Midnight on the veranda, the moon is hanging low
+I smelled a tin of biscuits, a mile or so ago
+
+[chorus]
+Oh, the lid came off so easy, the crumbs went everywhere
+Now they've put a brick on top of it, and it isn't really fair`
+
+// song makes a music prompt and queues one song of it.
+func (d *DemoRun) song(title, text string) error {
+	p, err := d.st.CreatePromptFor(d.folder, config.Music)
+	if err != nil {
+		return err
+	}
+	v, _, err := d.st.SaveText(p.ID, text, "edit", "")
+	if err != nil {
+		return err
+	}
+	if _, err := d.st.Enqueue(store.LanePriority, []store.NewJob{d.job(p.ID, gen.Spec{RevisionID: v.ID, PresetName: d.cfg.DefaultName(config.Music)})}); err != nil {
+		return err
+	}
+	return d.st.UpdatePrompt(p.ID, title)
+}
 
 // video makes a prompt that begins with img, and queues n videos of it.
 func (d *DemoRun) video(title, text string, img store.Image, n int) (int64, error) {

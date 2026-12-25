@@ -37,6 +37,7 @@ const (
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: RevisionID, PresetName, Override, Size, Seed;
 //   - generate a video: the same, Seconds, and the sources it begins and ends with (0 = none), or follows;
+//   - generate a sound or music: the same with Seconds, without a size and sources;
 //   - edit: the same, and SourceID, the source to change, or Pictures, all of several. Size "" = like the first;
 //   - Regenerate: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
 //     PresetName (none = as in the stored request). The UI calls it "Generate image";
@@ -49,7 +50,8 @@ type Spec struct {
 	Override      *Override `json:"override,omitempty"`
 	Size          string    `json:"size,omitempty"`
 	Seed          *int64    `json:"seed,omitempty"`
-	Seconds       int       `json:"seconds,omitempty"` // of a video
+	Seconds       int       `json:"seconds,omitempty"` // of a video or sound
+	Voice         string    `json:"voice,omitempty"`   // of speech; or SourceID, also in Audios, has the voice to copy
 	SourceImageID int64     `json:"source_drip_id,omitempty"`
 	SourceID      int64     `json:"source_id,omitempty"`      // store.Source.ID, as the next ones
 	LastSourceID  int64     `json:"last_source_id,omitempty"` // of a video: what it ends with
@@ -91,6 +93,7 @@ func RandomSeed() int64 {
 type Job struct {
 	Req      mlx.ImageRequest
 	Video    *mlx.VideoRequest // instead of Req, for a video
+	Sound    *mlx.SoundRequest // or for a sound
 	image    mlx.Ref           // the picture in Req
 	last     int64             // the source it ends with
 	pictures []int64           // or those it follows
@@ -118,7 +121,7 @@ func Prepare(cfg *config.Config, st *store.Store, sp Spec) (j *Job, err error) {
 	if err == nil && j.Image.SourceID.Valid { // now, as the source can be deleted while the result is made
 		id := j.Image.SourceID.Int64
 		refs := append([]mlx.Ref{{Source: id, Frame: max(sp.Frames[id], j.image.Frame)}}, j.refs...)
-		if len(j.refs) > 0 && j.refs[0].Source == id {
+		if len(j.refs) > 0 && j.refs[0] == refs[0] { // not where a video is there for a frame and for its sound
 			refs = refs[1:]
 		}
 		var all []store.Source
@@ -149,6 +152,9 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	}
 	if p.Video() {
 		return prepareVideo(cfg, st, sp, v)
+	}
+	if p.Audio() {
+		return prepareSound(cfg, st, sp, p.Media, v)
 	}
 	preset, err := cfg.Preset(config.Image, sp.PresetName)
 	if err != nil {
@@ -263,8 +269,8 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	if err != nil {
 		return nil, fmt.Errorf("source image: %w", err)
 	}
-	if src.Video() {
-		return nil, errors.New("a video cannot be made again yet: generate it from its text")
+	if src.Plays() {
+		return nil, fmt.Errorf("a %s cannot be made again yet: generate it from its text", store.MediaWord(src.Media))
 	}
 	// An edit's text does not describe the picture: it is only made again as it was,
 	// the same change of the same image, with its own model.
@@ -373,8 +379,8 @@ func picture(st *store.Store, ref mlx.Ref, promptID int64) (png, size string, no
 	var of int64
 	if ref.Source == 0 {
 		img, err := st.Image(ref.Drip)
-		if err == nil && img.Video() {
-			err = errors.New("it is a video")
+		if err == nil && img.Plays() {
+			err = fmt.Errorf("it is a %s", store.MediaWord(img.Media))
 		}
 		if errors.Is(err, store.ErrNotFound) {
 			ref = mlx.Ref{Source: ref.Drip}
@@ -426,6 +432,7 @@ func pngBase64(st *store.Store, file string) (string, error) {
 type Client interface {
 	GenerateImage(ctx context.Context, req mlx.ImageRequest, onProgress func(mlx.Progress)) ([]byte, error)
 	GenerateVideo(ctx context.Context, req mlx.VideoRequest, onProgress func(mlx.Progress), frame func(v *mlx.Video, n int, rgb []byte) error) (*mlx.Video, error)
+	GenerateSound(ctx context.Context, req mlx.SoundRequest, onProgress func(mlx.Progress)) ([]byte, error)
 }
 
 // Run sends the request, streaming progress (with previews when preview is
@@ -434,6 +441,9 @@ type Client interface {
 func (j *Job) Run(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
 	if j.Video != nil {
 		return j.runVideo(ctx, client, st, jobID, preview, onProgress)
+	}
+	if j.Sound != nil {
+		return j.runSound(ctx, client, st, jobID, onProgress)
 	}
 	req := j.Req
 	if preview {

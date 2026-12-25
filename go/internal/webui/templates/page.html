@@ -39,8 +39,8 @@
     <div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-split
       title="Drag to share the height between image and editor (double-click: default)"></div>
     <div class="editor">
-      {{/* Its instructions are for images so far. */}}
-      {{if not .Prompt.Video}}{{template "aibar" .}}{{end}}
+      {{/* It has instructions for images and songs so far. */}}
+      {{if .Prompt.AsksAI}}{{template "aibar" .}}{{end}}
       <div class="edrow">
       {{template "edstatus" .}}
       {{/* The newline after <textarea> protects a leading newline of the
@@ -57,7 +57,7 @@
            so that an autosave cannot swap them away under a click. */}}
       <div class="edtools actcol">
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Video}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
+          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if or .Prompt.Video .Prompt.Audio}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
         <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
           hx-target="#again" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <span class="sp"></span>
@@ -70,10 +70,11 @@
         {{template "runadv" .}}
         <div class="runrow">
         {{template "runcfg" .}}
-        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="any seed" size="9" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one {{.Prompt.Media}} per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
-        <select name="count" id="gcount" title="How many {{.Prompt.Media}}s (random seeds)"><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+        <span class="seedbox"><input name="seeds" id="gseeds" placeholder="any seed" size="9" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one {{mediaword .Prompt.Media}} per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>
+        <select name="count" id="gcount" data-own="{{if eq .Prompt.Media "audio"}}4{{else}}1{{end}}" title="How many {{mediaword .Prompt.Media}}s (random seeds)"><option{{if ne .Prompt.Media "audio"}} selected{{end}}>1</option><option>2</option><option{{if eq .Prompt.Media "audio"}} selected{{end}}>4</option><option>8</option></select>
         <label class="chk" title="Ahead of background work; untick to queue behind it"><input type="checkbox" name="asap" value="1" checked> ASAP</label>
         {{template "genrev" .}}
+        {{if .Prompt.Music}}<span id="songsum" class="songsum" title="Lyrics begin with the first line that starts with a [, such as [verse]. Above it is the style. Without such a line nobody sings."></span>{{end}}
         </div>
       </div>
       <div class="actcol">
@@ -85,7 +86,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set .Sel.Overview .Sel.Tree .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{if .Prompt}}{{template "sourcebox" .}}{{end}}{{template "sloppit" .}}{{end}}
+  {{if not (or .Collection .Set .Sel.Overview .Sel.Tree .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{if and .Prompt (or .Prompt.Speech (not .Prompt.Audio))}}{{template "sourcebox" .}}{{end}}{{template "sloppit" .}}{{end}}
   {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Panel"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit
@@ -141,4 +142,4 @@
           hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button>{{end}}
 
 {{/* Not for an edit: its text does not describe a picture, and a chat sees none. */}}
-{{define "helpbtn"}}<button type="button" id="helpbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}}{{if .Prompt.Edits}} hidden{{end}} hx-post="/prompts/{{.Prompt.ID}}/ai/discuss" hx-include="#editor-{{.Prompt.ID}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}
+{{define "helpbtn"}}<button type="button" id="helpbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}}{{if or .Prompt.Edits (and .Prompt.Audio (not .Prompt.Music))}} hidden{{end}} hx-post="/prompts/{{.Prompt.ID}}/ai/discuss" hx-include="#editor-{{.Prompt.ID}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}

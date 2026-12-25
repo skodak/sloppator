@@ -59,7 +59,7 @@ func TestDecodeFLAC(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			back, rate, ch, err := decodeFLAC(f.StreamInfo, f.Frames)
+			back, rate, ch, err := decodeFLAC(f.StreamInfo, inTurn(f.Frames))
 			if err != nil || rate != 16000 || ch != channels || !bytes.Equal(back, pcm) {
 				t.Errorf("%s, %d channels: %v, %d bytes of %d", name, channels, err, len(back), len(pcm))
 			}

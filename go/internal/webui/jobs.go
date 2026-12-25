@@ -100,6 +100,15 @@ func (j jobItem) What() string {
 	if sp.Size != "" {
 		s += " " + sp.Size
 	}
+	if sp.Voice != "" {
+		s += " " + gen.VoiceShort(sp.Voice)
+	}
+	if len(sp.Audios) > 0 && len(sp.Pictures)+len(sp.Videos) == 0 && sp.Size != "" {
+		s += " to a sound"
+	}
+	if len(sp.Audios) > 0 && sp.Size == "" {
+		s += " with a copied voice"
+	}
 	if sp.Seconds != 0 {
 		s += fmt.Sprintf(" %d s", sp.Seconds)
 	}

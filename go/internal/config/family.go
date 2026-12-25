@@ -17,6 +17,17 @@ const (
 	MiniMaxFrames = "minimax-fl2va"
 	MiniMaxRefs   = "minimax-ref2va"
 	FastH3        = "fast-h3"
+	StableAudio   = "stable-audio"
+	AceStep       = "ace-step"
+	AceMusic      = "ace-music"
+	HeartMuLa     = "heartmula"
+	YuE           = "yue"
+	MiniMaxMusic  = "minimax-music"
+	GeneralMusic  = "general-music"
+	Kokoro        = "kokoro"
+	QwenTTS       = "qwen-tts"
+	MingTTS       = "ming-tts"
+	GeneralSpeech = "general-speech"
 )
 
 // Families in the order of the list.
@@ -28,6 +39,17 @@ var Families = []Family{
 	{MiniMaxFrames, Video, "MiniMax-H3 FL2VA"},
 	{MiniMaxRefs, Video, "MiniMax-H3 REF2VA"},
 	{FastH3, Video, "FastH3"},
+	{StableAudio, Audio, "Stable Audio"},
+	{AceStep, Music, "ACE-Step"},
+	{AceMusic, Music, "ACE-Music"},
+	{HeartMuLa, Music, "HeartMuLa"},
+	{YuE, Music, "YuE"},
+	{MiniMaxMusic, Music, "MiniMax Music"},
+	{GeneralMusic, Music, "General"},
+	{Kokoro, Speech, "Kokoro"},
+	{QwenTTS, Speech, "Qwen3-TTS"},
+	{MingTTS, Speech, "Ming-tts"},
+	{GeneralSpeech, Speech, "General"},
 }
 
 // familyIDs tell a family by the last part of an id, the first that fits.
@@ -39,18 +61,33 @@ var familyIDs = []struct {
 	{Flux2, regexp.MustCompile(`(?i)flux\.?-?2[^/]*$`)},
 	{FastH3, regexp.MustCompile(`(?i)(?:^|/)fast-?h3[^/]*$`)},
 	{MiniMaxRefs, regexp.MustCompile(`(?i)(?:^|/)minimax-?h3-?ref[^/]*$`)},
+	{AceStep, regexp.MustCompile(`(?i)(?:^|/)ace-?step[^/]*$`)},
+	{AceMusic, regexp.MustCompile(`(?i)(?:^|/)ace-?music[^/]*$`)},
+	{HeartMuLa, regexp.MustCompile(`(?i)(?:^|/)heartmula[^/]*$`)},
+	{YuE, regexp.MustCompile(`(?i)(?:^|/)yue[^/]*$`)},
+	{MiniMaxMusic, regexp.MustCompile(`(?i)(?:^|/)minimax-?music[^/]*$`)},
+	{Kokoro, regexp.MustCompile(`(?i)(?:^|/)kokoro[^/]*$`)},
+	{QwenTTS, regexp.MustCompile(`(?i)(?:^|/)qwen3-?tts[^/]*$`)},
+	{MingTTS, regexp.MustCompile(`(?i)(?:^|/)ming[^/]*tts[^/]*$`)},
 	{MiniMaxFrames, regexp.MustCompile(`(?i)(?:^|/)minimax-?h3[^/]*$`)},
 }
 
-// FamilyOf guesses it. An unknown video model is taken for an LTX.
+// FamilyOf guesses it. An unknown video model is taken for an LTX, one for sounds for a Stable Audio.
 func FamilyOf(media, model string) string {
 	for _, f := range familyIDs {
 		if IsFamily(media, f.id) && f.re.MatchString(model) {
 			return f.id
 		}
 	}
-	if media == Video {
+	switch media {
+	case Video:
 		return LTX
+	case Audio:
+		return StableAudio
+	case Music:
+		return GeneralMusic
+	case Speech:
+		return GeneralSpeech
 	}
 	return GeneralImage
 }

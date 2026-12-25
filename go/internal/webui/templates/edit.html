@@ -25,7 +25,9 @@
     <span><b>Drop an image here</b><br>
     <small>Or click to choose a file, or paste an image. You get a copy, the original stays as it is.</small></span>
     <input type="file" accept="image/*" data-aifile hidden></label>
-  {{if .Recent}}<h3>Last viewed</h3>
+  {{if .Heard}}<h3>Sounds, for who is seen to speak, sing or move to</h3>
+  {{template "heard" (args .Prompt.ID .Heard)}}{{end}}
+  {{if .Recent}}<h3>{{if .Heard}}Images{{else}}Last viewed{{end}}</h3>
   <div class="recent">{{range .Recent}}{{if .Archive}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/sources" hx-vals='{"file":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of this archive picture ({{.Size}})"><img src="/arc/{{.UUID}}.thumb" alt="archive picture" loading="lazy"></button>{{else}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/sources" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}{{end}}</div>{{end}}
 </div>{{end}}
 
@@ -36,17 +38,17 @@
   <form data-likeform="{{.Action}}">
     <div class="sidemain likemain">
       <p>It comes right after this prompt, with {{if .Rev}}the text of rev{{.Rev}} and the same model and settings{{else}}the same text, model, settings and seed{{end}}. {{if or .Used .Others .History .Gone}}Tick what goes along into its source media.{{end}}</p>
-      {{if or .Used .Gone}}<h3>{{if .Rev}}Source media in use{{else}}This {{.Image.Media}} was made from{{end}}</h3>
+      {{if or .Used .Gone}}<h3>{{if .Rev}}Source media in use{{else}}This {{mediaword .Image.Media}} was made from{{end}}</h3>
       {{with .Used}}<div class="liketiles">{{range .}}{{template "liketile" .}}{{end}}</div>{{end}}
       {{if .Gone}}<p class="err">{{if eq .Gone 1}}One of them is{{else}}{{.Gone}} of them are{{end}} deleted.{{if .Names}} Check the names in the text, such as &lt;Picture 1&gt;.{{end}}</p>{{end}}{{end}}
       {{with .Others}}<h3>Other source media</h3>
       <div class="liketiles">{{range .}}{{template "liketile" .}}{{end}}</div>{{end}}
       {{if .History}}<h3>History</h3>
-      <p>{{if .Begins}}To go on from a video, tick it: the next one begins with it, at a frame near its end.{{else}}What you tick here is used too: its name for the text is then in the corner of its tile.{{end}}</p>
+      <p>{{if .Voice}}Tick one to copy its voice.{{else if .Begins}}To go on from a video, tick it: the next one begins with it, at a frame near its end.{{else}}What you tick here is used too: its name for the text is then in the corner of its tile.{{end}}</p>
       <div class="liketiles">{{range .History}}{{template "liketile" .}}{{end}}</div>{{end}}
     </div>
     <div class="nfgo addnew"><div class="btns"><button class="go" autofocus>Create prompt</button></div></div>
   </form>
 </div>{{end}}{{end}}
 
-{{define "liketile"}}<label class="liketile"{{with .Note}} title="{{.}}"{{end}}><input type="checkbox" name="take" value="{{.Key}}"{{if .Ticked}} checked{{end}} autocomplete="off"><img src="{{.Thumb}}" alt="" loading="lazy">{{if .Video}}<i class="playmark">{{template "playicon"}}</i>{{end}}{{with .Mark}}<span class="cnum">{{.}}</span>{{end}}</label>{{end}}
+{{define "liketile"}}<label class="liketile"{{with .Note}} title="{{.}}"{{end}}><input type="checkbox" name="take" value="{{.Key}}"{{if .Ticked}} checked{{end}} autocomplete="off"><img src="{{.Thumb}}" alt="" loading="lazy">{{if .Video}}<i class="playmark">{{template "playicon"}}</i>{{else if .Sound}}<i class="playmark">{{template "soundicon"}}</i>{{end}}{{with .Mark}}<span class="cnum">{{.}}</span>{{end}}</label>{{end}}

@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"html/template"
@@ -30,8 +31,8 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 		return
 	} else {
 		media := config.Image
-		if r.PostFormValue("media") == config.Video {
-			media = config.Video
+		if m := r.PostFormValue("media"); m == config.Video || m == config.Audio || m == config.Music || m == config.Speech {
+			media = m
 		}
 		p, err = s.st.CreatePromptFor(formID(r, "folder"), media)
 	}
@@ -44,12 +45,12 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 }
 
 // promptFromChat makes a prompt of a code block and opens it, or with "generate" makes its
-// first image or video at once; then the page stays. A video can begin with an image ("start"), or go on
+// first image, video or song at once; then the page stays. A video can begin with an image ("start"), or go on
 // from a video ("video") with frame, its "frame".
 func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text string, frame []byte) {
 	media := config.Image
-	if r.PostForm.Get("media") == config.Video {
-		media = config.Video
+	if m := r.PostForm.Get("media"); m == config.Video || m == config.Music {
+		media = m
 	}
 	preset := r.PostForm.Get("preset") // "" = that of the folder
 	if _, err := s.cfg().Preset(media, preset); preset != "" && err != nil {
@@ -62,6 +63,24 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 		return
 	}
 	generate := r.PostForm.Get("generate") == "1"
+	if media == config.Music && generate { // before there is a prompt
+		p, err := s.cfg().Preset(media, cmp.Or(preset, s.cfg().DefaultName(media)))
+		if err == nil {
+			style, lyrics := gen.SplitSong(text)
+			if strings.TrimSpace(style) == "" {
+				err = gen.ErrNoStyle
+			} else {
+				n := gen.SongSeconds(p, lyrics)
+				r.PostForm.Set("seconds", strconv.Itoa(n))
+				r.Form.Set("seconds", strconv.Itoa(n))
+				err = gen.CheckSound(p, n, lyrics)
+			}
+		}
+		if err != nil {
+			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+			return
+		}
+	}
 	if media == config.Video && size == "" {
 		size = s.videoSize(nil, nil)
 	}
@@ -145,7 +164,7 @@ func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if p.Video() { // the marks under a source say what the model does with it
+	if p.Video() || p.Speech() { // the marks under a source say what the model does with it
 		trigger2(w, "mig:images")
 	}
 	s.settle()
@@ -159,6 +178,9 @@ func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 	}
 	if n, err := strconv.Atoi(r.PostForm.Get("seconds")); err == nil {
 		v.setSeconds(n)
+	}
+	if r.PostForm.Has("voice") {
+		v.setVoice(r.PostForm.Get("voice"))
 	}
 	v.AdvOOB = true
 	s.render(w, http.StatusOK, "runcfgadv", v)
@@ -202,12 +224,12 @@ func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	text, err := s.st.DiscardDraft(id)
+	v, err := s.st.DiscardDraft(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	trigger(w, "mig:settext", map[string]string{"text": text})
+	trigger(w, "mig:settext", map[string]string{"text": v.Text})
 	s.section("edstatus")(w, r)
 }
 
@@ -246,7 +268,7 @@ func (s *Server) handlePromptSave(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, _, err := s.st.SaveText(id, formText(r), "edit", ""); err != nil {
+	if _, _, err := s.saveText(r, id); err != nil {
 		fail(w, err)
 		return
 	}
@@ -266,6 +288,11 @@ func (s *Server) handlePromptMovePanel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.movePanel(w, r, moveTo{Kind: "prompt", Name: promptName(p), Action: "/prompts/" + strconv.FormatInt(id, 10) + "/move"}, p.FolderID)
+}
+
+// saveText saves what is in the editor as a revision, if it is not the current one.
+func (s *Server) saveText(r *http.Request, id int64) (store.Revision, bool, error) {
+	return s.st.SaveText(id, formText(r), "edit", "")
 }
 
 // promptName names a prompt in a dialog.

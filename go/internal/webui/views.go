@@ -44,7 +44,8 @@ func (s *Server) Handler() http.Handler {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
-	p("GET /vid/{uuid}", s.handleVideoFile)
+	p("GET /vid/{uuid}", s.handlePlayFile)
+	p("GET /aud/{uuid}", s.handlePlayFile)
 	p("GET /arc/{uuid}", s.handleArchiveFile)
 
 	p("GET /folders/{id}/settings", s.handleFolderPanel)
@@ -375,6 +376,11 @@ func (s sel) Query() template.URL {
 	return template.URL(q.Encode())
 }
 
+// CanShow tells whether the archive has anything for the slideshow, which leaves sounds out.
+func (v view) CanShow() bool {
+	return slices.ContainsFunc(v.ArchiveFiles, func(f store.ArchiveFile) bool { return !f.Audio() })
+}
+
 // CanStitch tells whether the archive has another video for the one on the stage.
 func (v view) CanStitch() bool {
 	n := 0
@@ -440,6 +446,7 @@ type view struct {
 	FitSize       string          // of a video like the image it is to begin with
 	Src           *store.Source   // the one on the stage, instead of Image
 	Recent        []store.Picture // offered as a source
+	Heard         []store.Picture // sounds, the same for a video
 	ImageRev      int             // the number of its revision
 	Diff          *diffView
 
@@ -458,10 +465,14 @@ type view struct {
 	PresetName string
 	Size       string // the size selected: a preset or "custom"
 	CustomSize string
-	Seconds    int  // of a video
-	CanVideo   bool // there is a model preset for videos
-	RunOOB     bool // the model and size fields come along with a dialog
-	AdvOOB     bool // the settings of the next images come along with those
+	Seconds    int    // of a video or sound
+	CanVideo   bool   // there is a model preset for videos
+	CanAudio   bool   // and one for sound effects
+	CanMusic   bool   // and for music
+	CanSpeech  bool   // and for speech
+	Voice      string // of the next recording
+	RunOOB     bool   // the model and size fields come along with a dialog
+	AdvOOB     bool   // the settings of the next images come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -618,6 +629,9 @@ func (s *Server) baseView(r *http.Request) view {
 	v.Colors = map[string]string{}
 	v.Presets = s.cfg().PresetsFor(config.Image) // to choose from; promptView has others for a video
 	v.CanVideo = len(s.cfg().PresetsFor(config.Video)) > 0
+	v.CanAudio = len(s.cfg().PresetsFor(config.Audio)) > 0
+	v.CanMusic = len(s.cfg().PresetsFor(config.Music)) > 0
+	v.CanSpeech = len(s.cfg().PresetsFor(config.Speech)) > 0
 	for name, p := range s.cfg().Presets {
 		if p.Color != "" {
 			v.Colors[name] = p.Color
@@ -741,12 +755,35 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 func (s *Server) promptView(v *view) error {
 	p := v.Prompt
 	var err error
-	if p.Video() {
-		v.Presets, v.Sizes = s.cfg().PresetsFor(config.Video), gen.VideoSizes(s.cfg().SizeList())
+	presetName, err := s.effectivePreset(*p)
+	if err != nil {
+		return err
+	}
+	if preset, ok := s.cfg().Presets[presetName]; ok {
+		v.Preset, v.PresetName = preset, presetName
+	}
+	if p.Video() || p.Audio() {
+		v.Presets = s.cfg().PresetsFor(p.Media)
+		if p.Video() {
+			v.Sizes = gen.VideoSizes(s.cfg().SizeList())
+		}
 		if v.Seconds, err = s.st.LastSeconds(p.ID); err != nil {
 			return err
 		}
 		v.setSeconds(v.Seconds)
+	}
+	if p.Speech() {
+		var ids []string
+		for _, g := range gen.Voices(v.Preset) {
+			for _, x := range g.Voices {
+				ids = append(ids, x.ID)
+			}
+		}
+		voice, err := s.st.LastVoice(p.ID, ids)
+		if err != nil {
+			return err
+		}
+		v.setVoice(voice)
 	}
 	if !p.PresetName.Valid {
 		if v.Inherited, err = s.st.InheritedPreset(p.ID); err != nil {
@@ -774,8 +811,8 @@ func (s *Server) promptView(v *view) error {
 	for i, rev := range revisions {
 		it := revisionItem{Revision: rev, Current: i == 0, Images: byRevision[rev.ID]}
 		if i+1 < len(revisions) {
-			prev := revisions[i+1].Text
-			it.WhitespaceOnly = prev != rev.Text && sameWords(prev, rev.Text)
+			prev, text := revisions[i+1].Text, rev.Text
+			it.WhitespaceOnly = prev != text && sameWords(prev, text)
 		}
 		v.Revisions = append(v.Revisions, it)
 	}
@@ -784,8 +821,9 @@ func (s *Server) promptView(v *view) error {
 		v.EditorText = revisions[0].Text
 	}
 	if p.DraftText.Valid {
-		v.EditorText, v.Dirty = p.DraftText.String, true
+		v.EditorText = p.DraftText.String
 	}
+	v.Dirty = p.Dirty()
 	for i := range images {
 		if images[i].ID == v.Sel.Image {
 			v.Image = &images[i]
@@ -813,14 +851,7 @@ func (s *Server) promptView(v *view) error {
 	if err := s.sameTexts(v); err != nil {
 		return err
 	}
-	presetName, err := s.effectivePreset(*p)
-	if err != nil {
-		return err
-	}
-	if preset, ok := s.cfg().Presets[presetName]; ok {
-		v.Preset, v.PresetName = preset, presetName
-	}
-	if !p.Edits() { // an edit begins with "like the image"
+	if !p.Edits() && !p.Audio() { // an edit begins with "like the image"
 		last, err := s.st.LastSize(p.ID)
 		if err != nil {
 			return err
@@ -835,6 +866,9 @@ func (s *Server) promptView(v *view) error {
 			}
 			v.FitSize = s.videoSize(first, v.Sources.Last())
 			last = cmp.Or(last, v.FitSize)
+			if n := v.FitSecs(); n != 0 {
+				v.setSeconds(n)
+			}
 		}
 		v.setSize(last, last)
 	}
@@ -848,15 +882,56 @@ func (s *Server) promptView(v *view) error {
 	return s.aiView(v)
 }
 
-// Lengths are the ones to choose from for a video, in seconds.
-func (v view) Lengths() []int { return []int{2, 3, 4, 5, 6, 7, 8, 12, 16, 20} }
+// Lengths are the ones to choose from for a video or sound, in seconds.
+func (v view) Lengths() []int {
+	if v.Prompt != nil && v.Prompt.Audio() {
+		return v.Limits().Seconds()
+	}
+	list := []int{2, 3, 4, 5, 6, 7, 8, 12, 16, 20}
+	if n := v.FitSecs(); n != 0 && !slices.Contains(list, n) {
+		list = append(list, n)
+		slices.Sort(list)
+	}
+	return list
+}
+
+// Limits are those of the model for sounds.
+func (v view) Limits() gen.SoundLimits { return gen.Limits(v.Preset) }
 
 // Heavy tells whether a video that long needs more memory than many Macs have.
-func (v view) Heavy(seconds int) bool { return seconds > 8 }
+func (v view) Heavy(seconds int) bool { return seconds > 8 && !v.Prompt.Audio() }
+
+// Voices are those of the model to choose from, none while one is copied.
+func (v view) Voices() []gen.VoiceGroup {
+	if v.Copies() {
+		return nil
+	}
+	return gen.Voices(v.Preset)
+}
+
+// Copies tells whether the next recording has the voice of one of the sources.
+func (v view) Copies() bool { return v.CopiesVoices() && v.Sources.First() != nil }
+
+// CopiesVoices tells whether the model of a speech prompt can do that.
+func (v view) CopiesVoices() bool { return v.Prompt.Speech() && v.Limits().Copies }
+
+// setVoice chooses a voice of the model. One it does not have changes nothing, but for the first when there is none yet.
+func (v *view) setVoice(id string) {
+	for _, g := range gen.Voices(v.Preset) {
+		for _, x := range g.Voices {
+			if x.ID == id || v.Voice == "" {
+				v.Voice = x.ID
+			}
+		}
+	}
+}
 
 func (v *view) setSeconds(n int) {
 	if v.Seconds = n; !slices.Contains(v.Lengths(), n) {
 		v.Seconds = gen.DefaultSeconds
+		if v.Prompt.Audio() {
+			v.Seconds = v.Limits().Default
+		}
 	}
 }
 
@@ -998,10 +1073,16 @@ func (s *Server) section(name string) http.HandlerFunc {
 	}
 }
 
-// Does names what the next image of the prompt is: a change of another one, or not.
+// Does names what the next image of the prompt is: a change of another one, or not. For a video made to a sound also how long that is.
 func (v view) Does() string {
 	if v.Prompt.Edits() {
 		return "edit"
+	}
+	if v.Copies() {
+		return "copyvoice"
+	}
+	if n := v.FitSecs(); n != 0 {
+		return "tosound" + strconv.Itoa(n)
 	}
 	return "generate"
 }
@@ -1094,6 +1175,10 @@ var funcs = template.FuncMap{
 		return t.Local().Format("2 Jan 15:04")
 	},
 	"when":       func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
+	"mediaword":  store.MediaWord,
+	"languages":  func() []config.Language { return config.Languages },
+	"nosteps":    func(p config.Preset) bool { return gen.Limits(p).NoSteps },
+	"isaudio":    func(media string) bool { return store.Image{Media: media}.Audio() },
 	"videomodes": func() []config.VideoMode { return config.VideoModes },
 	"hasmodes":   gen.HasModes,
 	"hasdetail":  gen.TakesPictures,
@@ -1106,14 +1191,6 @@ var funcs = template.FuncMap{
 			return strings.ToLower(config.DetailName(d))
 		}
 		return ""
-	},
-	// clipinfo is what the slider under a video needs; nil where it is not known.
-	"clipinfo": func(img store.Image) *store.ClipInfo {
-		var c store.ClipInfo
-		if json.Unmarshal(img.Settings, &c) != nil || c.Frames < 2 || c.FPS < 1 {
-			return nil
-		}
-		return &c
 	},
 	"plays": func(d time.Duration) string { return fmt.Sprintf("%.0f s", d.Seconds()) },
 	"secs":  func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },

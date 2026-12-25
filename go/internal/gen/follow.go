@@ -51,6 +51,44 @@ func CheckFollowed(p config.Preset, pictures, videos, audios int) error {
 	return nil
 }
 
+// readSound is the sound of a source: one, or that of a video.
+func readSound(st *store.Store, id, promptID int64) (pcm []byte, rate, channels int, err error) {
+	x, err := st.Source(id)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("source sound #%d: %w", id, err)
+	}
+	if x.PromptID != promptID {
+		return nil, 0, 0, errors.New("the source sound belongs to another prompt")
+	}
+	if !x.Audio() {
+		c, err := readClip(st, id, promptID)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		return c.Sound, c.Rate, c.Channels, nil
+	}
+	b, err := os.ReadFile(filepath.Join(st.Dir, filepath.FromSlash(x.File)))
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return clip.ReadFLAC(b)
+}
+
+// soundtrack is the sound of a source for LTX to make a video of so many frames to: exactly as long, with silence at the end, so
+// that nobody goes on talking there.
+func soundtrack(st *store.Store, id, promptID int64, frames int) (string, error) {
+	pcm, rate, channels, err := readSound(st, id, promptID)
+	if err != nil {
+		return "", err
+	}
+	if len(pcm) == 0 {
+		return "", errors.New("the source video has no sound")
+	}
+	out := make([]byte, frames*rate/videoFPS*2*channels)
+	copy(out, pcm)
+	return base64.StdEncoding.EncodeToString(clip.WAV(out, rate, channels)), nil
+}
+
 func readClip(st *store.Store, id, promptID int64) (*clip.Clip, error) {
 	x, err := st.Source(id)
 	if err != nil {
@@ -66,17 +104,17 @@ func readClip(st *store.Store, id, promptID int64) (*clip.Clip, error) {
 	return clip.Read(b)
 }
 
-// followedAudio is the sound of a source video as the model gets it, no longer than the new video of so many frames.
+// followedAudio is the sound of a source as the model gets it, no longer than the new video of so many frames.
 func followedAudio(st *store.Store, id, promptID int64, frames int) (string, error) {
-	c, err := readClip(st, id, promptID)
+	pcm, rate, channels, err := readSound(st, id, promptID)
 	if err != nil {
 		return "", err
 	}
-	if len(c.Sound) == 0 {
+	if len(pcm) == 0 {
 		return "", errors.New("a source video used as audio has no sound")
 	}
-	end := min(len(c.Sound), frames*c.Rate/followedFPS*2*c.Channels)
-	return base64.StdEncoding.EncodeToString(clip.WAV(c.Sound[:end], c.Rate, c.Channels)), nil
+	end := min(len(pcm), frames*rate/followedFPS*2*channels)
+	return base64.StdEncoding.EncodeToString(clip.WAV(pcm[:end], rate, channels)), nil
 }
 
 // followedVideo is a whole source video as the model gets it: the pictures of its beginning, as many as the new video of most frames can use.

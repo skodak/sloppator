@@ -47,7 +47,7 @@ function syncPicking() {
   strip.querySelector('.seln b').textContent = n;
   strip.querySelectorAll('.selacts button').forEach(function (x) { x.disabled = !n; });
   var film = strip.querySelector('[data-selvideo]'), flag = strip.querySelector('[data-selflag]');
-  if (film) film.disabled = !picking.ids.some(function (id) { return !all[id].dataset.film; }); // videos are left out
+  if (film) film.disabled = !picking.ids.some(function (id) { return !all[id].dataset.film && !('sound' in all[id].dataset); }); // the others are left out
   if (flag) flag.setAttribute('aria-pressed', String(n > 0 && picking.ids.every(function (id) { return all[id].querySelector('.flag.on'); })));
 }
 function clearPicks() { picking.ids = []; picking.last = null; syncPicking(); }
@@ -305,6 +305,7 @@ var wasShown = false; // before the first click
 document.addEventListener('click', function (e) {
   var t = e.target.closest && e.target.closest('#strip .thumb');
   if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info]')) return;
+  if (!selecting() && !stitching() && soundClick(e, t)) return;
   if (e.detail === 1) {
     wasShown = t.classList.contains('on') && (big() || !covered());
   }
@@ -323,7 +324,7 @@ document.addEventListener('dblclick', function (e) {
     syncPicking();
     t.click();
     setBig(!(big() && wasShown));
-  } else if (!wasShown) setBig(true);
+  } else if (!wasShown && !('sound' in t.dataset)) setBig(true);
 });
 
 // The image above or below t: the nearest column in the next row that way.
@@ -397,6 +398,7 @@ function showAwaited() {
   var t = document.querySelector('#strip .thumb[data-image="' + awaited.image + '"]');
   if (!t) return;
   awaited = null;
+  if (filmPlays()) return; // who listens or watches is doing something
   t.click();
 }
 document.addEventListener('htmx:afterSettle', function () { setTimeout(showAwaited, 0); });

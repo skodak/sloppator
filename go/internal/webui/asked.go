@@ -20,8 +20,18 @@ const (
 	maxUses  = 50  // times of one shown
 )
 
+func kindOf(sp ai.Spec) string {
+	switch {
+	case sp.Edit:
+		return store.AskEdit
+	case sp.Song:
+		return store.AskSong
+	}
+	return store.AskPrompt
+}
+
 func (s *Server) askOf(job store.Job, sp ai.Spec) store.Ask {
-	return store.Ask{PromptID: job.PromptID, Edit: sp.Edit, Task: sp.Task, Request: sp.Request, BaseText: sp.BaseText,
+	return store.Ask{PromptID: job.PromptID, Kind: kindOf(sp), Task: sp.Task, Request: sp.Request, BaseText: sp.BaseText,
 		ImageID: sp.ImageID, Model: s.cfg().Chat.Model, Asked: job.Created}
 }
 
@@ -107,7 +117,7 @@ func (s *Server) handleAskSave(w http.ResponseWriter, r *http.Request) {
 	if r.ParseForm() == nil && r.PostForm.Has("text") {
 		d.Text = formText(r)
 	}
-	text, err := ai.AddOwnRequest(d.Text, asks[0].Edit, asks[0].Request)
+	text, err := ai.AddOwnRequest(d.Text, ai.Spec{Edit: asks[0].Kind == store.AskEdit, Song: asks[0].Kind == store.AskSong}, asks[0].Request)
 	if err != nil {
 		http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
 		return
@@ -159,7 +169,7 @@ type suggestion struct {
 }
 
 // handleAskSuggest lists the questions asked before that fit the words typed (?q=) into
-// the Ask field: in an edit those asked in edits, else those about prompts. Ready-made
+// the Ask field: in an edit those asked in edits, in a music prompt those about songs, else those about prompts. Ready-made
 // requests are not among them, they have their menu: all together were chaos.
 func (s *Server) handleAskSuggest(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
@@ -177,7 +187,7 @@ func (s *Server) handleAskSuggest(w http.ResponseWriter, r *http.Request) {
 	var out []suggestion
 	for _, a := range asked {
 		line := strings.Join(strings.Fields(a.Request), " ")
-		if low := strings.ToLower(line); a.Edit == p.Edits() && line != "" && low != q && hasWords(low, q) {
+		if low := strings.ToLower(line); a.Kind == p.AskKind() && line != "" && low != q && hasWords(low, q) {
 			out = append(out, suggestion{Text: a.Request, Line: line, begins: strings.HasPrefix(low, q), uses: a.Uses})
 		}
 	}

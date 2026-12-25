@@ -100,7 +100,7 @@ func (s *Store) Check() error {
 // words are the columns that hold one of a few words, with the words known. They have no CHECK
 // in schema.sql, as a new word would then mean to rebuild the table: it only gets added here.
 var words = []struct{ table, column, known string }{
-	{"asks", "kind", "generate edit"},
+	{"asks", "kind", strings.Join([]string{AskPrompt, AskEdit, AskSong}, " ")},
 	{"asks", "task", "write improve describe"},
 	{"asks", "outcome", strings.Join([]string{AskWaiting, AskAccepted, AskDiscarded, AskRetried, AskOwn, AskFailed}, " ")},
 	{"prompt_revisions", "source", "edit ai describe copy"},
@@ -114,7 +114,7 @@ var words = []struct{ table, column, known string }{
 	{"asks", "media", mediaWords},
 }
 
-const mediaWords = "image video audio"
+const mediaWords = "image video audio music speech"
 
 // rows checks what the rows of the database say about each other.
 func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {

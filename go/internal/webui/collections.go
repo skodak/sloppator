@@ -68,6 +68,7 @@ func (s *Server) usedSources(p store.PromptSummary) (out []store.Source, err err
 	if len(p.Sources) == 0 {
 		return nil, nil
 	}
+	toSound := false
 	if p.Video() {
 		name, err := s.effectivePreset(p.Prompt)
 		if err != nil {
@@ -76,9 +77,10 @@ func (s *Server) usedSources(p store.PromptSummary) (out []store.Source, err err
 		if gen.TakesPictures(s.cfg().Presets[name]) {
 			return p.Sources.On(), nil
 		}
+		toSound = gen.HasModes(s.cfg().Presets[name])
 	}
 	for _, x := range p.Sources {
-		if x.Use.First || x.Use.Last && p.Video() {
+		if x.Use.First || x.Use.Last && p.Video() || x.Use.Sound && toSound {
 			out = append(out, x)
 		}
 	}
@@ -246,7 +248,7 @@ func (s *Server) handleCollect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Select the images to add first.", http.StatusBadRequest)
 		return
 	}
-	ids, err := s.withoutVideos(ids)
+	ids, err := s.onlyImages(ids)
 	if err != nil {
 		fail(w, err)
 		return
@@ -411,7 +413,7 @@ func (s *Server) sourceTree(c store.Collection, from int64) ([]sourceNode, error
 			return nil, err
 		}
 		for _, p := range ps {
-			if p.Images > 0 && !p.Video() {
+			if p.Images > 0 && !p.Video() && !p.Audio() {
 				prompts[f.ID] = append(prompts[f.ID], sourceChoice{p, in[p.ID], sel{Folder: c.FolderID, Collection: c.ID, From: p.ID}.URL(), p.ID == from})
 				total++
 			}

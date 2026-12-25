@@ -32,6 +32,8 @@ type VideoRequest struct {
 	// The pictures it begins and ends with: PNG or JPEG as plain base64.
 	First string `json:"first_frame_image,omitempty"`
 	Last  string `json:"last_frame_image,omitempty"`
+	// Audio is a sound the video is made to, and which then plays in it: WAV as plain base64. Only LTX, and with two stages.
+	Audio string `json:"audio,omitempty"`
 	// Refs are pictures to follow instead, for models that begin with none: "<Picture 1>" in the prompt is the first.
 	Refs []string `json:"ref_images,omitempty"`
 	// RefVideos are followed too: "<Video 1>".
@@ -62,6 +64,9 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64, ids, videoIDs, audioIDs 
 	if r.Last != "" {
 		refs["last_frame_image"] = Ref{Source: lastID, Frame: frames[lastID]}
 	}
+	if r.Audio != "" {
+		refs["audio"], audioIDs = Ref{Source: audioIDs[0]}, nil
+	}
 	var pictures []Ref
 	for _, id := range ids {
 		pictures = append(pictures, Ref{Source: id, Frame: frames[id]})
@@ -73,7 +78,7 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64, ids, videoIDs, audioIDs 
 	for _, id := range audioIDs {
 		audios = append(audios, Ref{Source: id})
 	}
-	r.First, r.Last, r.Refs, r.RefVideos, r.RefAudios = "", "", nil, nil, nil
+	r.First, r.Last, r.Audio, r.Refs, r.RefVideos, r.RefAudios = "", "", "", nil, nil, nil
 	b, err := json.Marshal(r)
 	if err != nil || len(refs)+len(pictures)+len(videos)+len(audios) == 0 {
 		return b, err
@@ -105,6 +110,15 @@ func VideoImages(stored []byte) (first, last int64) {
 	}
 	_ = json.Unmarshal(stored, &m)
 	return m.First.ID(), m.Last.ID()
+}
+
+// VideoSound is the id of the source whose sound a stored request was made to, 0 = none.
+func VideoSound(stored []byte) int64 {
+	var m struct {
+		Audio Ref `json:"audio"`
+	}
+	_ = json.Unmarshal(stored, &m)
+	return m.Audio.ID()
 }
 
 // VideoFrames are the frames that were used of those sources that are videos.

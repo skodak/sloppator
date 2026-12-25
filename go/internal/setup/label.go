@@ -27,6 +27,15 @@ var families = []struct {
 	{regexp.MustCompile(`(?i)^minimax-?h3`), "MiniMax-H3"},
 	{regexp.MustCompile(`(?i)^fast-?h3`), "FastH3"},
 	{regexp.MustCompile(`(?i)^ltx(?:-?video)?`), "LTX-Video"},
+	{regexp.MustCompile(`(?i)^stable-?audio-?(\d(?:\.\d)?)`), "Stable Audio $1"},
+	{regexp.MustCompile(`(?i)^ace-?step`), "ACE-Step"},
+	{regexp.MustCompile(`(?i)^ace-?music`), "ACE-Music"},
+	{regexp.MustCompile(`(?i)^heartmula`), "HeartMuLa"},
+	{regexp.MustCompile(`(?i)^yue-?(\d?)`), "YuE$1"},
+	{regexp.MustCompile(`(?i)^minimax-?music`), "MiniMax Music"},
+	{regexp.MustCompile(`(?i)^ming-?(\d(?:\.\d)?)-?tts`), "Ming-$1-tts"},
+	{regexp.MustCompile(`(?i)^kokoro`), "Kokoro"},
+	{regexp.MustCompile(`(?i)^idol`), "Idol"},
 	{regexp.MustCompile(`(?i)^(?:ternary-)?bonsai`), "Bonsai"},
 	{regexp.MustCompile(`(?i)^qwen3-?tts(?:-12hz)?`), "Qwen3-TTS"},
 	{regexp.MustCompile(`(?i)^qwen(\d+(?:\.\d+)?)`), "Qwen$1"},
@@ -41,7 +50,7 @@ var (
 	bits    = regexp.MustCompile(`(?i)^(?:q(\d)|(\d)-?bit)$`)
 	billion = regexp.MustCompile(`(?i)^(a?\d+(?:\.\d+)?)b$`)
 	mixed   = regexp.MustCompile(`(?i)-mixed-(\d)-(\d)(?:-?bit)?`)
-	words   = map[string]string{"turbo": "Turbo", "edit": "Edit", "base": "Base", "lightning": "Lightning", "design": "Design"}
+	words   = map[string]string{"turbo": "Turbo", "edit": "Edit", "base": "Base", "lightning": "Lightning", "design": "Design", "small": "Small", "medium": "Medium", "xl": "XL", "sfx": "SFX"}
 )
 
 // Label is the name of a model for people: "Qwen-Image 2.1 Turbo 4-bit" for

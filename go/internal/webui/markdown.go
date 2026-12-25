@@ -109,7 +109,11 @@ func mdCode(b *strings.Builder, lines []string, i int) int {
 		}
 		code = append(code, l)
 	}
-	b.WriteString(`<div class="mdcode"><pre><code>` + html.EscapeString(strings.Join(code, "\n")) + `</code></pre><div class="mdacts">` +
+	song := ""
+	if strings.EqualFold(strings.Trim(line, "`~ \t\r"), "song") {
+		song = " data-song" // it opens with Music
+	}
+	b.WriteString(`<div class="mdcode"` + song + `><pre><code>` + html.EscapeString(strings.Join(code, "\n")) + `</code></pre><div class="mdacts">` +
 		`<button type="button" data-newfrom aria-expanded="false">New prompt from this</button>` +
 		`<button type="button" class="ccopy" data-copytext title="Copy this text" aria-label="Copy this text">` + string(copyIcon) + mdCodeEnd)
 	return i

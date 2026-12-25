@@ -395,6 +395,9 @@ func (s *Server) aiMenu(p store.Prompt) aiMenu {
 		if p.Edits() {
 			return all.Edits
 		}
+		if p.Music() {
+			return all.Songs
+		}
 		return all.Prompts
 	}
 	if !s.cfg().HideBuiltin {
@@ -444,14 +447,14 @@ func (s *Server) aiView(v *view) error {
 		return nil
 	}
 	a := &aiView{Menu: s.aiMenu(*v.Prompt)}
-	if v.Image != nil && !v.Prompt.Edits() {
+	if v.Image != nil && !v.Prompt.Edits() && !v.Prompt.Music() {
 		a.ImageID = v.Image.ID
 	}
 	blank, err := s.blankPrompt(*v.Prompt)
 	if err != nil {
 		return err
 	}
-	a.Blank = blank
+	a.Blank = blank && !v.Prompt.Music()
 	if v.Prompt.Edits() { // it has an image, but no instruction yet
 		_, err := s.st.LatestRevision(v.Prompt.ID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -577,6 +580,7 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(text) == "" {
 		sp.Task = ai.Write
 	}
+	sp.Song = p.Music()
 	if p.Edits() {
 		sp.Edit = true
 		if err := s.editSource(&sp, id); err != nil {
@@ -602,6 +606,10 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 	p, err := s.st.Prompt(id)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if p.Music() {
+		http.Error(w, "A song cannot be made from an image.", http.StatusBadRequest)
 		return
 	}
 	if p.Edits() {
@@ -776,7 +784,7 @@ func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	} else {
-		sp.Edit = pr.Edits()
+		sp.Edit, sp.Song = pr.Edits(), pr.Music()
 	}
 	if sp.Edit {
 		if err := s.editSource(&sp, id); err != nil {

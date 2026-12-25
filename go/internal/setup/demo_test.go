@@ -29,7 +29,7 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 		t.Fatal(err)
 	}
 	if cfg, err = cfg.Update(func(c *config.Config) error {
-		c.Presets = map[string]config.Preset{"i": {Model: "i"}, "v": {Model: "v", Media: config.Video}}
+		c.Presets = map[string]config.Preset{"i": {Model: "i"}, "v": {Model: "v", Media: config.Video}, "s": {Model: "s", Media: config.Audio}, "m": {Model: "m", Media: config.Music}, "t": {Model: "t", Media: config.Speech}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -93,6 +93,14 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 			if sp.PresetName == "v" {
 				img.Media = store.MediaVideo
 				err = st.AddVideo(&img, []byte("mp4"), pic.Bytes())
+			} else if sp.PresetName == "s" {
+				err = st.AddSound(&img, []byte("flac"), pic.Bytes())
+			} else if sp.PresetName == "t" {
+				img.Media = store.MediaSpeech
+				err = st.AddSound(&img, []byte("flac"), pic.Bytes())
+			} else if sp.PresetName == "m" {
+				img.Media = store.MediaMusic
+				err = st.AddSound(&img, []byte("flac"), pic.Bytes())
 			} else {
 				err = st.AddImage(&img, pic.Bytes())
 			}
@@ -117,7 +125,7 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 	if size.redraw {
 		redraws = 1
 	}
-	if seen["redrawimage"]+seen["redraw"] != redraws || seen["edit"]+seen["editimage"] != size.edits || seen["generatevideo"] != size.videos {
+	if seen["redrawimage"]+seen["redraw"] != redraws || seen["edit"]+seen["editimage"] != size.edits || seen["generatevideo"] != size.videos || seen["generateaudio"] != 4 || seen["generatemusic"] != 1 || seen["generatespeech"] != 1 {
 		t.Error(seen)
 	}
 	fs, _ := st.AllFolders()

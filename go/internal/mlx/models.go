@@ -15,10 +15,13 @@ import (
 
 // Kinds of models.
 const (
-	KindImage = "image"
-	KindChat  = "chat"
-	KindVideo = "video"
-	KindOther = "other" // speech
+	KindImage  = "image"
+	KindChat   = "chat"
+	KindVideo  = "video"
+	KindSound  = "sound" // sound effects
+	KindMusic  = "music"
+	KindSpeech = "speech"
+	KindOther  = "other"
 )
 
 // Model is one model mlx-serve has on its disk.
@@ -176,6 +179,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 			ID           string   `json:"id"`
 			Alias        any      `json:"alias"`
 			Capabilities []string `json:"capabilities"`
+			Modality     string   `json:"modality"`
 			Loaded       bool     `json:"loaded"`
 			OwnedBy      string   `json:"owned_by"`
 			Bytes        int64    `json:"bytes_on_disk"`
@@ -199,8 +203,14 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 			kind = KindImage
 		case slices.Contains(m.Capabilities, "video"):
 			kind = KindVideo
+		case slices.Contains(m.Capabilities, "sound"):
+			kind = KindSound
+		case slices.Contains(m.Capabilities, "music"):
+			kind = KindMusic
 		case slices.Contains(m.Capabilities, "chat"):
 			kind = KindChat
+		case m.Modality == "speech" || slices.Contains(m.Capabilities, "audio"):
+			kind = KindSpeech
 		case len(m.Capabilities) > 0:
 			kind = KindOther
 		}

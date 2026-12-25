@@ -60,23 +60,14 @@ func (s *Store) CreatePromptFromChat(folderID int64, media, text string, message
 	return p, tx.Commit()
 }
 
-// latestText is the prompt's current revision text ("" with no revision).
-func latestText(q querier, promptID int64) (string, bool, error) {
-	v, err := latestRevision(q, promptID)
-	if errors.Is(err, ErrNotFound) {
-		return "", false, nil
-	}
-	return v.Text, err == nil, err
-}
-
 // SaveDraft stores the editor text as the prompt's draft; text equal to the
 // current revision clears the draft. dirty reports whether a draft remains.
 func (s *Store) SaveDraft(promptID int64, text string) (dirty bool, err error) {
-	latest, _, err := latestText(s.DB, promptID)
-	if err != nil {
+	latest, err := latestRevision(s.DB, promptID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return false, err
 	}
-	dirty = text != latest
+	dirty = text != latest.Text
 	res, err := s.DB.Exec(`UPDATE prompts SET draft_text = ? WHERE id = ?`, nullStringIf(text, dirty), promptID)
 	if err != nil {
 		return false, err
@@ -87,19 +78,19 @@ func (s *Store) SaveDraft(promptID int64, text string) (dirty bool, err error) {
 	return dirty, nil
 }
 
-// DiscardDraft drops a prompt's draft and returns the current revision's
-// text, which the editor goes back to.
-func (s *Store) DiscardDraft(promptID int64) (string, error) {
-	latest, _, err := latestText(s.DB, promptID)
-	if err != nil {
-		return "", err
+// DiscardDraft drops a prompt's draft and returns the current revision, which the editor goes back to; empty
+// when there is none.
+func (s *Store) DiscardDraft(promptID int64) (Revision, error) {
+	latest, err := latestRevision(s.DB, promptID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return latest, err
 	}
 	res, err := s.DB.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?`, promptID)
 	if err != nil {
-		return "", err
+		return latest, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return "", ErrNotFound
+		return latest, ErrNotFound
 	}
 	return latest, nil
 }

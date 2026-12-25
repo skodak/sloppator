@@ -68,13 +68,13 @@ try { counts = JSON.parse(sessionStorage.getItem('mig.count')) || {}; } catch (_
 document.addEventListener('change', function (e) {
   var id = seedPrompt();
   if (e.target.id !== 'gcount' || !id) return;
-  if (e.target.value === '1') delete counts[id];
+  if (e.target.value === e.target.dataset.own) delete counts[id];
   else counts[id] = e.target.value;
   try { sessionStorage.setItem('mig.count', JSON.stringify(counts)); } catch (_) {}
 });
 function refillCount() {
   var c = document.getElementById('gcount'), id = seedPrompt();
-  if (c && id) c.value = counts[id] || '1';
+  if (c && id) c.value = counts[id] || c.dataset.own;
 }
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillCount); });
 refillCount();
@@ -88,6 +88,7 @@ function advGet(i) { return i.tagName === 'SELECT' ? (i.value === i.dataset.own 
 function advPut(i, v) {
   if (i.type === 'checkbox') i.checked = v ? v === 'on' : i.defaultChecked;
   else i.value = v || (i.tagName === 'SELECT' ? i.dataset.own : '');
+  if (i.tagName === 'SELECT' && i.selectedIndex < 0) i.value = i.dataset.own; // 1-stage, with a sound
 }
 function advOpen() { return document.documentElement.classList.contains('adv'); }
 function syncAdv() {
@@ -197,11 +198,11 @@ document.addEventListener('submit', function (e) {
       if (l.seed) keepSeeds(l.prompt, l.seed);
       else { // of a revision: with what is beside Generate now
         var size = document.querySelector('#runcfg .gsize'), secs = document.querySelector('#runcfg .gsecs'), adv = advs[seedPrompt()];
-        if (size) keepSize(l.prompt, size.value === 'custom' ? document.querySelector('#runcfg .gcustom').value.trim() : size.value, secs && secs.value);
+        if (size || secs) keepSize(l.prompt, !size ? '-' : size.value === 'custom' ? document.querySelector('#runcfg .gcustom').value.trim() : size.value, secs && secs.value);
         if (adv) advs[l.prompt] = adv;
         try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
       }
-      if (l.size) keepSize(l.prompt, l.size, l.seconds);
+      if (l.size || l.seconds) keepSize(l.prompt, l.size || '-', l.seconds);
       if (l.advanced || l.scales || l.switch) {
         advs[l.prompt] = { set: Object.assign({ scales: l.scales || {}, lons: l.switch || {} }, l.advanced) };
         try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
@@ -216,7 +217,7 @@ try { // said after the page changed
   sessionStorage.removeItem('mig.say');
   if (said) document.addEventListener('DOMContentLoaded', function () { toast(said, 15000); });
 } catch (_) {}
-// The size of such a prompt (for a video with its seconds, "704x448 4"), until another is chosen or it has images: then it is the last one used.
+// The size of such a prompt (for a video with its seconds, "704x448 4", for a sound "- 10"), until another is chosen or it has images: then it is the last one used.
 var sizes = {}; // by prompt id
 try { sizes = JSON.parse(sessionStorage.getItem('mig.size')) || {}; } catch (_) {}
 function keepSize(id, size, seconds) {
@@ -226,12 +227,15 @@ function keepSize(id, size, seconds) {
 }
 function refillSize() {
   var id = seedPrompt(), s = document.querySelector('#runcfg .gsize'), c = document.querySelector('#runcfg .gcustom');
-  if (!s || !id || !sizes[id]) return;
+  if (!id || !sizes[id]) return;
   if (document.querySelector('#strip .thumb')) { keepSize(id); return; }
   var kept = sizes[id].split(' '), secs = document.querySelector('#runcfg .gsecs');
   if (secs && kept[1]) secs.value = kept[1];
+  if (!s) return;
   var listed = Array.prototype.some.call(s.options, function (o) { return o.value === kept[0]; });
+  if (!listed && !c) return; // a voice that another model has
   s.value = listed ? kept[0] : 'custom';
+  if (!c) return;
   c.value = listed ? '' : kept[0];
   c.hidden = listed;
 }

@@ -64,21 +64,23 @@ type StitchPart struct {
 }
 
 // AddCut stores a video made of pieces of another one, as the last item. still is its first picture.
-func (s *Store) AddCut(archiveID int64, mp4, still []byte, length time.Duration, name string, parts []StitchPart) (ArchiveFile, error) {
-	return s.addArchiveFile(archiveID, ArchiveFile{Media: MediaVideo, Length: length, Lineage: Lineage{Stitch: parts}}, still, mp4, name, 0)
+func (s *Store) AddCut(archiveID int64, played, still []byte, length time.Duration, name string, parts []StitchPart) (ArchiveFile, error) {
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: MediaVideo, Length: length, Lineage: Lineage{Stitch: parts}}, still, played, name, 0)
 }
 
 // AddStitched stores a video made of two others of the archive, as its last item. It begins as the first of them,
 // so that has its still.
-func (s *Store) AddStitched(first ArchiveFile, mp4 []byte, length time.Duration, name string, parts []StitchPart, transition string, frames int) (ArchiveFile, error) {
+func (s *Store) AddStitched(first ArchiveFile, played []byte, length time.Duration, name string, parts []StitchPart, transition string, frames int) (ArchiveFile, error) {
 	still, err := os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(first.PNG())))
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	return s.addArchiveFile(first.ArchiveID, ArchiveFile{Media: MediaVideo, Length: length, Lineage: Lineage{Stitch: parts, Transition: transition, TransitionFrames: frames}}, still, mp4, name, 0)
+	return s.addArchiveFile(first.ArchiveID, ArchiveFile{Media: MediaVideo, Length: length, Lineage: Lineage{Stitch: parts, Transition: transition, TransitionFrames: frames}}, still, played, name, 0)
 }
 
 func (f ArchiveFile) Video() bool { return f.Media == MediaVideo }
+func (f ArchiveFile) Audio() bool { return isAudio(f.Media) }
+func (f ArchiveFile) Plays() bool { return plays(f.Media) }
 
 // PNG is the picture, or the still of a video, relative to the stash.
 func (f ArchiveFile) PNG() string { return StillFile(f.File) }
@@ -277,9 +279,9 @@ func (s *Store) CopyToArchive(archiveID int64, img Image) (ArchiveFile, error) {
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	var mp4 []byte
-	if img.Video() {
-		if mp4, err = os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(img.File))); err != nil {
+	var played []byte
+	if img.Plays() {
+		if played, err = os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(img.File))); err != nil {
 			return ArchiveFile{}, err
 		}
 	}
@@ -287,7 +289,7 @@ func (s *Store) CopyToArchive(archiveID int64, img Image) (ArchiveFile, error) {
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	return s.addArchiveFile(archiveID, ArchiveFile{Media: img.Media, Length: img.Length, Lineage: Lineage{Origin: from}}, pngData, mp4, name, img.ID)
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: img.Media, Length: img.Length, Lineage: Lineage{Origin: from}}, pngData, played, name, img.ID)
 }
 
 // CopySourceToArchive stores a copy of a source as the archive's last file.
@@ -297,16 +299,16 @@ func (s *Store) CopySourceToArchive(archiveID, sourceID int64) (ArchiveFile, err
 		return ArchiveFile{}, err
 	}
 	pngData, err := os.ReadFile(s.path(StillFile(x.File)))
-	var mp4 []byte
+	var played []byte
 	from := x.OriginOf()
-	if err == nil && x.Video() { // all of it, whatever frame is chosen
-		mp4, err = os.ReadFile(s.path(x.File))
+	if err == nil && x.Plays() { // all of it, whatever frame is chosen
+		played, err = os.ReadFile(s.path(x.File))
 		from.At = 0
 	}
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	return s.addArchiveFile(archiveID, ArchiveFile{Media: x.Media, Length: x.Length, Lineage: Lineage{Origin: from}}, pngData, mp4, x.Name, 0)
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: x.Media, Length: x.Length, Lineage: Lineage{Origin: from}}, pngData, played, x.Name, 0)
 }
 
 // CopyArchiveFile stores a copy of an item as the archive's last one, with what is known about it.
@@ -319,17 +321,17 @@ func (s *Store) CopyArchiveFile(archiveID, fileID int64) (ArchiveFile, error) {
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	var mp4 []byte
-	if f.Video() {
-		if mp4, err = os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(f.File))); err != nil {
+	var played []byte
+	if f.Plays() {
+		if played, err = os.ReadFile(filepath.Join(s.Dir, filepath.FromSlash(f.File))); err != nil {
 			return ArchiveFile{}, err
 		}
 	}
-	return s.addArchiveFile(archiveID, ArchiveFile{Media: f.Media, Length: f.Length, Lineage: f.Lineage}, pngData, mp4, f.Name, f.SourceImageID.Int64)
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: f.Media, Length: f.Length, Lineage: f.Lineage}, pngData, played, f.Name, f.SourceImageID.Int64)
 }
 
-// addArchiveFile takes the media and length from f. mp4 is nil for a picture.
-func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, mp4 []byte, name string, from int64) (ArchiveFile, error) {
+// addArchiveFile takes the media and length from f. played is nil for a picture.
+func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, played []byte, name string, from int64) (ArchiveFile, error) {
 	pngData, err := CleanPNG(pngData)
 	if err != nil {
 		return ArchiveFile{}, err
@@ -349,10 +351,7 @@ func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, mp4 []by
 	created := time.Now()
 	f.ArchiveID, f.UUID, f.Name, f.Width, f.Height = archiveID, u.String(), strings.TrimSpace(name), c.Width, c.Height
 	f.CreatedAt = created.UTC().Format(time.RFC3339Nano)
-	f.File = archivePath(archiveID, f.UUID, ".png")
-	if f.Video() {
-		f.File = archivePath(archiveID, f.UUID, ".mp4")
-	}
+	f.File = archivePath(archiveID, f.UUID, fileExt(f.Media))
 	if from != 0 {
 		f.SourceImageID = sql.NullInt64{Int64: from, Valid: true}
 	}
@@ -360,7 +359,7 @@ func (s *Store) addArchiveFile(archiveID int64, f ArchiveFile, pngData, mp4 []by
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return ArchiveFile{}, err
 	}
-	if err := writeFiles(abs, pngData, thumb, mp4); err != nil {
+	if err := writeFiles(abs, pngData, thumb, played); err != nil {
 		return ArchiveFile{}, err
 	}
 	err = s.editArchive(archiveID, func(tx querier) error {
@@ -561,14 +560,32 @@ type Picture struct {
 	ID      int64
 	UUID    string
 	Size    string
+	Media   string
+	Length  time.Duration // of what plays
+}
+
+// LastViewedVoices lists what a voice can be copied from: recordings and videos first, then songs and
+// other sounds, of both those looked at last before the others.
+func (s *Store) LastViewedVoices(limit int) ([]Picture, error) {
+	return s.lastViewed(`media IN ('speech', 'music', 'audio', 'video')`, `media IN ('audio', 'music'), `, limit)
+}
+
+// LastViewedSounds lists recordings, songs and other sounds.
+func (s *Store) LastViewedSounds(limit int) ([]Picture, error) {
+	return s.lastViewed(`media IN ('speech', 'music', 'audio')`, "", limit)
 }
 
 // LastViewedPictures lists the images and archive files looked at last, and then
 // the newest others. Videos are left out.
 func (s *Store) LastViewedPictures(limit int) ([]Picture, error) {
-	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM drips WHERE media = 'image'
-		UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at FROM archive_files WHERE media = 'image'
-		ORDER BY 5 DESC NULLS LAST, 6 DESC LIMIT ?`, limit)
+	return s.lastViewed(`media = 'image'`, "", limit)
+}
+
+func (s *Store) lastViewed(which, first string, limit int) ([]Picture, error) {
+	rows, err := s.DB.Query(`SELECT arc, id, uuid, size, viewed_at, created_at, media, length_ms FROM (
+			SELECT 0 AS arc, id, uuid, size, viewed_at, created_at, media, length_ms FROM drips
+			UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at, media, length_ms FROM archive_files)
+		WHERE `+which+` ORDER BY `+first+`viewed_at DESC NULLS LAST, created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -577,9 +594,11 @@ func (s *Store) LastViewedPictures(limit int) ([]Picture, error) {
 	for rows.Next() {
 		var p Picture
 		var viewed, created sql.NullString
-		if err := rows.Scan(&p.Archive, &p.ID, &p.UUID, &p.Size, &viewed, &created); err != nil {
+		var ms int64
+		if err := rows.Scan(&p.Archive, &p.ID, &p.UUID, &p.Size, &viewed, &created, &p.Media, &ms); err != nil {
 			return nil, err
 		}
+		p.Length = time.Duration(ms) * time.Millisecond
 		out = append(out, p)
 	}
 	return out, rows.Err()

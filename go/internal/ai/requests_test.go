@@ -8,7 +8,7 @@ import (
 
 func TestRequests(t *testing.T) {
 	all, err := ParseRequests(BuiltinRequests())
-	if err != nil || len(all.Prompts) != 10 || len(all.Edits) != 6 {
+	if err != nil || len(all.Prompts) != 10 || len(all.Edits) != 6 || len(all.Songs) != 6 {
 		t.Fatalf("built-in: %d %d %v", len(all.Prompts), len(all.Edits), err)
 	}
 	for _, r := range all.Prompts {
@@ -60,14 +60,15 @@ func TestAddOwnRequest(t *testing.T) {
 	}{
 		{"", "at night", "# Prompts\n\n## at night\nat night\n", false},
 		{"# Prompts\n\n## A\na\n", "Add a hat.\nRed.", "# Prompts\n\n## A\na\n\n# Edits\n\n## Add a hat\nAdd a hat.\nRed.\n", true},
+		{"# Prompts\n\n## A\na\n", "Rhyme more.", "# Prompts\n\n## A\na\n\n# Songs\n\n## Rhyme more.\nRhyme more.\n", false},
 		{"# Edits\n\n## A\na\n\n# Prompts\n\n## B\nb", "c", "# Edits\n\n## A\na\n\n## c\nc\n\n# Prompts\n\n## B\nb\n", true},
 	} {
-		if got, err := AddOwnRequest(c.md, c.edit, c.text); err != nil || got != c.want {
+		if got, err := AddOwnRequest(c.md, Spec{Edit: c.edit, Song: strings.HasPrefix(c.text, "Rhyme")}, c.text); err != nil || got != c.want {
 			t.Errorf("%q + %q: %q %v", c.md, c.text, got, err)
 		}
 	}
 	for _, c := range [][2]string{{"loose", "x"}, {"# Old\nold text", "c"}, {"", "do this\n## Trap\nand that"}, {"", "do\n# Edits\nx"}, {"# Prompts\n\n## A\na", "a"}} {
-		if got, err := AddOwnRequest(c[0], false, c[1]); err == nil {
+		if got, err := AddOwnRequest(c[0], Spec{}, c[1]); err == nil {
 			t.Errorf("%q + %q: %q", c[0], c[1], got)
 		}
 	}

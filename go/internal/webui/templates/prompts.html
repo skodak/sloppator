@@ -3,6 +3,9 @@
 {{define "filmicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M6.6 5.8l3.6 2.2-3.6 2.2z"/></svg>{{end}}
 {{/* On the still of a video: what it is and how long it plays. */}}
 {{define "playmark"}}<i class="playmark">{{template "playicon"}} {{plays .}}</i>{{end}}
+{{define "waveicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 6.5v3M5 3.5v9M8 5.5v5M11 2v12M14 6v4"/></svg>{{end}}
+{{define "noteicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 12.2V3.6l7-1.6v8.6"/><ellipse cx="4.2" cy="12.3" rx="1.9" ry="1.6"/><ellipse cx="11.2" cy="10.7" rx="1.9" ry="1.6"/></svg>{{end}}
+{{define "speechicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3h12v8H7.5L4.5 13.8V11H2zM5 6h6M5 8.3h4"/></svg>{{end}}
 {{define "soundicon"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 3.4h2L5 .8v8.4L2 6.6H0z"/><path d="M6.6 3.2q1.3 1.8 0 3.6M8 1.8q2.4 3.2 0 6.4" fill="none" stroke="currentColor"/></svg>{{end}}
 {{define "playicon"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg>{{end}}
 
@@ -26,14 +29,14 @@
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
   </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}{{with $p.FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true"
       title="{{label $p}}" draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
-    <div class="ptile{{if $p.Video}} film{{end}}">{{/* Without results it is empty: its sources are only little. */}}{{if $p.Images}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg">{{if not $p.Video}}{{template "texticon"}}{{end}}</div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
+    <div class="ptile{{if $p.Video}} film{{else if $p.Audio}} tape{{end}}">{{/* Without results it is empty: its sources are only little. */}}{{if $p.Images}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg">{{if $p.Music}}{{template "noteicon"}}{{else if $p.Speech}}{{template "speechicon"}}{{else if $p.Audio}}{{template "soundicon"}}{{else if not $p.Video}}{{template "texticon"}}{{end}}</div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
       {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}</span>{{end}}
       {{- with $used}}<span class="tsrc">{{range $i, $x := .}}{{if lt $i 3}}<i><img src="{{$x.ThumbURL}}" alt="" loading="lazy" draggable="false"></i>{{end}}{{end}}{{if gt (len .) 3}}<b>+{{len (slice . 3)}}</b>{{end}}</span>{{end}}
-      {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else if $p.Video}}{{template "filmicon"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making it"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} <span class="w">waiting</span>{{else}}<span class="w">Generating</span>{{end}}
+      {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else if $p.Video}}{{template "filmicon"}}{{else if $p.Music}}{{template "noteicon"}}{{else if $p.Speech}}{{template "speechicon"}}{{else if $p.Audio}}{{template "waveicon"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making it"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} <span class="w">waiting</span>{{else}}<span class="w">Generating</span>{{end}}
       {{- else if $p.Edits}}{{$p.Revisions}} <span class="w">edit{{if ne $p.Revisions 1}}s{{end}}</span>{{else}}{{$p.Revisions}} <span class="w">revision{{if ne $p.Revisions 1}}s{{end}}</span>{{end}}</span></div>
     <div class="ptext">{{label $p}}</div>
-    <div class="cap"><span>#{{$p.ID}}{{if $p.DraftText.Valid}} ✎{{end}}</span>
-      <span>{{$p.Images}} {{if $p.Video}}video{{if ne $p.Images 1}}s{{end}}{{else}}img{{end}}</span></div>
+    <div class="cap"><span>#{{$p.ID}}{{if $p.Dirty}} ✎{{end}}</span>
+      <span>{{$p.Images}} {{if $p.Video}}video{{if ne $p.Images 1}}s{{end}}{{else if $p.Audio}}{{mediaword $p.Media}}{{if ne $p.Images 1}}s{{end}}{{else}}img{{end}}</span></div>
   </a>{{end}}{{else}}<p class="hint">No prompts here.</p>{{end}}{{end}}
 
 {{/* All of a folder as tiles, in the place of its column and all to the right: to find something, and to drag things
@@ -57,6 +60,9 @@
 {{define "addfoot"}}<div class="addfoot">
   <button type="button" class="addmain" title="Add an image prompt" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} <span class="lbl">Add image prompt</span><small class="why">Write what you want to see, or what to change in a picture</small></button>
   {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="Add a video prompt: a short video with sound">{{template "ico-film"}} <span class="lbl">Add video prompt</span><small class="why">A short clip with sound, best from a picture</small></button>{{end}}
+  {{if .CanAudio}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"audio"}' hx-swap="none" title="Add a sound prompt: sound effects">{{template "ico-wave"}} <span class="lbl">Add sound prompt</span><small class="why">Sound effects, from what you write</small></button>{{end}}
+  {{if .CanMusic}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"music"}' hx-swap="none" title="Add a music prompt: a song in the style you describe, with your lyrics or without">{{template "ico-note"}} <span class="lbl">Add music prompt</span><small class="why">A song from a style and your lyrics</small></button>{{end}}
+  {{if .CanSpeech}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"speech"}' hx-swap="none" title="Add a speech prompt: a voice that says your text">{{template "ico-speech"}} <span class="lbl">Add speech prompt</span><small class="why">A voice that says your text</small></button>{{end}}
   <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add a collection: images of any prompts in order, to tell a story">{{template "ico-stack"}} <span class="lbl">Add collection</span><small class="why">Pictures in order, to tell a story</small></button>
   <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add an archive: photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-archive"}} <span class="lbl">Add archive</span><small class="why">Copies to keep, and to finish videos</small></button>
 </div>{{end}}

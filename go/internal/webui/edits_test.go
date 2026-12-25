@@ -169,7 +169,7 @@ func TestEditAnImage(t *testing.T) {
 	}
 	must(t, c.act("/images/"+itoa(last.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"1"}, "asap": {"1"}}), 204)
 	// Without the source it cannot be made again.
-	must(t, c.act("/sources/"+itoa(last.SourceID.Int64)+"/delete"+q, nil), 200, "Source image deleted.")
+	must(t, c.act("/sources/"+itoa(last.SourceID.Int64)+"/delete"+q, nil), 200, "Source deleted.")
 	must(t, c.act("/images/"+itoa(last.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"1"}}), 400, "is deleted")
 	must(t, c.act("/sources/"+itoa(start.ID)+"/use", url.Values{"use": {"first"}, "on": {"1"}}), 204)
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Add a hat."}}), 200)

@@ -8,7 +8,7 @@
 // when the pointer nears the bottom.
 // The history of a video prompt plays as a film: its videos, from old to new.
 var show = { id: null, timer: null, hide: null, dir: 1, film: null, next: null }; // dir: 1 right, -1 left; film, next: players
-function showList() { return thumbs().filter(function (t) { return !('start' in t.dataset); }); }
+function showList() { return thumbs().filter(function (t) { return !('start' in t.dataset || 'sound' in t.dataset); }); }
 function inArchive() { return !!document.querySelector('#strip[data-archive]'); }
 function filmHistory() { return !inArchive() && !!document.querySelector('#strip .thumb[data-film]'); }
 function inHistory() { return !inArchive() && !!document.querySelector('#strip .thumb'); }

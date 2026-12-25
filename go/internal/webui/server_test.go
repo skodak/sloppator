@@ -392,7 +392,7 @@ func TestModelsLine(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":[{"id":"a","capabilities":["image"]},{"id":"b","capabilities":["image"]},{"id":"c","capabilities":["chat"]},{"id":"d","capabilities":["audio"]}]}`))
 	}))
 	s.cfg().Endpoint = srv.URL
-	if got, want := s.modelsLine(t.Context()), "mlx-serve at "+srv.URL+": 4 models (2 image, 0 video, 1 chat)"; got != want {
+	if got, want := s.modelsLine(t.Context()), "mlx-serve at "+srv.URL+": 4 models (2 image, 0 video, 1 speech, 1 chat)"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	if info, _, at := s.lastInfo(); at.IsZero() || len(info.Models) != 4 {

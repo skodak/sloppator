@@ -175,7 +175,30 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	}
 	add("Model preset", name)
 	compare("Model", img.Model, now.Model)
-	add("Size", orModels(img.Size))
+	if img.Audio() {
+		var si gen.SoundInfo
+		_ = json.Unmarshal(img.Settings, &si)
+		add("Length", fmt.Sprintf("%.1f s, %g kHz", img.Length.Seconds(), float64(si.Rate)/1000))
+		was := config.Preset{Media: img.Media, Model: img.Model}
+		if known {
+			was.Family = now.Family
+		}
+		if v := mlx.SoundVoice(img.Request); v != "" {
+			add("Voice", gen.VoiceName(was, v))
+		}
+		if id := mlx.VoiceSource(img.Request); id != 0 {
+			row, err := s.materialRow("Voice copied from", id, "", img.Lineage.Of(id))
+			if err != nil {
+				return d, err
+			}
+			d.Rows = append(d.Rows, row)
+		}
+		if was.HasLanguage() && mlx.SoundLanguage(img.Request) != "" {
+			compare("Language", config.LanguageName(mlx.SoundLanguage(img.Request)), config.LanguageName(now.Language))
+		}
+	} else {
+		add("Size", orModels(img.Size))
+	}
 	if img.Video() {
 		var vi gen.VideoInfo
 		_ = json.Unmarshal(img.Settings, &vi)
@@ -203,6 +226,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			id    int64
 		}
 		from := []source{{"Begins with", first}, {"Ends with", last}}
+		from = append(from, source{"Made to the sound of", mlx.VideoSound(img.Request)})
 		for i, id := range pictures {
 			from = append(from, source{fmt.Sprintf("Picture %d", i+1), id})
 		}
@@ -225,12 +249,14 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	}
 	add("Seed", strconv.FormatInt(img.Seed, 10))
 	compare("Steps", infoSteps(img.Steps), infoSteps(now.Steps))
-	compare("Guidance", infoGuidance(img.GuidanceScale), infoGuidance(now.GuidanceScale))
-	compare("Negative prompt", orNone(img.NegativePrompt), orNone(now.NegativePrompt))
-	compare("LoRAs", infoLoRAs(loras), infoLoRAs(now.Used()))
-	// The same names and strengths, but other files.
-	if i := len(d.Rows) - 1; known && d.Rows[i].Now == "" && !slices.Equal(loras, now.Used()) {
-		d.Rows[i].Now = "files in another folder"
+	if !img.Audio() { // which has nothing else
+		compare("Guidance", infoGuidance(img.GuidanceScale), infoGuidance(now.GuidanceScale))
+		compare("Negative prompt", orNone(img.NegativePrompt), orNone(now.NegativePrompt))
+		compare("LoRAs", infoLoRAs(loras), infoLoRAs(now.Used()))
+		// The same names and strengths, but other files.
+		if i := len(d.Rows) - 1; known && d.Rows[i].Now == "" && !slices.Equal(loras, now.Used()) {
+			d.Rows[i].Now = "files in another folder"
+		}
 	}
 	if source != 0 {
 		rest := ""

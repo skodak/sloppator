@@ -75,7 +75,7 @@ func Read(file []byte) (*Clip, error) {
 		if !ok || len(dfla.Blocks) != 38 {
 			return nil, errForeign
 		}
-		if c.Sound, c.Rate, c.Channels, err = decodeFLAC(dfla.Blocks[4:], samples); err != nil {
+		if c.Sound, c.Rate, c.Channels, err = decodeFLAC(dfla.Blocks[4:], inTurn(samples)); err != nil {
 			return nil, err
 		}
 	}

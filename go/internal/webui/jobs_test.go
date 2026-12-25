@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skodak/sloppator/go/internal/clip"
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/mlx"
@@ -26,6 +27,8 @@ type fakeMLX struct {
 	png    []byte
 	reqs   []mlx.ImageRequest
 	films  []mlx.VideoRequest
+	sounds []mlx.SoundRequest
+	speech int // seconds of the next recordings
 	fail   error
 	during func()
 	late   bool // finish even when cancelled (the stop came too late)
@@ -772,4 +775,17 @@ func (f *fakeMLX) GenerateVideo(ctx context.Context, req mlx.VideoRequest, on fu
 	}
 	v.Sound = make([]byte, v.Rate*4*v.Frames/v.FPS/4*4)
 	return v, nil
+}
+
+func (f *fakeMLX) GenerateSound(ctx context.Context, req mlx.SoundRequest, on func(mlx.Progress)) ([]byte, error) {
+	f.sounds = append(f.sounds, req)
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	on(mlx.Progress{Stage: "diffuse", Step: 1, Total: 8})
+	pcm := make([]byte, max(req.Seconds*8000*4, f.speech*8000*4, 4000))
+	for i := range pcm {
+		pcm[i] = byte(i * i / 97 % 50)
+	}
+	return clip.WAV(pcm, 8000, 2), nil
 }

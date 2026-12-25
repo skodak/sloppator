@@ -367,7 +367,7 @@ func TestStartImages(t *testing.T) {
 	// Deleting one takes the waiting videos that need it, and Undo brings both back.
 	use(b, "last", "1")
 	c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}, "asap": {"1"}})
-	gone := must(t, c.act("/sources/"+itoa(b)+"/delete"+q, nil), 200, "Source image deleted.")
+	gone := must(t, c.act("/sources/"+itoa(b)+"/delete"+q, nil), 200, "Source deleted.")
 	if js, _ := st.QueuedJobs(); len(js) != 0 {
 		t.Errorf("%d jobs wait for a deleted image", len(js))
 	}
@@ -1130,7 +1130,9 @@ func TestVideoFollowsVideo(t *testing.T) {
 	gen("A possum eats chips.")
 	imgs, _ := st.Images(p.ID)
 	film := imgs[0]
-	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `data-fps="24" data-frames="49" data-frame="1"`, `id="pick-`+film.UUID+`"`, `max="49"`)
+	if body := must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `id="film-`+film.UUID+`"`); strings.Contains(body, "srcpick") {
+		t.Error("two sliders under a video")
+	}
 	var ids []string
 	for range 2 {
 		x, err := st.SourceFromImage(p.ID, film.ID, true)

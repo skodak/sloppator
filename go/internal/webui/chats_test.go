@@ -343,3 +343,56 @@ func TestChatModelAlias(t *testing.T) {
 		t.Errorf("under an answer: %s", by)
 	}
 }
+
+// A song from a chat, and a chat about a song.
+func TestChatSongs(t *testing.T) {
+	s, st, c := settingsServer(t)
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Chat.Model = "talker"
+	s.cfg().Presets = map[string]config.Preset{"default": {Model: "qwen"}, "ace": {Media: config.Music, Model: "x/ACE-Step-1.5"}, "heart": {Media: config.Music, Model: "x/HeartMuLa-3B"}}
+	s.cfg().Defaults = map[string]string{config.Music: "ace"}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	const song = "polka, tuba\n\n[verse]\nThe lid"
+	chat, _ := st.CreateChat("Songs", "composer")
+	_, _ = st.AddChatMessage(chat.ID, store.RoleUser, "a song")
+	m, err := st.AddChatAnswer(chat.ID, "Tin.\n\n```song\n"+song+"\n```\n\n```\nA cat.\n```", "talker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := must(t, c.get("/?chat="+itoa(chat.ID)), 200, `<div class="mdcode" data-song>`, `<div class="mdcode"><pre>`, `data-nfkind="music" aria-pressed="false">Music<`, `data-nfset="music" data-default="ace"`, "Talking to: Composer guy<")
+	if strings.Contains(page, `data-nfkind="video"`) || strings.Contains(page, "data-nfsecs") {
+		t.Error("no video model, and no lengths of songs")
+	}
+	v := url.Values{"folder": {itoa(f.ID)}, "text": {song}, "message": {itoa(m.ID)}, "block": {"0"}, "media": {"music"}, "generate": {"1"}}
+	for text, want := range map[string]string{"[verse]\nLa": "style is missing", "polka": "always sings"} {
+		bad := url.Values{"folder": v["folder"], "text": {text}, "media": v["media"], "generate": {"1"}, "message": v["message"], "block": {"0"}, "preset": {"heart"}}
+		must(t, c.act("/prompts", bad), 400, want)
+	}
+	if ps, _ := st.Prompts(f.ID); len(ps) != 0 {
+		t.Error("a prompt was made for a song that cannot be")
+	}
+	must(t, c.act("/prompts", v), 200)
+	drain(s)
+	ps, _ := st.Prompts(f.ID)
+	if len(ps) != 1 || !ps[0].Music() || len(fake.sounds) != 1 || fake.sounds[0].Prompt != "polka, tuba" || fake.sounds[0].Lyrics != "[verse]\nThe lid" || fake.sounds[0].Seconds != 60 {
+		t.Fatalf("%+v %+v", ps, fake.sounds)
+	}
+	must(t, c.get("/col/chatmade?chat="+itoa(chat.ID)+"&message="+itoa(m.ID)+"&block=0"), 200, "1 song<", "playmark", "Open it in its prompt")
+	if body := c.get("/col/chatstarts?chat=" + itoa(chat.ID)).Body.String(); strings.Contains(body, "data-nfstart") {
+		t.Error("a video cannot begin with a song")
+	}
+
+	pid := itoa(ps[0].ID)
+	page = must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+pid), 200, ">Ask for help<")
+	if strings.Contains(page, `id="helpbtn" hidden`) {
+		t.Error("no help for a song")
+	}
+	must(t, c.act("/prompts/"+pid+"/ai/discuss", url.Values{"text": {song}}), 204)
+	must(t, c.get("/?chats&about="+pid), 200, `value="composer" class="vcard best" autofocus`)
+	a, err := s.talkAbout(ps[0].ID)
+	if err != nil || !strings.Contains(a.opening("composer"), "Your song:\n\n```song\n"+song+"\n```") {
+		t.Errorf("%v %+v", err, a)
+	}
+}

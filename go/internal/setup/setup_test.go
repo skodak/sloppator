@@ -65,6 +65,14 @@ func TestVideoModels(t *testing.T) {
 	if len(c.Presets) != 4 || c.Video != "LTX-Video 2.5 4-bit" || c.Presets[c.Video].Media != config.Video || c.Default != "Qwen-Image 2.1 Turbo 4-bit" {
 		t.Errorf("%+v", c)
 	}
+	song := func(id string) mlx.Model { return mlx.Model{ID: id, Kind: mlx.KindMusic} }
+	info.Models = append(info.Models, mlx.Model{ID: SoundModel, Kind: mlx.KindSound}, song("ddalcu/YuE2-3B-MLX-Serve-8bit"), song("x/MiniMax-Music-3"), song("ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-4bit"))
+	if c := Choose(info); c.Music != "ACE-Step 1.5 XL Turbo 4-bit" || len(c.Presets) != 7 {
+		t.Errorf("music: %+v", c)
+	}
+	if c := Choose(info); c.Sound != "Stable Audio 3 Small SFX" || c.Presets[c.Sound].Media != config.Audio {
+		t.Errorf("sounds: %+v", c)
+	}
 	info.Models = info.Models[:4]
 	if c := Choose(info); c.Video != "LTX-Video 2.5 8-bit" {
 		t.Errorf("without the 4-bit one: %+v", c)

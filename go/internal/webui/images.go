@@ -48,27 +48,31 @@ func (s *Server) handleImageFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, file)
 }
 
-// handleVideoFile serves /vid/<uuid>, the MP4 of a prompt, its source media or an archive, any part of it, as players ask.
-func (s *Server) handleVideoFile(w http.ResponseWriter, r *http.Request) {
+// handlePlayFile serves /vid/<uuid> and /aud/<uuid>, the MP4 or FLAC of a prompt, its source media or an archive, any part of it, as players ask.
+func (s *Server) handlePlayFile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("uuid")
 	img, err := s.st.ImageByUUID(id)
-	file, video := img.File, img.Video()
+	file, plays := img.File, img.Plays()
 	if errors.Is(err, store.ErrNotFound) {
 		var f store.ArchiveFile
 		f, err = s.st.ArchiveFileByUUID(id)
-		file, video = f.File, f.Video()
+		file, plays = f.File, f.Plays()
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		var x store.Source
 		x, err = s.st.SourceByUUID(id)
-		file, video = x.File, x.Video()
+		file, plays = x.File, x.Plays()
 	}
-	if err != nil || !video {
+	if err != nil || !plays {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.Header().Set("Content-Type", "video/mp4")
+	kind := "video/mp4"
+	if filepath.Ext(file) == ".flac" {
+		kind = "audio/flac"
+	}
+	w.Header().Set("Content-Type", kind)
 	http.ServeFile(w, r, filepath.Join(s.st.Dir, filepath.FromSlash(file)))
 }
 
@@ -262,8 +266,8 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 		v.Undo = s.undo.add(ds)
 	}
 	d := newUndoNotice(len(ds), ferr)
-	if len(ds) > 0 && !slices.ContainsFunc(ds, func(d *store.DeletedImage) bool { return !d.Video() }) {
-		d.What = store.MediaVideo
+	if len(ds) > 0 && !slices.ContainsFunc(ds, func(d *store.DeletedImage) bool { return d.Media != ds[0].Media }) {
+		d.What = store.MediaWord(ds[0].Media)
 	}
 	v.Dialog = d
 	s.render(w, http.StatusOK, "deleted", v)

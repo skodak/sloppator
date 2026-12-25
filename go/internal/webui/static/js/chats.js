@@ -254,7 +254,9 @@ function syncNewFrom() {
 var nfSizes = { image: 'square', video: 'landscape' }, nfKeys = { image: 'mig.nfsize', video: 'mig.nfvideo' };
 Object.keys(nfKeys).forEach(function (m) { try { nfSizes[m] = localStorage.getItem(nfKeys[m]) || nfSizes[m]; } catch (_) {} });
 function syncNfSize(change, once) { // { shape, size, secs }: what was chosen, else shows what is kept; once = not to be remembered
-  var p = nfSet(), was = nfSizes[nf.media].split(' '), c = change || {}, shape = c.shape || was[0];
+  var p = nfSet();
+  if (!p.querySelector('[data-nfsize]')) { nf.size = nf.seconds = ''; return; } // a song
+  var was = nfSizes[nf.media].split(' '), c = change || {}, shape = c.shape || was[0];
   if (!p.querySelector('[data-nfsize="' + shape + '"]')) shape = p.querySelector('[data-nfsize]').dataset.nfsize;
   var list = p.querySelector('[data-nfsize="' + shape + '"]');
   if (!change && Array.prototype.some.call(list.options, function (o) { return o.value === was[1]; })) list.value = was[1];
@@ -309,6 +311,7 @@ function openNewFrom(b) {
   var list = p.querySelector('.nffolders');
   nf = { text: code.querySelector('code').textContent, message: msg.id.slice(1), block: Array.prototype.indexOf.call(msg.querySelectorAll('.mdcode'), code), preset: null };
   nf.media = 'image'; // also for a text for a video: from text alone those are mostly rubbish, it needs an image to begin with
+  if ('song' in code.dataset || /^[ \t]*\[(verse|chorus|intro)/im.test(nf.text)) nf.media = 'music';
   if (!nfSet()) nf.media = p.querySelector('[data-nfset]').dataset.nfset; // there is no model for that
   nf.key = nf.message + '.' + nf.block;
   if (nf.key in nfTexts) nf.text = nfTexts[nf.key];
@@ -356,7 +359,7 @@ document.addEventListener('click', function (e) {
   if (chip) { nf.preset = chip.dataset.nfpreset; syncNewFrom(); }
   var kind = e.target.closest('[data-nfkind]');
   if (kind && kind.getAttribute('aria-pressed') !== 'true') {
-    var media = kind.dataset.nfkind === 'image' ? 'image' : 'video';
+    var media = kind.dataset.nfkind === 'continue' ? 'video' : kind.dataset.nfkind;
     if (media !== nf.media) nf.preset = null;
     nf.media = media;
     nf.cont = kind.dataset.nfkind === 'continue';

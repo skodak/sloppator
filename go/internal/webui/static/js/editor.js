@@ -27,14 +27,26 @@ document.addEventListener('mig:settext', function (e) {
   var ed = editor();
   if (!ed) return;
   closeAgain(); // "Unsaved changes" with its Revert: a hidden field takes no text
+  putText(ed, e.detail.text);
+});
+function putText(ed, text) {
+  if (ed.value === text) return;
   ed.focus();
   ed.select();
-  var text = e.detail.text;
   if (!document.execCommand(text === '' ? 'delete' : 'insertText', false, text)) {
     ed.value = text; // no execCommand: no undo, but the right text
     ed.dispatchEvent(new Event('input', { bubbles: true }));
   }
-});
+}
+// What of a song will be sung, by the rule of gen.SplitSong: a forgotten [verse] is seen here before the song is made.
+function syncSong() {
+  var out = document.getElementById('songsum'), ed = editor();
+  if (!out || !ed) return;
+  var at = ed.value.search(/^[ \t]*\[/m), n = at < 0 ? 0 : ed.value.slice(at).split('\n').filter(function (l) { return l.trim() && !/^[ \t]*\[/.test(l); }).length;
+  out.textContent = genRev || !ed.value.trim() ? '' : at < 0 ? 'No lyrics' : n + (n === 1 ? ' line to sing' : ' lines to sing');
+}
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore', 'input', 'change', 'mig:settext'].forEach(function (type) { document.addEventListener(type, function () { setTimeout(syncSong); }); });
+
 // The draft is saved a moment after the last key (page.html). Who leaves sooner, by a click, Back, a reload
 // or closing the tab, takes that field away, and its save with it: then it is sent here.
 var typed = null; // the editor with text that is not saved yet

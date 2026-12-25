@@ -40,6 +40,9 @@ func modelServer(t *testing.T, key string, models ...string) *httptest.Server {
 			if strings.Contains(id, "eyes") {
 				kinds = append(kinds, "vision")
 			}
+			if strings.Contains(id, "vector") {
+				kinds = []string{"embedding"}
+			}
 			data = append(data, m{"id": id, "capabilities": kinds, "bytes_on_disk": 5e9, "loaded": !strings.Contains(id, "cold")})
 		}
 		_ = json.NewEncoder(w).Encode(m{"data": data, "machine": m{"total_mib": 24576}})
@@ -161,14 +164,14 @@ func TestAPIKeyStaysWithItsServer(t *testing.T) {
 
 func TestImageModels(t *testing.T) {
 	s, st, c := settingsServer(t)
-	srv := modelServer(t, "", "x/pic", "x/chat", "x/voice")
+	srv := modelServer(t, "", "x/pic", "x/chat", "x/voice", "x/vector")
 	must(t, c.act("/settings/server", url.Values{"endpoint": {srv.URL}}), 200, "Ready.")
 	f, _ := st.CreateFolder(0, "f")
 	p, v, _ := newPrompt(st, f.ID, "A cat.")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 
 	// Adding: a model in use needs a name, a copy too, another one does not.
-	must(t, c.get("/?settings=server"), 200, "x/pic (5.0 GB)", `href="/?preset=pic&amp;settings=preset"`, "+ Use</button>", `value="x/chat" selected`, `href="https://github.com/ddalcu/mlx-serve"`, "Other types of models", "<small>audio, speech</small>")
+	must(t, c.get("/?settings=server"), 200, "x/pic (5.0 GB)", `href="/?preset=pic&amp;settings=preset"`, "+ Use</button>", `value="x/chat" selected`, `href="https://github.com/ddalcu/mlx-serve"`, "Speech models", "Other types of models", "<small>embedding</small>")
 	must(t, c.get("/dlg/preset/new"), 400)
 	must(t, c.act("/settings/preset/new", url.Values{"model": {"x/pic"}}), 200, "in use already", `value="pic 2"`)
 	must(t, c.act("/settings/preset/new", url.Values{"model": {"x/pic"}, "name": {"PIC"}}), 200, "named pic already")

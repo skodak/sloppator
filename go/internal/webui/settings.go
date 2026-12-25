@@ -50,7 +50,9 @@ var setPages = []string{setServer, setRequests, setGeneral, setPreset, setAbout}
 var presetKinds = []struct{ media, title string }{
 	{config.Image, "Image model presets"},
 	{config.Video, "Video model presets"},
-	{config.Audio, "Audio model presets"},
+	{config.Audio, "Sound model presets"},
+	{config.Music, "Music model presets"},
+	{config.Speech, "Speech model presets"},
 }
 
 // presetList are the model presets for one kind of result.
@@ -85,6 +87,9 @@ type settingsView struct {
 	ChatBlind    bool          // the chat model cannot describe images
 	Images       []serverModel // what the server has, with who uses it
 	Videos       []serverModel // the same for video models
+	Sounds       []serverModel // and those for sound effects
+	Songs        []serverModel // and music
+	Speakers     []serverModel // and speech
 	Others       []serverModel // for nothing of these
 	LoRAs        []serverLoRA  // what the server names (mpd-llm), with who uses it
 	Named        bool          // the server lists LoRAs
@@ -241,6 +246,15 @@ func (s *Server) settingsView(v *view) {
 		d.ChatBlind = d.ChatBlind || m.ID == c.Chat.Model && m.Blind()
 		if m.Kind == mlx.KindVideo { // not Of: a model of no known kind is hardly one
 			d.Videos = append(d.Videos, served(m))
+		}
+		if m.Kind == mlx.KindSound {
+			d.Sounds = append(d.Sounds, served(m))
+		}
+		if m.Kind == mlx.KindMusic {
+			d.Songs = append(d.Songs, served(m))
+		}
+		if m.Kind == mlx.KindSpeech {
+			d.Speakers = append(d.Speakers, served(m))
 		}
 		if m.Kind == mlx.KindOther {
 			d.Others = append(d.Others, serverModel{ID: m.ID, Name: setup.Label(m.ID), Label: gib(m), Types: strings.Join(m.Types, ", ")})

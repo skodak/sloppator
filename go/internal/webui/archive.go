@@ -167,13 +167,17 @@ func (s *Server) archiveFiles(r *http.Request) (fs []store.ArchiveFile, err erro
 
 // itemsWord is what some items are.
 func itemsWord(fs []store.ArchiveFile) string {
-	switch countVideos(fs) {
-	case 0:
-		return "picture"
-	case len(fs):
-		return "video"
+	word := ""
+	for _, f := range fs {
+		if word != "" && word != f.Media {
+			return "item"
+		}
+		word = f.Media
 	}
-	return "item"
+	if word == store.MediaImage {
+		return "picture"
+	}
+	return store.MediaWord(word)
 }
 
 // handleArchiveFileDeleteDialog asks first: the archive is the copy kept against accidents.
@@ -259,15 +263,6 @@ func (s *Server) handleArchiveFileDelete(w http.ResponseWriter, r *http.Request)
 	d.What = itemsWord(done)
 	v.Dialog = d
 	s.render(w, http.StatusOK, "arcdeleted", v)
-}
-
-func countVideos(fs []store.ArchiveFile) (n int) {
-	for _, f := range fs {
-		if f.Video() {
-			n++
-		}
-	}
-	return n
 }
 
 // handleArchiveUndo brings back the deletes of a notice, the last first, so
@@ -404,7 +399,7 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := s.st.ArchiveFile(id)
-	if err == nil && f.Video() {
+	if err == nil && f.Plays() {
 		err = errNotPicture
 	}
 	if err != nil {
@@ -452,7 +447,10 @@ func (s *Server) handleArchiveFileInfo(w http.ResponseWriter, r *http.Request) {
 // itemRows is what the item itself tells.
 func itemRows(f store.ArchiveFile) []infoRow {
 	rows := []infoRow{{Label: "Size", Value: f.Size()}}
-	if f.Video() {
+	if f.Audio() {
+		rows = nil
+	}
+	if f.Plays() {
 		rows = append(rows, infoRow{Label: "Length", Value: fmt.Sprintf("%.1f s", f.Length.Seconds())})
 	}
 	added := f.CreatedAt
@@ -542,10 +540,10 @@ func fromLabel(o store.Origin) string {
 // originRow tells what a copy was made from, as the database has it now, as the lineage itself has only ids: the original while it is there, else its prompt, where the seed can be typed
 // to make it again.
 func (s *Server) originRow(label string, o store.Origin) (infoRow, error) {
-	what := fmt.Sprintf("%s #%d", o.Media, o.Drip)
+	what := fmt.Sprintf("%s #%d", store.MediaWord(o.Media), o.Drip)
 	rest := fmt.Sprintf(", seed %d", o.Seed)
 	if o.Made == "start" {
-		what, rest = o.Media, "" // its number says nothing to anybody
+		what, rest = store.MediaWord(o.Media), "" // its number says nothing to anybody
 	}
 	p, err := s.st.Prompt(o.Prompt)
 	if errors.Is(err, store.ErrNotFound) {

@@ -62,6 +62,10 @@ func (f *busyMLX) GenerateVideo(ctx context.Context, _ mlx.VideoRequest, _ func(
 	return nil, f.do(ctx, "video")
 }
 
+func (f *busyMLX) GenerateSound(ctx context.Context, _ mlx.SoundRequest, _ func(mlx.Progress)) ([]byte, error) {
+	return nil, f.do(ctx, "sound")
+}
+
 func (f *busyMLX) seen() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

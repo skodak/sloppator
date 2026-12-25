@@ -163,6 +163,22 @@ func (s *Store) LastSize(promptID int64) (size string, err error) {
 	return size, err
 }
 
+// LastVoice is the one of these voices that was chosen last for a speech prompt, "" = none.
+func (s *Store) LastVoice(promptID int64, voices []string) (voice string, err error) {
+	ids, err := json.Marshal(voices)
+	if err != nil {
+		return "", err
+	}
+	err = s.DB.QueryRow(`SELECT voice FROM (
+			SELECT created_at, json_extract(params, '$.voice') AS voice FROM jobs WHERE prompt_id = ?1 AND lane <> 'chat'
+			UNION ALL SELECT created_at, json_extract(request, '$.voice') FROM drips WHERE prompt_id = ?1 AND job_id IS NULL)
+		WHERE voice IN (SELECT value FROM json_each(?2)) ORDER BY created_at DESC LIMIT 1`, promptID, string(ids)).Scan(&voice)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return voice, err
+}
+
 // LastSeconds is the length chosen last for a video of the prompt; 0 = none yet.
 func (s *Store) LastSeconds(promptID int64) (n int, err error) {
 	err = s.DB.QueryRow(`SELECT n FROM (

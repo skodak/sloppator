@@ -166,7 +166,7 @@ func TestMates(t *testing.T) {
 		}
 		return strings.Join(out, ", ")
 	}
-	if got := names(Regulars()); got != "bloke=Good bloke, racer=Boy racer, bro=Bro, support=Support guy, video=Video guy" {
+	if got := names(Regulars()); got != "bloke=Good bloke, racer=Boy racer, bro=Bro, video=Video guy, composer=Composer guy, support=Support guy" {
 		t.Error(got)
 	}
 	if got := Mates(dir); len(got) != 0 {
@@ -201,7 +201,7 @@ func TestMates(t *testing.T) {
 		}
 	}
 	f := &fake{answer: "x"}
-	for id, want := range map[string]string{dave: text, "bloke": "knows every button.\"", "support": "", "video": "frame and the archive."} {
+	for id, want := range map[string]string{dave: text, "bloke": "knows every button.\"", "support": "", "video": "frame and the archive.", "composer": "every button.\""} {
 		m := MateOf(dir, id)
 		if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, m, "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil {
 			t.Fatal(err)
@@ -210,11 +210,14 @@ func TestMates(t *testing.T) {
 		if !strings.HasSuffix(s, want+"\n\nABOUT.") || !strings.Contains(s, "nowhere else") || strings.Contains(s, m.Line) {
 			t.Errorf("%q: %q", id, s)
 		}
-		if strings.Contains(s, "A picture says it better") == (m.Support() || m.Videos()) {
-			t.Errorf("%q: show.md is for all who do not give support or make videos", id)
+		if strings.Contains(s, "A picture says it better") == (m.Support() || m.Videos() || m.Songs()) {
+			t.Errorf("%q: show.md is for all who do not give support or make videos or songs", id)
 		}
 		if strings.Contains(s, "the Video guy does") == m.Videos() {
 			t.Errorf("%q: video.md is for all but the Video guy", id)
+		}
+		if strings.Contains(s, "Composer guy does") == m.Songs() {
+			t.Errorf("%q: music.md is for all but the Composer guy", id)
 		}
 	}
 	if m, err := DeleteMate(dir, dave); err != nil || m.Text != text {

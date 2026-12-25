@@ -16,19 +16,19 @@ func TestAsks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	add := func(edit bool, request, outcome string) int64 {
+	add := func(kind, request, outcome string) int64 {
 		t.Helper()
-		id, err := st.AddAsk(Ask{PromptID: sql.NullInt64{Int64: p.ID, Valid: true}, Edit: edit, Task: "improve", Request: request,
+		id, err := st.AddAsk(Ask{PromptID: sql.NullInt64{Int64: p.ID, Valid: true}, Kind: kind, Task: "improve", Request: request,
 			BaseText: "A cat.", Answer: "A cat at night.", ImageID: 99, Model: "m", Outcome: outcome, Asked: now()})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
-	first := add(false, "at night", AskWaiting)
-	add(true, "at night", AskDiscarded)
-	add(false, "a dog", AskDiscarded)
-	last := add(false, "at night", AskDiscarded)
+	first := add(AskPrompt, "at night", AskWaiting)
+	add(AskEdit, "at night", AskDiscarded)
+	add(AskPrompt, "a dog", AskDiscarded)
+	last := add(AskPrompt, "at night", AskDiscarded)
 
 	if err := st.SetProposal(p.ID, "A cat at night.", ProposalMeta{AskID: first}); err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestAsks(t *testing.T) {
 	if err != nil || len(list) != 3 {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if a := list[0]; a.ID != last || a.Uses != 2 || a.Accepted != 1 || a.Edit || a.Request != "at night" {
+	if a := list[0]; a.ID != last || a.Uses != 2 || a.Accepted != 1 || a.Kind != AskPrompt || a.Request != "at night" {
 		t.Errorf("%+v", a)
 	}
 	uses, err := st.AskUses(last, 10)

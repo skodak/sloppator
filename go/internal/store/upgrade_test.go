@@ -342,3 +342,32 @@ func TestUpgradeToSources(t *testing.T) {
 		}
 	}
 }
+
+func TestUpgradeSongs(t *testing.T) {
+	db, path := oldest(t)
+	for _, q := range []string{
+		`INSERT INTO prompts (id, folder_id, position, media, draft_text, draft_lyrics, created_at, updated_at) VALUES (8, 1, 1, 'music', NULL, NULL, 'x', 'x'),
+			(9, 1, 2, 'music', 'polka', NULL, 'x', 'x')`,
+		`INSERT INTO prompt_revisions (id, prompt_id, number, text, lyrics, source, note, created_at) VALUES
+			(20, 8, 1, 'country', char(10) || '[verse]' || char(10) || 'The lid ', 'edit', '', 'x'), (21, 8, 2, 'waltz', '', 'edit', '', 'x'), (22, 9, 1, 'tango', '[verse]', 'edit', '', 'x')`,
+		`INSERT INTO search (kind, ref_id, text) VALUES ('revision', 20, 'country lid'), ('revision', 21, 'waltz'), ('revision', 22, 'tango')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	st, err := Open(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	vs, _ := st.Revisions(8)
+	p, _ := st.Prompt(9)
+	if len(vs) != 2 || vs[0].Text != "waltz" || vs[1].Text != "country\n\n[verse]\nThe lid " || p.DraftText.String != "polka\n\n[verse]" {
+		t.Errorf("%+v %+v", vs, p)
+	}
+	if res, _ := st.Search("verse", 9); len(res.Prompts) != 2 {
+		t.Errorf("search %+v", res)
+	}
+}

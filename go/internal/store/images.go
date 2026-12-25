@@ -31,12 +31,14 @@ type LoRA struct {
 
 // What is made, in the words of the database.
 const (
-	MediaImage = "image"
-	MediaVideo = "video"
-	MediaAudio = "audio" // so far only how a video is followed (Source.UsedAs)
+	MediaImage  = "image"
+	MediaVideo  = "video"
+	MediaAudio  = "audio" // a sound effect
+	MediaMusic  = "music"
+	MediaSpeech = "speech"
 )
 
-// Image is one generated image's metadata, or a video's.
+// Image is one generated image's metadata, or that of a video or a sound.
 type Image struct {
 	ID             int64
 	UUID           string
@@ -60,8 +62,8 @@ type Image struct {
 	LoRAs          []LoRA
 	Request        json.RawMessage // exact body sent, minus stream/preview
 	Duration       time.Duration   // of making it
-	Media          string          // MediaImage or MediaVideo
-	Length         time.Duration   // how long a video plays
+	Media          string          // MediaImage and so on
+	Length         time.Duration   // how long it plays
 	Settings       json.RawMessage // what only some media have, for show; nil = {}
 	Lineage        Lineage         // what it was made from; its source is added when it is stored
 	Favorite, Seen bool
@@ -70,10 +72,47 @@ type Image struct {
 // Video tells that File is an MP4. Its pictures are the still (StillFile) and the thumbnail.
 func (i Image) Video() bool { return i.Media == MediaVideo }
 
-// PNG is the picture of an image, or the still of a video, relative to the stash.
+// Audio tells that File is a FLAC. Its picture shows how loud it is (clip.Waveform).
+func (i Image) Audio() bool { return isAudio(i.Media) }
+
+// Plays tells that it is no picture but something to play.
+func (i Image) Plays() bool { return plays(i.Media) }
+
+func plays(media string) bool { return media == MediaVideo || isAudio(media) }
+
+// isAudio is for all kinds of sounds: they are made from other things, but are the same afterwards.
+func isAudio(media string) bool {
+	return media == MediaAudio || media == MediaMusic || media == MediaSpeech
+}
+
+// MediaWord is what people call one of them: an "audio" is a sound, a "music" a song, a "speech" a recording.
+func MediaWord(media string) string {
+	switch media {
+	case MediaAudio:
+		return "sound"
+	case MediaMusic:
+		return "song"
+	case MediaSpeech:
+		return "recording"
+	}
+	return media
+}
+
+// fileExt is how the names of its files end.
+func fileExt(media string) string {
+	switch {
+	case media == MediaVideo:
+		return ".mp4"
+	case isAudio(media):
+		return ".flac"
+	}
+	return ".png"
+}
+
+// PNG is the picture of an image, or that of a video or sound, relative to the stash.
 func (i Image) PNG() string { return StillFile(i.File) }
 
-// StillFile is the PNG that stands for a file: itself, or the one beside a video.
+// StillFile is the PNG that stands for a file: itself, or the one beside a video or sound.
 func StillFile(file string) string { return strings.TrimSuffix(file, filepath.Ext(file)) + ".png" }
 
 // allFiles are a file and all that is kept beside it.
@@ -85,14 +124,14 @@ func allFiles(file string) []string {
 	return out
 }
 
-// writeFiles writes a file with what belongs beside it, all or nothing: a PNG, or with mp4 a
-// video and its still.
-func writeFiles(file string, pngData, thumb, mp4 []byte) error {
+// writeFiles writes a file with what belongs beside it, all or nothing: a PNG, or with played a
+// video or sound and its picture.
+func writeFiles(file string, pngData, thumb, played []byte) error {
 	files := []struct {
 		path string
 		data []byte
-	}{{StillFile(file), pngData}, {ThumbFile(file), thumb}, {file, mp4}}
-	if mp4 == nil {
+	}{{StillFile(file), pngData}, {ThumbFile(file), thumb}, {file, played}}
+	if played == nil {
 		files = files[:2]
 	}
 	for _, f := range files {
@@ -163,18 +202,26 @@ func (s *Store) AddImage(img *Image, pngData []byte) error {
 
 // AddVideo does it for a video, an MP4 with nothing about how it was made. still is a PNG
 // of its size that stands for it wherever a picture is shown.
-func (s *Store) AddVideo(img *Image, mp4, still []byte) error {
+func (s *Store) AddVideo(img *Image, played, still []byte) error {
 	img.Media = MediaVideo
-	return s.add(img, still, mp4)
+	return s.add(img, still, played)
 }
 
-func (s *Store) add(img *Image, pngData, mp4 []byte) error {
+// AddSound does it for a sound, a FLAC. wave is the picture that stands for it.
+func (s *Store) AddSound(img *Image, flac, wave []byte) error {
+	if !img.Audio() {
+		img.Media = MediaAudio
+	}
+	return s.add(img, wave, flac)
+}
+
+func (s *Store) add(img *Image, pngData, played []byte) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	undo, err := s.addImage(tx, img, pngData, mp4)
+	undo, err := s.addImage(tx, img, pngData, played)
 	if err != nil {
 		return err
 	}
@@ -186,8 +233,8 @@ func (s *Store) add(img *Image, pngData, mp4 []byte) error {
 }
 
 // addImage does it in the caller's transaction; undo removes the files, for a
-// transaction that fails after all. mp4 is nil for an image.
-func (s *Store) addImage(tx querier, img *Image, pngData, mp4 []byte) (undo func(), err error) {
+// transaction that fails after all. played is nil for an image.
+func (s *Store) addImage(tx querier, img *Image, pngData, played []byte) (undo func(), err error) {
 	pngData, err = CleanPNG(pngData)
 	if err != nil {
 		return nil, err
@@ -207,13 +254,10 @@ func (s *Store) addImage(tx querier, img *Image, pngData, mp4 []byte) (undo func
 		img.Origin = "generate"
 	}
 	img.UUID = id.String()
-	img.File = promptDir(img.PromptID) + img.UUID + ".png"
 	if img.Media == "" {
 		img.Media = MediaImage
 	}
-	if img.Video() {
-		img.File = promptDir(img.PromptID) + img.UUID + ".mp4"
-	}
+	img.File = promptDir(img.PromptID) + img.UUID + fileExt(img.Media)
 	if img.Settings == nil {
 		img.Settings = json.RawMessage("{}")
 	}
@@ -259,7 +303,7 @@ func (s *Store) addImage(tx querier, img *Image, pngData, mp4 []byte) (undo func
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, err
 	}
-	if err := writeFiles(abs, pngData, thumb, mp4); err != nil {
+	if err := writeFiles(abs, pngData, thumb, played); err != nil {
 		return nil, err
 	}
 	return func() { removeFiles(abs) }, nil

@@ -28,7 +28,7 @@ document.addEventListener('click', function (e) { // before it is shown
   if (!t || !e.isTrusted || e.target.closest('[data-info]')) return; // the arrow keys go on showing them
   e.preventDefault();
   e.stopPropagation();
-  if (!t.dataset.film) { toast('That is a picture: choose a video.'); return; }
+  if (!t.dataset.film) { toast('That is no video: choose one.'); return; }
   setStitching('');
   if (t.dataset.id !== first) openStitch(first, t.dataset.id); // on itself: never mind
 }, true);

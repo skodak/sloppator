@@ -30,7 +30,7 @@ type addTo struct {
 // Archive tells the words apart: archives get copies.
 func (d addTo) Archive() bool { return d.Kind == "archive" }
 
-// Word is what they are: "image", "video", or "item" for both.
+// Word is what they are: "image", "video" or "sound", or "item" for a mix of them.
 func (d addTo) Word() string {
 	word := ""
 	for _, img := range d.Images {
@@ -39,7 +39,7 @@ func (d addTo) Word() string {
 		}
 		word = img.Media
 	}
-	return cmp.Or(word, store.MediaImage)
+	return store.MediaWord(cmp.Or(word, store.MediaImage))
 }
 
 type addChoice struct {
@@ -88,16 +88,16 @@ func (s *Server) handleArchiveCopyPanel(w http.ResponseWriter, r *http.Request) 
 	s.addPanel(w, r, "archive", to)
 }
 
-var errOnlyVideos = errors.New("collections are for images, not videos")
+var errOnlyVideos = errors.New("collections are for images only")
 
-// withoutVideos leaves them out, as collections do not take them.
-func (s *Server) withoutVideos(ids []int64) (out []int64, err error) {
+// onlyImages leaves the others out, as collections do not take them.
+func (s *Server) onlyImages(ids []int64) (out []int64, err error) {
 	for _, id := range ids {
 		img, err := s.st.Image(id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, err
 		}
-		if !img.Video() {
+		if !img.Plays() {
 			out = append(out, id)
 		}
 	}
@@ -169,7 +169,7 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 	}
 	had := len(d.Images)
 	if !d.Archive() {
-		d.Images = slices.DeleteFunc(d.Images, store.Image.Video)
+		d.Images = slices.DeleteFunc(d.Images, store.Image.Plays)
 	}
 	if had > 0 && len(d.Images) == 0 {
 		fail(w, errOnlyVideos)

@@ -24,14 +24,15 @@ type Mate struct {
 	Regular bool
 }
 
-// The IDs of the regulars, in the order of their cards: a new one goes to the end.
+// The IDs of the regulars, in the order of their cards: a new one goes before the Support guy, who is the last.
 const (
 	Bloke      = "bloke" // the default, who also takes over the chats of one that is gone
 	supportGuy = "support"
 	VideoGuy   = "video"
+	Composer   = "composer"
 )
 
-var regularIDs = []string{Bloke, "racer", "bro", supportGuy, VideoGuy}
+var regularIDs = []string{Bloke, "racer", "bro", VideoGuy, Composer, supportGuy}
 
 var regulars = func() (out []Mate) {
 	for _, id := range regularIDs {
@@ -54,6 +55,9 @@ func (m Mate) Support() bool { return strings.Contains(strings.ToLower(m.Name), 
 
 // Videos tells whether the prompts he writes are for videos, likewise.
 func (m Mate) Videos() bool { return strings.Contains(strings.ToLower(m.Name), "video") }
+
+// Songs tells whether he writes songs, likewise.
+func (m Mate) Songs() bool { return strings.Contains(strings.ToLower(m.Name), "composer") }
 
 // Template tells whether a new mate can begin as a copy: not of the Support guy, whose text is mostly the
 // guide to this version.

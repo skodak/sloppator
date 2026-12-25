@@ -25,14 +25,14 @@
     <div class="nffolders"></div>
     {{/* No settings here but model and shape: generate as things are, or open the prompt for all else. */}}
     <div class="nfgo">{{if gt (len .Chat.Makes) 1}}<div class="nfmodels nfkinds" role="group" aria-label="What to make">
-      <button type="button" data-nfkind="image" aria-pressed="false">Image</button><button type="button" data-nfkind="video" aria-pressed="false">Video</button><button type="button" data-nfkind="continue" aria-pressed="false" title="A video that goes on from one of this chat" hidden>Continue video</button></div>{{end}}
+      {{range .Chat.Makes}}<button type="button" data-nfkind="{{.Media}}" aria-pressed="false">{{if eq .Media "video"}}Video{{else if eq .Media "music"}}Music{{else}}Image{{end}}</button>{{if eq .Media "video"}}<button type="button" data-nfkind="continue" aria-pressed="false" title="A video that goes on from one of this chat" hidden>Continue video</button>{{end}}{{end}}</div>{{end}}
       {{$some := false}}{{range .Chat.Makes}}<div class="nfset" data-nfset="{{.Media}}" data-default="{{.Default}}">
       {{if eq .Media "video"}}<div id="nfstarts"></div>{{end}}
       {{if .Presets}}{{$some = true}}<div class="nfmodels" role="group" aria-label="Model preset">
       {{range .Presets}}<button type="button" data-nfpreset="{{.}}" aria-pressed="false">{{.}}</button>{{end}}</div>{{end}}
-      <div class="nfmodels nfsizes"><span role="group" aria-label="Shape">
+      {{if .Sizes}}<div class="nfmodels nfsizes"><span role="group" aria-label="Shape">
         {{- range .Sizes}}<button type="button" data-nfshape="{{.Shape}}" aria-pressed="false"><i class="shape {{.Shape}}"></i>{{.Name}}</button>{{end}}</span>
-        {{range .Sizes}}<select data-nfsize="{{.Shape}}" aria-label="Size" autocomplete="off" hidden>{{range .Sizes}}<option>{{.}}</option>{{end}}</select>{{end}}</div>
+        {{range .Sizes}}<select data-nfsize="{{.Shape}}" aria-label="Size" autocomplete="off" hidden>{{range .Sizes}}<option>{{.}}</option>{{end}}</select>{{end}}</div>{{end}}
       {{with .Lengths}}<div class="nfmodels" role="group" aria-label="How long it plays">{{range .}}<button type="button" data-nfsecs="{{.}}" aria-pressed="false">{{.}} s</button>{{end}}</div>{{end}}</div>{{end}}
       <div class="btns"><button type="button" data-nfgo="open" title="Put it into the folder and open it there, to change it first">Open prompt</button>
       {{if $some}}<button type="button" class="go" data-nfgo="generate" title="Put it into the folder and make it once; the chat shows it">Generate now</button>{{end}}</div></div>
@@ -75,7 +75,7 @@
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
   <form data-guard hx-post="/mates{{with .ID}}/{{.}}{{end}}" hx-swap="none" hx-disabled-elt="find .go">
   <div class="sidemain">
-    <label for="mname">Name</label><input id="mname" name="name" class="sidename" value="{{.Name}}" maxlength="64" autocomplete="off" required title="With “video” in it for prompts for videos; with “support” in it, the model is told what is installed">
+    <label for="mname">Name</label><input id="mname" name="name" class="sidename" value="{{.Name}}" maxlength="64" autocomplete="off" required title="With “video” in it for prompts for videos; with “composer” for songs; with “support” in it, the model is told what is installed">
     <label for="mline">Good for what, in a few words (only for the card)</label><input id="mline" name="line" value="{{.Line}}" maxlength="120" autocomplete="off">
     {{if .From}}<h3>Start from</h3><div class="nfmodels" role="group" aria-label="Start from">{{range $i, $m := .From}}<button type="button" data-matefrom aria-pressed="{{eq $i 0}}">{{.Name}}<span hidden>{{.Text}}</span></button>{{end}}</div>{{end}}
     <label for="mtext">Who is it, and how do they talk?</label><textarea id="mtext" name="text" autocomplete="off" required>
@@ -118,9 +118,9 @@
 {{define "madeprompts"}}<div class="made" id="made{{.Message}}-{{.Block}}" hx-get="/col/chatmade?chat={{.Chat}}&amp;message={{.Message}}&amp;block={{.Block}}" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
   {{- range .Prompts}}<div class="madep">{{$url := printf "/?folder=%d&prompt=%d" .FolderID .ID}}
     {{/* The picture opens big, the rest the prompt. */}}
-    <a class="mthumb" {{if .Image}}href="{{$url}}&amp;image={{.Image}}" data-madepic title="Show it big"{{else}}href="{{$url}}" hx-boost="true" title="Open the prompt"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="Image of the prompt">{{with .Plays}}{{template "playmark" .}}{{end}}{{else}}<span class="noimg"></span>{{end}}{{with .Unseen}}{{template "splash" .}}{{end}}
-      {{- if or .Making .Waiting}}<span class="cband">{{if .Making}}<span class="spinner" role="img" aria-label="Making {{if .Video}}a video{{else}}an image{{end}}"></span>{{end}}{{if .Waiting}}{{.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</a>
-    <a class="mtext" href="{{$url}}{{with .FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true" title="Open the prompt"><span class="mlabel">{{label .PromptSummary}}</span><small>{{.Path}}</small><small>{{$w := "image"}}{{if .Video}}{{$w = "video"}}{{end}}{{if .Images}}{{.Images}} {{$w}}{{if ne .Images 1}}s{{end}}{{else}}no {{$w}} yet{{end}}</small></a></div>{{end}}</div>{{end}}
+    <a class="mthumb" {{if and .Image .Audio}}href="{{$url}}&amp;image={{.Image}}" hx-boost="true" title="Open it in its prompt"{{else if .Image}}href="{{$url}}&amp;image={{.Image}}" data-madepic title="Show it big"{{else}}href="{{$url}}" hx-boost="true" title="Open the prompt"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="Image of the prompt">{{with .Plays}}{{template "playmark" .}}{{end}}{{else}}<span class="noimg"></span>{{end}}{{with .Unseen}}{{template "splash" .}}{{end}}
+      {{- if or .Making .Waiting}}<span class="cband">{{if .Making}}<span class="spinner" role="img" aria-label="Making {{if .Audio}}a {{mediaword .Media}}{{else if .Video}}a video{{else}}an image{{end}}"></span>{{end}}{{if .Waiting}}{{.Waiting}} waiting{{else}}Generating{{end}}</span>{{end}}</a>
+    <a class="mtext" href="{{$url}}{{with .FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true" title="Open the prompt"><span class="mlabel">{{label .PromptSummary}}</span><small>{{.Path}}</small><small>{{$w := mediaword .Media}}{{if .Images}}{{.Images}} {{$w}}{{if ne .Images 1}}s{{end}}{{else}}no {{$w}} yet{{end}}</small></a></div>{{end}}</div>{{end}}
 
 {{/* The answer while it is written: a region of its own, so that the messages above stay
      as they are (a selection, a click). */}}

@@ -177,6 +177,9 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* What a tile is, by its shape: a video has the sides of a film strip, a collection is a pile, an archive a box with a lid. */
 .film::before,.film::after{content:"";position:absolute;top:0;bottom:0;width:var(--perf);background:repeating-linear-gradient(#0000 0 4px,#e9ecdf 4px 10px,#0000 10px 14px) center 0/46% 100% no-repeat #14160f}
 .film{--perf:14px}.film::before{left:0;border-radius:5px 0 0 5px}.film::after{right:0;border-radius:0 5px 5px 0}.film .cband{left:var(--perf);right:var(--perf);border-radius:0}
+/* A sound is a cassette: the picture is its label, the reels are below. */
+.tape{background:#2a2d26;border-radius:5px}.tape:is(.ptile)>:is(img,.noimg){inset:5% 6% auto;width:88%;height:46%;aspect-ratio:auto;object-fit:fill;border-radius:3px}
+.tape::before{content:"";position:absolute;z-index:-1;left:18%;right:18%;top:55%;height:22%;border-radius:99px;background:radial-gradient(circle at center,#2a2d26 22%,#e9ecdf 24% 46%,#0000 49%) left/38% 100% no-repeat,radial-gradient(circle at center,#2a2d26 22%,#e9ecdf 24% 46%,#0000 49%) right/38% 100% no-repeat,#14160f}
 /* What its next result is made from: little pictures over the band, on a small tile only gray squares. */
 .tsrc{position:absolute;left:7px;bottom:34px;display:flex;align-items:center;gap:5px}.film .tsrc{left:calc(var(--perf) + 6px)}.tsrc i{width:clamp(18px,20cqw,44px);border-radius:4px;box-shadow:0 0 0 1.5px #fff,0 1px 5px #000}.tsrc img{border-radius:4px}.tsrc b{color:#fff;font-size:12px;text-shadow:0 0 3px #000,0 0 3px #000}
 :is(.nomid #prompts,.shelf) .tsrc{left:3px;bottom:3px;gap:3px}:is(.nomid #prompts,.shelf) .film .tsrc{left:calc(var(--perf) + 3px)}:is(.nomid #prompts,.shelf) .tsrc i{width:7px;height:7px;border-radius:1px;background:#a8a8a8;box-shadow:0 0 0 1px #222}:is(.nomid #prompts,.shelf) .tsrc :is(img,b){display:none}
@@ -315,6 +318,9 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .stage a{position:absolute;inset:0;display:block;cursor:zoom-in}.stage a.beside{cursor:default}
 .stage img{width:100%;height:100%;object-fit:contain;display:block}
 .stage .film{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.big:has(.film) .zoombar{display:none}
+.stage .wave{position:absolute;inset:0 0 54px;border-radius:8px;overflow:hidden;cursor:pointer;touch-action:none}.stage .wave img{object-fit:fill}
+.wavepos{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.5);pointer-events:none}
+.stage .film.sound{inset:auto 0 0;height:46px}
 /* The picture before stays until the new one is decoded (live.js). */
 .stage img.wait{visibility:hidden}.stage img.was{position:absolute;inset:0}
 /* Choosing an image for the source media, and the marks of what is edited. */
@@ -331,6 +337,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .startpick h3{margin:8px 0 0;font-size:13px;color:var(--ink2)}
 .recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .recent button{padding:0;border-radius:6px;overflow:hidden;background:var(--ctl)}
+.recent button{position:relative}.gcopies{align-self:center;color:var(--ink2);font-size:13px;white-space:nowrap}
 .recent img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .recent button:hover{outline:2px solid var(--acc);outline-offset:1px}
 .ptile{position:relative}
@@ -341,8 +348,12 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* What the next results do with a source: a tick and a filled field when on. */
 .suse{display:flex;gap:2px;padding:2px}.suse i{flex:1;font-size:11px;font-style:normal;line-height:24px;text-align:center;white-space:nowrap;border-radius:4px;color:var(--ink2);cursor:pointer}
 .suse i:hover{background:var(--sel);color:var(--ink)}.suse [aria-checked=true],.stuse [aria-checked=true]{background:var(--acc);color:var(--onacc)}.meta .stuse [aria-checked=true]{background:var(--acc);color:var(--onacc)}.nfrow.vrow{display:flex;align-items:center}.vrow img{flex:none;width:44px;height:44px;margin:-6px 10px -6px -6px;border-radius:5px;object-fit:cover}.vrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.suse .nouse{color:var(--ink3);cursor:default}.suse .nouse:hover{background:none;color:var(--ink3)}
 .suse [aria-checked=true]:hover{background:var(--acc);color:var(--onacc)}
 .suse [aria-checked=true]::before,.stuse [aria-checked=true]::before{content:"✓ "}
+/* Three of them: a video with sound. */
+.suse:has([data-use=sound]):has([data-use=last]) i{flex:1 1 auto;font-size:10px;letter-spacing:-.2px}.suse:has([data-use=sound]):has([data-use=last]) [aria-checked=true]::before{content:"✓"}
+.suse i svg{width:12px;height:12px;fill:currentColor;vertical-align:-2px}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
 .isbase{color:var(--acc);font-weight:500}
 .editmark .ico,.cband .ico{display:block;flex:none;width:16px;height:16px;stroke-width:2.1}.isbase .ico{display:inline-block;width:15px;height:15px;vertical-align:-2px}
@@ -434,6 +445,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
    always, so that nothing moves when the notice comes). */
 .edstatus.dirty{display:block;position:absolute;right:146px;top:2px;z-index:1;padding:0 6px;border-radius:6px;background:var(--input);font-size:12px;line-height:17px;pointer-events:none}
 .edrow .ed{padding-top:20px}
+.songsum{align-self:center;font-size:12px;color:var(--ink2);white-space:nowrap}
 .edstatus b{color:var(--warn);font-weight:500}
 button:disabled{opacity:.45;cursor:default;filter:none}
 
@@ -728,6 +740,8 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* jobs of the open prompt (strip top) */
 /* No box of its own, so that the running job can stick to the whole column,
    below its heading (--striph, its height, from history.js). */
+/* the shadow of Generate on its way to the queue (flyToQueue) */
+.goghost{position:fixed;z-index:90;display:grid;place-items:center;padding:0;border-radius:6px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgb(0 0 0/.35)}
 .pjobs{display:contents}
 .pjobs>.pjob{margin:0 6px 4px}
 .pjtop{position:sticky;top:var(--striph,40px);z-index:1;background:var(--side);padding:0 6px}
@@ -1062,3 +1076,8 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .liketile .cnum{top:auto;bottom:4px;left:4px;padding:0 6px;font-size:11px;line-height:20px}
 .liketile:has(:checked){outline:3px solid var(--acc);outline-offset:-1px}.liketile:hover{filter:brightness(1.06)}.liketile:has(:focus-visible){outline:3px solid var(--ink);outline-offset:1px}
 .icoword{display:inline-flex;align-items:center;gap:8px}.icoword .ico{flex:none;width:18px;height:18px}.icoword .tick{display:none}
+
+/* A click on a sound plays it, or stops it (sound.js): there is nothing to zoom into. */
+html:not(.selecting) :is(.strip,.sources) .thumb[data-sound]:is(.on,:not(.on)),.newtile[data-sound]{cursor:pointer;cursor:image-set(url(cursor-play.png) 2x) 16 16,pointer}
+html.sounding:not(.selecting) :is(.strip,.sources) .thumb.on[data-sound]{cursor:pointer;cursor:image-set(url(cursor-stop.png) 2x) 16 16,pointer}
+.sounding .thumb.on[data-sound] .playmark svg{background:currentColor}.sounding .thumb.on[data-sound] .playmark path{display:none}

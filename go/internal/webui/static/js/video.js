@@ -6,13 +6,34 @@ function playFilm(f) {
   f = f || film();
   if (f.paused) f.play().catch(function () {}); else f.pause();
 }
-// A stage drawn anew keeps the element (hx-preserve), but some browsers pause what they move.
-var filmOn = null;
-document.addEventListener('htmx:beforeSwap', function () { var f = film(); filmOn = f && !f.paused ? f : null; });
-document.addEventListener('htmx:afterSwap', function () {
-  if (filmOn && filmOn === film() && filmOn.paused) playFilm();
-  filmOn = null;
+// A stage drawn anew keeps the element (hx-preserve), but some browsers pause what they move, or begin it anew. So
+// one that plays is left alone when the stage only refreshes itself, and else it goes on where it was.
+var filmWas = null; // {film, at, on}
+document.addEventListener('htmx:beforeSwap', function (e) {
+  var f = film(), from = e.detail.requestConfig && e.detail.requestConfig.elt;
+  filmWas = f && { film: f, at: f.currentTime, on: filmPlays() };
+  if (!filmPlays() || !from || from.id !== 'stage' || e.detail.target !== from || e.detail.serverResponse.indexOf('id="' + f.id + '"') < 0) return;
+  e.detail.shouldSwap = false;
+  setTimeout(function () { regionDone('stage'); }, 0); // no swap follows
 });
+document.addEventListener('htmx:afterSwap', function () {
+  var w = filmWas;
+  filmWas = null;
+  if (!w || w.film !== film()) return;
+  if (w.at && w.film.currentTime < w.at) w.film.currentTime = w.at;
+  if (w.on && w.film.paused) playFilm();
+});
+// What plays is not replaced by the next one that lands. Shown only as the newest, it is chosen from now on, as by a
+// click: the address names it (hx-get of the regions).
+function filmPlays() { var f = film(); return !!f && !f.paused && !f.ended; }
+document.addEventListener('play', function (e) {
+  var u = new URL(location), t = document.querySelector(':is(#strip, #sources) .thumb.on');
+  if (e.target !== film() || !t || inArchive() || ['image', 'source', 'item'].some(function (k) { return u.searchParams.has(k); })) return;
+  if (t.querySelector('img').getAttribute('src').indexOf(e.target.id.slice(5)) < 0) return;
+  var id = t.dataset.image;
+  u.searchParams.set(id.charAt(0) === 's' ? 'source' : 'image', id.replace('s', ''));
+  history.replaceState(history.state, '', u);
+}, true);
 // Repeat, for all videos and kept per browser; off until switched on.
 function repeats() { try { return localStorage.getItem('mig.repeat') === '1'; } catch (_) { return false; } }
 function syncRepeat() {
@@ -155,13 +176,13 @@ function needFrames() {
     if (!frameJobs[t.dataset.id]) saveFrame(t.dataset.id, t.dataset.clip, +t.dataset.fps, +t.dataset.needframe);
   });
 }
-// The slider under a video on the stage glides over its frames. Among the source media (data-id) it also chooses the one that
-// is used, and so does a pause. In the history it is only for looking, and the keys stay those of the history.
+// The slider under a video of the source media glides over its frames and chooses the one that is used, and so does a pause.
+// Elsewhere a video has only the player of the browser: two sliders were too many.
 function srcFilm() { return document.querySelector('#stage .film[data-fps]'); }
 function setSrcFilm(v) {
   if (v.pickOn) return;
   v.pickOn = true;
-  var fps = +v.dataset.fps, frames = +v.dataset.frames, n = +v.dataset.frame, saved = n, looks = !v.dataset.id, seeking = 0, shown = 0, timer = 0;
+  var fps = +v.dataset.fps, frames = +v.dataset.frames, n = +v.dataset.frame, saved = n, seeking = 0, shown = 0, timer = 0;
   function pick() { return document.querySelector('#stage .srcpick input'); }
   function tell(k) { var o = document.querySelector('#stage .srcpick output'); if (o) o.textContent = 'Frame ' + k + ' of ' + frames + ', ' + (k / fps).toFixed(1) + ' s'; }
   function show() {
@@ -173,7 +194,7 @@ function setSrcFilm(v) {
   function choose(k) {
     n = Math.max(1, Math.min(frames, k));
     clearTimeout(timer);
-    if (!looks) timer = setTimeout(function () { if (n !== saved) saveFrame(v.dataset.id, v.getAttribute('src'), fps, saved = n); }, 400);
+    timer = setTimeout(function () { if (n !== saved) saveFrame(v.dataset.id, v.getAttribute('src'), fps, saved = n); }, 400);
   }
   function now() { return Math.max(1, Math.min(frames, Math.floor(v.currentTime * fps + 0.05) + 1)); }
   v.picked = function () { // the slider was moved
@@ -196,19 +217,6 @@ function setSrcFilm(v) {
     pick().value = n;
     show();
   });
-  if (looks) {
-    v.addEventListener('ended', function () { n = shown = frames; pick().value = n; tell(n); });
-    v.addEventListener('seeked', function () { // with the controls of the browser
-      if (seeking || !v.paused || v.ended || !pick()) return;
-      n = shown = now();
-      pick().value = n;
-      tell(n);
-    });
-    pick().addEventListener('pointerup', function () { pick().blur(); });
-    pickKeys(pick(), fps, v.picked);
-    tell(n);
-    return;
-  }
   v.addEventListener('ended', function () { pick().value = n; show(); }); // watched to its end: that chooses nothing
   pickKeys(pick(), fps, v.picked);
   if (v.readyState >= 2) show(); else { tell(n); v.addEventListener('loadeddata', show, { once: true }); }

@@ -33,8 +33,6 @@ func formID(r *http.Request, key string) int64 {
 	return max(id, 0)
 }
 
-// formText reads editor text: \r\n becomes \n (browsers submit \r\n), the
-// one conversion text ever gets.
 func formText(r *http.Request) string {
 	return strings.ReplaceAll(r.PostFormValue("text"), "\r\n", "\n")
 }

@@ -100,6 +100,9 @@
   {{if not .Offline}}
   {{with .Images}}<h3>Image models</h3>{{template "served" .}}{{end}}
   {{with .Videos}}<h3>Video models</h3>{{template "served" .}}{{end}}
+  {{with .Sounds}}<h3>Models for sound effects</h3>{{template "served" .}}{{end}}
+  {{with .Songs}}<h3>Music models</h3>{{template "served" .}}{{end}}
+  {{with .Speakers}}<h3>Speech models</h3>{{template "served" .}}{{end}}
   {{if .Named}}<h3>LoRAs</h3>
   {{with .LoRAs}}<ul class="served">{{range .}}<li><span>{{.ID}}{{if .Used}}<small class="pills">{{range .Used}}<a class="pill" href="/?{{.URL}}" hx-boost="true" title="Open the settings of {{.Name}}">{{.Name}}</a>{{end}}</small>{{end}}
     <small>{{.For}}{{with .Scale}}; strength {{.}}{{end}}{{with .Hint}}; {{.}}{{end}}</small></span></li>{{end}}</ul>
@@ -159,7 +162,7 @@
   {{if .Set.Asked}}<p>What you asked the AI about your prompts, the latest first; open one to see the answers. Purge history (About) forgets it all.</p>
   <div class="asked">{{range .Set.Asked}}<details id="asked{{.ID}}">
     <summary><span class="q">{{if .Request}}{{.Request}}{{else}}<i>Describe image</i>{{end}}</span>
-      <span class="st">{{if .Edit}}edit · {{end}}{{if gt .Uses 1}}asked {{.Uses}}×, accepted {{.Accepted}}×{{else if .Accepted}}accepted{{else}}not accepted{{end}} · {{whenText .Last}}</span></summary>
+      <span class="st">{{if eq .Kind "edit"}}edit · {{else if eq .Kind "song"}}song · {{end}}{{if gt .Uses 1}}asked {{.Uses}}×, accepted {{.Accepted}}×{{else if .Accepted}}accepted{{else}}not accepted{{end}} · {{whenText .Last}}</span></summary>
     <div class="askuses" hx-get="/asked/{{.ID}}" hx-trigger="toggle from:closest details once"></div>
   </details>{{end}}</div>{{else}}<p class="hint">Nothing yet. What you ask the AI about your prompts will be listed here, with its answers.</p>{{end}}
 </div>{{end}}
@@ -215,25 +218,26 @@
     {{template "setmodels" $}}</label>
   <label title="What kind of model it is: decides what Sloppator offers and sends. Set by itself from the name; change it if that is wrong">Family {{template "setfamily" .}}</label>
   {{with $.Set.Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
-  {{if not .Video}}<div class="setline">
-    <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
+  {{if and .Audio (nosteps .Kind)}}{{else if not .Video}}<div class="setline">
+    <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>{{if .Audio}}</div>{{else}}
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
-  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{else if hasmodes .Kind}}{{$m := .Mode}}
+  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{end}}{{else if hasmodes .Kind}}{{$m := .Mode}}
   <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Kind}}
   <label>Source images <select name="detail"><option value="match"{{if ne .Detail "max"}} selected{{end}}>Normal detail</option><option value="max"{{if eq .Detail "max"}} selected{{end}}>Maximum detail</option></select></label>{{end}}
-  <fieldset class="swatches"><legend>Colour of its {{if .Video}}videos{{else}}images{{end}} in the history</legend>
+  {{if .Kind.HasLanguage}}{{$l := .Language}}<label>Language of the lyrics <select name="language">{{range languages}}<option value="{{.ID}}"{{if eq .ID $l}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+  <fieldset class="swatches"><legend>Colour of its {{if .Video}}videos{{else if .Audio}}{{mediaword .Kind.Makes}}s{{else}}images{{end}} in the history</legend>
     <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
   </fieldset>
-  <fieldset class="loras"><legend>LoRAs</legend>
+  {{if not .Audio}}<fieldset class="loras"><legend>LoRAs</legend>
     <p class="hint">A LoRA is a small add-on for a model: it teaches it one more thing, such as {{if .Video}}a style, a move or a camera{{else}}a style, a face or better hands{{end}}. Each is made for one kind of model, so get those made for yours. The strength says how much of it you get, 1 is the full dose.</p>
     <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname).
       “On” is used for every {{if .Video}}video{{else}}image{{end}}. “Optional” only waits in the settings of the next {{if .Video}}videos{{else}}images{{end}}, where any of them is switched on or off for a prompt.</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
     {{template "setloranames" $}}
     <div><button type="button" hx-get="/dlg/preset/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
-  </fieldset>
+  </fieldset>{{end}}
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <div class="btns whenchanged"><button class="go">Save changes</button></div>
   <div class="btns unlesschanged">

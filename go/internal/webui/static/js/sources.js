@@ -11,7 +11,7 @@ document.addEventListener('click', function (e) {
 // A click shows it on the stage, a click on the one that is there makes it big, as in the history.
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('#sources .thumb');
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || soundClick(e, a)) return;
   if (a.classList.contains('on') && (big() || !covered())) {
     e.preventDefault();
     e.stopPropagation();
@@ -73,14 +73,19 @@ function seeSource() {
 }
 document.addEventListener('DOMContentLoaded', seeSource);
 // What depends on the marks elsewhere: the hint in the empty editor, and the size of the next video, which goes
-// along with the image it begins with until another one is chosen.
+// along with the image it begins with until another one is chosen. And its length, that of the sound it is made to.
 var srcFit = {};
 function syncFit() {
   var s = document.querySelector('#sources[data-sources]'), ed = s && document.getElementById('editor-' + s.dataset.sources);
   if (!ed) return;
   ed.placeholder = s.dataset.hint;
   var fit = s.dataset.fit, was = srcFit.prompt === s.dataset.sources ? srcFit.size : '', size = document.querySelector('#runcfg .gsize');
-  srcFit = { prompt: s.dataset.sources, size: fit };
+  var secs = document.querySelector('#runcfg .gsecs'), long = s.dataset.fitsecs || '', other = srcFit.prompt === s.dataset.sources && srcFit.secs !== long;
+  srcFit = { prompt: s.dataset.sources, size: fit, secs: long };
+  if (other && long && secs) {
+    secs.value = long;
+    secs.dispatchEvent(new Event('input', { bubbles: true })); // kept, as if chosen
+  }
   if (!fit || !was || fit === was || !size || size.value !== was || !size.querySelector('option[value="' + fit + '"]')) return;
   size.value = fit;
   size.dispatchEvent(new Event('change', { bubbles: true }));

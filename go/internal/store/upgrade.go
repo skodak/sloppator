@@ -45,6 +45,15 @@ var upgrades = []string{
 	`ALTER TABLE prompts DROP COLUMN kind`,
 	// 8 to 9: videos among the source media.
 	`ALTER TABLE sources ADD COLUMN settingsjson TEXT NOT NULL DEFAULT '{}'`,
+	// 9 to 10: a song is one text, style and lyrics. No published version made songs.
+	`UPDATE prompts AS p SET draft_text = ifnull(draft_text, v.text) || char(10, 10) || ltrim(ifnull(draft_lyrics, v.lyrics), char(10))
+		FROM prompt_revisions v WHERE v.prompt_id = p.id AND v.number = (SELECT max(number) FROM prompt_revisions WHERE prompt_id = p.id)
+			AND ifnull(draft_text, draft_lyrics) IS NOT NULL AND ifnull(draft_lyrics, v.lyrics) <> '';
+	UPDATE prompt_revisions SET text = text || char(10, 10) || ltrim(lyrics, char(10)) WHERE lyrics <> '';
+	UPDATE search SET text = (SELECT text FROM prompt_revisions WHERE id = ref_id)
+		WHERE kind = 'revision' AND ref_id IN (SELECT id FROM prompt_revisions WHERE lyrics <> '');
+	ALTER TABLE prompts DROP COLUMN draft_lyrics;
+	ALTER TABLE prompt_revisions DROP COLUMN lyrics`,
 }
 
 //go:embed upgrades/v7-sources.sql

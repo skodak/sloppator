@@ -1,6 +1,6 @@
 # Sloppator: notes for agents (and the odd human)
 
-Single-user web UI for making images and videos with
+Single-user web UI for making images, videos and sounds with
 [mlx-serve](https://github.com/ddalcu/mlx-serve): write prompts, keep every revision,
 generate many seeds cheaply, keep the good ones, rerun the weak ones later.
 Go, SQLite, htmx, some plain JavaScript. This file holds the rules, the design and
@@ -62,9 +62,9 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/setup/   the first models of a new stash, the demo
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
-    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound; reads its own back, joins them (join.go) and decodes them (decode.go)
-    go/internal/mlx/     HTTP client of mlx-serve (images, videos, chat)
-    go/internal/gen/     one image: preset + prompt to request, redraw, regenerate; one video (video.go)
+    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound; reads its own back, joins them (join.go) and decodes them (decode.go); FLAC files of sounds, and their picture (sound.go)
+    go/internal/mlx/     HTTP client of mlx-serve (images, videos, sounds, chat)
+    go/internal/gen/     one image: preset + prompt to request, redraw, regenerate; one video (video.go), one sound (sound.go, speech.go)
     go/internal/ai/      chat tasks and their instruction files
     go/internal/webui/   server, auth, events, queue runner, handlers, templates, static
 
@@ -85,6 +85,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   wins). Names are unique among siblings, without `/`, 64 characters at most.
 - **Prompt**: an item in a folder, addressed by id; the title is only for show. Has revisions, images, a
   draft and optionally its own model preset. `media` is set when it is made and never changes.
+- **Sound prompt** (`media` `audio`), **music prompt** (`music`) and **speech prompt** (`speech`): everything made from one is a **sound**, a **song** or a **recording**, the words for people
+  (`MediaWord`); also a row of `drips`. `Audio()` is any of them, `Music()` is a song, `Plays()` is these and videos. See Sounds.
 - **Source media** (`store.Source`, table `sources`, `sources/<prompt id>/`): what the results of a prompt are made from. See below.
 - **Edit**: an image prompt with images marked "Use" in its source media (`Prompt.Edits`), or an image made so (`origin`
   `edit`). Its text says what to change and does not describe the picture, so edits are left
@@ -96,7 +98,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   (`edit`, `ai`, `describe`, `copy`) and a note. Made by Save changes, by Generate when the text differs
   and by Accept. Typing only autosaves the draft.
 - **Image**: belongs to one prompt and one revision. Its files are named by a UUIDv7,
-  `prompts/<prompt id>/<uuid>.png` and `.thumb.jpg`; a video has `.mp4` and its first frame as `.png`.
+  `prompts/<prompt id>/<uuid>.png` and `.thumb.jpg`; a video has `.mp4` and its first frame as `.png`,
+  a sound `.flac` and its waveform as `.png`.
   Whatever moves or deletes one takes all of them (`allFiles`). One star per prompt picks its tile.
 - **Drip**: slang for anything a model made; **fresh**: nobody looked at it yet, **flagged**: see Flag. For
   talk, slogans and the slop pit; buttons, menus, Settings and the Go code say "image", as they must be
@@ -109,7 +112,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   overnight. More actions on many images go there.
 - **Collection**: images of any prompts in reading order, to tell a story; an item of a folder like a
   prompt, with one row of positions for all (`folderItems`, `moveItem`). It only links. An image is in one
-  at most once. No videos: images are read at one's own pace.
+  at most once. No videos or sounds: images are read at one's own pace.
 - **Archive**: copies of its own, to keep and to finish things. See Archives.
 - **Model preset** (`Preset`): a model with its settings under a name, in `presets` of `config.json`:
   model, LoRAs, steps, guidance, negative prompt, colour. A LoRA in it is on, or **optional** (listed, to be
@@ -145,7 +148,7 @@ form is checked. Notes and trigger words of LoRAs are only shown, never put into
 preset renames it in folders, prompts and waiting jobs; images keep the old name. Sizes are one list for
 all presets (`sizes`), never changed by an upgrade.
 
-**Ask AI.** Writes, improves or describes. An answer can take a day behind a long queue, so asking moves the
+**Ask AI.** Writes, improves or describes; songs have instructions of their own (`song.md`). An answer can take a day behind a long queue, so asking moves the
 user nowhere and holds nothing up: the Ask field becomes one line, and the answer slides up from it
 (`.peek`) or shows on the full page beside the text, as a diff against the text as it is now. Nothing but
 Discard, Accept or "Generate my text" ends it, and those have Undo. Accept saves unsaved edits as a
@@ -153,8 +156,8 @@ revision first. Calls are stateless, the fixed instructions first, for the prefi
 are built in (`ai/instructions/`); a file of the same name in the stash's `instructions/` replaces one, and
 Sloppator writes none there, so that a better built-in one reaches every stash. Reasoning is off and no
 temperature is sent, unless Settings say so.
-Ready-made requests (`ai/requests.md`) and the user's own (`instructions/requests.md`) are under `# Prompts`
-or `# Edits`, each `## Name` with its text. Those for prompts fill the Ask field, those for edits are
+Ready-made requests (`ai/requests.md`) and the user's own (`instructions/requests.md`) are under `# Prompts`,
+`# Edits` or `# Songs`, each `## Name` with its text. Those for prompts fill the Ask field, those for edits are
 finished instructions and go into the editor. Titles and notes take the first line of a request.
 Every answered or failed question is recorded (`asks`) with what became of it; it outlives its prompt, but
 without the texts. The Ask field suggests from these, never from the ready-made requests.
@@ -163,7 +166,8 @@ without the texts. The Ask field suggests from these, never from the ready-made 
 stays with its prompt until the browser tab closes (`sessionStorage`), and applies also while its fields
 are closed; a line there always says what will be sent. An image comes to the stage by itself only if it
 was the one image in the queue and the user has done nothing since (`mig:await`): who does something else
-is not interrupted.
+is not interrupted, and listening to a song counts: what plays stays on the stage (`filmPlays`). What was really queued is seen
+to go: a shadow of the button flies to the queue (`flyToQueue`).
 
 **Fork prompt.** (`likeimage.go`) The way to go on in a new prompt, for images, edits and videos: right after the old one, with
 the text, model preset, settings and seed of a result filled in, so that Generate gives that very one again, and it says what cannot be kept.
@@ -243,6 +247,9 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   goes on (`watchCut`). So a history with the bad tries deleted is a film.
 - Mode (`Preset.Mode`, `setMode`): 1-stage is the distilled model; "2-stage" makes it at half the size with the full one, then enlarges and
   refines it. Only the mode is offered, with the values of "Quality" and "Super Quality" of mlx-serve's app behind it.
+- **To a sound** (`Use.Sound`, `soundtrack`): one of the sources, a sound or a video for its sound, is what LTX makes the video to: who is seen speaks or
+  sings it, and it plays in the video as it is. The length follows the sound (`FitSecs`), one chosen longer is filled with silence. 1-stage cannot do it, so there it
+  is made with 2-stage, and the page says so (`ModeWithSound`). One clip can give the picture to begin with and the sound, each noted in the lineage.
 - LoRAs work as for images, from the model preset and above Generate; steps, guidance and negative prompt are not offered.
 - MiniMax-H3 is supported from reading the source of mlx-serve, never tried: its license forbids the use in the EU, UK, USA and
   South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
@@ -253,6 +260,28 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   Their sound is never sent along: mlx-serve would number it as `<Audio n>`, and these are for sources used as audio, else the numbers jump.
   One made so does not go on from them (`Origin.As`).
 - Not yet, hidden and refused: Ask AI, making it again, an edit from it, the settings of the next ones.
+
+## Sounds
+
+(`gen/sound.go`, `sound.js`) Each kind has a prompt of its own, as the text is another thing for each: what is heard, the style of a song,
+the words to speak. So each has its own model presets and default, a button only where there is a model for it, and nothing to switch between. What they make is the
+same afterwards: a FLAC without metadata, of 16 bits (ACE-Music sends 24), with a picture of the waveform, so that tiles, slop pit, archives and Undo work
+as for images. The picture is square, as tiles are, and stretched on the stage.
+
+- What a model takes (`gen.Limits`, by family) was read in the source of mlx-serve: the lengths, whether they are only the most, its steps, whether it only sings.
+- **A song is one text**, in the one field, with one Ask AI and one diff: the style, then the lyrics, which begin with the first line that starts
+  with a `[`, such as `[verse]` (`SplitSong`; `syncSong` in `editor.js` counts by the same rule beside Generate). It is cut in two only when it is sent, and only
+  the empty lines between the two are left out. Without such a line the request says "instrumental".
+  ACE sings all as English unless told the language (`Preset.Language`, and above Generate); the others find it out.
+- Sound effects take a second to make, so 4 is the number to begin with; songs take longer. The tile of the prompt is a cassette.
+- One chosen by hand or with the keys plays at once, as there is nothing to see, and a click on the one shown stops it or goes on. One that comes to the stage by itself never plays.
+- **Speech** (`gen/speech.go`): the text is only what is said. The voice stands where the size of an image does: one of the model (`Voices`: Kokoro has 54, Ming 3),
+  or **copied** from what is marked "Use" in the source media, one at a time: a recording, another sound, or a video for its sound. Sent are its first 20 seconds, as mono of
+  24 kHz (`clip.Mono`), the least all models take. Kokoro cannot copy, so there the mark waits; Qwen3-TTS has no voices of its own to choose, and makes up one without a mark.
+  The models tell the language from the text; the voices of Kokoro are each for one.
+- A voice comes only from what was made in Sloppator: no files from outside, so nobody's voice is taken by accident.
+- Sound effects and songs are made from the text alone: no source media. Among those of a video a sound is `<Audio n>` for the models that follow all kinds, and for LTX what the video is made to, see Videos.
+- Not yet, hidden and refused: Ask AI for sounds and speech, chats about those, making it again, stitching and cutting. Of the models: tempo and key, covers, the score of YuE2.
 
 ## Archives
 
@@ -288,21 +317,22 @@ escaped, links as text.
   them. The user's own are `mates/<uuid>.md` in the stash. A file is `# Name`, `> the line of the card`, an
   empty line, the text; the model gets only the text. A chat keeps the id (`chats.personality`; old ones a
   name); for a mate who is gone the bloke answers.
-- A new chat begins with the cards. Their order never changes, a new regular goes to the end (`regularIDs`).
+- A new chat begins with the cards. Their order never changes, a new regular goes before the Support guy, who is the last (`regularIDs`).
   The mate is fixed then, as the model would copy how the one before talked. The cards do not tell where
   they are from: people are to find out.
 - The list is by the newest message, pinned ones first, by the same order.
 - One job each. The **Support guy** has the only user documentation there is: keep it true when a button,
   page or key changes, and short, as small models get lost in long texts. Any mate with "support" in his
   name is also told what is installed (`installed.go`). The **Video guy** knows the art of LTX, but hardly any
-  button. They send people to each other. Jokes and slang are only for chats: elsewhere they would end up
+  button, the **Composer guy** (whoever has "composer" in his name) the art of songs. They send people to each other. Jokes and slang are only for chats: elsewhere they would end up
   in pictures.
 - "Ask for help" beside a text and "Let's discuss this" under an answer of Ask AI open the cards with that
   prompt above them (`about` in the URL, `talkAbout`) and one marked "Best for this". The first message is
   then made here (`opening`), not by the model.
 - "New prompt from this" (`openNewFrom`) is under every code block of an answer, whatever its label. It opens
   with Image, also for the text of a video, as that is mostly rubbish without an image to begin with. Video offers the
-  images made from this chat to begin with, "Continue video" its videos to go on from. The chat shows what
+  images made from this chat to begin with, "Continue video" its videos to go on from. A block labelled `song`, or with a `[verse]` in it, opens with Music,
+  and its length follows the number of lines (`SongSeconds`). The chat shows what
   was made from each block (`chat_prompts`), and folds the text of such a block at once; a click opens it. Only quick actions there, no settings.
 - The chat model is the one of Settings, for all, and can change in the middle of a chat; each answer keeps
   who wrote it. Asked for a model it does not have, mlx-serve says nothing and answers with whichever is
@@ -327,7 +357,7 @@ only, desktop browser first.
   into order or into other folders, and so does its name over its prompts. A click on
   an item goes inside it, and so ends it; the name over the tiles goes back to the column. What can be added (`addfoot`) is under both: rows in the column, cards with a line about each here.
 - A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, a collection is a
-  pile, an archive a box with a lid. A new kind gets a shape of its own. What the next result is made from is on it too (`usedSources`): little
+  pile, an archive a box with a lid, sounds are a cassette. A new kind gets a shape of its own. What the next result is made from is on it too (`usedSources`): little
   pictures, on small tiles only gray squares.
 - The headings of all columns and pages are equally high (`--head`), so that nothing jumps from one to the next.
 - A heading opens its thing, icons beside it act on it. Rare actions are in ⋮ menus: a `<template>` inside the
@@ -414,6 +444,8 @@ LTX 2.5:
   flipping faces. A hidden face (a helmet) and water are easy; there one plain sentence with what happens and
   why ("The rider is tired, so he drops the bike into water and walks away cursing") did best.
 - Told what only a wheel does, the bike stays in place; told that the wheel is not spinning, it spins more.
+- Speech: words typed in quotes, with how the voice is, come out with perfect lips, but in another voice each time. Made to a recording, the same words
+  in quotes must be in the text too: with them lips and gestures fit nearly perfectly, without them it is dubbing, from passable to very bad.
 - A clip that begins with the last frame of another: that frame comes twice, the joint is smooth in the
   picture, the sound begins anew.
 - An end image is reached early, then all stands still. Two pictures of one shot are acted out, quite different
@@ -433,13 +465,12 @@ Instructions for small chat models:
 1. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
    image, several times; what makes them stop and think gets fixed. Videos in Safari.
 2. The settings of the next images as a draft in the database instead of the browser.
-3. Sounds from files as source media, and making a finished edit bigger.
-4. Archives: moving many items at once, trimming images, music.
-5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
-   unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text
-   for lyrics.
+3. Sounds from files as source media, which need the same warning about permission as "Add…" of images, more so for a voice. Making a finished edit bigger.
+4. Archives: moving many items at once, trimming images.
+5. Video: a storyboard, what is still refused there. The database has the place, unused so far, for a model preset of a folder for each `media` (`folder_presets`).
 
-Maybe later: captions in collections, two pages of them at once, dragging images onto a collection; filter and
+Maybe later: mixing sounds in archives, a tool beside Stitch: speech, music and effects on top of each other, how loud each is and when it begins, also under
+a video; captions in collections, two pages of them at once, dragging images onto a collection; filter and
 compare as modes of the history. "Ask for help" at a failed job, with the Support guy marked.
 
 Experts: mates that know one thing, such as painting or manga, set on a folder and inherited like its model

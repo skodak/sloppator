@@ -78,3 +78,29 @@ Replace [the wooden spoon] with [a carrot]. Keep everything else exactly the sam
 ## Change the background
 
 Change the background to [a beach at sunset]. Keep the people, their poses and the framing exactly the same.
+
+# Songs
+
+## Write lyrics for this style
+
+Write lyrics that fit this style. Leave the style as it is.
+
+## A catchier chorus
+
+Make the chorus easier to remember: shorter lines, one line that comes back, simple words. Leave the verses and the style as they are.
+
+## Easier to sing
+
+Make the lyrics easier to sing: lines of a part get about the same number of syllables, and hard words and long sentences become simple ones. Keep what is told, and the style.
+
+## Another verse
+
+Add one more verse that goes on with the story, before the last chorus. Leave everything else as it is.
+
+## No singing
+
+Make it music without singing: delete all the lyrics, and the voice from the style.
+
+## Fix typos
+
+Fix typos and grammar in the lyrics. Leave slang and all that is sung so on purpose, the line breaks and the style as they are.

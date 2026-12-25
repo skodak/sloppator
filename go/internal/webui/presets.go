@@ -19,6 +19,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/setup"
+	"github.com/skodak/sloppator/go/internal/store"
 )
 
 const maxNote = 500 // characters
@@ -37,12 +38,14 @@ type presetForm struct {
 	Steps, Guidance, Negative string
 	Mode                      string // of a video, one of config.VideoModes
 	Detail                    string // of the source images of a video
+	Language                  string // of the lyrics of music
 	Color                     string
 	LoRAs                     []loraRow
 	Suggest                   []loraOption // for the fields of its LoRAs
 	Others                    []loraOption // those the server says are not for its model: not suggested
 	Default                   bool
 	Video                     bool   // no settings but the mode or detail, and LoRAs: the models have their own
+	Audio                     bool   // only steps
 	Title                     string // what kind of model preset, over its page
 	media                     string // likewise, as in the config; it stays when the form is saved
 	Error                     string
@@ -51,7 +54,7 @@ type presetForm struct {
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) presetForm {
-	d := presetForm{media: p.Media, Model: p.Model, Family: p.WorksLike(), Negative: p.NegativePrompt, Mode: p.VideoMode(), Detail: p.Detail, Color: p.Color}
+	d := presetForm{media: p.Media, Model: p.Model, Family: p.WorksLike(), Negative: p.NegativePrompt, Mode: p.VideoMode(), Detail: p.Detail, Language: p.Language, Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -85,10 +88,16 @@ func (d *presetForm) fill(c *config.Config, info mlx.Info, online bool) {
 	case config.Image:
 	case config.Video:
 		kind = mlx.KindVideo
+	case config.Audio:
+		kind = mlx.KindSound
+	case config.Music:
+		kind = mlx.KindMusic
+	case config.Speech:
+		kind = mlx.KindSpeech
 	default:
 		kind = mlx.KindOther
 	}
-	d.Video = makes == config.Video
+	d.Video, d.Audio = makes == config.Video, store.Image{Media: makes}.Audio()
 	d.Models = modelOptions(info.Of(kind), d.Model, online)
 	d.Default = d.Old != "" && d.Old == c.DefaultName(makes)
 	d.Title = "Model preset"
@@ -206,7 +215,7 @@ func loraUsedBy(c *config.Config, id string) []string {
 
 // advance puts in what the settings beside Generate change.
 func (d *presetForm) advance(q url.Values) {
-	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative, "mode": &d.Mode, "detail": &d.Detail} {
+	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative, "mode": &d.Mode, "detail": &d.Detail, "language": &d.Language} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			*to = v
 		}
@@ -290,8 +299,18 @@ func usedBy(c *config.Config, model string) []string {
 // makes tells what a new model preset of the model is for, as the config wants it: "" for images.
 func (s *Server) makes(model string) string {
 	info, _, _ := s.lastInfo()
-	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.ID == model && m.Kind == mlx.KindVideo }) {
-		return config.Video
+	for _, m := range info.Models {
+		switch {
+		case m.ID != model:
+		case m.Kind == mlx.KindVideo:
+			return config.Video
+		case m.Kind == mlx.KindSound:
+			return config.Audio
+		case m.Kind == mlx.KindMusic:
+			return config.Music
+		case m.Kind == mlx.KindSpeech:
+			return config.Speech
+		}
 	}
 	return ""
 }
@@ -455,6 +474,12 @@ func (d presetForm) preset() (config.Preset, error) {
 			return p, err
 		}
 	}
+	if d.Language != "" && d.Language != config.Languages[0].ID && d.media == config.Music {
+		if !slices.ContainsFunc(config.Languages, func(l config.Language) bool { return l.ID == d.Language }) {
+			return p, errors.New("unknown language")
+		}
+		p.Language = d.Language
+	}
 	if d.Detail != "" && d.Detail != config.DetailMatch && d.media == config.Video {
 		if p.Detail, err = parseDetail(d.Detail); err != nil {
 			return p, err
@@ -492,10 +517,13 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Family: f("family"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Detail: f("detail"), Color: f("color")}
+	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Family: f("family"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Detail: f("detail"), Language: f("language"), Color: f("color")}
 	d.media = s.cfg().Presets[d.Old].Media
 	if !r.PostForm.Has("mode") { // not offered for its model: kept for when it is one that has them
 		d.Mode = s.cfg().Presets[d.Old].Mode
+	}
+	if !r.PostForm.Has("language") {
+		d.Language = s.cfg().Presets[d.Old].Language
 	}
 	if !r.PostForm.Has("detail") {
 		d.Detail = s.cfg().Presets[d.Old].Detail

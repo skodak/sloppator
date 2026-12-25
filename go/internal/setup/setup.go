@@ -3,6 +3,7 @@
 package setup
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -22,6 +23,7 @@ const (
 	ImageModel = "ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit"
 	ChatModel  = "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit"
 	VideoModel = "ddalcu/LTX-2.5-MLX-Serve-4bit" // needs more
+	SoundModel = "ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve"
 )
 
 // known are the image models known to be good. The first one that is there becomes
@@ -63,6 +65,9 @@ type Choice struct {
 	Presets map[string]config.Preset
 	Default string // for images
 	Video   string // the default for videos; "" = the server has no LTX
+	Sound   string // the default for sound effects
+	Music   string // the default for music
+	Speech  string // the default for speech
 	Chat    string // "" = the server has none
 }
 
@@ -97,7 +102,7 @@ func Free(name string, taken map[string]config.Preset) string {
 
 // Choose makes a preset for every known image model on the server, or for all
 // image models when it knows none; then the smallest is the default. With them come
-// all LTX models. Without an image model there are none at all: it is not ready yet.
+// all LTX models and those for sound effects, music and speech. Without an image model there are none at all: it is not ready yet.
 func Choose(info mlx.Info) Choice {
 	c := Choice{Presets: map[string]config.Preset{}}
 	add := func(id string) string {
@@ -131,6 +136,29 @@ func Choose(info mlx.Info) Choice {
 			c.Presets[name] = config.Preset{Media: config.Video, Model: id}
 			if c.Video == "" {
 				c.Video = name
+			}
+		}
+		for _, m := range info.Models {
+			if m.Kind == mlx.KindSound {
+				name := Name(m.ID, c.Presets)
+				c.Presets[name] = config.Preset{Media: config.Audio, Model: m.ID}
+				c.Sound = cmp.Or(c.Sound, name)
+			}
+			if m.Kind == mlx.KindSpeech {
+				name := Name(m.ID, c.Presets)
+				c.Presets[name] = config.Preset{Media: config.Speech, Model: m.ID}
+				// Kokoro is small, fast and has voices to choose from.
+				if c.Speech == "" || config.FamilyOf(config.Speech, m.ID) == config.Kokoro {
+					c.Speech = name
+				}
+			}
+			if f := config.FamilyOf(config.Music, m.ID); m.Kind == mlx.KindMusic && f != config.MiniMaxMusic {
+				name := Name(m.ID, c.Presets)
+				c.Presets[name] = config.Preset{Media: config.Music, Model: m.ID}
+				// ACE-Step is fast, and plays without lyrics too.
+				if c.Music == "" || f == config.AceStep && c.Presets[c.Music].WorksLike() != f {
+					c.Music = name
+				}
 			}
 		}
 	}
@@ -181,9 +209,12 @@ func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
 		if n.Presets == nil {
 			n.Presets = map[string]config.Preset{}
 		}
-		hadVideo := len(n.PresetsFor(config.Video)) > 0
+		had := map[string]bool{}
+		for _, media := range []string{config.Video, config.Audio, config.Music, config.Speech} {
+			had[media] = len(n.PresetsFor(media)) > 0
+		}
 		for name, p := range c.Presets {
-			if hadVideo && p.Makes() == config.Video {
+			if had[p.Makes()] {
 				continue // chosen already
 			}
 			free := Free(name, n.Presets) // of a video preset
@@ -193,6 +224,12 @@ func Fill(cfg *config.Config, info mlx.Info) (*config.Config, error) {
 				n.SetDefault(config.Image, free)
 			case c.Video:
 				n.SetDefault(config.Video, free)
+			case c.Sound:
+				n.SetDefault(config.Audio, free)
+			case c.Music:
+				n.SetDefault(config.Music, free)
+			case c.Speech:
+				n.SetDefault(config.Speech, free)
 			}
 		}
 		if n.Chat.Model == "" {

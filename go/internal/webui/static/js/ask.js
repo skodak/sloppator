@@ -263,14 +263,14 @@ document.addEventListener('submit', function (e) {
   if (e.target.matches('form[action="/logout"]')) try { sessionStorage.removeItem('mig.asks'); sessionStorage.removeItem('mig.chat'); sessionStorage.removeItem('mig.seeds'); sessionStorage.removeItem('mig.size'); sessionStorage.removeItem('mig.count'); sessionStorage.removeItem('mig.adv'); } catch (_) {}
 });
 // The cursor outlives a refresh of the bar, which any AI job can cause.
-var typed = null;
+var askTyped = null;
 document.addEventListener('htmx:beforeSwap', function () {
   var f = askField();
-  typed = f && { prompt: askBar().dataset.prompt, field: f, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
+  askTyped = f && { prompt: askBar().dataset.prompt, field: f, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
 });
 document.addEventListener('htmx:afterSwap', function (e) {
-  var info = e.detail.requestConfig, bar = askBar(), f = askField(), was = typed;
-  typed = null;
+  var info = e.detail.requestConfig, bar = askBar(), f = askField(), was = askTyped;
+  askTyped = null;
   if (!bar) return;
   var id = bar.dataset.prompt;
   if (info && /\/ai\/discard/.test(info.path)) keepAsk(id, '');

@@ -67,7 +67,20 @@ func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.baseView(r)
 	v.Prompt = &p
-	if v.Recent, err = s.st.LastViewedPictures(recentImages); err != nil {
+	if p.Speech() {
+		v.Recent, err = s.st.LastViewedVoices(recentImages)
+	} else {
+		v.Recent, err = s.st.LastViewedPictures(recentImages)
+	}
+	if err == nil && p.Video() {
+		var name string
+		if name, err = s.effectivePreset(p); err == nil {
+			if v.Preset = s.cfg().Presets[name]; v.TakesSound() || v.TakesPictures() {
+				v.Heard, err = s.st.LastViewedSounds(recentSounds)
+			}
+		}
+	}
+	if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -89,10 +102,15 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 		use.First = on
 	case "last":
 		use.Last = on
+	case "sound":
+		use.Sound = on
 	case "picture":
 		use.Off = !on
 	case "as":
 		switch as := r.PostFormValue("on"); {
+		case !x.Video():
+			http.Error(w, "That is not a video.", http.StatusBadRequest)
+			return
 		case as == store.MediaVideo:
 			use.As = ""
 		case as == store.AsFrame, as == store.AsAudio && x.Clip.Sound:
@@ -137,7 +155,7 @@ func (s *Server) handleSourceFrame(w http.ResponseWriter, r *http.Request) {
 // useFrames puts into a job which frames of its sources it uses. The error is for the user: a picture can still be on the way.
 func (s *Server) useFrames(spec *gen.Spec, all store.Sources) error {
 	for _, x := range all {
-		if !x.Video() || slices.Contains(spec.Videos, x.ID) || slices.Contains(spec.Audios, x.ID) || x.ID != spec.SourceID && x.ID != spec.LastSourceID && !slices.Contains(spec.Pictures, x.ID) {
+		if !x.Video() || slices.Contains(spec.Videos, x.ID) || x.ID != spec.SourceID && x.ID != spec.LastSourceID && !slices.Contains(spec.Pictures, x.ID) {
 			continue
 		}
 		if !s.st.HasFrame(x) {
@@ -249,7 +267,11 @@ func (s *Server) sourceInfo(x store.Source) (d infoDialog, err error) {
 	if err != nil {
 		return d, err
 	}
-	d.Rows = append(append(d.Rows, rows...), infoRow{Label: "Name", Value: orNone(x.Name)}, infoRow{Label: "Size", Value: x.Size()},
+	size := infoRow{Label: "Size", Value: x.Size()}
+	if x.Audio() {
+		size = infoRow{Label: "Length", Value: fmt.Sprintf("%.1f s", x.Length.Seconds())}
+	}
+	d.Rows = append(append(d.Rows, rows...), infoRow{Label: "Name", Value: orNone(x.Name)}, size,
 		infoRow{Label: "Added", Value: x.CreatedAt.Local().Format("2 Jan 2006 15:04")}, infoRow{Label: "File", Value: x.File})
 	return d, nil
 }
@@ -257,7 +279,9 @@ func (s *Server) sourceInfo(x store.Source) (d infoDialog, err error) {
 // ---- what the page shows of them
 
 // NoFrame tells that the browser has to make the picture of the chosen frame of a video (sources.js).
-func (v view) NoFrame(x store.Source) bool { return x.Video() && v.hasFrame != nil && !v.hasFrame(x) }
+func (v view) NoFrame(x store.Source) bool {
+	return x.Video() && !v.Prompt.Speech() && v.hasFrame != nil && !v.hasFrame(x)
+}
 
 // Begins is what the next video begins with, or the next image is a change of; nil = nothing.
 func (v view) Begins() *store.Source { return v.Sources.First() }
@@ -275,12 +299,42 @@ func (v view) EditedNext() bool {
 // TakesPictures tells whether the model of the prompt follows all sources, by their numbers.
 func (v view) TakesPictures() bool { return v.Prompt.Video() && gen.TakesPictures(v.Preset) }
 
+// ToSound is what the next video is made to; nil = nothing, or the model cannot do that.
+func (v view) ToSound() *store.Source {
+	if v.Prompt != nil && v.Prompt.Video() && v.TakesSound() {
+		return v.Sources.Sound()
+	}
+	return nil
+}
+
+// TakesSound tells whether the model of a video prompt can make one to a sound.
+func (v view) TakesSound() bool { return gen.HasModes(v.Preset) }
+
+// Mode is that of the next videos, where nothing is said above Generate.
+func (v view) Mode() string {
+	if v.ToSound() != nil {
+		return gen.ModeWithSound(v.Preset)
+	}
+	return v.Preset.VideoMode()
+}
+
+// FitSecs is the length of a video with room for the sound it is made to, 0 = there is none.
+func (v view) FitSecs() int {
+	if x := v.ToSound(); x != nil {
+		return gen.SoundSeconds(x.Length)
+	}
+	return 0
+}
+
 // Numbered tells whether the text calls the sources by their numbers: for such a model and in edits.
-func (v view) Numbered() bool { return !v.Prompt.Video() || v.TakesPictures() }
+func (v view) Numbered() bool { return !v.Prompt.Video() && !v.Prompt.Speech() || v.TakesPictures() }
 
 // UsedAs is what the model of the prompt gets of a source, as store.Source.UsedAs: most take only pictures.
 func (v view) UsedAs(x store.Source) string {
-	if !v.TakesPictures() {
+	if v.Prompt.Speech() {
+		return store.MediaAudio
+	}
+	if !v.TakesPictures() && !x.Audio() {
 		return store.MediaImage
 	}
 	return x.UsedAs()

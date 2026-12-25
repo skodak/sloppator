@@ -142,3 +142,43 @@ document.addEventListener('change', function (e) {
   document.getElementById('ad').toggleAttribute('data-off', !e.target.checked);
   dismissAds(false); // who ticks it wants to see them
 });
+
+// What was queued is seen to go there: a shadow of the button flies to where its job shows,
+// the top of the history, or the queue in the folder column. Only when it was really queued.
+function goButton(el) {
+  return el.id === 'genbtn' ? el : el.matches && el.matches('.againform') ? el.querySelector('.go') : null;
+}
+var goFrom = null; // {text, box} of the button, as its panel is closed by the answer
+document.addEventListener('htmx:beforeRequest', function (e) {
+  var b = goButton(e.detail.elt);
+  if (b) goFrom = { text: b.innerText, box: b.getBoundingClientRect() };
+});
+document.addEventListener('htmx:afterRequest', function (e) {
+  if (!goButton(e.detail.elt) || !goFrom) return;
+  var from = goFrom;
+  goFrom = null;
+  if (e.detail.successful) flyToQueue(from);
+});
+function flyToQueue(from) {
+  if (!from.box.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var to = [document.querySelector('.pjtop'), document.getElementById('status')].map(function (el) {
+    return el && el.getBoundingClientRect();
+  }).find(function (r) { return r && r.width; });
+  if (!to) return;
+  var g = document.createElement('div');
+  g.className = 'go goghost';
+  g.setAttribute('aria-hidden', 'true');
+  g.textContent = from.text;
+  g.style.left = from.box.left + 'px';
+  g.style.top = from.box.top + 'px';
+  g.style.width = from.box.width + 'px';
+  g.style.height = from.box.height + 'px';
+  document.body.append(g);
+  var x = to.left + to.width / 2 - from.box.left - from.box.width / 2, y = to.top + 28 - from.box.top - from.box.height / 2;
+  function end() { g.remove(); }
+  g.animate([
+    { transform: 'none', opacity: .9 },
+    { transform: 'translate(' + x + 'px,' + y + 'px)', opacity: .7, offset: .8 },
+    { transform: 'translate(' + x + 'px,' + y + 'px) scale(1.5)', opacity: 0 },
+  ], { duration: 800, easing: 'ease-in-out' }).finished.then(end, end);
+}

@@ -222,10 +222,11 @@ func (w *bitWriter) subframe(x []int32, depth uint) {
 	}
 }
 
-var errFLAC = errors.New("the sound of this video cannot be read")
+var errFLAC = errors.New("the sound cannot be read")
 
-// decodeFLAC turns what NewFLAC made back into its PCM: only the kinds of frames that it makes.
-func decodeFLAC(info []byte, frames [][]byte) (pcm []byte, rate, channels int, err error) {
+// decodeFLAC turns what NewFLAC made back into its PCM: only the kinds of frames that it makes. next gives each frame with
+// its samples, n of each channel, or nil.
+func decodeFLAC(info []byte, next func(n, channels int) ([]byte, [][]int32)) (pcm []byte, rate, channels int, err error) {
 	r := &bitReader{b: info}
 	if r.get(16) != FLACBlock {
 		return nil, 0, 0, errFLAC
@@ -237,45 +238,13 @@ func decodeFLAC(info []byte, frames [][]byte) (pcm []byte, rate, channels int, e
 	if channels > 2 || rate == 0 {
 		return nil, 0, 0, errFLAC
 	}
-	for i, f := range frames {
-		n := min(FLACBlock, samples-i*FLACBlock)
-		if n <= 0 || len(f) < 8 || crc(f, 0x8005, 16) != 0 {
+	for left := samples; left > 0; left -= FLACBlock {
+		n := min(FLACBlock, left)
+		f, ch := next(n, channels)
+		if ch == nil || crc(f, 0x8005, 16) != 0 {
 			return nil, 0, 0, errFLAC
 		}
-		r := &bitReader{b: f}
-		r.skip(16)
-		size := r.get(4)
-		r.skip(4)
-		assign := r.get(4)
-		r.skip(4)
-		for more := r.get(8); more&0xC0 == 0xC0; more = more << 1 & 0xFF { // the number, as UTF-8
-			r.skip(8)
-		}
-		if size == 7 {
-			r.skip(16)
-		}
-		r.skip(8)
-		ch := make([][]int32, channels)
-		for c := range ch {
-			depth := uint(16)
-			if assign == 9 && c == 0 || (assign == 8 || assign == 10) && c == 1 {
-				depth = 17
-			}
-			if ch[c] = r.subframe(n, depth); ch[c] == nil {
-				return nil, 0, 0, errFLAC
-			}
-		}
 		for k := range n {
-			switch assign {
-			case 8:
-				ch[1][k] = ch[0][k] - ch[1][k]
-			case 9:
-				ch[0][k] += ch[1][k]
-			case 10:
-				side := ch[1][k]
-				sum := ch[0][k]<<1 | side&1
-				ch[0][k], ch[1][k] = (sum+side)>>1, (sum-side)>>1
-			}
 			for c := range ch {
 				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(int16(ch[c][k])))
 			}
@@ -285,6 +254,66 @@ func decodeFLAC(info []byte, frames [][]byte) (pcm []byte, rate, channels int, e
 		return nil, 0, 0, errFLAC
 	}
 	return pcm, rate, channels, nil
+}
+
+// inTurn gives decodeFLAC frames that are apart already.
+func inTurn(frames [][]byte) func(n, channels int) ([]byte, [][]int32) {
+	return func(n, channels int) ([]byte, [][]int32) {
+		if len(frames) == 0 {
+			return nil, nil
+		}
+		f := frames[0]
+		frames = frames[1:]
+		ch, size := flacSamples(f, n, channels)
+		if size != len(f) {
+			return nil, nil
+		}
+		return f, ch
+	}
+}
+
+// flacSamples reads the frame that b begins with, n samples of each channel, and tells how long it is; nil if it cannot be.
+func flacSamples(b []byte, n, channels int) (ch [][]int32, size int) {
+	r := &bitReader{b: b}
+	r.skip(16)
+	block := r.get(4)
+	r.skip(4)
+	assign := r.get(4)
+	r.skip(4)
+	for more := r.get(8); more&0xC0 == 0xC0; more = more << 1 & 0xFF { // the number, as UTF-8
+		r.skip(8)
+	}
+	if block == 7 {
+		r.skip(16)
+	}
+	r.skip(8)
+	ch = make([][]int32, channels)
+	for c := range ch {
+		depth := uint(16)
+		if assign == 9 && c == 0 || (assign == 8 || assign == 10) && c == 1 {
+			depth = 17
+		}
+		if ch[c] = r.subframe(n, depth); ch[c] == nil {
+			return nil, 0
+		}
+	}
+	size = (r.at+7)/8 + 2
+	if size > len(b) || channels == 1 && assign > 7 {
+		return nil, 0
+	}
+	for k := range n {
+		switch assign {
+		case 8:
+			ch[1][k] = ch[0][k] - ch[1][k]
+		case 9:
+			ch[0][k] += ch[1][k]
+		case 10:
+			side := ch[1][k]
+			sum := ch[0][k]<<1 | side&1
+			ch[0][k], ch[1][k] = (sum+side)>>1, (sum-side)>>1
+		}
+	}
+	return ch, size
 }
 
 func (r *bitReader) subframe(n int, depth uint) []int32 {

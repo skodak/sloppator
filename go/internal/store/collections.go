@@ -373,8 +373,8 @@ func placeAt(tx querier, id, image int64, index int, add bool) error {
 		}
 		if img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, image)); err != nil {
 			return err
-		} else if img.Video() {
-			return errors.New("collections are for images, not videos")
+		} else if img.Plays() {
+			return errors.New("collections are for images only")
 		}
 		if _, err := tx.Exec(`INSERT INTO collection_drips (collection_id, drip_id, position) VALUES (?, ?, ?)`, id, image, len(ids)); err != nil {
 			return err

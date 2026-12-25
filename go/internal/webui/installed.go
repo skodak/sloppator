@@ -33,6 +33,12 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 		var x []string
 		if p.Makes() == config.Video {
 			x = append(x, "for video")
+		} else if p.Makes() == config.Audio {
+			x = append(x, "for sound effects")
+		} else if p.Makes() == config.Music {
+			x = append(x, "for music")
+		} else if p.Makes() == config.Speech {
+			x = append(x, "for speech")
 		} else if p.Makes() != config.Image {
 			x = append(x, "for "+p.Makes()+", which Sloppator cannot make yet")
 		}
@@ -100,6 +106,15 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 	list("Other image models on the server, without a model preset", mlx.KindImage)
 	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.Kind == mlx.KindVideo }) {
 		list("Other video models on the server, without a model preset", mlx.KindVideo)
+	}
+	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.Kind == mlx.KindSound }) {
+		list("Other models for sound effects on the server, without a model preset", mlx.KindSound)
+	}
+	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.Kind == mlx.KindMusic }) {
+		list("Other music models on the server, without a model preset", mlx.KindMusic)
+	}
+	if slices.ContainsFunc(info.Models, func(m mlx.Model) bool { return m.Kind == mlx.KindSpeech }) {
+		list("Other speech models on the server, without a model preset", mlx.KindSpeech)
 	}
 	list("Chat models on the server", mlx.KindChat)
 	if !info.Named {

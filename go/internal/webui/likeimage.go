@@ -23,7 +23,7 @@ type likeImage struct {
 	URL      string            `json:"url"`
 	Seed     string            `json:"seed"`
 	Size     string            `json:"size,omitempty"`
-	Seconds  int               `json:"seconds,omitempty"`  // of a video
+	Seconds  int               `json:"seconds,omitempty"`  // of a video or sound
 	Advanced map[string]string `json:"advanced,omitempty"` // by name of the field
 	Scales   map[string]string `json:"scales,omitempty"`   // of LoRAs, by path
 	Switch   map[string]string `json:"switch,omitempty"`   // LoRAs "on" or "off" where the preset has it otherwise, by path
@@ -93,6 +93,7 @@ type likeItem struct {
 	Mark   string // what it was for the image
 	Note   string
 	Video  bool
+	Sound  bool
 	Ticked bool
 	take   store.Take
 }
@@ -105,6 +106,7 @@ type likePanel struct {
 	Used, Others  []likeItem // the source media that it was made from (of a revision: marked now), and those that it was not
 	History       []likeItem // the image itself first
 	Gone          int        // sources that were used and are nowhere any more
+	Voice         bool       // the next recording copies the voice of one
 	Begins, Names bool       // the next result begins with one, or its text calls them by their names
 	from          string     // the size of the first that was used
 }
@@ -116,8 +118,29 @@ type usedSource struct {
 	mark string
 }
 
+// videoMark says what a video that does not follow its sources does with one.
+func videoMark(u store.Use) string {
+	var marks []string
+	if u.First {
+		marks = append(marks, "Begin")
+	}
+	if u.Last {
+		marks = append(marks, "End")
+	}
+	if u.Sound {
+		marks = append(marks, "Sound")
+	}
+	return strings.Join(marks, ", ")
+}
+
 // sentSources reads them from what was sent, in the order of their numbers.
 func sentSources(img store.Image) (out []usedSource) {
+	if img.Audio() {
+		if id := mlx.VoiceSource(img.Request); id != 0 {
+			return []usedSource{{id, store.Use{First: true}, "Voice"}}
+		}
+		return nil
+	}
 	if !img.Video() {
 		_, first, more, err := mlx.ParseStored(img.Request)
 		if err != nil || first.ID() == 0 || first.Source == 0 && !img.SourceID.Valid {
@@ -129,15 +152,14 @@ func sentSources(img store.Image) (out []usedSource) {
 		return out
 	}
 	frames := mlx.VideoFrames(img.Request)
-	if first, last := mlx.VideoImages(img.Request); first != 0 && first == last {
-		return []usedSource{{first, store.Use{First: true, Last: true, Frame: frames[first]}, "Begin, End"}}
-	} else {
-		if first != 0 {
-			out = append(out, usedSource{first, store.Use{First: true, Frame: frames[first]}, "Begin"})
+	first, last := mlx.VideoImages(img.Request)
+	sound := mlx.VideoSound(img.Request)
+	for _, id := range []int64{first, last, sound} { // one can be several of them
+		if id == 0 || slices.ContainsFunc(out, func(u usedSource) bool { return u.id == id }) {
+			continue
 		}
-		if last != 0 {
-			out = append(out, usedSource{last, store.Use{Last: true, Frame: frames[last]}, "End"})
-		}
+		use := store.Use{First: id == first, Last: id == last, Sound: id == sound, Frame: frames[id]}
+		out = append(out, usedSource{id, use, videoMark(use)})
 	}
 	pictures, videos, audios := mlx.VideoRefs(img.Request)
 	for i, id := range pictures {
@@ -157,11 +179,11 @@ func sentSources(img store.Image) (out []usedSource) {
 }
 
 func sourceItem(x store.Source) likeItem {
-	return likeItem{Key: "s" + strconv.FormatInt(x.ID, 10), Thumb: x.ThumbURL(), Video: x.Video(), Note: x.Name, take: store.Take{Source: x.ID}}
+	return likeItem{Key: "s" + strconv.FormatInt(x.ID, 10), Thumb: x.ThumbURL(), Video: x.Video(), Sound: x.Audio(), Note: x.Name, take: store.Take{Source: x.ID}}
 }
 
 func imageItem(img store.Image) likeItem {
-	return likeItem{Key: "i" + strconv.FormatInt(img.ID, 10), Thumb: "/img/" + img.UUID + ".thumb", Video: img.Video(), take: store.Take{Image: img.ID}}
+	return likeItem{Key: "i" + strconv.FormatInt(img.ID, 10), Thumb: "/img/" + img.UUID + ".thumb", Video: img.Video(), Sound: img.Audio(), take: store.Take{Image: img.ID}}
 }
 
 // stillThere finds a deleted source by what is known of it: what it was a copy of, or that in turn.
@@ -194,7 +216,8 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 		return d, err
 	}
 	follows := img.Video() && gen.TakesPictures(s.cfg().Presets[img.PresetName])
-	d.Begins, d.Names = img.Video() && !follows, follows || !img.Video()
+	d.Begins, d.Names = img.Video() && !follows, follows || !img.Plays()
+	d.Voice = img.Media == store.MediaSpeech
 	seen := map[string]bool{}
 	for _, u := range sentSources(img) {
 		var it likeItem
@@ -231,12 +254,15 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 // addLike adds what was not used: the rest of the source media, and the history, the image itself first.
 func (s *Server) addLike(d *likePanel, all store.Sources, seen map[string]bool) error {
 	img := d.Image
+	if img.Audio() && img.Media != store.MediaSpeech { // made from its text alone
+		return nil
+	}
 	for _, x := range all {
 		it := sourceItem(x)
 		if seen[it.Key] {
 			continue
 		}
-		it.take.Use = store.Use{First: !img.Video(), Frame: x.Use.Frame, As: x.Use.As}
+		it.take.Use = store.Use{First: !img.Plays(), Frame: x.Use.Frame, As: x.Use.As}
 		d.Others = append(d.Others, it)
 	}
 	history, err := s.st.Images(img.PromptID)
@@ -277,19 +303,21 @@ func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err er
 	}
 	d.Image, d.Rev, d.Action = store.Image{PromptID: p.ID, Media: p.Media}, rev.Number, "/revisions/"+strconv.FormatInt(id, 10)+"/like"
 	v := view{Prompt: &p, Sources: all, Preset: s.cfg().Presets[name]}
-	d.Begins, d.Names = !v.Numbered(), v.Numbered()
+	d.Begins, d.Names, d.Voice = p.Video() && !v.Numbered(), v.Numbered(), p.Speech()
 	seen := map[string]bool{}
 	for _, x := range all {
 		var mark string
 		switch {
 		case v.Numbered():
 			mark = v.CallName(x)
-		case x.Use.First && x.Use.Last:
-			mark = "Begin, End"
-		case x.Use.First:
-			mark = "Begin"
-		case x.Use.Last:
-			mark = "End"
+		case p.Speech():
+			if x.Use.First {
+				mark = "Voice"
+			}
+		default:
+			u := x.Use
+			u.Sound = u.Sound && v.TakesSound()
+			mark = videoMark(u)
 		}
 		if mark == "" {
 			continue
@@ -348,7 +376,7 @@ func (d likePanel) takes(keys []string) (out []store.Take) {
 				continue
 			}
 			t := it.take
-			if d.Image.Video() && begins {
+			if (d.Image.Video() || d.Voice) && begins {
 				t.Use.First = i == 2 && !slices.ContainsFunc(out, func(x store.Take) bool { return x.Use.First })
 			}
 			out = append(out, t)
@@ -411,8 +439,16 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 	}
 	var out likeImage
 	switch {
+	case !known && img.Audio():
+		out = likeImage{Seed: strconv.FormatInt(img.Seed, 10), Size: mlx.SoundVoice(img.Request), Seconds: mlx.SoundSeconds(img.Request), Say: "The model preset " + img.PresetName + " is not in Settings any more: another one is used."}
 	case !known:
 		out = likeImage{Seed: strconv.FormatInt(img.Seed, 10), Size: img.Size, Say: "The model preset " + img.PresetName + " is not in Settings any more: another one is used."}
+	case img.Audio():
+		out = settingsOf(img, preset)
+		out.Size, out.Seconds = mlx.SoundVoice(img.Request), mlx.SoundSeconds(img.Request) // the voice is in the place of the size
+		if l := mlx.SoundLanguage(img.Request); l != "" && l != cmp.Or(preset.Language, config.Languages[0].ID) {
+			out.Advanced["language"] = l
+		}
 	case img.Video():
 		out = videoSettingsOf(img, preset)
 	default:

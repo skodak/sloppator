@@ -20,7 +20,7 @@ type Ready struct {
 
 // Requests are the ready-made requests by what they are for.
 type Requests struct {
-	Prompts, Edits []Ready
+	Prompts, Edits, Songs []Ready
 }
 
 //go:embed requests.md
@@ -29,16 +29,28 @@ var builtin string
 // BuiltinRequests is the text of the requests that come with the program.
 func BuiltinRequests() string { return builtin }
 
-// The headings of the two types.
+// The headings of the types.
 const (
 	forPrompts = "Prompts"
 	forEdits   = "Edits"
+	forSongs   = "Songs"
 )
+
+// of are those of one type, by its heading: of prompts when it has none of its own.
+func (r *Requests) of(typ string) *[]Ready {
+	switch typ {
+	case forEdits:
+		return &r.Edits
+	case forSongs:
+		return &r.Songs
+	}
+	return &r.Prompts
+}
 
 // requestType reads the line that begins a type.
 func requestType(line string) string {
 	if name, deep, ok := heading(line); ok && !deep {
-		for _, t := range []string{forPrompts, forEdits} {
+		for _, t := range []string{forPrompts, forEdits, forSongs} {
 			if strings.EqualFold(name, t) {
 				return t
 			}
@@ -47,7 +59,7 @@ func requestType(line string) string {
 	return ""
 }
 
-// ParseRequests reads requests written as Markdown: "# Prompts" or "# Edits", below
+// ParseRequests reads requests written as Markdown: "# Prompts", "# Edits" or "# Songs", below
 // it "## Name" lines, each with its text below. A name without text is its own
 // text. Deeper headings belong to the text.
 func ParseRequests(md string) (Requests, error) {
@@ -68,9 +80,7 @@ func ParseRequests(md string) (Requests, error) {
 	for i, line := range strings.Split(md, "\n") {
 		if t := requestType(line); t != "" {
 			end()
-			if to = &out.Prompts; t == forEdits {
-				to = &out.Edits
-			}
+			to = out.of(t)
 			continue
 		}
 		name, deep, ok := heading(line)
@@ -78,9 +88,9 @@ func ParseRequests(md string) (Requests, error) {
 		case ok && name == "":
 			return Requests{}, fmt.Errorf("line %d: the name is missing after #", i+1)
 		case ok && !deep:
-			return Requests{}, fmt.Errorf("line %d: # is only for \"# Prompts\" and \"# Edits\", a name needs two: \"## %s\"", i+1, name)
+			return Requests{}, fmt.Errorf("line %d: # is only for \"# Prompts\", \"# Edits\" and \"# Songs\", a name needs two: \"## %s\"", i+1, name)
 		case ok && to == nil:
-			return Requests{}, fmt.Errorf("line %d: \"# Prompts\" or \"# Edits\" must come first", i+1)
+			return Requests{}, fmt.Errorf("line %d: \"# Prompts\", \"# Edits\" or \"# Songs\" must come first", i+1)
 		case ok:
 			end()
 			*to, body, open = append(*to, Ready{Name: name}), nil, true
@@ -130,16 +140,20 @@ func SaveOwnRequests(dir, md string) error {
 
 // AddOwnRequest puts a request at the end of those of its type in md, the text of the
 // user's own ones.
-func AddOwnRequest(md string, edit bool, text string) (string, error) {
+func AddOwnRequest(md string, sp Spec, text string) (string, error) {
 	was, err := ParseRequests(md)
 	if err != nil {
 		return "", err
 	}
 	text = strings.TrimSpace(text)
-	typ, pick := forPrompts, func(r Requests) []Ready { return r.Prompts }
-	if edit {
-		typ, pick = forEdits, func(r Requests) []Ready { return r.Edits }
+	typ := forPrompts
+	switch {
+	case sp.Edit:
+		typ = forEdits
+	case sp.Song:
+		typ = forSongs
 	}
+	pick := func(r Requests) []Ready { return *r.of(typ) }
 	for _, r := range pick(was) {
 		if r.Text == text {
 			return "", errors.New("it is among your requests already: " + r.Name)

@@ -28,7 +28,7 @@ func (s *Server) startPictures(r *http.Request) (out []startPicture, err error) 
 	}
 	for _, id := range files {
 		f, err := s.st.ArchiveFile(id)
-		if errors.Is(err, store.ErrNotFound) || err == nil && f.Video() {
+		if errors.Is(err, store.ErrNotFound) || err == nil && f.Plays() {
 			continue
 		} else if err != nil {
 			return nil, err
@@ -41,7 +41,7 @@ func (s *Server) startPictures(r *http.Request) (out []startPicture, err error) 
 	}
 	for _, id := range ids {
 		img, err := s.st.Image(id)
-		if errors.Is(err, store.ErrNotFound) || err == nil && img.Video() {
+		if errors.Is(err, store.ErrNotFound) || err == nil && img.Plays() {
 			continue
 		} else if err != nil {
 			return nil, err

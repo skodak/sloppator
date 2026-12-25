@@ -3,6 +3,7 @@ package webui
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -23,6 +24,9 @@ const maxStart = 2048
 
 // recentImages is how many images "Add…" of the source media offers.
 const recentImages = 24
+
+// recentSounds is the same for sounds, which are above the images: two rows.
+const recentSounds = 10
 
 // uploaded reads the image file sent with a form (multipart "file"); no data if there
 // is none. The error is for the user.
@@ -153,7 +157,7 @@ func (s *Server) frameOf(videoID int64, picture []byte, frame int) (video store.
 	return video, data, nil
 }
 
-var errNotPicture = errors.New("that works only with an image: a video goes into the source media of a prompt")
+var errNotPicture = errors.New("that works only with an image: a video or sound goes into the source media of a prompt")
 
 // toVideo: the same handlers also make a video that begins with an image, by their address.
 func toVideo(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/video") }
@@ -200,7 +204,7 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if img.Video() {
+	if img.Plays() {
 		fail(w, errNotPicture)
 		return
 	}
@@ -250,8 +254,8 @@ var errNoSource = errors.New("an image this edit was made from is deleted: it ca
 // an edit only while the images it was made from are still there.
 func (s *Server) againable(img store.Image) error {
 	switch {
-	case img.Video():
-		return errors.New("a video cannot be made again yet: generate it from its text")
+	case img.Plays():
+		return fmt.Errorf("a %s cannot be made again yet: generate it from its text", store.MediaWord(img.Media))
 	case img.Origin == "edit" && !img.SourceImageID.Valid && !img.SourceID.Valid:
 		return errNoSource
 	}

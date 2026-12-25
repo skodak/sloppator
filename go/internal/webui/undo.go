@@ -97,7 +97,7 @@ type undoNotice struct {
 	Thumbs  []int // indexes of the thumbnails shown
 	More    int
 	Err     error
-	What    string // "image" or "video"
+	What    string // "image", "video" or "sound"
 }
 
 func newUndoNotice(n int, err error) undoNotice {

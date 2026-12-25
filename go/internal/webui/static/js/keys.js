@@ -194,17 +194,17 @@ document.addEventListener('mousemove', function () { document.documentElement.cl
 
 // For those whose fingers type this by themselves. A secret only says something, it never does anything.
 var secrets = { ':q': 'Nobody leaves the swamp.', ':wq': 'Already saved. Sloppator never forgets.', ':q!': 'Swearing won\u2019t help.' };
-var typed = '', typedAt = 0;
+var keysTyped = '', typedAt = 0;
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Shift') return;
   var idle = e.timeStamp - typedAt > 4000;
   typedAt = e.timeStamp;
-  if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen() || e.target.closest && e.target.closest('input:not([type=range]), textarea, select, [contenteditable]')) { typed = ''; return; }
-  if (e.key === 'Enter' && !idle && secrets.hasOwnProperty(typed)) {
+  if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen() || e.target.closest && e.target.closest('input:not([type=range]), textarea, select, [contenteditable]')) { keysTyped = ''; return; }
+  if (e.key === 'Enter' && !idle && secrets.hasOwnProperty(keysTyped)) {
     e.preventDefault(); // not a click on what has the focus
     e.stopPropagation();
-    toast(secrets[typed], 4000);
+    toast(secrets[keysTyped], 4000);
   }
-  if (e.key === ':') typed = ':';
-  else typed = typed && !idle && e.key.length === 1 && typed.length < 4 ? typed + e.key : '';
+  if (e.key === ':') keysTyped = ':';
+  else keysTyped = keysTyped && !idle && e.key.length === 1 && keysTyped.length < 4 ? keysTyped + e.key : '';
 }, true);

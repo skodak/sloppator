@@ -38,7 +38,7 @@ type chatView struct {
 	About    *chatAbout  // what a new one is to be about, nil = nothing
 }
 
-// chatMakes is what the panel offers for images or for videos.
+// chatMakes is what the panel offers for images, for videos or for songs.
 type chatMakes struct {
 	Media   string
 	Presets []string
@@ -77,6 +77,9 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 	if p.Edits() {
 		return nil, errors.New("the text of an edit does not describe a picture")
 	}
+	if p.Audio() && !p.Music() {
+		return nil, errors.New("nobody here knows about sounds yet")
+	}
 	a := &chatAbout{Prompt: p, Text: p.DraftText.String}
 	if !p.DraftText.Valid {
 		if rev, err := s.st.LatestRevision(p.ID); err == nil {
@@ -105,12 +108,18 @@ func (s *Server) chatMakes() []chatMakes {
 	cfg := s.cfg()
 	image := chatMakes{config.Image, cfg.PresetsFor(config.Image), cfg.DefaultName(config.Image), sizeGroups(cfg.SizeList()), nil}
 	video := chatMakes{config.Video, cfg.PresetsFor(config.Video), cfg.DefaultName(config.Video), sizeGroups(gen.VideoSizes(cfg.SizeList())), view{}.Lengths()}
-	if len(video.Presets) == 0 {
-		return []chatMakes{image}
-	} else if len(image.Presets) == 0 {
-		return []chatMakes{video}
+	// The length of a song follows its lyrics (gen.SongSeconds).
+	music := chatMakes{config.Music, cfg.PresetsFor(config.Music), cfg.DefaultName(config.Music), nil, nil}
+	var out []chatMakes
+	for _, m := range []chatMakes{image, video, music} {
+		if len(m.Presets) > 0 {
+			out = append(out, m)
+		}
 	}
-	return []chatMakes{image, video}
+	if len(out) == 0 {
+		return []chatMakes{image}
+	}
+	return out
 }
 
 // chatMessage is a message, an answer cut after each of its code blocks.
@@ -135,7 +144,7 @@ type madePrompt struct {
 	store.PromptSummary
 	Path  string        // of its folder
 	Image int64         // the one of Thumb, 0 = none
-	Plays time.Duration // how long that plays, when it is a video
+	Plays time.Duration // how long that plays, when it is no image
 }
 
 // chatMade finds what was made from the code blocks of a chat, by message and block.
@@ -160,7 +169,7 @@ func (s *Server) chatMade(chatID int64) (map[[2]int64]*chatMade, error) {
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return nil, err
 			}
-			if m.Image = img.ID; img.Video() {
+			if m.Image = img.ID; img.Plays() {
 				m.Plays = img.Length
 			}
 		}
@@ -237,6 +246,7 @@ func (s *Server) handleChatStarts(w http.ResponseWriter, r *http.Request) {
 				if len(out.Videos) < maxChatStarts {
 					out.Videos = append(out.Videos, chatStart{img, img.Size, p.FolderID})
 				}
+			case img.Audio():
 			case len(out.Images) < maxChatStarts:
 				out.Images = append(out.Images, chatStart{img, gen.VideoSizeLike(img.Size, s.cfg().SizeList()), p.FolderID})
 			}
@@ -387,6 +397,8 @@ func (s *Server) chatView(v *view) error {
 			cv.Best = ai.Bloke
 			if cv.About.Prompt.Video() {
 				cv.Best = ai.VideoGuy
+			} else if cv.About.Prompt.Music() {
+				cv.Best = ai.Composer
 			}
 		}
 		cv.Regulars, cv.Mates = ai.Regulars(), ai.Mates(s.instrDir)
@@ -667,6 +679,16 @@ func fenced(text string) string {
 	return fence + "\n" + text + "\n" + fence
 }
 
+// block is a text in a code block, a song with its label, for "New prompt from this".
+func (a chatAbout) block(text string) string {
+	s := fenced(text)
+	if a.Prompt.Music() {
+		ticks := s[:strings.IndexByte(s, '\n')]
+		return ticks + "song" + s[len(ticks):]
+	}
+	return s
+}
+
 // opening is how a mate begins a chat about a prompt: said at once, not by the model, which reads
 // it as its own words. An empty prompt has no block.
 func (a chatAbout) opening(voice string) string {
@@ -677,13 +699,17 @@ func (a chatAbout) opening(voice string) string {
 		b.WriteString("Let's have a look at this one.")
 	}
 	if a.Text != "" {
-		b.WriteString(" Your prompt:\n\n" + fenced(a.Text))
+		if a.Prompt.Music() {
+			b.WriteString(" Your song:\n\n" + a.block(a.Text))
+		} else {
+			b.WriteString(" Your prompt:\n\n" + a.block(a.Text))
+		}
 	}
 	if a.Answer.Text != "" {
 		if q := strings.TrimSpace(a.Answer.Meta.Request); q != "" {
 			b.WriteString("\n\nYou asked for this:\n\n> " + strings.ReplaceAll(q, "\n", "\n> "))
 		}
-		b.WriteString("\n\nAnd the AI came up with:\n\n" + fenced(a.Answer.Text))
+		b.WriteString("\n\nAnd the AI came up with:\n\n" + a.block(a.Answer.Text))
 	}
 	if a.Begins {
 		b.WriteString("\n\nThe video begins with your picture, which shows the looks and the place already. So the text needs only who moves, what happens, the camera and the sound.")

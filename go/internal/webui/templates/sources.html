@@ -1,18 +1,18 @@
 {{/* The source media of a prompt, between the history and the slop pit: what the next results are made from, in
      the user's order (sources.js, drag.js). The divider is outside of the region, which is replaced at any moment. */}}
-{{define "sourcesdoes"}}{{template "sources" .}}{{template "namelabel" .}}{{template "runcfg" .}}{{template "helpbtn" .}}{{template "genbtn" .}}{{end}}
+{{define "sourcesdoes"}}{{template "sources" .}}{{template "namelabel" .}}{{template "runcfg" .}}{{if .Prompt.Video}}{{template "runadv" .}}{{end}}{{template "helpbtn" .}}{{template "genbtn" .}}{{end}}
 
 {{define "sourcebox"}}<div class="srcbox"><div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-srcsplit aria-label="Height of the source media"
   title="Drag for more rows (double-click: one row)"></div>{{template "sources" .}}</div>{{end}}
 
-{{define "sources"}}<section id="sources" class="sources" aria-label="Source media" hx-get="/col/sources" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{if .Prompt}}{{if not .Prompt.Video}} hx-vals='{"was":"{{.Does}}"}'{{end}} data-sources="{{.Prompt.ID}}" data-hint="{{template "edhint" .}}"{{with .FitSize}} data-fit="{{.}}"{{end}}{{end}}>
+{{define "sources"}}<section id="sources" class="sources" aria-label="Source media" hx-get="/col/sources" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{if .Prompt}} hx-vals='{"was":"{{.Does}}"}' data-sources="{{.Prompt.ID}}" data-hint="{{template "edhint" .}}"{{with .FitSize}} data-fit="{{.}}"{{end}}{{with .FitSecs}} data-fitsecs="{{.}}"{{end}}{{end}}>
 {{if .Prompt}}{{$p := .Prompt}}
   <div class="srchead"><span class="v">Source media</span><span class="sp"></span>
-    <button type="button" hx-get="/prompts/{{$p.ID}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Video}}Images for the next videos to begin or end with{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer">Add…</button></div>
+    <button type="button" hx-get="/prompts/{{$p.ID}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Speech}}A recording or another sound of yours, or a video, to copy the voice in it. You can also drag one here from the history or the slop pit{{else}}{{if $p.Video}}Images for the next videos to begin or end with, or a sound to make them to{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer{{end}}">Add…</button></div>
   {{if .Sources}}<div class="shots srctiles">
-    {{range .Sources}}{{$to := ($.Sel.WithSource .ID).Query}}<a class="thumb srctile{{if $.Src}}{{if eq .ID $.Src.ID}} on{{end}}{{end}}" href="/?{{$to}}" draggable="true" data-kind="source" data-id="{{.ID}}" data-image="s{{.ID}}"{{if $.NoFrame .}} data-needframe="{{.Use.Frame}}" data-clip="/vid/{{.UUID}}" data-fps="{{.Clip.FPS}}"{{end}}
+    {{range .Sources}}{{$to := ($.Sel.WithSource .ID).Query}}<a class="thumb srctile{{if $.Src}}{{if eq .ID $.Src.ID}} on{{end}}{{end}}" href="/?{{$to}}" draggable="true" data-kind="source" data-id="{{.ID}}" data-image="s{{.ID}}"{{if .Audio}} data-sound{{end}}{{if $.NoFrame .}} data-needframe="{{.Use.Frame}}" data-clip="/vid/{{.UUID}}" data-fps="{{.Clip.FPS}}"{{end}}
       hx-get="/col/stage?{{$to}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$to}}"{{with .Name}} title="{{.}}"{{end}}>
-      <img src="{{.ThumbURL}}" alt="" loading="lazy" draggable="false">{{if .Video}}<i class="playmark clipmark" {{$as := $.UsedAs .}}title="{{if eq $as "video"}}A video{{else if eq $as "audio"}}The sound of a video{{else}}Frame {{.Use.Frame}} of {{.Clip.Frames}} of a video{{end}}">{{if eq $as "audio"}}{{template "soundicon"}}{{else}}{{template "playicon"}}{{end}}{{if eq $as "image"}} {{.Use.Frame}}{{end}}</i>{{end}}
+      <img src="{{.ThumbURL}}" alt="" loading="lazy" draggable="false">{{if .Video}}<i class="playmark clipmark" {{$as := $.UsedAs .}}title="{{if eq $as "video"}}A video{{else if eq $as "audio"}}The sound of a video{{else}}Frame {{.Use.Frame}} of {{.Clip.Frames}} of a video{{end}}">{{if eq $as "audio"}}{{template "soundicon"}}{{else}}{{template "playicon"}}{{end}}{{if eq $as "image"}} {{.Use.Frame}}{{end}}</i>{{else if .Audio}}<i class="playmark clipmark" title="A sound of {{secs .Length}}">{{template "soundicon"}} {{plays .Length}}</i>{{end}}
       {{- if $.Numbered}}{{with $.CallName .}}<span class="cnum" title="Its name in the text">{{.}}</span>{{end}}{{end -}}
       <span class="suse">{{template "sourceuse" (args $ . "i")}}</span></a>
       {{- end}}
@@ -20,15 +20,19 @@
 {{end}}</section>{{end}}
 
 {{/* What the empty editor says: it depends on what is marked, so sources.js puts it there again. */}}
-{{define "edhint"}}{{if .Prompt.Edits}}{{if gt (len .Sources.Marked) 1}}What to make of the images, such as: put the green hat from <Picture 2> on the possum in <Picture 1>. Keep everything else in <Picture 1> the same.{{else}}What to change, such as: remove the extra hand on the left. Keep everything else.{{end}}{{else if .Begins}}What happens from this picture on, in one paragraph: who does what, how the camera moves, and what is heard. What the picture shows need not be told.{{else if .Prompt.Video}}Describe the video in one paragraph, in the order things happen: the shot, who does what, how the camera moves, and what is heard.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}{{end}}
+{{define "edhint"}}{{if .Prompt.Edits}}{{if gt (len .Sources.Marked) 1}}What to make of the images, such as: put the green hat from <Picture 2> on the possum in <Picture 1>. Keep everything else in <Picture 1> the same.{{else}}What to change, such as: remove the extra hand on the left. Keep everything else.{{end}}{{else if and .Prompt.Video .ToSound}}What is seen while the sound plays{{if .Begins}}, from this picture on{{end}}: who speaks, sings or moves to it, and how, and the camera. The words too, in quotes, else the lips are off: he looks into the camera and says calmly: &#34;The biscuits are gone.&#34;{{else if .Begins}}What happens from this picture on, in one paragraph: who does what, how the camera moves, and what is heard. What the picture shows need not be told.{{else if .Prompt.Music}}The style first: kind of music, instruments, mood, speed and voice. Then the lyrics, with [verse] above them. Without lyrics nobody sings. Such as:&#10;&#10;slow country ballad, acoustic guitar, brushed drums, sad deep male voice&#10;&#10;[verse]&#10;Midnight on the veranda, the moon is hanging low&#10;I smelled a tin of biscuits, a mile or so ago&#10;&#10;[chorus]&#10;Oh, the lid came off so easy{{else if .Prompt.Speech}}The words to say, exactly as they are to be spoken.{{else if .Prompt.Audio}}Describe the sound: what makes it, how it goes and where, such as: a possum hisses twice, then climbs over a tin roof at night, close, no music.{{else if .Prompt.Video}}Describe the video in one paragraph, in the order things happen: the shot, who does what, how the camera moves, and what is heard; spoken words in quotes.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}{{end}}
 
 {{/* The marks of a source: under its tile, or (button) under the picture. */}}
 {{define "sourceuse"}}{{$v := index . 0}}{{$x := index . 1}}{{$b := index . 2}}
-{{- if not $v.Prompt.Video}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next image is made from this one as the text says; the text can call it by its name, such as <Picture 1>. With none marked it is made from the text alone")}}
+{{- if $v.Prompt.Speech}}{{if $v.CopiesVoices}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next recordings copy the voice in it: its first 20 seconds, best with nothing but the voice")}}
+{{- else if eq $b "i"}}<i class="nouse" title="This model cannot copy a voice">not used</i>{{else}}<span class="nouse" title="This model cannot copy a voice">not used</span>{{end}}
+{{- else if not $v.Prompt.Video}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next image is made from this one as the text says; the text can call it by its name, such as <Picture 1>. With none marked it is made from the text alone")}}
 {{- else if $v.TakesPictures}}{{template "sourcemark" (args $b $x.ID "picture" (not $x.Use.Off) "Use" "The next videos follow this one; the text calls it by its name, such as <Picture 1>")}}
-{{- else}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Begin" "The next videos begin with this image")}}{{template "sourcemark" (args $b $x.ID "last" $x.Use.Last "End" "The next videos end with this image")}}{{end}}{{end}}
+{{- else if and $x.Audio $v.TakesSound}}{{template "sourcemark" (args $b $x.ID "sound" $x.Use.Sound "Use" "The next videos are made to this sound, which plays in them: who is seen speaks, sings or moves to it. Never with 1-stage")}}
+{{- else if $x.Audio}}{{if eq $b "i"}}<i class="nouse" title="Sloppator does not send sounds to this model">not used</i>{{else}}<span class="nouse" title="Sloppator does not send sounds to this model">not used</span>{{end}}
+{{- else}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Begin" "The next videos begin with this image")}}{{template "sourcemark" (args $b $x.ID "last" $x.Use.Last "End" "The next videos end with this image")}}{{if and $x.Video $x.Clip.Sound $v.TakesSound}}{{template "sourcemark" (args $b $x.ID "sound" $x.Use.Sound "Sound" "The next videos are made to the sound of this one, all of it from the beginning. Never with 1-stage")}}{{end}}{{end}}{{end}}
 
-{{define "sourcemark"}}{{if eq (index . 0) "i"}}<i data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}">{{index . 4}}</i>
+{{define "sourcemark"}}{{if eq (index . 0) "i"}}<i data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}"{{if eq (index . 4) "Sound"}} aria-label="Sound">{{template "soundicon"}}{{else}}>{{index . 4}}{{end}}</i>
 {{- else}}<button type="button" class="act" data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}">{{index . 4}}</button> {{end}}{{end}}
 
 {{/* What a model that can follow videos gets of one: one of three. */}}
@@ -37,25 +41,40 @@
 {{/* One of them on the stage. */}}
 {{define "sourcestage"}}{{with .Src}}<div class="stagearea">
   <div class="stagetools">
-    <button type="button" class="dl" hx-get="/archive-copy?{{$.Sel.Query}}&amp;src={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Copy this {{.Media}} to an archive…" aria-label="Copy this {{.Media}} to an archive">{{template "ico-archive"}}</button>
-    <button type="button" class="dl" data-infostage aria-expanded="false" title="Details of this {{.Media}} (I)" aria-label="Details of this {{.Media}}">{{template "ico-info"}}</button>
+    <button type="button" class="dl" hx-get="/archive-copy?{{$.Sel.Query}}&amp;src={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Copy this {{mediaword .Media}} to an archive…" aria-label="Copy this {{mediaword .Media}} to an archive">{{template "ico-archive"}}</button>
+    <button type="button" class="dl" data-infostage aria-expanded="false" title="Details of this {{mediaword .Media}} (I)" aria-label="Details of this {{mediaword .Media}}">{{template "ico-info"}}</button>
     <span class="sp"></span>
     <button type="button" class="del" data-srcdelete hx-post="/sources/{{.ID}}/delete?{{($.Sel.WithSource .ID).Query}}" hx-target="#toast" hx-swap="innerHTML" title="Take it out of the source media (Delete key); the notice has Undo" aria-label="Delete this source">{{template "ico-bin"}}</button>
   </div>
-  {{if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video>{{template "bigclose"}}</div>
+  {{if and .Video $.Prompt.Speech}}<div class="stage"><video id="clip-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Source video"></video>{{template "bigclose"}}</div>
+  </div>
+  {{else if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>
   {{/* The id keeps it through a refresh, while it is moved. */}}
   <div id="pick-{{.UUID}}" class="framepick srcpick" hx-preserve="true"><button type="button" class="hbtn" data-clipplay title="Play and pause (Space). Where it is paused is the frame" aria-label="Play and pause">{{template "playicon"}}</button><input type="range" step="any" min="1" max="{{.Clip.Frames}}" value="{{.Use.Frame}}" autocomplete="off" aria-label="Frame"> <output></output></div>
+  {{else if .Audio}}<div class="stage">{{template "sound" (args .UUID (printf "/img/%s" .UUID) "Source sound")}}</div>
+  </div>
   {{else}}<div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="source image {{.UUID}}"></a></div>
   </div>{{end}}
-  <div class="meta" data-infobar title="Details of this image (I)"><span>Source {{.Media}}</span>{{if $.Numbered}}{{with $.CallName .}}<span>{{.}}</span>{{end}}{{end}}<span class="stuse">{{template "sourceuse" (args $ . "button")}}</span>
-    {{- if and .Video $.TakesPictures}}<span class="stuse" role="group" aria-label="What is used of the video">{{$as := .UsedAs}}{{template "sourcepart" (args .ID "video" (eq $as "video") "Video" "The next videos follow it as a video, without its sound, as far as they are long themselves")}}{{template "sourcepart" (args .ID "frame" (eq $as "image") "Frame" "The next videos follow only a picture of the frame shown here")}}{{if .Clip.Sound}}{{template "sourcepart" (args .ID "audio" (eq $as "audio") "Audio" "The next videos follow only its sound, as far as they are long themselves")}}{{end}}</span>{{end}}<span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{with .Name}}<span class="srcname" title="{{.}}">{{.}}</span>{{end}}</div>{{end}}{{end}}
+  <div class="meta" data-infobar title="Details of this {{mediaword .Media}} (I)"><span>Source {{mediaword .Media}}</span>{{if $.Numbered}}{{with $.CallName .}}<span>{{.}}</span>{{end}}{{end}}<span class="stuse">{{template "sourceuse" (args $ . "button")}}</span>
+    {{- if and .Video $.TakesPictures}}<span class="stuse" role="group" aria-label="What is used of the video">{{$as := .UsedAs}}{{template "sourcepart" (args .ID "video" (eq $as "video") "Video" "The next videos follow it as a video, without its sound, as far as they are long themselves")}}{{template "sourcepart" (args .ID "frame" (eq $as "image") "Frame" "The next videos follow only a picture of the frame shown here")}}{{if .Clip.Sound}}{{template "sourcepart" (args .ID "audio" (eq $as "audio") "Audio" "The next videos follow only its sound, as far as they are long themselves")}}{{end}}</span>{{end}}<span>{{if .Audio}}{{plays .Length}}{{else}}{{.Size}}{{end}}</span><span>{{when .CreatedAt}}</span>{{with .Name}}<span class="srcname" title="{{.}}">{{.}}</span>{{end}}</div>{{end}}{{end}}
+
+{{/* Sounds and videos to take a copy of. */}}
+{{define "heard"}}<div class="recent">{{range index . 1}}<button type="button" hx-post="/prompts/{{index $ 0}}/sources" hx-vals='{"{{if .Archive}}file{{else}}image{{end}}":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of this {{mediaword .Media}}"><img src="/{{if .Archive}}arc{{else}}img{{end}}/{{.UUID}}.thumb" alt="{{mediaword .Media}} #{{.ID}}" loading="lazy"><i class="playmark">{{if eq .Media "video"}}{{template "playicon"}}{{else}}{{template "soundicon"}}{{end}} {{plays .Length}}</i></button>{{end}}</div>{{end}}
+
+{{/* A voice to copy: only from what was made here. */}}
+{{define "voicepick"}}<div id="startpick" class="startpick voicepick">
+  <p>The voice is copied from the first 20 seconds, best with nothing but the voice in it. A recording with one of Kokoro's voices works well, or a video in which somebody speaks.</p>
+  {{if .Recent}}<h3>Yours, those looked at last first</h3>
+  {{template "heard" (args .Prompt.ID .Recent)}}
+  {{else}}<p class="hint">There is nothing with a voice yet.</p>{{end}}
+</div>{{end}}
 
 {{define "srcpanel"}}<div class="sidebody">
   <div class="diffhead"><h2>Add to the source media</h2><span class="sp"></span>
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
-  <div class="sidemain">{{template "startpick" .}}</div>
+  <div class="sidemain">{{if .Prompt.Speech}}{{template "voicepick" .}}{{else}}{{template "startpick" .}}{{end}}</div>
 </div>{{end}}
 
-{{define "sourcedeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Source image{{else}}{{.Deleted}} source images{{end}} deleted.{{end}}
+{{define "sourcedeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Source{{else}}{{.Deleted}} sources{{end}} deleted.{{end}}
 <button type="button" hx-post="/sources-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="source">Undo</button><button type="button" class="tclose" hx-post="/sources-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}

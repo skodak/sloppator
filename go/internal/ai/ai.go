@@ -31,14 +31,19 @@ const (
 	Chat = "chat"
 )
 
-// edit names the instruction file of Write and Improve for prompts that edit an image.
-const edit = "edit"
+// The instruction files of Write and Improve for prompts that edit an image, and for songs.
+const (
+	edit = "edit"
+	song = "song"
+)
 
 // What a chat is told only by some: show, to answer "what does it look like?" with an image
-// prompt (not by who gives support or makes videos), and video, to send people to the Video guy.
+// prompt (not by who gives support or makes videos or songs), and video and music, to send people to the Video guy
+// and the Composer guy.
 const (
 	show  = "show"
 	video = "video"
+	music = "music"
 )
 
 // Spec is a chat job's parameters (jobs.params).
@@ -51,6 +56,7 @@ type Spec struct {
 	Edit     bool    `json:"edit,omitempty"`
 	SourceID int64   `json:"source_id,omitempty"`
 	Pictures []int64 `json:"picture_source_ids,omitempty"`
+	Song     bool    `json:"song,omitempty"` // the text is a song: style and lyrics
 	ImageID  int64   `json:"drip_id,omitempty"`
 	Upload   string  `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the revision note.
@@ -106,8 +112,9 @@ type InstructionFile struct {
 func InstructionFiles(dir string) []InstructionFile {
 	var out []InstructionFile
 	for _, f := range []InstructionFile{{Name: Write, For: "Ask AI with an empty editor"}, {Name: Improve, For: "Ask AI about a prompt"},
-		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: Chat, For: "Chats"}, {Name: show, For: "Chats without support or video in the name: what things look like"},
-		{Name: video, For: "Chats without video in the name: where to ask for video prompts"}} {
+		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: song, For: "Ask AI in a music prompt"}, {Name: Chat, For: "Chats"}, {Name: show, For: "Chats without support, video or composer in the name: what things look like"},
+		{Name: video, For: "Chats without video in the name: where to ask for video prompts"},
+		{Name: music, For: "Chats without composer in the name: where to ask for songs"}} {
 		b, err := os.ReadFile(filepath.Join(dir, f.Name+".md"))
 		f.Name += ".md"
 		f.Own = err == nil && len(bytes.TrimSpace(b)) > 0
@@ -155,7 +162,11 @@ func Messages(system string, sp Spec, imgs []string) []mlx.ChatMessage {
 	switch sp.Task {
 	case Write:
 		var b strings.Builder
-		b.WriteString("Write the image prompt for this idea:\n\n")
+		if sp.Song {
+			b.WriteString("Write the song for this idea:\n\n")
+		} else {
+			b.WriteString("Write the image prompt for this idea:\n\n")
+		}
 		if r := strings.TrimSpace(sp.Request); r != "" {
 			b.WriteString(r)
 		} else {
@@ -163,7 +174,11 @@ func Messages(system string, sp Spec, imgs []string) []mlx.ChatMessage {
 		}
 		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: b.String()})
 	case Improve:
-		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: "Current prompt:\n<<<\n" + sp.BaseText +
+		what := "prompt"
+		if sp.Song {
+			what = "song"
+		}
+		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: "Current " + what + ":\n<<<\n" + sp.BaseText +
 			"\n>>>\n\nChange: " + strings.TrimSpace(sp.Request)})
 	case Describe:
 		text := "Write the prompt for this image."
@@ -187,6 +202,8 @@ func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp
 	task := sp.Task
 	if sp.Edit && task != Describe {
 		task = edit
+	} else if sp.Song {
+		task = song
 	}
 	req.Messages = Messages(Instructions(instrDir, task), sp, imgs)
 	req.MaxTokens = 2048
@@ -237,10 +254,13 @@ func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string
 	}
 	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\n"
 	if !mate.Videos() {
-		if !mate.Support() {
+		if !mate.Support() && !mate.Songs() {
 			system += strings.TrimRight(Instructions(instrDir, show), "\n") + "\n\n"
 		}
 		system += strings.TrimRight(Instructions(instrDir, video), "\n") + "\n\n"
+	}
+	if !mate.Songs() {
+		system += strings.TrimRight(Instructions(instrDir, music), "\n") + "\n\n"
 	}
 	system += mate.Text + "\n\n" + about
 	req.Messages = []mlx.ChatMessage{{Role: "system", Content: system}}
@@ -280,7 +300,7 @@ func Clean(s string) string {
 	s = strings.TrimSpace(strings.TrimSuffix(s, "```"))
 	s = strings.TrimSpace(strings.TrimPrefix(s, "<<<"))
 	s = strings.TrimSpace(strings.TrimSuffix(s, ">>>"))
-	for _, label := range []string{"Prompt:", "**Prompt:**", "Image prompt:", "Instruction:", "**Instruction:**"} {
+	for _, label := range []string{"Prompt:", "**Prompt:**", "Image prompt:", "Instruction:", "**Instruction:**", "Song:", "**Song:**", "Style:", "**Style:**"} {
 		if len(s) > len(label) && strings.EqualFold(s[:len(label)], label) {
 			s = strings.TrimSpace(s[len(label):])
 		}

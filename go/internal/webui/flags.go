@@ -39,7 +39,7 @@ func (s *Server) flaggedView(v *view) error {
 			title = "#" + strconv.FormatInt(p.ID, 10)
 		}
 		v.FlaggedImages = append(v.FlaggedImages, flaggedItem{img, sel{Folder: p.FolderID, Prompt: p.ID, Image: img.ID}.URL(), title})
-		if img.Origin != "edit" && !img.Video() {
+		if img.Origin != "edit" && !img.Plays() {
 			v.Remakeable++
 		}
 	}

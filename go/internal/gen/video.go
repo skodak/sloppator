@@ -70,6 +70,19 @@ func VideoSizeLike(size string, list []string) string {
 // HasModes tells whether a video model has the modes of LTX. MiniMax ignores them.
 func HasModes(p config.Preset) bool { return p.Model != "" && p.WorksLike() == config.LTX }
 
+// ModeWithSound is the mode of a video that is made to a sound: 1-stage cannot do it.
+func ModeWithSound(p config.Preset) string {
+	if m := p.VideoMode(); m != config.OneStage || !HasModes(p) {
+		return m
+	}
+	return config.TwoStage
+}
+
+// SoundSeconds is the length of a video with room for all of a sound, or as much as there can be.
+func SoundSeconds(d time.Duration) int {
+	return min(MaxSeconds, max(2, int(math.Ceil(d.Seconds()-0.05))))
+}
+
 // setMode puts the mode in, with the values of "Quality" and "Super Quality" of mlx-serve's own app; what is
 // not set here is the same there and in the server's defaults. The fastest is what it does when nothing is said.
 func setMode(r *mlx.VideoRequest, p config.Preset) error {
@@ -152,6 +165,9 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		Image: store.Image{PromptID: v.PromptID, RevisionID: v.ID, Origin: Generate, Endpoint: cfg.Endpoint, Prompt: v.Text,
 			PresetName: sp.PresetName, Model: preset.Model, Steps: preset.Steps, Size: size, Seed: seed},
 	}
+	if len(sp.Audios) > 0 {
+		preset.Mode = ModeWithSound(preset)
+	}
 	if err := setMode(j.Video, preset); err != nil {
 		return nil, err
 	}
@@ -205,6 +221,16 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		}
 		if j.Video.Last, err = source(sp.LastSourceID); err != nil {
 			return nil, err
+		}
+		if len(sp.Audios) > 0 && HasModes(preset) {
+			id := sp.Audios[0]
+			if j.Video.Audio, err = soundtrack(st, id, v.PromptID, j.Video.Frames); err != nil {
+				return nil, err
+			}
+			j.audios, j.refs = []int64{id}, []mlx.Ref{{Source: id}}
+			if sp.SourceID == 0 {
+				sp.SourceID = id
+			}
 		}
 	}
 	j.Image.SourceID.Int64, j.Image.SourceID.Valid = sp.SourceID, sp.SourceID != 0

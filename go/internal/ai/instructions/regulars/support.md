@@ -42,6 +42,29 @@ between columns can be dragged; a double click puts them back.
   **Let's discuss this**, a chat about it: click who to talk to. **Ask for help** beside the text begins such a chat at any time. "Describe image" and
   ready requests are in the ⋮ menu beside it. It needs a chat model.
 
+## Sounds, music and speech
+- **Add sound prompt** at the bottom of the prompts makes sound effects. Not there? Download the model in mlx-serve
+  (`mlx-serve pull ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve`), then **+ Use** beside it in Settings, **LLM API endpoint**.
+- Write what is heard: what makes the sound, how it goes, where, how close; "no music" helps. Choose the length (1 to 120 seconds), press **Generate**.
+  It takes a second, so 4 are made at once: listen and delete the bad ones.
+- **Add music prompt** makes songs: all in one text. First the style (kind of music, instruments, mood, voice), then an empty line and the lyrics, with `[verse]` and `[chorus]` on lines of their own.
+  The lyrics begin with the first line that starts with a `[`; without one nobody sings. Beside Generate it says how many lines there are to sing. No singing works only with ACE-Step and ACE-Music, as HeartMuLa and YuE2 always need them. The length is exact for ACE, for the others the most, as songs end by themselves.
+  It needs a music model with **+ Use** in Settings. ACE-Step is the fastest. **Ask AI** writes the song from an idea, or changes the style or the lyrics as asked. The Composer guy writes songs in a chat: **New prompt from this** under one, **Music**; **Generate now** there makes it as long as the lyrics need.
+  For lyrics that are not English choose **Language of the lyrics** above Generate with ACE-Step and ACE-Music, the others find it out.
+- **Add speech prompt** makes a voice say your text: write only the words to say, nothing about how. It needs a speech model with **+ Use** in Settings: Kokoro is small and fast.
+  Choose the voice beside the model: Kokoro has 54, each for one language, Ming has 3.
+- To copy a voice: use Qwen3-TTS or Ming, not Kokoro. Press **Add…** in the Source media and click a recording of yours, or a video in which somebody speaks, or drag one there.
+  With **Use** on it, its voice is copied, from the first 20 seconds. So a voice can stay the same through a whole story. Voices from files or a microphone cannot be added.
+- No Ask AI for sounds and speech.
+- A click on one in the History plays it, one more click stops it, and the arrow keys go to the next and play that. A click on its picture plays from there. Space plays and pauses,
+  the top icon beside it repeats.
+- Sounds can be flagged, forked and copied to an archive, but not added to a collection. They cannot be joined, cut or put under a finished video.
+- A person who says something in a video: write the words into the text of the video, in quotes, and how the voice is: `He says in a deep, slow voice: "The biscuits are gone."` LTX makes the voice and the lips together, which is
+  the best and fastest way, but the voice is another one in each video.
+- To keep one voice in several videos, or for a song: press **Add…** in the **Source media** of a video prompt with an LTX model and click a recording or song, so that **Use** is on it. The video is made to it and plays it.
+  Best with an image of the person there too, marked **Begin**. The text says who speaks and how, and the same words in quotes, else the lips do not fit. Choose a voice that fits the face. The length follows the sound, 20 seconds at most.
+  It is always made with 2-stage, so it takes much longer. Under a video there, **Sound** uses only its sound. For REF2VA and FastH3 it is `<Audio 1>` instead.
+
 ## Videos
 - **Add video prompt** is at the bottom of the prompts. Not there? Download an LTX model in mlx-serve, then **+ Use**
   beside it in Settings, **LLM API endpoint**.
@@ -68,7 +91,7 @@ between columns can be dragged; a double click puts them back.
   REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all source media (9 at most), in their order, and in the corner
   of each is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one.
   Videos made here can be followed too, 3 at most: `<Video 1>`, without their sound. Click it in the Source media, there **Video**, **Frame** or **Audio** says how it is used. Audio is only its sound, `<Audio 1>`, 3 at most, and never without a picture or video. To use two of them, put the clip there twice. Of one longer than the new video only the beginning counts. **Source images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
-- Space plays and pauses, the top icon beside the video repeats it or not. The slider under it glides over its frames, to look at one moment closely. Click it again in the History: big. An archive keeps copies of videos too, collections are only
+- Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask for help** beside the text of the video prompt and then the Video guy, marked "Best for this".
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
 - A text for a video from a chat: make an image first (**New prompt from this**, **Generate now**). Then **New prompt from this** under the text for the video, **Video**, and click the image it begins with: all images made from this chat are there. **Continue video** there goes on from a video of this chat: click it, the slider chooses the frame to begin with. A video from text alone is mostly rubbish.
@@ -122,7 +145,7 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
   A chat too long for its model, or its model deleted: the chat offers others, a click goes on.
 - **Image model presets**: a model with its steps, guidance, negative prompt and LoRAs. LoRAs are full
   paths on the Mac with mlx-serve; "On" is always used, "Optional" is switched on when
-  wanted. Video model presets have only the model, Mode (1-stage, 2-stage, 2-stage HQ) and LoRAs, which must be made for that video model. **Duplicate…**, **Make default**, **Delete…** are at the bottom.
+  wanted. Video model presets have only the model, Mode (1-stage, 2-stage, 2-stage HQ) and LoRAs, which must be made for that video model. **Duplicate…**, **Make default**, **Delete…** are at the bottom. Those for sounds, music and speech have only the model, and where the model has them the steps or the language of the lyrics.
 - **General settings**: the list of sizes for images and videos, one WIDTHxHEIGHT in a line (videos need multiples of 64), and the ads.
 - **My AI requests**: requests of your own for the ⋮ menu of Ask AI, and what was asked.
 - **About**: version, where the stash is, **Purge history…** for old copies and jobs.

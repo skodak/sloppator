@@ -3,6 +3,7 @@ package webui
 // Generate: the images of a prompt, from what stands in the bar under the editor.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 func (s *Server) queued(w http.ResponseWriter, n int, media, lane string) {
 	s.poke()
 	s.hub.notify(event{Topic: evQueue})
+	media = store.MediaWord(media)
 	what := "1 " + media
 	if n != 1 {
 		what = strconv.Itoa(n) + " " + media + "s"
@@ -98,6 +100,12 @@ func overrideFrom(form url.Values, preset config.Preset) (*gen.Override, error) 
 		if o.Mode, err = parseMode(m); err != nil {
 			return nil, err
 		}
+	}
+	if l := f("language"); l != "" && preset.HasLanguage() && l != cmp.Or(preset.Language, config.Languages[0].ID) {
+		if !slices.ContainsFunc(config.Languages, func(x config.Language) bool { return x.ID == l }) {
+			return nil, errors.New("unknown language")
+		}
+		o.Language = l
 	}
 	if d := f("detail"); d != "" && preset.Makes() == config.Video {
 		if d, err = parseDetail(d); err != nil {
@@ -204,6 +212,38 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := gen.Spec{PresetName: presetName, Override: over, Size: size}
+	if p.Audio() {
+		spec.Size = ""
+		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
+			spec.Seconds = gen.Limits(preset).Default
+		}
+		lyrics := ""
+		if p.Music() {
+			if v.ID != 0 {
+				text = v.Text
+			}
+			style, words := gen.SplitSong(text)
+			if lyrics = words; strings.TrimSpace(style) == "" {
+				http.Error(w, capitalize(gen.ErrNoStyle.Error())+".", http.StatusBadRequest)
+				return
+			}
+		}
+		if p.Speech() {
+			spec.Voice = r.PostForm.Get("voice")
+			all, err := s.st.Sources(id)
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			if x := all.First(); x != nil && gen.Limits(preset).Copies {
+				spec.Voice, spec.SourceID, spec.Audios = "", x.ID, []int64{x.ID}
+			}
+		}
+		if err := gen.CheckSound(preset, spec.Seconds, lyrics); err != nil {
+			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+			return
+		}
+	}
 	if p.Video() {
 		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
 			spec.Seconds = gen.DefaultSeconds
@@ -222,6 +262,9 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 		if size == "" {
 			spec.Size = s.videoSize(first, last)
+		}
+		if x := all.Sound(); x != nil && gen.HasModes(preset) {
+			spec.Audios = []int64{x.ID}
 		}
 		if gen.TakesPictures(preset) {
 			spec.SourceID, spec.LastSourceID = 0, 0
@@ -282,7 +325,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v.ID == 0 {
-		if v, _, err = s.st.SaveText(id, text, "edit", ""); err != nil {
+		if v, _, err = s.saveText(r, id); err != nil {
 			fail(w, err)
 			return
 		}

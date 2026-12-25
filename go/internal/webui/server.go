@@ -99,6 +99,10 @@ func (l liveClient) GenerateVideo(ctx context.Context, req mlx.VideoRequest, onP
 	return l.s.mlx().GenerateVideo(ctx, req, onProgress, frame)
 }
 
+func (l liveClient) GenerateSound(ctx context.Context, req mlx.SoundRequest, onProgress func(mlx.Progress)) ([]byte, error) {
+	return l.s.mlx().GenerateSound(ctx, req, onProgress)
+}
+
 func (l liveClient) Chat(ctx context.Context, req mlx.ChatRequest, onDelta func(string)) (string, error) {
 	return l.s.mlx().Chat(ctx, req, onDelta)
 }
@@ -251,7 +255,17 @@ func (s *Server) modelsLine(ctx context.Context) string {
 	if len(info.Models) == 1 {
 		line = at + "1 model"
 	}
-	return line + fmt.Sprintf(" (%d image, %d video, %d chat)", n[mlx.KindImage], n[mlx.KindVideo], n[mlx.KindChat])
+	sounds := ""
+	if n[mlx.KindSound] > 0 {
+		sounds = fmt.Sprintf("%d sound, ", n[mlx.KindSound])
+	}
+	if n[mlx.KindMusic] > 0 {
+		sounds += fmt.Sprintf("%d music, ", n[mlx.KindMusic])
+	}
+	if n[mlx.KindSpeech] > 0 {
+		sounds += fmt.Sprintf("%d speech, ", n[mlx.KindSpeech])
+	}
+	return line + fmt.Sprintf(" (%d image, %d video, %s%d chat)", n[mlx.KindImage], n[mlx.KindVideo], sounds, n[mlx.KindChat])
 }
 
 // browserURL is what to open on this machine, or on the Mac around the sandbox.

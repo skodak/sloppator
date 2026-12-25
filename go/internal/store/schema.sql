@@ -43,7 +43,6 @@ CREATE TABLE prompts (
     title       TEXT    NOT NULL DEFAULT '',  -- '' = show the first words of the text
     media       TEXT    NOT NULL DEFAULT 'image',  -- set when it is made, never changed
     draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest revision
-    draft_lyrics   TEXT,                    -- the same for prompt_revisions.lyrics
     preset_name TEXT,                       -- NULL = inherit from folders
     -- Pending AI proposal (at most one per prompt), shown as a diff against
     -- proposal_base until accepted (-> new revision) or discarded (-> NULLs).
@@ -61,8 +60,7 @@ CREATE TABLE prompt_revisions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
     number      INTEGER NOT NULL,           -- rev1, rev2, … per prompt
-    text        TEXT    NOT NULL,           -- exactly as typed
-    lyrics      TEXT    NOT NULL DEFAULT '',-- of music, whose text is the style; exactly as typed
+    text        TEXT    NOT NULL,           -- exactly as typed; of music the style, then the lyrics (gen.SplitSong)
     source      TEXT    NOT NULL,           -- edit | ai | describe | copy
     note        TEXT    NOT NULL DEFAULT '',-- what the AI was asked, …
     created_at  TEXT    NOT NULL,

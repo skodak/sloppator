@@ -16,13 +16,28 @@ type Prompt struct {
 	PresetName sql.NullString
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
-	// Media is what is made from it, MediaImage or MediaVideo; never changed.
+	// Media is what is made from it, MediaImage and so on; never changed.
 	Media string
 	edits bool
 }
 
 // Video tells that its text describes a video.
 func (p Prompt) Video() bool { return p.Media == MediaVideo }
+
+// Audio tells that everything made from it is a sound.
+func (p Prompt) Audio() bool { return isAudio(p.Media) }
+
+// AsksAI tells whether Ask AI knows how to write its text.
+func (p Prompt) AsksAI() bool { return !p.Video() && (!p.Audio() || p.Music()) }
+
+// Music tells that its text is a song: the style, and then the lyrics (gen.SplitSong).
+func (p Prompt) Music() bool { return p.Media == MediaMusic }
+
+// Speech tells that its text is what is spoken. It can have a source: a sound whose voice is copied.
+func (p Prompt) Speech() bool { return p.Media == MediaSpeech }
+
+// Dirty tells that something is not saved as a revision yet.
+func (p Prompt) Dirty() bool { return p.DraftText.Valid }
 
 // Edits tells that the next image is made by changing one of its sources, the marked one: then the text says
 // what to change. It is so when the prompt was read; the mark can change at any time.

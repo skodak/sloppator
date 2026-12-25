@@ -115,9 +115,7 @@ type event struct {
 	Code    string `json:"code"` // of an error
 	Message string `json:"message"`
 	Progress
-	Data []struct {
-		B64JSON string `json:"b64_json"`
-	} `json:"data"`
+	Data json.RawMessage `json:"data"` // of images a list, of sounds a string
 }
 
 // Client talks to one mlx-serve (or mpd-llm proxy) endpoint.
@@ -131,12 +129,27 @@ type Client struct {
 // onProgress may be nil.
 func (c *Client) GenerateImage(ctx context.Context, req ImageRequest, onProgress func(Progress)) ([]byte, error) {
 	req.Stream = true
+	data, err := c.stream(ctx, "/v1/images/generations", req, "choose a smaller size", onProgress)
+	if err != nil {
+		return nil, err
+	}
+	var list []struct {
+		B64JSON string `json:"b64_json"`
+	}
+	if err := json.Unmarshal(data, &list); err != nil || len(list) == 0 || list[0].B64JSON == "" {
+		return nil, fmt.Errorf("complete event without image data")
+	}
+	return base64.StdEncoding.DecodeString(list[0].B64JSON)
+}
+
+// stream sends one request and returns what is in the data of its complete event. less is what to do about too little memory.
+func (c *Client) stream(ctx context.Context, path string, req any, less string, onProgress func(Progress)) (json.RawMessage, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		strings.TrimRight(c.Endpoint, "/")+"/v1/images/generations", bytes.NewReader(body))
+		strings.TrimRight(c.Endpoint, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +172,7 @@ func (c *Client) GenerateImage(ctx context.Context, req ImageRequest, onProgress
 	}
 
 	sc := bufio.NewScanner(res.Body)
-	sc.Buffer(make([]byte, 0, 64<<10), 256<<20) // the complete event carries the whole base64 PNG
+	sc.Buffer(make([]byte, 0, 64<<10), 256<<20) // the complete event carries the whole result in base64
 	for sc.Scan() {
 		line := sc.Text()
 		if !strings.HasPrefix(line, "data:") {
@@ -176,14 +189,11 @@ func (c *Client) GenerateImage(ctx context.Context, req ImageRequest, onProgress
 			}
 		case "error":
 			if ev.Code == "out_of_memory" {
-				return nil, tooBig("mlx-serve ran out of memory while making it: choose a smaller size, or close other programs")
+				return nil, tooBig("mlx-serve ran out of memory while making it: " + less + ", or close other programs")
 			}
 			return nil, fmt.Errorf("generation failed: %s", ev.Message)
 		case "complete":
-			if len(ev.Data) == 0 || ev.Data[0].B64JSON == "" {
-				return nil, fmt.Errorf("complete event without image data")
-			}
-			return base64.StdEncoding.DecodeString(ev.Data[0].B64JSON)
+			return ev.Data, nil
 		}
 	}
 	if err := sc.Err(); err != nil {

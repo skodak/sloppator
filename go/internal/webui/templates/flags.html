@@ -9,7 +9,7 @@
     <button type="button" hx-post="/flags/clear" hx-target="#toast" hx-swap="innerHTML" title="Unflag them all; the images stay">Clear all flags</button>
   </div>
   <div id="flagged" class="ctiles">{{range $i, $f := .}}<div class="ctile" tabindex="0" draggable="true" data-kind="fimage" data-id="{{.ID}}" aria-label="Flagged {{inc $i}}">
-    <a class="fimg" href="{{.URL}}" hx-boost="true" draggable="false" title="Go to the image in its prompt"><img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>{{if .Video}}{{template "playmark" .Length}}{{end}}</a>
+    <a class="fimg" href="{{.URL}}" hx-boost="true" draggable="false" title="Go to the image in its prompt"><img src="/img/{{.UUID}}.thumb" alt="" loading="lazy" draggable="false"{{with dims .Size}} width="{{index . 0}}" height="{{index . 1}}"{{end}}>{{if .Plays}}{{template "playmark" .Length}}{{end}}</a>
     <span class="cnum">{{inc $i}}</span>{{with index $.Colors .PresetName}}<i class="mstrip mc-{{.}}" aria-hidden="true"></i>{{end}}
     <div class="cbar">
       <a href="{{.URL}}" hx-boost="true" draggable="false" title="Go to the image in its prompt">{{.Title}}</a>
@@ -30,7 +30,7 @@
     <div class="sidemain">
       <p>Makes each picture once more with another model preset, for example your quick drafts with a big, slow model. The prompt, seed, size and LoRAs stay the same.</p>
       <p>They wait at the end of the queue, and the new pictures appear next to the old ones in the history.</p>
-      {{if ne .Remakeable (len .FlaggedImages)}}<p>Edited images and videos are skipped, that works only for pictures made from a prompt.</p>{{end}}
+      {{if ne .Remakeable (len .FlaggedImages)}}<p>Edited images, videos and sounds are skipped, that works only for pictures made from a prompt.</p>{{end}}
       <h3 id="remakewith">With the model preset</h3>
       <div class="nfmodels" role="radiogroup" aria-labelledby="remakewith">{{range $i, $p := .Presets}}<label><input type="radio" name="preset" value="{{$p}}"{{if not $i}} checked autofocus{{end}} data-remember="mig.remake" autocomplete="off">{{$p}}</label>{{end}}</div>
     </div>

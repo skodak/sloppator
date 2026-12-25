@@ -76,7 +76,9 @@ type Preset struct {
 	Model string `json:"model"`
 	// Family is one of Families, "" = FamilyOf the model. See WorksLike.
 	Family string `json:"family,omitempty"`
-	// Media is what it makes: Image, Video or Audio; "" = Image. See Makes.
+	// Language is that of the lyrics, one of Languages, "" = English. See HasLanguage.
+	Language string `json:"language,omitempty"`
+	// Media is what it makes: Image, Video, Audio, Music or Speech; "" = Image. See Makes.
 	Media          string   `json:"media,omitempty"`
 	Steps          int      `json:"steps,omitempty"`
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
@@ -92,9 +94,11 @@ type Preset struct {
 
 // What is made, in the words of the database ("media").
 const (
-	Image = "image"
-	Video = "video"
-	Audio = "audio"
+	Image  = "image"
+	Video  = "video"
+	Audio  = "audio" // sound effects
+	Music  = "music"
+	Speech = "speech"
 )
 
 // Makes is what the preset is for.
@@ -152,6 +156,27 @@ func (p Preset) VideoMode() string {
 	}
 	return p.Mode
 }
+
+// Language is one that ACE sings in, by its code.
+type Language struct{ ID, Name string }
+
+// Languages to choose from for lyrics, English first.
+var Languages = []Language{{"en", "English"}, {"zh", "Chinese"}, {"cs", "Czech"}, {"da", "Danish"}, {"nl", "Dutch"}, {"fi", "Finnish"}, {"fr", "French"}, {"de", "German"},
+	{"el", "Greek"}, {"he", "Hebrew"}, {"hi", "Hindi"}, {"hu", "Hungarian"}, {"it", "Italian"}, {"ja", "Japanese"}, {"ko", "Korean"}, {"no", "Norwegian"}, {"pl", "Polish"},
+	{"pt", "Portuguese"}, {"ro", "Romanian"}, {"ru", "Russian"}, {"sk", "Slovak"}, {"es", "Spanish"}, {"sv", "Swedish"}, {"tr", "Turkish"}, {"uk", "Ukrainian"}, {"vi", "Vietnamese"}}
+
+// LanguageName is its name; one that is not known keeps its code.
+func LanguageName(id string) string {
+	for _, l := range Languages {
+		if l.ID == id || id == "" {
+			return l.Name
+		}
+	}
+	return id
+}
+
+// HasLanguage tells whether the model wants to know the language of the lyrics; the others find out by themselves.
+func (p Preset) HasLanguage() bool { return p.WorksLike() == AceStep || p.WorksLike() == AceMusic }
 
 // Used are the LoRAs an image is made with: those not optional, without what is only
 // for the user.

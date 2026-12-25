@@ -15,11 +15,29 @@ const (
 	AskFailed    = "failed"    // no answer, see Error
 )
 
+// What the text is that was asked about.
+const (
+	AskPrompt = "generate"
+	AskEdit   = "edit"
+	AskSong   = "song"
+)
+
+// AskKind is that of a prompt.
+func (p Prompt) AskKind() string {
+	switch {
+	case p.Edits():
+		return AskEdit
+	case p.Music():
+		return AskSong
+	}
+	return AskPrompt
+}
+
 // Ask is one question to the AI about a prompt, with its answer and what became of it.
 type Ask struct {
 	ID       int64
 	PromptID sql.NullInt64 // gone with the prompt, as are the texts
-	Edit     bool          // asked in an edit of an image
+	Kind     string        // AskPrompt, AskEdit or AskSong
 	Task     string        // write | improve | describe
 	Request  string        // "" for describe
 	BaseText string        // the text it was asked about
@@ -38,14 +56,10 @@ type Ask struct {
 
 // AddAsk records an answered (or failed) question.
 func (s *Store) AddAsk(a Ask) (int64, error) {
-	kind := "generate"
-	if a.Edit {
-		kind = "edit"
-	}
 	// The image may have been deleted while the question waited.
 	res, err := s.DB.Exec(`INSERT INTO asks (prompt_id, kind, task, request, base_text, answer, error, drip_id, model, outcome, asked_at, answered_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?)`,
-		a.PromptID, kind, a.Task, a.Request, a.BaseText, a.Answer, a.Error, a.ImageID, a.Model, a.Outcome, a.Asked, now())
+		a.PromptID, a.Kind, a.Task, a.Request, a.BaseText, a.Answer, a.Error, a.ImageID, a.Model, a.Outcome, a.Asked, now())
 	if err != nil {
 		return 0, err
 	}
@@ -65,8 +79,8 @@ func setAskOutcome(db querier, id int64, outcome string, revision sql.NullInt64)
 
 // Asked is a question with all the times it was asked.
 type Asked struct {
-	ID             int64 // of the latest
-	Edit           bool
+	ID             int64  // of the latest
+	Kind           string // AskPrompt, AskEdit or AskSong
 	Request        string // "" = describe the image
 	Uses, Accepted int
 	Last           string
@@ -74,7 +88,7 @@ type Asked struct {
 
 // AskedList returns the questions, the latest first, each once however often it was asked.
 func (s *Store) AskedList(limit int) ([]Asked, error) {
-	rows, err := s.DB.Query(`SELECT max(id), kind = 'edit', request, count(*), sum(outcome = 'accepted'), max(asked_at)
+	rows, err := s.DB.Query(`SELECT max(id), kind, request, count(*), sum(outcome = 'accepted'), max(asked_at)
 		FROM asks GROUP BY kind, request ORDER BY max(id) DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -83,7 +97,7 @@ func (s *Store) AskedList(limit int) ([]Asked, error) {
 	var out []Asked
 	for rows.Next() {
 		var a Asked
-		if err := rows.Scan(&a.ID, &a.Edit, &a.Request, &a.Uses, &a.Accepted, &a.Last); err != nil {
+		if err := rows.Scan(&a.ID, &a.Kind, &a.Request, &a.Uses, &a.Accepted, &a.Last); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -96,7 +110,7 @@ const sameAsk = `(kind, request) = (SELECT kind, request FROM asks WHERE id = ?)
 
 // AskUses returns the times the question of ask id was asked, the latest first.
 func (s *Store) AskUses(id int64, limit int) ([]Ask, error) {
-	rows, err := s.DB.Query(`SELECT a.id, a.prompt_id, a.kind = 'edit', a.task, a.request, a.base_text, a.answer, a.error,
+	rows, err := s.DB.Query(`SELECT a.id, a.prompt_id, a.kind, a.task, a.request, a.base_text, a.answer, a.error,
 		ifnull(a.drip_id, 0), a.model, a.outcome, a.asked_at, a.answered_at, ifnull(p.folder_id, 0), ifnull(p.title, ''), ifnull(v.number, 0)
 		FROM asks a LEFT JOIN prompts p ON p.id = a.prompt_id LEFT JOIN prompt_revisions v ON v.id = a.revision_id
 		WHERE (a.kind, a.request) = (SELECT kind, request FROM asks WHERE id = ?) ORDER BY a.id DESC LIMIT ?`, id, limit)
@@ -107,7 +121,7 @@ func (s *Store) AskUses(id int64, limit int) ([]Ask, error) {
 	var out []Ask
 	for rows.Next() {
 		var a Ask
-		if err := rows.Scan(&a.ID, &a.PromptID, &a.Edit, &a.Task, &a.Request, &a.BaseText, &a.Answer, &a.Error,
+		if err := rows.Scan(&a.ID, &a.PromptID, &a.Kind, &a.Task, &a.Request, &a.BaseText, &a.Answer, &a.Error,
 			&a.ImageID, &a.Model, &a.Outcome, &a.Asked, &a.Answered, &a.FolderID, &a.Title, &a.Rev); err != nil {
 			return nil, err
 		}
