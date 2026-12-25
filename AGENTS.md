@@ -279,7 +279,7 @@ escaped, links as text.
 - "New prompt from this" (`openNewFrom`) is under every code block of an answer, whatever its label. It opens
   with Image, also for the text of a video, as that is mostly rubbish without a start image. Video offers the
   images made from this chat to begin with, "Continue video" its videos to go on from. The chat shows what
-  was made from each block (`chat_prompts`). Only quick actions there, no settings.
+  was made from each block (`chat_prompts`), and folds the text of such a block at once; a click opens it. Only quick actions there, no settings.
 - The chat model is the one of Settings, for all, and can change in the middle of a chat; each answer keeps
   who wrote it. Asked for a model it does not have, mlx-serve says nothing and answers with whichever is
   loaded, so `chatModelThere` looks at its list before every question. When the model was deleted, or the

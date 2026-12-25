@@ -131,6 +131,8 @@
     <progress max="100" value="{{.LoadPct}}" title="Loading the model"></progress>{{end}}</div></div>{{end}}{{end}}
 
 {{define "chatcompose"}}{{$id := 0}}{{with .Chat.Chat}}{{$id = .ID}}{{end}}
+<div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-chatsplit aria-label="Height of the field for your message"
+  title="Drag to make the field below higher or lower (double-click: default)"></div>
 <form id="chatin-{{$id}}" class="chatcompose" hx-preserve="true" data-chatform="{{$id}}"
   {{- if $id}} hx-post="/chats/{{$id}}/send" hx-target="#chatlog" hx-swap="outerHTML"{{else}} hx-post="/chats" hx-swap="none"{{end}}>
   <textarea name="text" rows="5" placeholder="Ask anything… (Ctrl/Cmd+Enter sends)" aria-label="Your message" autofocus></textarea>

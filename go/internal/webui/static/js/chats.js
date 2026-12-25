@@ -37,6 +37,40 @@ document.addEventListener('beforeinput', function (e) {
 document.addEventListener('input', function (e) {
   if (logAtEnd && e.target.closest('[data-chatform]')) document.getElementById('chatlog').scrollTop = 1e9;
 });
+// The divider over the field sets its least height (--chath on <html>, kept per browser): it still grows with the text.
+function setChath(px) {
+  var root = document.documentElement, log = document.getElementById('chatlog');
+  var end = log && log.scrollHeight - log.clientHeight - log.scrollTop < 4;
+  if (px === null) root.style.removeProperty('--chath');
+  else root.style.setProperty('--chath', (px = Math.round(Math.max(38, Math.min(innerHeight * 0.6, px)))) + 'px');
+  try { if (px === null) localStorage.removeItem('mig.chath'); else localStorage.setItem('mig.chath', String(px)); } catch (_) {}
+  if (end) log.scrollTop = 1e9;
+}
+try { var chath0 = +localStorage.getItem('mig.chath'); if (chath0) document.documentElement.style.setProperty('--chath', chath0 + 'px'); } catch (_) {}
+document.addEventListener('pointerdown', function (e) {
+  var sp = e.target.closest && e.target.closest('[data-chatsplit]');
+  if (!sp || e.button !== 0) return;
+  e.preventDefault();
+  var from = e.clientY, height = chatForm().querySelector('textarea').offsetHeight;
+  sp.classList.add('dragging');
+  sp.setPointerCapture(e.pointerId);
+  function move(ev) { setChath(height + from - ev.clientY); }
+  function up() {
+    sp.classList.remove('dragging');
+    sp.removeEventListener('pointermove', move);
+    sp.removeEventListener('pointerup', up);
+    sp.removeEventListener('pointercancel', up);
+  }
+  sp.addEventListener('pointermove', move);
+  sp.addEventListener('pointerup', up);
+  sp.addEventListener('pointercancel', up);
+});
+document.addEventListener('dblclick', function (e) { if (e.target.closest && e.target.closest('[data-chatsplit]')) setChath(null); });
+document.addEventListener('keydown', function (e) {
+  if (!e.target.matches || !e.target.matches('[data-chatsplit]') || e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  setChath(chatForm().querySelector('textarea').offsetHeight + (e.key === 'ArrowUp' ? 20 : -20));
+});
 // Forgotten as it is sent: a new chat answers with a redirect, which comes first.
 document.addEventListener('htmx:beforeRequest', function (e) {
   var f = e.detail.elt;
@@ -80,9 +114,46 @@ document.addEventListener('htmx:beforeSwap', function (e) {
   if (!log || log.id !== 'chatlog') return;
   chatScroll = { top: log.scrollTop, end: log.scrollHeight - log.scrollTop - log.clientHeight < 40, n: log.querySelectorAll('.cmsg').length };
 });
+// A text from which something was made is folded (app.css), from the moment that is asked for. A click opens it, until
+// the chat is opened again.
+var chatOpened = {}; // by the id of what was made
+function foldable(code) { return !!(code && code.nextElementSibling && code.nextElementSibling.querySelector('.madep')); }
+function chatFolds(first) {
+  if (first) chatOpened = {};
+  document.querySelectorAll('#chatlog .mdcode').forEach(function (code) {
+    var pre = code.querySelector('pre'), can = foldable(code), open = can && !!chatOpened[code.nextElementSibling.id];
+    code.classList.toggle('open', open);
+    if (can) {
+      pre.tabIndex = 0;
+      pre.setAttribute('role', 'button');
+      pre.setAttribute('aria-expanded', String(open));
+    } else ['tabindex', 'role', 'aria-expanded'].forEach(function (a) { pre.removeAttribute(a); });
+  });
+}
+function openText(code, on) {
+  chatOpened[code.nextElementSibling.id] = on;
+  chatFolds(false);
+}
+document.addEventListener('click', function (e) {
+  var pre = e.target.closest && e.target.closest('#chatlog .mdcode pre'), code = pre && pre.parentNode;
+  if (!foldable(code)) return;
+  var open = code.classList.contains('open');
+  if (e.detail > 1) openText(code, true); // a double click chooses a word
+  else if (!open || getSelection().isCollapsed) openText(code, !open);
+});
+document.addEventListener('keydown', function (e) {
+  if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('#chatlog .mdcode pre') || !foldable(e.target.parentNode)) return;
+  e.preventDefault();
+  openText(e.target.parentNode, !e.target.parentNode.classList.contains('open'));
+});
+document.addEventListener('htmx:afterSwap', function (e) {
+  var t = e.detail.target;
+  if (t && (t.id === 'chatlog' || t.matches('.made'))) chatFolds(false);
+});
 function chatPlace(first) {
   var log = document.getElementById('chatlog');
   if (!log) return;
+  chatFolds(first);
   var was = chatScroll;
   chatScroll = null;
   var hit = first && location.hash && document.getElementById(location.hash.slice(1));
@@ -94,7 +165,8 @@ function chatPlace(first) {
   }
   var all = log.querySelectorAll('.cmsg'), last = all[all.length - 1];
   if (first && chatLeft && chatForm() && chatLeft.chat === chatForm().dataset.chatform && chatLeft.n === all.length) {
-    log.scrollTop = chatLeft.top;
+    var made = document.getElementById(chatLeft.made); // the text above it can be folded again
+    log.scrollTop = made ? log.scrollTop + made.getBoundingClientRect().top - chatLeft.at : chatLeft.top;
     return;
   }
   if (!was || was.end || all.length > was.n) {
@@ -113,7 +185,8 @@ document.addEventListener('htmx:historyRestore', function () { chatPlace(true); 
 // Who looks at a prompt or picture made from an answer comes back to that place.
 document.addEventListener('click', function (e) {
   var log = document.getElementById('chatlog');
-  if (log && e.target.closest('.made a')) chatLeft = { chat: chatForm().dataset.chatform, top: log.scrollTop, n: log.querySelectorAll('.cmsg').length };
+  var made = log && e.target.closest('.made a') && e.target.closest('.made');
+  if (made) chatLeft = { chat: chatForm().dataset.chatform, top: log.scrollTop, made: made.id, at: made.getBoundingClientRect().top, n: log.querySelectorAll('.cmsg').length };
 }, true);
 
 // The user's own mates: "Start from" puts the text of another into the field, in a way that the browser's undo takes back.
