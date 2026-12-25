@@ -34,12 +34,13 @@ type presetForm struct {
 	Name, Model               string
 	Models                    []modelOption
 	Steps, Guidance, Negative string
+	Mode                      string // of a video, one of config.VideoModes
 	Color                     string
 	LoRAs                     []loraRow
 	Suggest                   []loraOption // for the fields of its LoRAs
 	Others                    []loraOption // those the server says are not for its model: not suggested
 	Default                   bool
-	Video                     bool   // no settings but the model and its LoRAs: LTX has its own
+	Video                     bool   // no settings but the mode and LoRAs: LTX has its own
 	Title                     string // what kind of model preset, over its page
 	media                     string // likewise, as in the config; it stays when the form is saved
 	Error                     string
@@ -48,7 +49,7 @@ type presetForm struct {
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) presetForm {
-	d := presetForm{media: p.Media, Model: p.Model, Negative: p.NegativePrompt, Color: p.Color}
+	d := presetForm{media: p.Media, Model: p.Model, Negative: p.NegativePrompt, Mode: p.VideoMode(), Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -188,7 +189,7 @@ func loraUsedBy(c *config.Config, id string) []string {
 
 // advance puts in what the settings beside Generate change.
 func (d *presetForm) advance(q url.Values) {
-	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative} {
+	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative, "mode": &d.Mode} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			*to = v
 		}
@@ -240,7 +241,7 @@ func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPr
 		if d.Name == "" {
 			d.Name = setup.Free(d.Copy+" copy", c.Presets)
 		}
-		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "lora", "scale", "lonset", "lon"} {
+		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "mode", "lora", "scale", "lonset", "lon"} {
 			for _, v := range q[k] {
 				d.Carry = append(d.Carry, struct{ Key, Value string }{k, strings.TrimSpace(v)})
 			}
@@ -370,6 +371,13 @@ func parseSteps(s string) (int, error) {
 	return n, nil
 }
 
+func parseMode(s string) (string, error) {
+	if !slices.ContainsFunc(config.VideoModes, func(m config.VideoMode) bool { return m.ID == s }) {
+		return "", fmt.Errorf("unknown mode %q", s)
+	}
+	return s, nil
+}
+
 func parseGuidance(s string) (*float64, error) {
 	if s == "" {
 		return nil, nil
@@ -411,6 +419,11 @@ func (d presetForm) preset() (config.Preset, error) {
 	if p.GuidanceScale, err = parseGuidance(d.Guidance); err != nil {
 		return p, err
 	}
+	if d.Mode != "" && d.Mode != config.OneStage && d.media == config.Video {
+		if p.Mode, err = parseMode(d.Mode); err != nil {
+			return p, err
+		}
+	}
 	for _, l := range d.LoRAs {
 		path, err := config.CleanLoRA(l.Path)
 		if err != nil {
@@ -443,8 +456,11 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Color: f("color")}
+	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Color: f("color")}
 	d.media = s.cfg().Presets[d.Old].Media
+	if !r.PostForm.Has("mode") { // not offered for its model: kept for when it is one that has them
+		d.Mode = s.cfg().Presets[d.Old].Mode
+	}
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {
 		if strings.TrimSpace(p) != "" && i < len(scales) {

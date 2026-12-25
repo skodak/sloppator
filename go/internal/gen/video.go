@@ -85,6 +85,27 @@ const maxPictures = 9
 // not one to begin and one to end with.
 func TakesPictures(model string) bool { return h3Refs.MatchString(model) }
 
+// HasModes tells whether a video model has the modes of LTX. MiniMax ignores them.
+func HasModes(model string) bool { return model != "" && !h3.MatchString(model) }
+
+// setMode puts the mode in, with the values of "Quality" and "Super Quality" of mlx-serve's own app; what is
+// not set here is the same there and in the server's defaults. The fastest is what it does when nothing is said.
+func setMode(r *mlx.VideoRequest, p config.Preset) error {
+	if !HasModes(p.Model) {
+		return nil
+	}
+	switch p.VideoMode() {
+	case config.OneStage:
+	case config.TwoStage:
+		r.Pipeline, r.STG = p.Mode, 1
+	case config.TwoStageHQ:
+		r.Pipeline = p.Mode
+	default:
+		return fmt.Errorf("unknown mode %q", p.Mode)
+	}
+	return nil
+}
+
 // videoFrames is the number of frames of a video that long: 8n+1 for LTX. MiniMax makes 17n+5, and mlx-serve
 // takes the next higher one, which can be too much to send: so it is asked for the nearest that is not.
 func videoFrames(model string, w, h, seconds int) int {
@@ -148,6 +169,9 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		Video: &mlx.VideoRequest{Model: preset.Model, Prompt: v.Text, Width: w, Height: h, Frames: videoFrames(preset.Model, w, h, seconds), Seed: seed, Steps: preset.Steps},
 		Image: store.Image{PromptID: v.PromptID, RevisionID: v.ID, Origin: Generate, Endpoint: cfg.Endpoint, Prompt: v.Text,
 			PresetName: sp.PresetName, Model: preset.Model, Steps: preset.Steps, Size: size, Seed: seed},
+	}
+	if err := setMode(j.Video, preset); err != nil {
+		return nil, err
 	}
 	for _, l := range preset.Used() {
 		j.Video.LoRAPaths = append(j.Video.LoRAPaths, l.Path)

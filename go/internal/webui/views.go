@@ -18,6 +18,7 @@ import (
 
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -1082,7 +1083,16 @@ var funcs = template.FuncMap{
 		}
 		return t.Local().Format("2 Jan 15:04")
 	},
-	"when":  func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
+	"when":       func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
+	"videomodes": func() []config.VideoMode { return config.VideoModes },
+	"hasmodes":   gen.HasModes,
+	// The mode a video was made in, "" for the usual one.
+	"slowmode": func(img store.Image) string {
+		if m := mlx.VideoPipeline(img.Request); m != "" {
+			return config.ModeName(m)
+		}
+		return ""
+	},
 	"plays": func(d time.Duration) string { return fmt.Sprintf("%.0f s", d.Seconds()) },
 	"secs":  func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },
 	// made says how a revision came to be: "edit" would pass for an edit of an image.

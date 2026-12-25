@@ -27,6 +27,8 @@ type VideoRequest struct {
 	LoRAScales []float64 `json:"lora_scales,omitempty"`
 	// Pipeline is "" (one_stage), "two_stage" or "two_stage_hq": first small, then refined.
 	Pipeline string `json:"pipeline,omitempty"`
+	// STG steers away from a damaged version of the video; only two_stage does.
+	STG float64 `json:"stg_scale,omitempty"`
 	// The pictures it begins and ends with: PNG or JPEG as plain base64.
 	First string `json:"first_frame_image,omitempty"`
 	Last  string `json:"last_frame_image,omitempty"`
@@ -82,6 +84,15 @@ func VideoImages(stored []byte) (first, last int64) {
 	}
 	_ = json.Unmarshal(stored, &m)
 	return m.First.ID, m.Last.ID
+}
+
+// VideoPipeline is the pipeline of a stored request, "" = one_stage.
+func VideoPipeline(stored []byte) string {
+	var m struct {
+		Pipeline string `json:"pipeline"`
+	}
+	_ = json.Unmarshal(stored, &m)
+	return m.Pipeline
 }
 
 // VideoRefs are the ids of the pictures that a stored request followed, in the order of their numbers.

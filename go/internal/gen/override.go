@@ -16,6 +16,7 @@ type Override struct {
 	Steps          int      `json:"steps,omitempty"`
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
+	Mode           string   `json:"mode,omitempty"` // of a video; also OneStage is said
 	// LoRAs are other strengths for LoRAs of the preset, found by their path.
 	LoRAs []config.LoRA `json:"loras,omitempty"`
 	// On are optional LoRAs of the preset to use, Off others to leave out, by their paths.
@@ -25,7 +26,7 @@ type Override struct {
 
 // Empty tells that it changes nothing.
 func (o *Override) Empty() bool {
-	return o == nil || o.Steps == 0 && o.GuidanceScale == nil && o.NegativePrompt == "" && len(o.LoRAs) == 0 && len(o.On) == 0 && len(o.Off) == 0
+	return o == nil || o.Steps == 0 && o.GuidanceScale == nil && o.NegativePrompt == "" && o.Mode == "" && len(o.LoRAs) == 0 && len(o.On) == 0 && len(o.Off) == 0
 }
 
 // Apply returns p with the changes; p itself stays as it is.
@@ -41,6 +42,9 @@ func (o *Override) Apply(p config.Preset) (config.Preset, error) {
 	}
 	if o.NegativePrompt != "" {
 		p.NegativePrompt = o.NegativePrompt
+	}
+	if o.Mode != "" {
+		p.Mode = o.Mode
 	}
 	p.LoRAs = slices.Clone(p.LoRAs)
 	for _, l := range o.LoRAs {
@@ -71,6 +75,9 @@ func (o *Override) String() string {
 	}
 	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 	var out []string
+	if o.Mode != "" {
+		out = append(out, config.ModeName(o.Mode))
+	}
 	if o.Steps != 0 {
 		out = append(out, strconv.Itoa(o.Steps)+" steps")
 	}

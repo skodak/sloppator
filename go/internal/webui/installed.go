@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/mlx"
 )
 
@@ -41,6 +42,9 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 		x = append(x, "model "+p.Model)
 		if online && !info.Has(p.Model) {
 			x = append(x, "which is missing on the server")
+		}
+		if p.Makes() == config.Video && gen.HasModes(p.Model) {
+			x = append(x, "mode "+config.ModeName(p.Mode))
 		}
 		if p.Steps > 0 {
 			x = append(x, fmt.Sprintf("%d steps", p.Steps))

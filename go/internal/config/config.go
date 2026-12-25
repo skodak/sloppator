@@ -80,6 +80,8 @@ type Preset struct {
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
 	LoRAs          []LoRA   `json:"loras,omitempty"`
+	// Mode is how LTX makes a video, one of VideoModes; "" = OneStage.
+	Mode string `json:"mode,omitempty"`
 	// Color marks its images in the history; "" = none. One of Colors.
 	Color string `json:"color,omitempty"`
 }
@@ -97,6 +99,40 @@ func (p Preset) Makes() string {
 		return Image
 	}
 	return p.Media
+}
+
+// The modes of LTX, in the words of mlx-serve ("pipeline").
+const (
+	OneStage   = "one_stage"
+	TwoStage   = "two_stage"
+	TwoStageHQ = "two_stage_hq"
+)
+
+// VideoMode is one of them, with its name for people.
+type VideoMode struct{ ID, Name string }
+
+// VideoModes from the fastest to the slowest.
+var VideoModes = []VideoMode{{OneStage, "1-stage"}, {TwoStage, "2-stage"}, {TwoStageHQ, "2-stage HQ"}}
+
+// ModeName is the name of a mode; one that is not known keeps its id.
+func ModeName(id string) string {
+	if id == "" {
+		id = OneStage
+	}
+	for _, m := range VideoModes {
+		if m.ID == id {
+			return m.Name
+		}
+	}
+	return id
+}
+
+// VideoMode is the mode the preset has.
+func (p Preset) VideoMode() string {
+	if p.Mode == "" {
+		return OneStage
+	}
+	return p.Mode
 }
 
 // Used are the LoRAs an image is made with: those not optional, without what is only

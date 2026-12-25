@@ -215,7 +215,8 @@
     <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
-  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{end}}
+  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{else if hasmodes .Model}}{{$m := .Mode}}
+  <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
   <fieldset class="swatches"><legend>Colour of its {{if .Video}}videos{{else}}images{{end}} in the history</legend>
     <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}

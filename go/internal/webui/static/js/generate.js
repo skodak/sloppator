@@ -82,12 +82,12 @@ document.addEventListener('DOMContentLoaded', refillAdv);
 
 // The settings of the next images. They apply whether the fields are open (.adv on <html>)
 // or not; one line says what they are, bold where they are not the model's own.
-function advFields() { return Array.prototype.slice.call(document.querySelectorAll('#advrow input:not([type=hidden])')); }
-// What a field changes, "" for nothing: the text, or "on" or "off" for a LoRA that the model has otherwise.
-function advGet(i) { return i.type !== 'checkbox' ? i.value : i.checked === i.defaultChecked ? '' : i.checked ? 'on' : 'off'; }
+function advFields() { return Array.prototype.slice.call(document.querySelectorAll('#advrow input:not([type=hidden]), #advrow select')); }
+// What a field changes, "" for nothing: the text, another choice of a list, or "on" or "off" for a LoRA that the model has otherwise.
+function advGet(i) { return i.tagName === 'SELECT' ? (i.value === i.dataset.own ? '' : i.value) : i.type !== 'checkbox' ? i.value : i.checked === i.defaultChecked ? '' : i.checked ? 'on' : 'off'; }
 function advPut(i, v) {
   if (i.type === 'checkbox') i.checked = v ? v === 'on' : i.defaultChecked;
-  else i.value = v || '';
+  else i.value = v || (i.tagName === 'SELECT' ? i.dataset.own : '');
 }
 function advOpen() { return document.documentElement.classList.contains('adv'); }
 function syncAdv() {
@@ -97,6 +97,13 @@ function syncAdv() {
   list.textContent = '';
   advFields().forEach(function (i) {
     if (i.type === 'checkbox') return; // told with its strength
+    if (i.tagName === 'SELECT') { // its name says it all
+      if (list.childNodes.length) list.append(' · ');
+      var m = document.createElement(advGet(i) ? 'b' : 'span');
+      m.textContent = i.options[i.selectedIndex].text;
+      list.append(m);
+      return;
+    }
     var v = i.value.trim(), neg = i.name === 'negative', own = neg ? i.dataset.own : i.placeholder;
     var row = i.closest('.advlr'), lora = row && row.querySelector('.advlora'), use = row && row.querySelector('[name=lon]');
     if (use && !use.checked && !use.defaultChecked) return;

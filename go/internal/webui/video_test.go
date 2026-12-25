@@ -68,7 +68,7 @@ func TestVideo(t *testing.T) {
 	pid := itoa(ps[0].ID)
 	q := folder + "&prompt=" + pid
 	page = must(t, c.get("/"+q), 200, "Video:", `<option value="768x512" selected>`, `<option value="4" selected>4 s`, "LTX-Video (inherited)", "No videos yet.")
-	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `id="advrow"`) {
+	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `name="guidance"`) {
 		t.Error("a video prompt has what is only for images")
 	}
 
@@ -786,7 +786,7 @@ func TestVideoLoRAs(t *testing.T) {
 	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
 		return c.Update(func(n *config.Config) error {
 			n.Endpoint = "http://mlx"
-			n.Presets = map[string]config.Preset{"default": {Model: "qwen"}, "LTX": {Media: config.Video, Model: "ltx"}, "Plain": {Media: config.Video, Model: "ltx"}}
+			n.Presets = map[string]config.Preset{"default": {Model: "qwen"}, "LTX": {Media: config.Video, Model: "ltx"}, "Plain": {Media: config.Video, Model: "MiniMax-H3-FL2VA"}}
 			n.SetDefault(config.Video, "LTX")
 			return nil
 		})
@@ -853,5 +853,90 @@ func TestVideoLoRAs(t *testing.T) {
 		if body := rec.Body.String(); !strings.Contains(body, `id="runadv"`) || strings.Contains(body, `id="advrow"`) != has {
 			t.Errorf("%s: %d %s", name, rec.Code, body)
 		}
+	}
+}
+
+// The mode of LTX: from the model preset, or another for the next videos.
+func TestVideoMode(t *testing.T) {
+	s, st, c := settingsServer(t)
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			n.Endpoint = "http://mlx"
+			n.Presets = map[string]config.Preset{"LTX": {Media: config.Video, Model: "ltx"}, "H3": {Media: config.Video, Model: "MiniMax-H3-FL2VA"}}
+			n.SetDefault(config.Video, "LTX")
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg().Web.Listen = "" // read again from the file
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
+	ps, _ := st.Prompts(f.ID)
+	pid := itoa(ps[0].ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	n := 0
+	gen := func(mode, preset, pipeline string, stg float64) {
+		t.Helper()
+		rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A possum climbs a fence."}, "size": {"448x704"}, "seconds": {"2"}, "mode": {mode}, "preset": {preset}})
+		if rec.Code != 200 {
+			t.Fatalf("generate: %d %s", rec.Code, rec.Body)
+		}
+		drain(s)
+		if n++; len(fake.films) != n {
+			t.Fatalf("%d requests of %d", len(fake.films), n)
+		}
+		if r := fake.films[n-1]; r.Pipeline != pipeline || r.STG != stg {
+			t.Errorf("mode %q: sent %q, STG %v", mode, r.Pipeline, r.STG)
+		}
+	}
+	save := func(v url.Values) config.Preset {
+		t.Helper()
+		if rec := c.act("/settings/preset", v); rec.Code != 200 {
+			t.Fatalf("save: %d", rec.Code)
+		}
+		s.cfg().Web.Listen = ""
+		return s.cfg().Presets[v.Get("name")]
+	}
+
+	must(t, c.get("/"+q), 200, `<option value="one_stage" selected>`)
+	gen("", "LTX", "", 0)
+	gen("one_stage", "LTX", "", 0)
+	gen("two_stage", "LTX", "two_stage", 1)
+	imgs, _ := st.Images(ps[0].ID)
+	at := slices.IndexFunc(imgs, func(v store.Image) bool { return mlx.VideoPipeline(v.Request) == "two_stage" })
+	if at < 0 {
+		t.Fatal("the mode is not recorded")
+	}
+	must(t, c.get("/"+q+"&image="+itoa(imgs[at].ID)), 200, "<span>2-stage</span>")
+	must(t, c.get("/dlg/image/"+itoa(imgs[at].ID)+"/info"), 200, "Mode", "2-stage")
+
+	if p := save(url.Values{"old": {"LTX"}, "name": {"LTX"}, "model": {"ltx"}, "mode": {"two_stage_hq"}}); p.Mode != config.TwoStageHQ {
+		t.Fatalf("saved %+v", p)
+	}
+	must(t, c.get("/?settings=preset&preset=LTX"), 200, `<option value="two_stage_hq" selected>`)
+	must(t, c.get("/"+q), 200, `data-own="two_stage_hq"`)
+	gen("two_stage_hq", "LTX", "two_stage_hq", 0)
+	gen("one_stage", "LTX", "", 0)
+	if rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A possum."}, "mode": {"three_stage"}}); rec.Code != 400 {
+		t.Errorf("unknown mode: %d", rec.Code)
+	}
+	if rec := c.act("/settings/preset/new"+q, url.Values{"copy": {"LTX"}, "name": {"Draft"}, "mode": {"one_stage"}}); rec.Code >= 300 || s.cfg().Presets["Draft"].Mode != "" {
+		t.Errorf("copy: %d %+v", rec.Code, s.cfg().Presets["Draft"])
+	}
+	s.cfg().Web.Listen = ""
+
+	// MiniMax has none.
+	if page := must(t, c.get("/?settings=preset&preset=H3"), 200); strings.Contains(page, `name="mode"`) {
+		t.Error("MiniMax has a mode")
+	}
+	if rec := c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"H3"}}); strings.Contains(rec.Body.String(), `name="mode"`) {
+		t.Error("a mode for MiniMax above Generate")
+	}
+	gen("two_stage", "H3", "", 0)
+	if p := save(url.Values{"old": {"LTX"}, "name": {"LTX"}, "model": {"MiniMax-H3-FL2VA"}}); p.Mode != config.TwoStageHQ {
+		t.Errorf("the mode got lost: %+v", p)
 	}
 }

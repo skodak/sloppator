@@ -31,8 +31,8 @@ between columns can be dragged; a double click puts them back.
 - ASAP ticked goes before the rest of the queue, unticked waits behind it.
 - The arrow above Generate opens the settings of the next images: steps, guidance, negative
   prompt, and the LoRAs of the model preset with a checkbox and a strength. **Reset
-  changes** puts them back, **Save as model preset…** keeps them. For videos it has only the LoRAs, and is
-  not there when the model preset has none.
+  changes** puts them back, **Save as model preset…** keeps them. For videos it has only the Mode and the LoRAs.
+  Mode: 1-stage is fast; 2-stage and 2-stage HQ are slower and need the complete LTX download.
 - Typing is saved by itself as a draft. **Save changes** or Generate makes a new revision
   (rev1, rev2…). Old revisions are never changed.
 - To read or compare an old revision: click its name (rev3) in the History, then **Read**,
@@ -113,7 +113,7 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
   A chat too long for its model, or its model deleted: the chat offers others, a click goes on.
 - **Image model presets**: a model with its steps, guidance, negative prompt and LoRAs. LoRAs are full
   paths on the Mac with mlx-serve; "On" is always used, "Optional" is switched on when
-  wanted. Video model presets have only the model and LoRAs, which must be made for that video model. **Duplicate…**, **Make default**, **Delete…** are at the bottom.
+  wanted. Video model presets have only the model, Mode (1-stage, 2-stage, 2-stage HQ) and LoRAs, which must be made for that video model. **Duplicate…**, **Make default**, **Delete…** are at the bottom.
 - **General settings**: the list of sizes for images and videos, one WIDTHxHEIGHT in a line (videos need multiples of 64), and the ads.
 - **My AI requests**: requests of your own for the ⋮ menu of Ask AI, and what was asked.
 - **About**: version, where the stash is, **Purge history…** for old copies and jobs.
