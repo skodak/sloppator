@@ -190,6 +190,9 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		if gen.HasModes(img.Model) {
 			compare("Mode", config.ModeName(mlx.VideoPipeline(img.Request)), config.ModeName(now.Mode))
 		}
+		if gen.TakesPictures(img.Model) {
+			compare("Start images", config.DetailName(mlx.VideoRefSize(img.Request)), config.DetailName(now.Detail))
+		}
 		first, last := mlx.VideoImages(img.Request)
 		type source struct {
 			label string
@@ -252,7 +255,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 }
 
 // infoCompared are the lines worth comparing between two images.
-var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Mode", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
+var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Mode", "Start images", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
 
 // compareInfo fills in Shown: what the image on the stage has where it differs.
 func compareInfo(d, shown *infoDialog) {

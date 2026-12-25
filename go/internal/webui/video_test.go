@@ -940,3 +940,71 @@ func TestVideoMode(t *testing.T) {
 		t.Errorf("the mode got lost: %+v", p)
 	}
 }
+
+// How big MiniMax sees the start images it follows. No other model is told.
+func TestVideoDetail(t *testing.T) {
+	s, st, c := settingsServer(t)
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			n.Endpoint = "http://mlx"
+			n.Presets = map[string]config.Preset{"LTX": {Media: config.Video, Model: "ltx"}, "Fast": {Media: config.Video, Model: "FastH3-Omni"}}
+			n.SetDefault(config.Video, "Fast")
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg().Web.Listen = "" // read again from the file
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
+	ps, _ := st.Prompts(f.ID)
+	if _, err := st.SetStart(ps[0].ID, pngBytes(t), 0, "a file"); err != nil {
+		t.Fatal(err)
+	}
+	pid := itoa(ps[0].ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
+	n := 0
+	gen := func(detail, preset, want string) {
+		t.Helper()
+		rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"<Picture 1> climbs a fence."}, "size": {"448x704"}, "seconds": {"2"}, "detail": {detail}, "preset": {preset}})
+		if rec.Code != 200 {
+			t.Fatalf("generate: %d %s", rec.Code, rec.Body)
+		}
+		drain(s)
+		if n++; len(fake.films) != n {
+			t.Fatalf("%d requests of %d", len(fake.films), n)
+		}
+		if r := fake.films[n-1]; r.RefSize != want {
+			t.Errorf("%s %q: sent %q", preset, detail, r.RefSize)
+		}
+	}
+	if page := must(t, c.get("/"+q), 200, `<option value="match" selected>`); strings.Contains(page, `name="mode"`) {
+		t.Error("a mode for MiniMax")
+	}
+	gen("match", "Fast", "")
+	gen("max", "Fast", "max")
+	imgs, _ := st.Images(ps[0].ID)
+	at := slices.IndexFunc(imgs, func(v store.Image) bool { return mlx.VideoRefSize(v.Request) == "max" })
+	if at < 0 {
+		t.Fatal("the detail is not recorded")
+	}
+	must(t, c.get("/"+q+"&image="+itoa(imgs[at].ID)), 200, "<span>maximum detail</span>")
+	must(t, c.get("/dlg/image/"+itoa(imgs[at].ID)+"/info"), 200, "Maximum detail")
+	if rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "detail": {"huge"}}); rec.Code != 400 {
+		t.Errorf("unknown detail: %d", rec.Code)
+	}
+	if rec := c.act("/settings/preset", url.Values{"old": {"Fast"}, "name": {"Fast"}, "model": {"FastH3-Omni"}, "detail": {"max"}}); rec.Code != 200 || s.cfg().Presets["Fast"].Detail != "max" {
+		t.Fatalf("saved %d %+v", rec.Code, s.cfg().Presets["Fast"])
+	}
+	s.cfg().Web.Listen = ""
+	must(t, c.get("/?settings=preset&preset=Fast"), 200, `<option value="max" selected>`)
+	must(t, c.get("/"+q), 200, `data-own="max"`)
+	gen("max", "Fast", "max")
+	gen("match", "Fast", "")
+	gen("max", "LTX", "")
+	if page := must(t, c.get("/?settings=preset&preset=LTX"), 200); strings.Contains(page, `name="detail"`) {
+		t.Error("LTX has the detail")
+	}
+}

@@ -82,6 +82,8 @@ type Preset struct {
 	LoRAs          []LoRA   `json:"loras,omitempty"`
 	// Mode is how LTX makes a video, one of VideoModes; "" = OneStage.
 	Mode string `json:"mode,omitempty"`
+	// Detail is how big MiniMax sees the start images it follows: DetailMax, or "" = DetailMatch.
+	Detail string `json:"reference_detail,omitempty"`
 	// Color marks its images in the history; "" = none. One of Colors.
 	Color string `json:"color,omitempty"`
 }
@@ -108,7 +110,21 @@ const (
 	TwoStageHQ = "two_stage_hq"
 )
 
-// VideoMode is one of them, with its name for people.
+// The details, in the words of mlx-serve ("ref_image_size"): like the video, or as big as the model takes them.
+const (
+	DetailMatch = "match"
+	DetailMax   = "max"
+)
+
+// DetailName is its name for people.
+func DetailName(id string) string {
+	if id == DetailMax {
+		return "Maximum detail"
+	}
+	return "Normal detail"
+}
+
+// VideoMode is one of the modes, with its name for people.
 type VideoMode struct{ ID, Name string }
 
 // VideoModes from the fastest to the slowest.

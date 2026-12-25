@@ -227,7 +227,7 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
 - MiniMax-H3 is supported from reading the source of mlx-serve, never tried: its license forbids the use in the EU, UK, USA and
   South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
   REF2VA and FastH3 have no first and last picture, but follow all start images that are not switched off (`TakesPictures`): the number in the corner of
-  one is n in the `<Picture n>` of the text. It is its place in the list, as the model counts without gaps; the text is never changed for it.
+  one is n in the `<Picture n>` of the text (`Preset.Detail`: how big the model sees them). It is its place in the list, as the model counts without gaps; the text is never changed for it.
 - Not yet, hidden and refused: Ask AI, making it again, an edit from it, the settings of the next ones.
 
 ## Archives

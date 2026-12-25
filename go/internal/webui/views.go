@@ -1086,10 +1086,14 @@ var funcs = template.FuncMap{
 	"when":       func(t time.Time) string { return t.Local().Format("2 Jan 15:04") },
 	"videomodes": func() []config.VideoMode { return config.VideoModes },
 	"hasmodes":   gen.HasModes,
-	// The mode a video was made in, "" for the usual one.
+	"hasdetail":  gen.TakesPictures,
+	// The mode a video was made in, or the detail of its start images, "" for the usual ones.
 	"slowmode": func(img store.Image) string {
 		if m := mlx.VideoPipeline(img.Request); m != "" {
 			return config.ModeName(m)
+		}
+		if d := mlx.VideoRefSize(img.Request); d != "" {
+			return strings.ToLower(config.DetailName(d))
 		}
 		return ""
 	},

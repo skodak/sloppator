@@ -35,12 +35,13 @@ type presetForm struct {
 	Models                    []modelOption
 	Steps, Guidance, Negative string
 	Mode                      string // of a video, one of config.VideoModes
+	Detail                    string // of the start images of a video
 	Color                     string
 	LoRAs                     []loraRow
 	Suggest                   []loraOption // for the fields of its LoRAs
 	Others                    []loraOption // those the server says are not for its model: not suggested
 	Default                   bool
-	Video                     bool   // no settings but the mode and LoRAs: LTX has its own
+	Video                     bool   // no settings but the mode or detail, and LoRAs: the models have their own
 	Title                     string // what kind of model preset, over its page
 	media                     string // likewise, as in the config; it stays when the form is saved
 	Error                     string
@@ -49,7 +50,7 @@ type presetForm struct {
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) presetForm {
-	d := presetForm{media: p.Media, Model: p.Model, Negative: p.NegativePrompt, Mode: p.VideoMode(), Color: p.Color}
+	d := presetForm{media: p.Media, Model: p.Model, Negative: p.NegativePrompt, Mode: p.VideoMode(), Detail: p.Detail, Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -189,7 +190,7 @@ func loraUsedBy(c *config.Config, id string) []string {
 
 // advance puts in what the settings beside Generate change.
 func (d *presetForm) advance(q url.Values) {
-	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative, "mode": &d.Mode} {
+	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative, "mode": &d.Mode, "detail": &d.Detail} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			*to = v
 		}
@@ -241,7 +242,7 @@ func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPr
 		if d.Name == "" {
 			d.Name = setup.Free(d.Copy+" copy", c.Presets)
 		}
-		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "mode", "lora", "scale", "lonset", "lon"} {
+		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "mode", "detail", "lora", "scale", "lonset", "lon"} {
 			for _, v := range q[k] {
 				d.Carry = append(d.Carry, struct{ Key, Value string }{k, strings.TrimSpace(v)})
 			}
@@ -378,6 +379,13 @@ func parseMode(s string) (string, error) {
 	return s, nil
 }
 
+func parseDetail(s string) (string, error) {
+	if s != config.DetailMatch && s != config.DetailMax {
+		return "", fmt.Errorf("unknown detail %q", s)
+	}
+	return s, nil
+}
+
 func parseGuidance(s string) (*float64, error) {
 	if s == "" {
 		return nil, nil
@@ -424,6 +432,11 @@ func (d presetForm) preset() (config.Preset, error) {
 			return p, err
 		}
 	}
+	if d.Detail != "" && d.Detail != config.DetailMatch && d.media == config.Video {
+		if p.Detail, err = parseDetail(d.Detail); err != nil {
+			return p, err
+		}
+	}
 	for _, l := range d.LoRAs {
 		path, err := config.CleanLoRA(l.Path)
 		if err != nil {
@@ -456,10 +469,13 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Color: f("color")}
+	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Detail: f("detail"), Color: f("color")}
 	d.media = s.cfg().Presets[d.Old].Media
 	if !r.PostForm.Has("mode") { // not offered for its model: kept for when it is one that has them
 		d.Mode = s.cfg().Presets[d.Old].Mode
+	}
+	if !r.PostForm.Has("detail") {
+		d.Detail = s.cfg().Presets[d.Old].Detail
 	}
 	paths, scales := r.PostForm["lora"], r.PostForm["scale"]
 	for i, p := range paths {

@@ -34,6 +34,8 @@ type VideoRequest struct {
 	Last  string `json:"last_frame_image,omitempty"`
 	// Refs are pictures to follow instead, for models that begin with none: "<Picture 1>" in the prompt is the first.
 	Refs []string `json:"ref_images,omitempty"`
+	// RefSize is "" (match: like the video) or "max", which is several times slower.
+	RefSize string `json:"ref_image_size,omitempty"`
 	// Transport only.
 	Stream         bool `json:"stream,omitempty"`
 	Preview        bool `json:"preview,omitempty"`
@@ -93,6 +95,15 @@ func VideoPipeline(stored []byte) string {
 	}
 	_ = json.Unmarshal(stored, &m)
 	return m.Pipeline
+}
+
+// VideoRefSize is the size of the pictures in a stored request, "" = match.
+func VideoRefSize(stored []byte) string {
+	var m struct {
+		Size string `json:"ref_image_size"`
+	}
+	_ = json.Unmarshal(stored, &m)
+	return m.Size
 }
 
 // VideoRefs are the ids of the pictures that a stored request followed, in the order of their numbers.

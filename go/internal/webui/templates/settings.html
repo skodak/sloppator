@@ -216,7 +216,8 @@
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
   <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{else if hasmodes .Model}}{{$m := .Mode}}
-  <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+  <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Model}}
+  <label>Start images <select name="detail"><option value="match"{{if ne .Detail "max"}} selected{{end}}>Normal detail</option><option value="max"{{if eq .Detail "max"}} selected{{end}}>Maximum detail</option></select></label>{{end}}
   <fieldset class="swatches"><legend>Colour of its {{if .Video}}videos{{else}}images{{end}} in the history</legend>
     <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}

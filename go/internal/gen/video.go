@@ -206,6 +206,9 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 			j.Video.Refs = append(j.Video.Refs, p)
 		}
 		j.pictures = sp.Pictures
+		if preset.Detail == config.DetailMax && len(sp.Pictures) > 0 {
+			j.Video.RefSize = config.DetailMax
+		}
 	} else {
 		if j.Video.First, err = picture(sp.SourceImageID); err != nil {
 			return nil, err

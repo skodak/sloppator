@@ -99,6 +99,14 @@ func overrideFrom(form url.Values, preset config.Preset) (*gen.Override, error) 
 			return nil, err
 		}
 	}
+	if d := f("detail"); d != "" && preset.Makes() == config.Video {
+		if d, err = parseDetail(d); err != nil {
+			return nil, err
+		}
+		if (d == config.DetailMax) != (preset.Detail == config.DetailMax) {
+			o.Detail = d
+		}
+	}
 	paths, scales := form["lora"], form["scale"]
 	has := form.Has("lonset") // the checkboxes were there; "lon" are the ticked ones
 	for _, l := range preset.LoRAs {
