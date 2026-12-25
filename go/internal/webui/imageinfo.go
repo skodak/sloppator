@@ -96,7 +96,7 @@ type infoDialog struct {
 	Image store.Image
 	Name  string // of the model preset
 	Rows  []infoRow
-	Like  bool // its text describes it: a new prompt can start from it
+	Like  bool // a new prompt can start from it
 }
 
 // Text is all of it, to copy.
@@ -147,7 +147,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if err != nil {
 		return d, err
 	}
-	d.Like = img.Origin != gen.Edit && !p.Video() && img.Prompt != ""
+	d.Like = img.Prompt != ""
 	rev, err := s.st.Revision(img.RevisionID)
 	if err != nil {
 		return d, err

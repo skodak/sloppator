@@ -263,19 +263,40 @@ func placeAfter(tx querier, folderID, id, after int64) error {
 }
 
 // PromptFromImage makes a new prompt with the text an image was made from, exactly as it
-// is, right after the prompt of the image. preset is its model preset, "" the inherited one.
-func (s *Store) PromptFromImage(img Image, preset string) (Prompt, error) {
+// is, right after the prompt of the image. preset is its model preset, "" the inherited one. takes become its source media.
+func (s *Store) PromptFromImage(img Image, preset string, takes ...Take) (Prompt, error) {
+	return s.promptLike(img.PromptID, img.RevisionID, img.Prompt, "from an image of", preset, takes)
+}
+
+// PromptFromRevision does it with the text of a revision and the model preset of its prompt.
+func (s *Store) PromptFromRevision(v Revision, takes ...Take) (Prompt, error) {
+	p, err := s.Prompt(v.PromptID)
+	if err != nil {
+		return p, err
+	}
+	return s.promptLike(p.ID, v.ID, v.Text, "copy of", p.PresetName.String, takes)
+}
+
+func (s *Store) promptLike(promptID, revisionID int64, text, how, preset string, takes []Take) (p Prompt, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Prompt{}, err
 	}
 	defer tx.Rollback()
-	from, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, img.PromptID))
+	var undos []func()
+	defer func() {
+		if err != nil {
+			for _, u := range undos {
+				u()
+			}
+		}
+	}()
+	from, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID))
 	if err != nil {
 		return Prompt{}, err
 	}
 	var number int64
-	if err := tx.QueryRow(`SELECT number FROM prompt_revisions WHERE id = ?`, img.RevisionID).Scan(&number); err != nil {
+	if err := tx.QueryRow(`SELECT number FROM prompt_revisions WHERE id = ?`, revisionID).Scan(&number); err != nil {
 		return Prompt{}, err
 	}
 	t := now()
@@ -288,13 +309,20 @@ func (s *Store) PromptFromImage(img Image, preset string) (Prompt, error) {
 	if err != nil {
 		return Prompt{}, err
 	}
-	if _, err := addRevision(tx, id, img.Prompt, "copy", "from an image of #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
+	if _, err := addRevision(tx, id, text, "copy", how+" #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
 		return Prompt{}, err
 	}
 	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
 		return Prompt{}, err
 	}
-	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
+	for _, t := range takes {
+		undo, err := s.take(tx, t, id)
+		undos = append(undos, undo)
+		if err != nil {
+			return Prompt{}, err
+		}
+	}
+	p, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
 	if err != nil {
 		return Prompt{}, err
 	}

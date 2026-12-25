@@ -163,8 +163,14 @@ without the texts. The Ask field suggests from these, never from the ready-made 
 stays with its prompt until the browser tab closes (`sessionStorage`), and applies also while its fields
 are closed; a line there always says what will be sent. An image comes to the stage by itself only if it
 was the one image in the queue and the user has done nothing since (`mig:await`): who does something else
-is not interrupted. "New prompt like this" in the details fills in all, so that Generate gives that very
-image, and says what cannot be kept.
+is not interrupted.
+
+**Fork prompt.** (`likeimage.go`) The way to go on in a new prompt, for images, edits and videos: right after the old one, with
+the text, model preset, settings and seed of a result filled in, so that Generate gives that very one again, and it says what cannot be kept.
+The panel offers what goes along into the source media (`store.Take`): ticked is what the result was made from, in the order of its numbers and
+used as it was then, whatever the marks say now; then the other source media, and the history. A video ticked there is what the next
+one begins with. A deleted source is found again by its lineage. It is also on the page of a revision, where nothing may be made yet:
+with its text, the source media in use now, and what stands beside Generate.
 
 **Making an image again.** The new images belong to the image's revision, however old. Both kinds refuse
 what would only repeat the picture. An edit is made again as the same change of the same image, while that
@@ -427,8 +433,7 @@ Instructions for small chat models:
 1. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
    image, several times; what makes them stop and think gets fixed. Videos in Safari.
 2. The settings of the next images as a draft in the database instead of the browser.
-3. Forking as the main way to go on: "New prompt like this" for edits and videos too, with their source media, marks and settings.
-   Then sounds as source media, and making a finished edit bigger.
+3. Sounds from files as source media, and making a finished edit bigger.
 4. Archives: moving many items at once, trimming images, music.
 5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
    unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text

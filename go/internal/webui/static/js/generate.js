@@ -180,20 +180,28 @@ function refillAdv() {
 ['DOMContentLoaded', 'htmx:afterSwap', 'htmx:oobAfterSwap', 'htmx:historyRestore'].forEach(function (type) {
   document.addEventListener(type, syncAdv);
 });
-// "New prompt like this" in the details of an image: a new prompt with its text. The seed,
+// "Fork prompt": a new prompt with the text of an image and what was ticked. The seed,
 // the size and what is not the model's own are filled into the bar.
-document.addEventListener('click', function (e) {
-  var b = e.target.closest('[data-like]');
-  if (!b || b.disabled) return;
+document.addEventListener('submit', function (e) {
+  var f = e.target.closest('[data-likeform]'), b = f && f.querySelector('.go');
+  if (!f) return;
+  e.preventDefault();
+  if (b.disabled) return;
   b.disabled = true;
-  fetch('/images/' + b.dataset.like + '/like', {
-    method: 'POST', credentials: 'same-origin',
+  fetch(f.dataset.likeform, {
+    method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(f)),
     headers: { 'X-CSRF-Token': document.body.dataset.csrf }
   }).then(function (r) {
     if (!r.ok) return r.text().then(function (t) { b.disabled = false; toast(t.trim() || 'Request failed'); });
     return r.json().then(function (l) {
-      keepSeeds(l.prompt, l.seed);
-      if (l.size) keepSize(l.prompt, l.size);
+      if (l.seed) keepSeeds(l.prompt, l.seed);
+      else { // of a revision: with what is beside Generate now
+        var size = document.querySelector('#runcfg .gsize'), secs = document.querySelector('#runcfg .gsecs'), adv = advs[seedPrompt()];
+        if (size) keepSize(l.prompt, size.value === 'custom' ? document.querySelector('#runcfg .gcustom').value.trim() : size.value, secs && secs.value);
+        if (adv) advs[l.prompt] = adv;
+        try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
+      }
+      if (l.size) keepSize(l.prompt, l.size, l.seconds);
       if (l.advanced || l.scales || l.switch) {
         advs[l.prompt] = { set: Object.assign({ scales: l.scales || {}, lons: l.switch || {} }, l.advanced) };
         try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}

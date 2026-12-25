@@ -3,6 +3,7 @@ package webui
 import (
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,7 +43,7 @@ func TestPromptLikeImage(t *testing.T) {
 		}
 		return l
 	}
-	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, `data-like="`+itoa(imgs[0].ID)+`"`)
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, `hx-get="/images/`+itoa(imgs[0].ID)+`/like"`)
 	l := like(imgs[0].ID)
 	if l.Seed != "7" || l.Size != "512x640" || l.Advanced["steps"] != "9" || l.Advanced["guidance"] != num(g) || l.Advanced["negative"] != "ugly" ||
 		len(l.Scales) != 1 || l.Scales["/l/b"] != "0.4" || l.Say != "" {
@@ -70,15 +71,220 @@ func TestPromptLikeImage(t *testing.T) {
 		t.Errorf("model %v, says %q", np.PresetName, l.Say)
 	}
 
-	// Not of an edit: its text does not describe the picture.
-	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 204)
-	ps, _ = st.Prompts(f.ID)
-	e := ps[len(ps)-1]
-	v, _, _ := st.SaveText(e.ID, "Add a hat.", "edit", "")
-	hat := store.Image{PromptID: e.ID, RevisionID: v.ID, Origin: "edit", Prompt: v.Text, Size: "16x16", Request: []byte("{}")}
-	if err := st.AddImage(&hat, pngBytes(t)); err != nil {
+	must(t, c.act("/images/999/like", nil), 404)
+}
+
+// What a new prompt takes along: ticked are the sources an image was made from, others and results can be added.
+func TestPromptLikeEdit(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg().Presets = map[string]config.Preset{"qwen": {Model: "x/Qwen-Image-2.1"}}
+	s.cfg().SetDefault(config.Image, "qwen")
+	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	var ids []string
+	for i := range 3 {
+		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), i < 2, store.Lineage{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, itoa(x.ID))
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"The hat from <Picture 2>."}, "seeds": {"5"}}), 200)
+	drain(s)
+	imgs, _ := st.Images(p.ID)
+	img := itoa(imgs[0].ID)
+	page := must(t, c.get("/images/"+img+"/like"), 200, `value="s`+ids[0]+`" checked`, `value="s`+ids[1]+`" checked`, `value="s`+ids[2]+`" auto`, `value="i`+img+`" auto`, "&lt;Picture 2&gt;")
+	if strings.Contains(page, "deleted") {
+		t.Error("something is gone")
+	}
+	like := func(takes ...string) (store.Prompt, store.Sources) {
+		t.Helper()
+		var l likeImage
+		if err := json.Unmarshal([]byte(must(t, c.act("/images/"+img+"/like", url.Values{"take": takes}), 200)), &l); err != nil {
+			t.Fatal(err)
+		}
+		if l.Seed != "5" {
+			t.Errorf("%+v", l)
+		}
+		np, err := st.Prompt(l.Prompt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, _ := st.Sources(np.ID)
+		return np, all
+	}
+	// The order of the names stays, whatever the order now.
+	id, _ := strconv.ParseInt(ids[1], 10, 64)
+	if err := st.MoveSource(id, 0); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/images/"+itoa(hat.ID)+"/like", nil), 400)
-	must(t, c.act("/images/999/like", nil), 404)
+	np, all := like("s"+ids[1], "s"+ids[0], "i"+img)
+	if !np.Edits() || len(all) != 3 || all[0].Name != "file 0" || all[1].Name != "file 1" || all[2].Lineage.Origin.Drip != imgs[0].ID || len(all.Marked()) != 3 {
+		t.Errorf("%+v", all)
+	}
+	if np, all = like(); np.Edits() || len(all) != 0 {
+		t.Errorf("nothing ticked: %+v", all)
+	}
+	// A foreign or invented key is nothing.
+	if _, all = like("s999", "i999", "x", "s"+ids[2]); len(all) != 1 || !all[0].Use.First {
+		t.Errorf("%+v", all)
+	}
+	if _, err := st.DeleteSource(id); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/images/"+img+"/like"), 200, "One of them is deleted.")
+}
+
+// From a revision, also when nothing was made from it yet.
+func TestPromptLikeRevision(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg().Presets = map[string]config.Preset{"ltx": {Model: "x/LTX-2.5", Media: config.Video}}
+	s.cfg().SetDefault(config.Video, "ltx")
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	old, _, err := st.SaveText(p.ID, " A possum\n climbs. ", "edit", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.SaveText(p.ID, "Something else", "edit", ""); err != nil {
+		t.Fatal(err)
+	}
+	path := "/revisions/" + itoa(old.ID) + "/like"
+	like := func(takes ...string) (store.PromptSummary, store.Sources) {
+		t.Helper()
+		var l likeImage
+		if err := json.Unmarshal([]byte(must(t, c.act(path, url.Values{"take": takes}), 200)), &l); err != nil {
+			t.Fatal(err)
+		}
+		ps, _ := st.Prompts(f.ID)
+		if ps[1].ID != l.Prompt || l.Seed != "" {
+			t.Fatalf("%+v", l)
+		}
+		all, _ := st.Sources(l.Prompt)
+		return ps[1], all
+	}
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&diff="+itoa(old.ID)), 200, `hx-get="`+path+`"`)
+	if page := must(t, c.get(path), 200, "the text of rev1"); strings.Contains(page, "History") || strings.Contains(page, "Tick") {
+		t.Error("offers what is not there")
+	}
+	if np, all := like(); np.Latest.Text != old.Text || np.Latest.Note != "copy of #"+itoa(p.ID)+" rev1" || !np.Video() || len(all) != 0 {
+		t.Errorf("%+v %+v", np.Latest, all)
+	}
+	var keys []string
+	for i := range 3 {
+		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), false, store.Lineage{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetUse(x.ID, store.Use{First: i == 0, Last: i == 1}); err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, "s"+itoa(x.ID))
+	}
+	must(t, c.get(path), 200, `value="`+keys[0]+`" checked`, `value="`+keys[1]+`" checked`, `value="`+keys[2]+`" auto`, "Begin", "End")
+	if _, all := like(keys...); len(all) != 3 || !all[0].Use.First || !all[1].Use.Last || all[2].Use.First || all[2].Use.Last {
+		t.Errorf("%+v", all)
+	}
+	must(t, c.get("/revisions/999/like"), 404)
+}
+
+// A video: with what it began with, or going on from one of the history.
+func TestPromptLikeVideo(t *testing.T) {
+	s, st := newTestServer(t)
+	s.cfg().Presets = map[string]config.Preset{"ltx": {Model: "x/LTX-2.5", Media: config.Video}, "refs": {Model: "x/LTX", Media: config.Video, Family: config.MiniMaxRefs}}
+	s.cfg().SetDefault(config.Video, "ltx")
+	s.SetClient(&fakeMLX{t: t, png: pngBytes(t)})
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	pic, err := st.AddSource(p.ID, pngBytes(t), "a", true, store.Lineage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	generate := func(form url.Values) store.Image {
+		t.Helper()
+		form.Set("text", "A possum climbs.")
+		form.Set("seconds", "3")
+		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, form), 200)
+		drain(s)
+		imgs, _ := st.Images(p.ID)
+		return imgs[0]
+	}
+	like := func(img store.Image, takes ...string) (l likeImage, all store.Sources) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(must(t, c.act("/images/"+itoa(img.ID)+"/like", url.Values{"take": takes}), 200)), &l); err != nil {
+			t.Fatal(err)
+		}
+		all, _ = st.Sources(l.Prompt)
+		return l, all
+	}
+	film := generate(url.Values{"mode": {"two_stage"}})
+	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/like"`)
+	must(t, c.get("/images/"+itoa(film.ID)+"/like"), 200, `value="s`+itoa(pic.ID)+`" checked`, "Begin", "This one", "To go on from a video")
+	l, all := like(film, "s"+itoa(pic.ID))
+	if l.Seconds != 3 || l.Advanced["mode"] != "two_stage" || l.Say != "" || len(all) != 1 || !all[0].Use.First {
+		t.Errorf("%+v %+v", l, all)
+	}
+	// Going on: the video takes Begin from the image.
+	_, all = like(film, "s"+itoa(pic.ID), "i"+itoa(film.ID))
+	if len(all) != 2 || all[0].Use.First || !all[1].Use.First || !all[1].Video() || all[1].Use.Frame != 73-store.Overlap {
+		t.Errorf("%+v", all)
+	}
+	// A deleted source is found again by what it was a copy of, with its frame.
+	if err := st.SetUse(pic.ID, store.Use{}); err != nil {
+		t.Fatal(err)
+	}
+	x, err := st.SourceFromImage(p.ID, film.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x, err = st.SetFrame(x.ID, 20, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	next := generate(url.Values{})
+	if _, all = like(next, "s"+itoa(x.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !st.HasFrame(all[0]) {
+		t.Errorf("%+v", all)
+	}
+	if _, err := st.DeleteSource(x.ID); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/images/"+itoa(next.ID)+"/like"), 200, `value="i`+itoa(film.ID)+`" checked`, "Frame 20 of a video")
+	if _, all = like(next, "i"+itoa(film.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !all[0].Use.First {
+		t.Errorf("%+v", all)
+	}
+	// One that follows: each as it was used.
+	if err := st.SetPromptPreset(p.ID, "refs"); err != nil {
+		t.Fatal(err)
+	}
+	for _, as := range []string{store.AsAudio, ""} {
+		x, err := st.SourceFromImage(p.ID, film.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetUse(x.ID, store.Use{As: as, Frame: 9}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	made := generate(url.Values{"detail": {"max"}})
+	must(t, c.get("/images/"+itoa(made.ID)+"/like"), 200, "&lt;Picture 1&gt;", "&lt;Video 1&gt;", "&lt;Audio 1&gt;")
+	d, err := s.likeOf(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, it := range d.Used {
+		keys = append(keys, it.Key)
+	}
+	l, all = like(made, keys...)
+	if len(all) != 3 || all[0].Video() || all[1].UsedAs() != store.MediaVideo || all[2].UsedAs() != store.MediaAudio || all[2].Use.Frame != 9 || l.Advanced["detail"] != "max" {
+		t.Errorf("%+v %+v", l, all)
+	}
 }

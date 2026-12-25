@@ -28,6 +28,7 @@ function loadInfo() {
       if (info !== now || el !== infoSheet()) return;
       if (!r.ok) { closeInfo(); if (r.status !== 404) toast(t.trim() || 'Request failed'); return; }
       el.innerHTML = t;
+      htmx.process(el);
       el.scrollTop = 0;
       el.hidden = false;
       placeInfo();
@@ -186,6 +187,7 @@ document.addEventListener('htmx:afterSettle', function (e) {
   if (document.querySelector('#side [data-visited] .nfcard:empty')) fillVisited();
   if (!e.detail.target || e.detail.target.id !== 'side') return;
   sideFrom = e.detail.requestConfig && e.detail.requestConfig.elt;
+  if (info && document.querySelector('#side [data-likeform]')) closeInfo(); // opened from there
   // The flagged images are from anywhere: begin with the folder visited last.
   var last = document.querySelector('#flagpage') && document.querySelector('#side [data-visited] [data-infolder]');
   if (last) setInFolder(last);

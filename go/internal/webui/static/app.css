@@ -1054,3 +1054,11 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .chatllm{margin-left:auto;min-width:0}.chatllm select{max-width:min(100%,460px);padding:3px 6px;border:0;border-radius:6px;background:var(--ctl);color:var(--ink);font:inherit}.chatllm select.none{color:var(--err)}
 .cothers{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.cfail .cothers button{margin:0;color:var(--ink)}.cby{display:block;margin-top:8px;color:var(--ink3);font-size:11px}
 .cwait progress{display:block;width:100%;margin-top:6px}
+/* "Fork prompt": a tick shows by its box and the frame. */
+.liketiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}.likemain p.err{color:var(--err)}
+.liketile{position:relative;display:block;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--ctl);cursor:pointer}
+.liketile img{display:block;width:100%;height:100%;object-fit:cover}
+.liketile input{position:absolute;right:6px;top:6px;z-index:1;width:20px;height:20px;margin:0;accent-color:var(--acc);cursor:pointer}
+.liketile .cnum{top:auto;bottom:4px;left:4px;padding:0 6px;font-size:11px;line-height:20px}
+.liketile:has(:checked){outline:3px solid var(--acc);outline-offset:-1px}.liketile:hover{filter:brightness(1.06)}.liketile:has(:focus-visible){outline:3px solid var(--ink);outline-offset:1px}
+.icoword{display:inline-flex;align-items:center;gap:8px}.icoword .ico{flex:none;width:18px;height:18px}.icoword .tick{display:none}

@@ -117,7 +117,7 @@ func TestOptionalLoRAs(t *testing.T) {
 	if got := sent(); got != "[] []" {
 		t.Error(got)
 	}
-	// "New prompt like this" switches them as they were.
+	// "Fork prompt" switches them as they were.
 	imgs, _ := st.Images(p.ID)
 	l := settingsOf(imgs[1], s.cfg().Presets["default"])
 	if l.Say != "" || fmt.Sprint(l.Switch, l.Scales) != "map[/l/a.safetensors:off /l/b.safetensors:on] map[/l/b.safetensors:0.6]" {

@@ -1,13 +1,18 @@
 package webui
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -18,6 +23,7 @@ type likeImage struct {
 	URL      string            `json:"url"`
 	Seed     string            `json:"seed"`
 	Size     string            `json:"size,omitempty"`
+	Seconds  int               `json:"seconds,omitempty"`  // of a video
 	Advanced map[string]string `json:"advanced,omitempty"` // by name of the field
 	Scales   map[string]string `json:"scales,omitempty"`   // of LoRAs, by path
 	Switch   map[string]string `json:"switch,omitempty"`   // LoRAs "on" or "off" where the preset has it otherwise, by path
@@ -77,8 +83,299 @@ func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 	return l
 }
 
-// handleImageLike makes a new prompt from the text of an image, and answers with the
-// settings to generate that image again, to go on from there.
+// maxLikeHistory is how much of the history the panel offers, the newest.
+const maxLikeHistory = 60
+
+// likeItem is something that the new prompt can take along into its source media.
+type likeItem struct {
+	Key    string // of the form: s and the id of a source, or i and that of an image or video
+	Thumb  string
+	Mark   string // what it was for the image
+	Note   string
+	Video  bool
+	Ticked bool
+	take   store.Take
+}
+
+// likePanel is what the panel "Fork prompt" shows.
+type likePanel struct {
+	Image         store.Image
+	Rev           int // or a revision, with nothing but its text: then Image has only the media
+	Action        string
+	Used, Others  []likeItem // the source media that it was made from (of a revision: marked now), and those that it was not
+	History       []likeItem // the image itself first
+	Gone          int        // sources that were used and are nowhere any more
+	Begins, Names bool       // the next result begins with one, or its text calls them by their names
+	from          string     // the size of the first that was used
+}
+
+// usedSource is a source that an image or video was made from, with what it was for it.
+type usedSource struct {
+	id   int64
+	use  store.Use
+	mark string
+}
+
+// sentSources reads them from what was sent, in the order of their numbers.
+func sentSources(img store.Image) (out []usedSource) {
+	if !img.Video() {
+		_, first, more, err := mlx.ParseStored(img.Request)
+		if err != nil || first.ID() == 0 || first.Source == 0 && !img.SourceID.Valid {
+			return nil // drawn from the text, or from a result
+		}
+		for i, r := range append([]mlx.Ref{first}, more...) {
+			out = append(out, usedSource{r.ID(), store.Use{First: true, Frame: r.Frame}, fmt.Sprintf("<Picture %d>", i+1)})
+		}
+		return out
+	}
+	frames := mlx.VideoFrames(img.Request)
+	if first, last := mlx.VideoImages(img.Request); first != 0 && first == last {
+		return []usedSource{{first, store.Use{First: true, Last: true, Frame: frames[first]}, "Begin, End"}}
+	} else {
+		if first != 0 {
+			out = append(out, usedSource{first, store.Use{First: true, Frame: frames[first]}, "Begin"})
+		}
+		if last != 0 {
+			out = append(out, usedSource{last, store.Use{Last: true, Frame: frames[last]}, "End"})
+		}
+	}
+	pictures, videos, audios := mlx.VideoRefs(img.Request)
+	for i, id := range pictures {
+		u := usedSource{id, store.Use{Frame: frames[id]}, fmt.Sprintf("<Picture %d>", i+1)}
+		if u.use.Frame > 0 {
+			u.use.As = store.AsFrame
+		}
+		out = append(out, u)
+	}
+	for i, id := range videos {
+		out = append(out, usedSource{id, store.Use{}, fmt.Sprintf("<Video %d>", i+1)})
+	}
+	for i, id := range audios {
+		out = append(out, usedSource{id, store.Use{As: store.AsAudio}, fmt.Sprintf("<Audio %d>", i+1)})
+	}
+	return out
+}
+
+func sourceItem(x store.Source) likeItem {
+	return likeItem{Key: "s" + strconv.FormatInt(x.ID, 10), Thumb: x.ThumbURL(), Video: x.Video(), Note: x.Name, take: store.Take{Source: x.ID}}
+}
+
+func imageItem(img store.Image) likeItem {
+	return likeItem{Key: "i" + strconv.FormatInt(img.ID, 10), Thumb: "/img/" + img.UUID + ".thumb", Video: img.Video(), take: store.Take{Image: img.ID}}
+}
+
+// stillThere finds a deleted source by what is known of it: what it was a copy of, or that in turn.
+func (s *Server) stillThere(o *store.Origin) (it likeItem, size string, ok bool) {
+	for at := 0; o != nil; o = o.From {
+		if at == 0 {
+			at = o.At
+		}
+		if o.Made == "start" {
+			if x, err := s.st.Source(o.Drip); err == nil {
+				return sourceItem(x), x.Size(), true
+			}
+			continue
+		}
+		img, err := s.st.Image(o.Drip)
+		if err != nil {
+			return it, "", false
+		}
+		it = imageItem(img)
+		it.take.Use.Frame = at
+		return it, img.Size, true
+	}
+	return it, "", false
+}
+
+func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
+	d.Image, d.Action = img, "/images/"+strconv.FormatInt(img.ID, 10)+"/like"
+	all, err := s.st.Sources(img.PromptID)
+	if err != nil {
+		return d, err
+	}
+	follows := img.Video() && gen.TakesPictures(s.cfg().Presets[img.PresetName])
+	d.Begins, d.Names = img.Video() && !follows, follows || !img.Video()
+	seen := map[string]bool{}
+	for _, u := range sentSources(img) {
+		var it likeItem
+		size := ""
+		if i := slices.IndexFunc(all, func(x store.Source) bool { return x.ID == u.id }); i >= 0 {
+			it, size = sourceItem(all[i]), all[i].Size()
+		} else {
+			var ok bool
+			if it, size, ok = s.stillThere(img.Lineage.Of(u.id)); !ok {
+				d.Gone++
+				continue
+			}
+			if u.use.Frame == 0 && it.Video && !img.Video() || u.use.Frame == 0 && u.use.As == store.AsFrame {
+				u.use.Frame = it.take.Use.Frame
+			}
+		}
+		if len(d.Used) == 0 {
+			d.from = size
+		}
+		if u.use.Frame > 0 {
+			it.Note = fmt.Sprintf("Frame %d of a video", u.use.Frame)
+		}
+		it.Mark, it.Ticked, it.take.Use = u.mark, true, u.use
+		seen[it.Key] = true
+		d.Used = append(d.Used, it)
+	}
+	err = s.addLike(&d, all, seen)
+	if len(d.History) > 0 && d.History[0].take.Image == img.ID {
+		d.History[0].Mark = "This one"
+	}
+	return d, err
+}
+
+// addLike adds what was not used: the rest of the source media, and the history, the image itself first.
+func (s *Server) addLike(d *likePanel, all store.Sources, seen map[string]bool) error {
+	img := d.Image
+	for _, x := range all {
+		it := sourceItem(x)
+		if seen[it.Key] {
+			continue
+		}
+		it.take.Use = store.Use{First: !img.Video(), Frame: x.Use.Frame, As: x.Use.As}
+		d.Others = append(d.Others, it)
+	}
+	history, err := s.st.Images(img.PromptID)
+	if err != nil {
+		return err
+	}
+	if img.ID != 0 {
+		history = append([]store.Image{img}, history...)
+	}
+	for _, x := range history {
+		it := imageItem(x)
+		if seen[it.Key] || len(d.History) == maxLikeHistory {
+			continue
+		}
+		seen[it.Key] = true
+		it.take.Use = store.Use{First: true}
+		d.History = append(d.History, it)
+	}
+	return nil
+}
+
+// likeRevision is the same for the text of a revision: ticked are the source media in use now.
+func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err error) {
+	if rev, err = s.st.Revision(id); err != nil {
+		return d, rev, err
+	}
+	p, err := s.st.Prompt(rev.PromptID)
+	if err != nil {
+		return d, rev, err
+	}
+	all, err := s.st.Sources(p.ID)
+	if err != nil {
+		return d, rev, err
+	}
+	name, err := s.effectivePreset(p)
+	if err != nil {
+		return d, rev, err
+	}
+	d.Image, d.Rev, d.Action = store.Image{PromptID: p.ID, Media: p.Media}, rev.Number, "/revisions/"+strconv.FormatInt(id, 10)+"/like"
+	v := view{Prompt: &p, Sources: all, Preset: s.cfg().Presets[name]}
+	d.Begins, d.Names = !v.Numbered(), v.Numbered()
+	seen := map[string]bool{}
+	for _, x := range all {
+		var mark string
+		switch {
+		case v.Numbered():
+			mark = v.CallName(x)
+		case x.Use.First && x.Use.Last:
+			mark = "Begin, End"
+		case x.Use.First:
+			mark = "Begin"
+		case x.Use.Last:
+			mark = "End"
+		}
+		if mark == "" {
+			continue
+		}
+		it := sourceItem(x)
+		it.Mark, it.Ticked, it.take.Use = mark, true, x.Use
+		seen[it.Key] = true
+		d.Used = append(d.Used, it)
+	}
+	return d, rev, s.addLike(&d, all, seen)
+}
+
+func (s *Server) handleRevisionLikePanel(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	d, _, err := s.likeRevision(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "likepanel", v)
+}
+
+// handleRevisionLike: the settings are what is beside Generate, which only the browser knows.
+func (s *Server) handleRevisionLike(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The form is broken.", http.StatusBadRequest)
+		return
+	}
+	d, rev, err := s.likeRevision(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := s.st.PromptFromRevision(rev, d.takes(r.PostForm["take"])...)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.settle()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(likeImage{Prompt: p.ID, URL: sel{Folder: p.FolderID, Prompt: p.ID}.URL()})
+}
+
+// takes are the things ticked, as the new prompt is to use them: a video begins with the first one from the history.
+func (d likePanel) takes(keys []string) (out []store.Take) {
+	begins := false
+	for _, it := range d.History {
+		begins = begins || slices.Contains(keys, it.Key)
+	}
+	for i, list := range [][]likeItem{d.Used, d.Others, d.History} {
+		for _, it := range list {
+			if !slices.Contains(keys, it.Key) {
+				continue
+			}
+			t := it.take
+			if d.Image.Video() && begins {
+				t.Use.First = i == 2 && !slices.ContainsFunc(out, func(x store.Take) bool { return x.Use.First })
+			}
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (s *Server) handleImageLikePanel(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	img, err := s.st.Image(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	d, err := s.likeOf(img)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	v := s.baseView(r)
+	v.Dialog = d
+	s.render(w, http.StatusOK, "likepanel", v)
+}
+
+// handleImageLike makes a new prompt from the text of an image or video and what was ticked ("take"), and answers with the
+// settings to generate it again, to go on from there.
 func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -86,12 +383,15 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	img, err := s.st.Image(id)
+	if err == nil && img.Prompt == "" {
+		err = errors.New("nothing is known about its text")
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if img.Origin == gen.Edit || img.Prompt == "" {
-		http.Error(w, "The text of an edit does not describe the picture.", http.StatusBadRequest)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The form is broken.", http.StatusBadRequest)
 		return
 	}
 	name := img.PresetName
@@ -99,19 +399,53 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 	if !known {
 		name = ""
 	}
-	p, err := s.st.PromptFromImage(img, name)
+	d, err := s.likeOf(img)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	p, err := s.st.PromptFromImage(img, name, d.takes(r.PostForm["take"])...)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	var out likeImage
-	if known {
-		out = settingsOf(img, preset)
-	} else {
+	switch {
+	case !known:
 		out = likeImage{Seed: strconv.FormatInt(img.Seed, 10), Size: img.Size, Say: "The model preset " + img.PresetName + " is not in Settings any more: another one is used."}
+	case img.Video():
+		out = videoSettingsOf(img, preset)
+	default:
+		out = settingsOf(img, preset)
+	}
+	if img.Video() {
+		var c store.ClipInfo
+		if _ = json.Unmarshal(img.Settings, &c); c.FPS > 0 {
+			out.Seconds = min(gen.MaxSeconds, max(1, (c.Frames+c.FPS/2)/c.FPS))
+		}
+	} else if d.from != "" && img.Size == gen.SizeLike(d.from) {
+		out.Size = "" // like the image
 	}
 	out.Prompt, out.URL = p.ID, sel{Folder: p.FolderID, Prompt: p.ID}.URL()
 	s.settle()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// videoSettingsOf is settingsOf for what is offered for videos.
+func videoSettingsOf(img store.Image, p config.Preset) likeImage {
+	q := p
+	q.Steps, q.GuidanceScale, q.NegativePrompt = img.Steps, img.GuidanceScale, img.NegativePrompt
+	l := settingsOf(img, q)
+	if gen.HasModes(p) {
+		if mode := cmp.Or(mlx.VideoPipeline(img.Request), config.OneStage); mode != p.VideoMode() {
+			l.Advanced["mode"] = mode
+		}
+	}
+	if pictures, _, _ := mlx.VideoRefs(img.Request); gen.TakesPictures(p) && len(pictures) > 0 {
+		if detail := cmp.Or(mlx.VideoRefSize(img.Request), config.DetailMatch); detail != cmp.Or(p.Detail, config.DetailMatch) {
+			l.Advanced["detail"] = detail
+		}
+	}
+	return l
 }

@@ -58,7 +58,8 @@
       <label class="chk"{{if ne $.Diff.View "changes"}} hidden{{end}} title="{{if $.Diff.OnlySpaces}}Nothing else changed{{else}}Mark changed spaces and line breaks too{{end}}"><input type="checkbox" name="spaces" id="diffspaces" value="1"{{if or $.Sel.Spaces $.Diff.OnlySpaces}} checked{{end}}{{if $.Diff.OnlySpaces}} disabled{{end}}> Spaces and line breaks{{if $.Diff.OnlySpaces}} (only these changed){{end}}</label>{{end}}
     </div>
     <span class="sp"></span>
-    <button type="button" data-copytext title="Copy rev{{.Number}}'s text, to paste into this or a new prompt">Copy to clipboard</button>
+    <button type="button" hx-get="/revisions/{{.ID}}/like" hx-target="#side" hx-swap="innerHTML" title="A new prompt with the text of rev{{.Number}} and the source media you choose" class="icoword">{{template "ico-fork"}}<span>Fork prompt…</span></button>
+    <button type="button" data-copytext title="Copy rev{{.Number}}'s text, to paste into this or a new prompt" class="icoword">{{template "ico-copy"}}<span>Copy to clipboard</span></button>
     <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="hbtn close" title="Close (Esc, or a click on an image)" aria-label="Close">{{template "ico-close"}}</a>
   </div>
   <div class="revmade">{{made .Source}} {{since .Created}}{{with len .Images}} · {{.}} {{$.Prompt.Media}}{{if ne . 1}}s{{end}}{{end}}{{with .Note}} · <span class="revnote">{{.}}</span>{{end}}</div>

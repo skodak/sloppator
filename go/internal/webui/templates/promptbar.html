@@ -6,7 +6,7 @@
     <button type="button" role="menuitem" hx-get="/prompts/{{.Prompt.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
     <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{.Prompt.Media}}s but with the source media">Copy to new prompt</button>
   </template></button>
-  <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
+  <button type="button" class="icoword" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">{{template "ico-bin"}}<span>Delete prompt</span></button>
 </form>{{end}}
 
 {{define "namelabel"}}<label class="namelabel" id="namelabel"{{if .RunOOB}} hx-swap-oob="true"{{end}} for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else if .Prompt.Video}}Video:{{else}}Prompt:{{end}}</label>{{end}}

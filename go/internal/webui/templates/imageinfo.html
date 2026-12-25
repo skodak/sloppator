@@ -2,7 +2,7 @@
 {{define "imageinfo"}}{{with .Dialog}}
 {{template "infolist" .}}
 <div class="copytext" hidden>{{.Text}}</div>
-<div class="infobtns">{{if .Like}}<button type="button" data-like="{{.Image.ID}}" title="A new prompt with this text and all these settings filled in, to go on from here">New prompt like this</button>{{end}}<button type="button" data-copytext title="Copy all of this and the prompt as text">Copy with prompt</button><span class="sp"></span>
+<div class="infobtns">{{if .Like}}<button type="button" hx-get="/images/{{.Image.ID}}/like" hx-target="#side" hx-swap="innerHTML" title="A new prompt with this text and all these settings filled in, to go on from here">Fork prompt…</button>{{end}}<button type="button" data-copytext title="Copy all of this and the prompt as text">Copy with prompt</button><span class="sp"></span>
   <button type="button" data-infoclose title="Close (Esc or I)">Close</button></div>
 {{end}}{{end}}
 

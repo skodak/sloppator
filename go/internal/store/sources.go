@@ -543,33 +543,92 @@ func (s *Store) copySources(tx querier, from, to int64) (undo func(), err error)
 		return undo, err
 	}
 	for _, x := range all {
-		data, err := os.ReadFile(s.path(StillFile(x.File)))
-		var mp4, frame []byte
-		if err == nil && x.Video() {
-			frame, _ = os.ReadFile(s.path(x.PNG())) // else the browser makes it
-			mp4, err = os.ReadFile(s.path(x.File))
-		}
-		if err != nil {
-			return undo, err
-		}
-		n, u, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Length: x.Length, Clip: x.Clip, Use: Use{Frame: x.Use.Frame},
-			Lineage: Lineage{Origin: x.OriginOf(), Item: x.Lineage.Item, ItemUUID: x.Lineage.ItemUUID}}, data, mp4, false)
+		u, err := s.copySource(tx, x, to, x.Use)
 		undos = append(undos, u)
-		if err == nil && frame != nil {
-			var thumb []byte
-			if thumb, err = os.ReadFile(ThumbFile(s.path(x.File))); err == nil {
-				err = errors.Join(safefile.Write(s.path(n.PNG()), frame), safefile.Write(ThumbFile(s.path(n.File)), thumb))
-			}
-		}
 		if err != nil {
-			return undo, err
-		}
-		b, _ := json.Marshal(x.Use)
-		if _, err := tx.Exec(`UPDATE sources SET usejson = ? WHERE id = ?`, string(b), n.ID); err != nil {
 			return undo, err
 		}
 	}
 	return undo, nil
+}
+
+// copySource gives prompt to a copy of a source, last and used as use says; undo removes its files.
+func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func(), err error) {
+	undo = func() {}
+	data, err := os.ReadFile(s.path(StillFile(x.File)))
+	var mp4, frame []byte
+	if err == nil && x.Video() {
+		if use.Frame == 0 {
+			use.Frame = x.Use.Frame
+		}
+		x.Use.Frame = use.Frame
+		frame, _ = os.ReadFile(s.path(x.PNG())) // else the browser makes it
+		mp4, err = os.ReadFile(s.path(x.File))
+	}
+	if err != nil {
+		return undo, err
+	}
+	n, undo, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Length: x.Length, Clip: x.Clip, Use: Use{Frame: use.Frame},
+		Lineage: Lineage{Origin: x.OriginOf(), Item: x.Lineage.Item, ItemUUID: x.Lineage.ItemUUID}}, data, mp4, false)
+	if err == nil && frame != nil {
+		var thumb []byte
+		if thumb, err = makeThumb(frame); err == nil {
+			err = errors.Join(safefile.Write(s.path(n.PNG()), frame), safefile.Write(ThumbFile(s.path(n.File)), thumb))
+		}
+	}
+	if err != nil {
+		return undo, err
+	}
+	return undo, writeUse(tx, n.ID, use)
+}
+
+func writeUse(tx querier, id int64, use Use) error {
+	b, _ := json.Marshal(use)
+	_, err := tx.Exec(`UPDATE sources SET usejson = ? WHERE id = ?`, string(b), id)
+	return err
+}
+
+// Take is something for the source media of a new prompt: a source of another prompt, or an image or video.
+type Take struct {
+	Source, Image int64 // one of them
+	Use           Use   // Frame 0 = that of the source, or one near the end of the video
+}
+
+// take gives a prompt a copy of it.
+func (s *Store) take(tx querier, t Take, to int64) (undo func(), err error) {
+	undo = func() {}
+	if t.Source != 0 {
+		x, err := sourceByID(tx, t.Source)
+		if err != nil {
+			return undo, err
+		}
+		return s.copySource(tx, x, to, t.Use)
+	}
+	img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, t.Image))
+	if err != nil {
+		return undo, err
+	}
+	x, err := copyOfImage(tx, to, img)
+	if err != nil {
+		return undo, err
+	}
+	still, err := os.ReadFile(s.path(img.PNG()))
+	var mp4 []byte
+	if err == nil && x.Video() {
+		if t.Use.Frame < 1 || t.Use.Frame > x.Clip.Frames {
+			t.Use.Frame = max(1, x.Clip.Frames-Overlap)
+		}
+		x.Use.Frame = t.Use.Frame
+		mp4, err = os.ReadFile(s.path(img.File))
+	}
+	if err != nil {
+		return undo, err
+	}
+	n, undo, err := s.addSource(tx, x, still, mp4, false)
+	if err != nil {
+		return undo, err
+	}
+	return undo, writeUse(tx, n.ID, t.Use)
 }
 
 // MoveSource puts a source at index in its prompt's order.

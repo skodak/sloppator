@@ -95,10 +95,10 @@ document.addEventListener('click', function (e) {
     }, function () { toast('Could not copy.'); });
     return;
   }
-  var label = b.dataset.label || (b.dataset.label = b.textContent);
+  var word = b.querySelector('span') || b, label = b.dataset.label || (b.dataset.label = word.textContent); // its icon stays
   function say(what) { // on the button: a toast would be under the dialog
-    b.textContent = what;
-    setTimeout(function () { b.textContent = label; }, 2000);
+    word.textContent = what;
+    setTimeout(function () { word.textContent = label; }, 2000);
   }
   copyText(text, b).then(function () { say('Copied'); }, function () { say('Could not copy'); });
 });
