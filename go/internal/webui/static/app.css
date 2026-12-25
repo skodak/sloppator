@@ -9,6 +9,8 @@
 --sel:light-dark(rgb(60 90 10/.13),rgb(190 220 120/.13));--hov:light-dark(rgb(60 90 10/.06),rgb(190 220 120/.06));
 --ai:light-dark(#e6edf5,#1c2733);--slop:light-dark(#f3f9de,#262f10);--slopins:light-dark(#bde59b,#3f6420);--aimark:light-dark(#2f5f9e,#8fb8ec);--onaimark:light-dark(#ffffff,#0d1a2a);--ins:light-dark(#d3efcb,#25401c);--del:light-dark(#f9dad5,#4d241e);
 --warn:light-dark(#a04f00,#ffa95c);--err:light-dark(#c02a2a,#ff7a6b);--onerr:light-dark(#ffffff,#2c0805)}
+/* Every heading over a column or a page is as high as this, so that nothing jumps from one to the next. */
+:root{--head:48px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;overscroll-behavior-x:none}
 body{margin:0;accent-color:var(--acc);background:var(--win);color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;overflow:hidden}
@@ -38,7 +40,7 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .col::after{bottom:0;margin-top:calc(-1*var(--fade));background:linear-gradient(to top,var(--side),transparent);opacity:var(--down,0)}
 .folders::before{top:0;margin-bottom:calc(-1*var(--fade));background:linear-gradient(var(--side),transparent);opacity:var(--up,0)}
 .col>:is(.colhead,.striphead,.pjtop)::after{content:"";position:absolute;top:100%;left:0;right:0;height:var(--fade);pointer-events:none;background:linear-gradient(var(--side),transparent);opacity:var(--up,0)}
-.colhead{position:sticky;top:0;z-index:1;background:inherit;padding:10px 12px 6px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
+.colhead{position:sticky;top:0;z-index:1;background:inherit;min-height:var(--head);padding:0 12px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
 .row{display:flex;align-items:center;gap:6px;height:28px;margin:0 6px;padding:0 8px;border-radius:6px;white-space:nowrap}
 .row:hover{background:var(--hov)}.row.on{background:var(--sel)}
 .row .n{overflow:hidden;text-overflow:ellipsis;flex:1}
@@ -55,7 +57,7 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .pitem .cap{display:flex;justify-content:space-between;padding-top:4px;font-size:12px;color:var(--ink3)}
 
 main{display:flex;flex-direction:column;overflow:auto;background:var(--win)}
-.top{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--sep);white-space:nowrap}
+.top{display:flex;align-items:center;gap:8px;min-height:var(--head);padding:4px 18px;border-bottom:1px solid var(--sep);white-space:nowrap}
 .top form{margin:0}.top .chk,.top button{flex:none}
 .sp{flex:1}
 .empty{flex:1;display:grid;place-items:center;color:var(--ink3)}
@@ -94,13 +96,14 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .ptile .splash{position:absolute;top:-6px;left:-8px;z-index:1;min-width:40px;height:40px;padding:0 10px}.ptile .splash b{font-size:14px}.ptile .splash svg{filter:drop-shadow(0 0 1px #0b2a00) drop-shadow(0 0 3px #8dff2e)}
 .badge.ask{background:var(--aimark);color:var(--onaimark)}
 .colhead button{padding:0 7px;background:none;color:var(--ink2);font-size:15px}
-.app-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-name:hover{color:var(--acc)}
+.app-name{color:var(--ink);font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-name:hover{color:var(--acc)}
 .left,.mid{position:relative;display:flex;flex-direction:column;border-right:1px solid var(--sep);background:var(--side);min-height:0}
 /* As high as the fades at least: they are what a list of one folder would scroll for. */
 .left .folders{min-height:var(--fade)}
 /* As high as the content, so that the Add button follows the last row; a long list scrolls. */
 .left .folders,.mid .prompts{flex:0 1 auto;border-right:0;scroll-padding:44px 0 36px}.left .folders{flex-grow:1}.mid .prompts{scroll-padding-top:72px}
-.fpath{flex:1;color:var(--ink);overflow-wrap:anywhere}a.fpath:hover{color:var(--acc)}.fall{flex:none;display:flex;padding:4px;border-radius:6px;color:var(--ink2)}.fall:hover{background:var(--hov);color:var(--ink)}.fall .ico{width:16px;height:16px}
+.fpath{flex:1;color:var(--ink);overflow-wrap:anywhere}/* The arrows and the name of the folder are one button: to all of it as a page, and back. */
+.fall{display:flex;gap:6px;font-size:13px;line-height:20px;margin-right:auto;padding:4px 6px 4px 4px;border-radius:6px;color:var(--ink);overflow-wrap:anywhere}.fall:hover{background:var(--hov);color:var(--acc)}.fall .ico{flex:none;width:16px;height:16px;margin-top:2px}
 #folderpage{flex:1;min-height:0;display:flex;flex-direction:column}#folderpage .fname{margin:0;font-size:14px;font-weight:600;overflow-wrap:anywhere}#folderpage .top{gap:8px;padding-left:38px}#folderpage .hint{margin:0 4px}#folderpage .fall[aria-current]{background:var(--sel);color:var(--acc)}
 #folderpage .plist{flex:1;min-height:0;overflow:auto;align-content:start;grid-template-columns:repeat(auto-fill,minmax(min(var(--ftile,150px),100%),1fr));gap:10px;padding:14px 18px 24px}#folderpage .pitem{min-width:0}
 #folderpage [data-itemselect]{width:34px;height:34px;padding:5px;margin:-3px 0}.itembar{display:none;align-items:center;gap:6px;padding:6px 18px;border-bottom:1px solid var(--sep);background:var(--side)}.itemselect .itembar{display:flex}.itembar button{height:36px;padding:0 12px}.itembar .seln{min-width:5.5em}.itembar [data-iteminvert]{margin-right:16px}.itembar .bad{color:var(--err)}
@@ -115,13 +118,13 @@ body.login{display:grid;place-items:center;background:var(--side)}
 .shelf{flex:1;min-width:0;display:flex;height:54px;overflow:hidden}.shelf .pitem{flex:none;width:54px}.shelf .splash{display:none}.row>.count{flex:none;min-width:4.5em;text-align:right;font-size:12px;color:var(--ink3)}
 /* The sidebar button toggles the folder column: .nofold is on <html>. It stays in its corner, over
    the bar of icons. */
-.foldbtn{position:fixed;left:6px;top:8px;z-index:2;background:none;padding:0 7px;color:var(--ink2);font-size:15px;line-height:22px}
+.foldbtn{position:fixed;left:6px;top:13px;z-index:2;background:none;padding:0 7px;color:var(--ink2);font-size:15px;line-height:22px}
 .foldbtn:hover{background:var(--ctl)}
 .foldbtn svg{display:block;margin:3px 0;fill:none;stroke:currentColor;stroke-width:1.3}
 .foldbtn .side{fill:currentColor;stroke:none;opacity:.35}.nofold [data-folders] .side,.nomid [data-mid] .side{display:none}
-.left .colhead,#prompts .colhead{padding-left:38px}
+.left .colhead{padding-left:38px}
 /* In line with .midbtn, also when a long name takes more lines. */
-#prompts .colhead{align-items:flex-start;padding-top:7px;padding-bottom:9px}#prompts .colhead .fpath{margin-top:2px}#prompts .colhead .kebab{margin-top:1px}
+#prompts .colhead{align-items:flex-start;padding:10px 4px 10px 38px}#prompts .colhead .kebab{margin-top:3px}
 /* Without the folders the column is as wide as its icons, which stay where they were. */
 html:not(.nofold) .left .slim{display:none}
 .nofold .left :is(.searchbar,.folders,.ad,.qgo,.qpause,.qflags,.hsplit){display:none}
@@ -132,7 +135,7 @@ html:not(.nofold) .left .slim{display:none}
 /* The column beside it does the same with a button of its own (.nomid): small tiles, and icons to add more. */
 .midbtn{position:absolute;left:calc(var(--fw) + 6px)}.app:not(:has(#prompts)) .midbtn,.app:has(#qpage,#flagpage,#srchpage,#chatpage) .midbtn{display:none}
 .nomid .app:has(#prompts):not(:has(#qpage,#flagpage,#srchpage,#chatpage)){--mw:66px}
-.nomid #prompts{scrollbar-width:none}.nomid #prompts .colhead{overflow-x:clip}.nomid #prompts .colhead>:not(.fall){visibility:hidden;white-space:nowrap;width:0;flex:none;padding:0}
+.nomid #prompts{scrollbar-width:none}.nomid #prompts .colhead{overflow-x:clip}.nomid #prompts .colhead>:not(.fall){visibility:hidden;white-space:nowrap;width:0;flex:none;padding:0}.nomid #prompts .fall{flex:none;padding:4px}.nomid #prompts .fall span{display:none}
 :is(.nomid #prompts,.shelf) :is(.ptext,.cap,.cband,.hint){display:none}:is(.nomid #prompts,.shelf) .plist{padding:0 5px 12px;gap:3px}:is(.nomid #prompts,.shelf) .pitem{padding:4px}
 :is(.nomid #prompts,.shelf) .film{--perf:7px}:is(.nomid #prompts,.shelf) .film::before,:is(.nomid #prompts,.shelf) .film::after{background-size:4px 100%}
 :is(.nomid #prompts,.shelf) .splash{scale:.65;transform-origin:0 0;top:-4px;left:-4px}
@@ -149,6 +152,13 @@ html:not(.nofold) .left .slim{display:none}
 .addmain{width:calc(100% - 16px);margin:0 8px 6px;padding:7px 8px;background:var(--win);border:1px solid var(--sep);border-radius:8px;font-weight:600;text-align:left}
 .addmain:hover{border-color:var(--acc);filter:none}
 .addfoot .addmain .ico{width:30px;height:30px;margin:-4px -2px -4px -6px;overflow:visible;stroke:#12280a;stroke-width:3.4}
+.why{display:none}
+/* Under the page of all of a folder: as high as the rows of the column, so that nothing jumps. */
+#folderpage~.addfoot{display:flex;justify-content:safe center;align-items:stretch;gap:12px;height:168px;padding:14px 18px;container-type:inline-size;background:var(--side)}
+#folderpage~.addfoot button{flex:0 1 190px;width:auto;margin:0;padding:10px 12px;flex-direction:column;justify-content:center;gap:4px;background:var(--win);border:1px solid var(--sep);border-radius:10px;color:var(--ink);font-weight:600;text-align:center}
+#folderpage~.addfoot button:hover{border-color:var(--acc)}#folderpage~.addfoot .ico{width:26px;height:26px;margin:4px 0;stroke-width:1.5}#folderpage~.addfoot .addmain .ico{width:42px;height:42px;margin:-4px 0;stroke-width:3.4}
+#folderpage~.addfoot .why{display:block;color:var(--ink2);font-size:12px;font-weight:400;line-height:1.35}
+@container(max-width:850px){#folderpage~.addfoot .why{display:none}#folderpage~.addfoot button{padding:10px 4px}}
 .addmain .slop{fill:#7dff1f;opacity:.9;stroke:none;filter:drop-shadow(0 0 1px #0b2a00)}
 a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .sidefoot{flex:none;margin-top:auto;padding:6px 0;border-top:1px solid var(--sep)}.sidefoot form{margin:0}
@@ -477,7 +487,7 @@ del{background:var(--del);border-radius:3px}
 /* The heading of the history: big icons, as beside the picture; below them the options of
    the mode that is on. The narrowest column still has room for all. */
 .striphead{position:sticky;top:0;z-index:1;background:var(--side);container-type:inline-size}
-.strip .histhead:has(.hbtn){position:static;justify-content:flex-start;gap:2px;padding:4px 14px 4px 6px}
+.strip .histhead:has(.hbtn){position:static;justify-content:flex-start;gap:2px;padding:0 14px 0 6px}
 .hbtn.hbtn{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:8px;background:none;color:var(--ink2)}
 .hbtn:hover:not(:disabled){background:var(--hov);color:var(--acc);filter:none}
 .hbtn.del:hover:not(:disabled){color:var(--err)}

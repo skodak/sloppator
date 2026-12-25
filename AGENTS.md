@@ -298,9 +298,10 @@ only, desktop browser first.
   there. It is the tree of the column in another place, never both.
 - The name of the folder over its prompts opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find
   things and drag them into order or into other folders. The folders beside it then lead to the same view, and a click on
-  an item goes inside it, and so ends it.
+  an item goes inside it, and so ends it; the name over the tiles goes back to the column. What can be added (`addfoot`) is under both: rows in the column, cards with a line about each here.
 - A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, a collection is a
   pile, an archive a box with a lid. A new kind gets a shape of its own.
+- The headings of all columns and pages are equally high (`--head`), so that nothing jumps from one to the next.
 - A heading opens its thing, icons beside it act on it. Rare actions are in ⋮ menus: a `<template>` inside the
   button, shown in the shared `#menu` popover, so that a refresh of the column does not close it.
 - Buttons say what they do ("Delete prompt") and hide when they have nothing to do. Beside the text they are

@@ -5,8 +5,7 @@
 {{define "playmark"}}<i class="playmark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg> {{plays .}}</i>{{end}}
 
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
-  <div class="colhead">{{if .Sel.Folder}}<a class="fall" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page" aria-label="Show all of this folder as a page">{{template "ico-expand"}}</a>
-    <a class="fpath" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page">{{.FolderPath}}</a>{{else}}<span class="fpath">No folder selected</span>{{end}}
+  <div class="colhead">{{if .Sel.Folder}}<a class="fall" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page">{{template "ico-expand"}} <span>{{.FolderPath}}</span></a>{{else}}<span class="fpath">No folder selected</span>{{end}}
     {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Settings, delete…">⋮<template>{{template "foldermenu" .Sel.Folder}}</template></button>{{end}}</div>
   {{if .Sel.Folder}}<div class="plist">
   {{template "pitems" .}}
@@ -37,8 +36,7 @@
 {{/* All of a folder as tiles, in the place of its column and all to the right: to find something, and to drag things
      into order or into other folders. A click on one goes inside it, and so ends it. */}}
 {{define "folderpage"}}<section class="prompts" id="folderpage" data-folder="{{.Sel.Folder}}" hx-get="/col/folderpage" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
-  <div class="top"><a class="fall" href="/?folder={{.Sel.Folder}}" hx-boost="true" aria-current="page" title="Back to the column" aria-label="Back to the column">{{template "ico-expand"}}</a>
-    <h1 class="fname">{{.FolderPath}}</h1><span class="hint">{{len .Items}} item{{if ne (len .Items) 1}}s{{end}}</span>{{if .Items}}
+  <div class="top"><h1 class="fname"><a class="fall" href="/?folder={{.Sel.Folder}}" hx-boost="true" aria-current="page" title="Back to the column">{{template "ico-expand"}} <span>{{.FolderPath}}</span></a></h1><span class="hint">{{len .Items}} item{{if ne (len .Items) 1}}s{{end}}</span>{{if .Items}}
     <button type="button" class="hbtn" data-itemselect aria-pressed="false" title="Select items, to move or delete many at once" aria-label="Select items">{{template "ico-select"}}</button>{{end}}<span class="sp"></span>
     <input type="range" class="tilesize" data-tiles="#folderpage .plist" data-size="ftile" data-least="100" aria-label="Size of the tiles" title="Size of the tiles (+ and -)">
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Settings, delete…">⋮<template>{{template "foldermenu" .Sel.Folder}}</template></button></div>
@@ -50,3 +48,13 @@
     <span class="sp"></span><button type="button" data-itemdone title="Stop selecting (Esc)">Done</button></div>
   <div class="plist">{{template "pitems" .}}</div>
 </section>{{end}}
+
+{{/* What can be added to the folder: rows under the prompts, cards with a line about each (.why) under the page of all of a folder.
+     Outside their regions, so that a refresh cannot take a button away under a click. */}}
+{{define "addfoot"}}<div class="addfoot">
+  <button type="button" class="addmain" title="Add an image prompt" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} <span class="lbl">Add image prompt</span><small class="why">Write what you want to see, or let the AI write it</small></button>
+  <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Edit image: change an existing one by telling what to change">{{template "ico-brush"}} <span class="lbl">Edit image</span><small class="why">Change a picture by telling what to change</small></button>
+  {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="Add a video prompt: a short video with sound">{{template "ico-film"}} <span class="lbl">Add video prompt</span><small class="why">A short clip with sound, best from a picture</small></button>{{end}}
+  <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add a collection: images of any prompts in order, to tell a story">{{template "ico-stack"}} <span class="lbl">Add collection</span><small class="why">Pictures in order, to tell a story</small></button>
+  <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add an archive: photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-archive"}} <span class="lbl">Add archive</span><small class="why">Copies to keep, and to finish videos</small></button>
+</div>{{end}}

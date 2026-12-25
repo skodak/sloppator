@@ -16,13 +16,7 @@
     {{if .Set}}{{template "setlist" .}}{{template "setfoot" .}}
     {{else}}{{template "prompts" .}}
     {{/* Outside the region: an autosave refreshes it. */}}
-    {{if .Sel.Folder}}<div class="addfoot">
-    <button type="button" class="addmain" title="Add an image prompt" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} <span class="lbl">Add image prompt</span></button>
-    <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Edit image: change an existing one by telling what to change">{{template "ico-brush"}} <span class="lbl">Edit image</span></button>
-    {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="Add a video prompt: a short video with sound">{{template "ico-film"}} <span class="lbl">Add video prompt</span></button>{{end}}
-    <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add a collection: images of any prompts in order, to tell a story">{{template "ico-stack"}} <span class="lbl">Add collection</span></button>
-    <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add an archive: photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-archive"}} <span class="lbl">Add archive</span></button>
-    </div>{{end}}{{end}}
+    {{if .Sel.Folder}}{{template "addfoot" .}}{{end}}{{end}}
   </div>{{end}}
   <main id="main">
   {{if .Set}}{{template "setpage" .}}
@@ -30,7 +24,7 @@
   {{else if .Sel.Flagged}}{{template "flagged" .}}
   {{else if .Sel.Searching}}{{template "search" .}}
   {{else if .Sel.Chats}}{{template "chatpage" .}}
-  {{else if .Sel.Overview}}{{template "folderpage" .}}
+  {{else if .Sel.Overview}}{{template "folderpage" .}}{{template "addfoot" .}}
   {{else if .Sel.Tree}}{{template "treepage" .}}
   {{else if .Collection}}
     {{template "collectionbar" .}}
