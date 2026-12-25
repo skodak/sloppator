@@ -155,7 +155,7 @@ Ready-made requests (`ai/requests.md`) and the user's own (`instructions/request
 or `# Edits`, each `## Name` with its text. Those for prompts fill the Ask field, those for edits are
 finished instructions and go into the editor. Titles and notes take the first line of a request.
 Every answered or failed question is recorded (`asks`) with what became of it; it outlives its prompt, but
-without the texts. The Ask field suggests from these, never from the ready-made requests: that was chaos.
+without the texts. The Ask field suggests from these, never from the ready-made requests.
 
 **Generating.** What is typed beside Generate (seeds, count, `gen.Override` for steps, LoRAs and so on)
 stays with its prompt until the browser tab closes (`sessionStorage`), and applies also while its fields
@@ -171,7 +171,7 @@ is there.
 - **Redraw** (`gen.Redraw`) is image-to-image from the PNG, in another size or with other models. In another
   shape mlx-serve cuts off the edges, it never stretches. "Single ticket": one redraw with a strength;
   "Pixel bumps": a row of growing sizes, 32 px apart, as Qwen-Image snaps to that; "New seeds": often
-  rubbish. A chain of redraws, each from the one before, was tried and taken out: it only got worse.
+  rubbish. No chain of redraws, each from the one before: it only gets worse.
 - **Generate image** (`gen.Regenerate`) is the stored request again with other seeds, LoRA strengths,
   settings or another model preset.
 
@@ -409,7 +409,6 @@ Instructions for small chat models:
 5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
    unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text
    for lyrics. Dragging the start images into order, as their numbers are names in the text (`TakesPictures`).
-   References to archive items instead of copies were planned and taken out: copies do not break.
 
 Maybe later: captions in collections, two pages of them at once, dragging images onto a collection; filter and
 compare as modes of the history. "Ask for help" at a failed job, with the Support guy marked.
