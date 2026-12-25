@@ -47,7 +47,7 @@ the plan; keep it true when you change something it describes.
     make build-static   # dist/: Linux amd64/arm64, macOS arm64, with LICENSE and NOTICE
 
 A release is one button on GitHub: Actions, Release, Run workflow (`.github/workflows/release.yml`). It tests on Linux and
-macOS, makes the tag (the date, unless a version is typed), builds and publishes with checksums and a signed note of the commit.
+macOS, makes the tag (the version typed, only v0.0.X for now), builds and publishes with checksums and a signed note of the commit.
 Never upload files built elsewhere.
 
 A new or updated Go module, or htmx: update `NOTICE` with its license. mlx-serve (MIT) is in it for pieces taken from its source. `LICENSE` and `NOTICE`

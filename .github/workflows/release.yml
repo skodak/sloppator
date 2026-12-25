@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version, such as v1.2.0. Empty: the date, such as v26.12.31"
-        required: false
+        description: "Version: v0.0.X, the next number"
+        required: true
 
 permissions:
   contents: read
@@ -50,12 +50,9 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           taken() { git rev-parse -q --verify "refs/tags/$1" >/dev/null; }
-          if [ -z "$VERSION" ]; then
-            day=$(date -u +v%y.%-m.%-d) VERSION=$day n=2
-            while taken "$VERSION"; do VERSION=$day.$n n=$((n+1)); done
-          fi
-          if ! [[ "$VERSION" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
-            echo "::error::Not a version: write it as v1.2.0"; exit 1
+          # Only v0.0.X for now, so that a typing mistake cannot become v2.0.0.
+          if ! [[ "$VERSION" =~ ^v0\.0\.[1-9][0-9]*$ ]]; then
+            echo "::error::Not a version: write it as v0.0.7"; exit 1
           fi
           if taken "$VERSION"; then
             echo "::error::$VERSION exists already"; exit 1
