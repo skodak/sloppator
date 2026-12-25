@@ -299,7 +299,7 @@ only, desktop browser first.
 - A click on a folder opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find things and drag them
   into order or into other folders, and so does its name over its prompts. A click on
   an item goes inside it, and so ends it; the name over the tiles goes back to the column. What can be added (`addfoot`) is under both: rows in the column, cards with a line about each here.
-- A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, a collection is a
+- A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, an edit a corner turned over, a collection is a
   pile, an archive a box with a lid. A new kind gets a shape of its own.
 - The headings of all columns and pages are equally high (`--head`), so that nothing jumps from one to the next.
 - A heading opens its thing, icons beside it act on it. Rare actions are in ⋮ menus: a `<template>` inside the

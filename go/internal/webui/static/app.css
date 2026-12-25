@@ -137,7 +137,7 @@ html:not(.nofold) .left .slim{display:none}
 .nomid .app:has(#prompts):not(:has(#qpage,#flagpage,#srchpage,#chatpage)){--mw:66px}
 .nomid #prompts{scrollbar-width:none}.nomid #prompts .colhead{overflow-x:clip}.nomid #prompts .colhead>:not(.fall){visibility:hidden;white-space:nowrap;width:0;flex:none;padding:0}.nomid #prompts .fall{flex:none;padding:4px}.nomid #prompts .fall span{display:none}
 :is(.nomid #prompts,.shelf) :is(.ptext,.cap,.cband,.hint){display:none}:is(.nomid #prompts,.shelf) .plist{padding:0 5px 12px;gap:3px}:is(.nomid #prompts,.shelf) .pitem{padding:4px}
-:is(.nomid #prompts,.shelf) .film{--perf:7px}:is(.nomid #prompts,.shelf) .film::before,:is(.nomid #prompts,.shelf) .film::after{background-size:4px 100%}
+:is(.nomid #prompts,.shelf) .edited{--fold:15px}:is(.nomid #prompts,.shelf) .film{--perf:7px}:is(.nomid #prompts,.shelf) .film::before,:is(.nomid #prompts,.shelf) .film::after{background-size:4px 100%}
 :is(.nomid #prompts,.shelf) .splash{scale:.65;transform-origin:0 0;top:-4px;left:-4px}
 :is(.nomid #prompts,.shelf) .box::before{height:9px}:is(.nomid #prompts,.shelf) .box::after{top:3px;height:3px}:is(.nomid #prompts,.shelf) .box :is(img,.noimg){top:7px;height:calc(100% - 7px);border-width:0 3px 3px}
 :is(.nomid #prompts,.shelf) .cover{margin:0 5px 5px 0;box-shadow:2px 2px 0 var(--side),3px 3px 0 var(--ink3),4px 4px 0 var(--side),5px 5px 0 var(--ink3)}
@@ -177,6 +177,10 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* What a tile is, by its shape: a video has the sides of a film strip, a collection is a pile, an archive a box with a lid. */
 .film::before,.film::after{content:"";position:absolute;top:0;bottom:0;width:var(--perf);background:repeating-linear-gradient(#0000 0 4px,#e9ecdf 4px 10px,#0000 10px 14px) center 0/46% 100% no-repeat #14160f}
 .film{--perf:14px}.film::before{left:0;border-radius:5px 0 0 5px}.film::after{right:0;border-radius:0 5px 5px 0}.film .cband{left:var(--perf);right:var(--perf);border-radius:0}
+/* An edit: a picture with a corner turned over, as there is another one under it. */
+.edited{--fold:30px}.edited>:is(img,.noimg){clip-path:polygon(0 0,calc(100% - var(--fold)) 0,100% var(--fold),100% 100%,0 100%)}.edited::after{content:"";position:absolute;top:0;right:0;width:var(--fold);height:var(--fold);border-radius:0 0 0 5px;background:linear-gradient(45deg,var(--ink3) 50%,#0000 51%)}.edited .tilemarks{right:calc(var(--fold) + 4px)}
+/* The icon of the band, where there is no band: on small tiles without a picture. */
+.noimg svg{display:none}:is(.nomid #prompts,.shelf) .noimg{display:grid;place-items:center;color:var(--ink3)}:is(.nomid #prompts,.shelf) .noimg svg{display:block;width:20px;height:20px}
 .box{position:relative;aspect-ratio:1}.box::before{content:"";position:absolute;top:0;left:0;right:0;height:15px;z-index:1;border-radius:4px;background:#6f8a4a;box-shadow:inset 0 -2px 0 rgb(0 0 0/.22),0 2px 3px rgb(0 0 0/.35)}.box::after{content:"";position:absolute;top:5px;left:50%;width:30%;height:4px;translate:-50% 0;z-index:1;border-radius:2px;background:rgb(24 34 12/.65)}
 .box :is(img,.noimg){position:absolute;top:12px;left:3px;width:calc(100% - 6px);height:calc(100% - 12px);aspect-ratio:auto;box-sizing:border-box;border:solid #6f8a4a;border-width:0 4px 4px;border-radius:0 0 5px 5px}.box .cband{left:7px;right:7px;bottom:4px;border-radius:0}
 :is(.ptile,.cover,.box){container-type:inline-size}@container(max-width:125px){.cband .w{display:none}}

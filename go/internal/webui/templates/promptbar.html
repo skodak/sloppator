@@ -1,6 +1,6 @@
 {{define "promptbar"}}<form class="top" id="promptbar" hx-post="/prompts/{{.Prompt.ID}}?{{.Sel.Query}}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML">
   <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else if .Prompt.Video}}Video:{{else}}Prompt:{{end}}</label>
-  <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type your name here" maxlength="200" autocomplete="off">
+  <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off">
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/prompts/{{.Prompt.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
