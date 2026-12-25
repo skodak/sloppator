@@ -21,10 +21,7 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if r.PostFormValue("kind") == store.KindEdit {
-		p, err = s.st.CreateEditPrompt(formID(r, "folder"))
-	} else if r.PostForm.Has("text") { // a code block of a chat
-		text := formText(r)
+	if text := formText(r); r.PostForm.Has("text") { // a code block of a chat
 		if strings.TrimSpace(text) == "" {
 			http.Error(w, "There is no text in it.", http.StatusBadRequest)
 			return
@@ -77,9 +74,9 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 		size = s.cfg().SizeList()[0]
 	}
 	var before store.Image // the video it goes on from
-	at := 0
+	at := int(formID(r, "frame"))
 	if id := formID(r, "video"); id != 0 && media == config.Video {
-		if before, frame, at, err = s.frameOf(id, frame, int(formID(r, "frame"))); err != nil {
+		if before, frame, err = s.frameOf(id, frame, at); err != nil {
 			fail(w, err)
 			return
 		}
@@ -88,10 +85,10 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 	if err == nil {
 		err = s.promptPreset(&p, preset)
 		if start := formID(r, "start"); err == nil && start != 0 && media == config.Video {
-			err = s.startFrom(p.ID, start)
+			_, err = s.st.SourceFromImage(p.ID, start, true)
 		}
 		if err == nil && before.ID != 0 {
-			err = s.st.ContinueIn(p.ID, before, frame, at)
+			_, err = s.st.SourceFromFrame(p.ID, before, frame, at)
 		}
 		if err != nil {
 			_ = s.st.DeletePrompt(p.ID) // just made, for nothing
@@ -148,7 +145,7 @@ func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if p.Video() { // the line under a start image says what the model does with it
+	if p.Video() { // the marks under a source say what the model does with it
 		trigger2(w, "mig:images")
 	}
 	s.settle()
@@ -360,7 +357,7 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	to := sel{Folder: p.FolderID}
 	if p.Edits() || p.Video() { // back to the image it was made from
-		if img, err := s.st.StartSource(id); err == nil && img.PromptID != id {
+		if img, err := s.st.SourceOrigin(id); err == nil && img.PromptID != id {
 			if from, err := s.st.Prompt(img.PromptID); err == nil {
 				to = sel{Folder: from.FolderID, Prompt: from.ID, Image: img.ID}
 			}

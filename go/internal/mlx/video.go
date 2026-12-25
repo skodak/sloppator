@@ -43,19 +43,19 @@ type VideoRequest struct {
 }
 
 // StoredJSON is what is kept with a video: the request without what is only transport.
-// The images it begins and ends with, or follows, are named by their ids instead, as in ImageRequest.StoredJSON.
-func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64) ([]byte, error) {
+// The sources it begins and ends with, or follows, are named by their ids instead, as in ImageRequest.StoredJSON.
+func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64, frames map[int64]int) ([]byte, error) {
 	r.Stream, r.Preview, r.PreviewMaxSide = false, false, 0
-	refs := map[string]int64{}
+	refs := map[string]Ref{}
 	if r.First != "" {
-		refs["first_frame_image"] = firstID
+		refs["first_frame_image"] = Ref{Source: firstID, Frame: frames[firstID]}
 	}
 	if r.Last != "" {
-		refs["last_frame_image"] = lastID
+		refs["last_frame_image"] = Ref{Source: lastID, Frame: frames[lastID]}
 	}
-	var pictures []map[string]int64
+	var pictures []Ref
 	for _, id := range ids {
-		pictures = append(pictures, map[string]int64{"drip_id": id})
+		pictures = append(pictures, Ref{Source: id, Frame: frames[id]})
 	}
 	r.First, r.Last, r.Refs = "", "", nil
 	b, err := json.Marshal(r)
@@ -67,7 +67,7 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64) ([]byte, er
 		return nil, err
 	}
 	for k, id := range refs {
-		m[k] = map[string]int64{"drip_id": id}
+		m[k] = id
 	}
 	if len(pictures) > 0 {
 		m["ref_images"] = pictures
@@ -75,17 +75,31 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64) ([]byte, er
 	return json.Marshal(m)
 }
 
-// VideoImages are the ids of the images that a stored request began and ended with, 0 = none.
+// VideoImages are the ids of the sources that a stored request began and ended with, 0 = none.
 func VideoImages(stored []byte) (first, last int64) {
-	type ref struct {
-		ID int64 `json:"drip_id"`
-	}
 	var m struct {
-		First ref `json:"first_frame_image"`
-		Last  ref `json:"last_frame_image"`
+		First Ref `json:"first_frame_image"`
+		Last  Ref `json:"last_frame_image"`
 	}
 	_ = json.Unmarshal(stored, &m)
-	return m.First.ID, m.Last.ID
+	return m.First.ID(), m.Last.ID()
+}
+
+// VideoFrames are the frames that were used of those sources that are videos.
+func VideoFrames(stored []byte) map[int64]int {
+	var m struct {
+		First Ref   `json:"first_frame_image"`
+		Last  Ref   `json:"last_frame_image"`
+		Refs  []Ref `json:"ref_images"`
+	}
+	_ = json.Unmarshal(stored, &m)
+	frames := map[int64]int{}
+	for _, r := range append(m.Refs, m.First, m.Last) {
+		if r.Frame > 0 {
+			frames[r.Source] = r.Frame
+		}
+	}
+	return frames
 }
 
 // VideoPipeline is the pipeline of a stored request, "" = one_stage.
@@ -109,13 +123,11 @@ func VideoRefSize(stored []byte) string {
 // VideoRefs are the ids of the pictures that a stored request followed, in the order of their numbers.
 func VideoRefs(stored []byte) (ids []int64) {
 	var m struct {
-		Refs []struct {
-			ID int64 `json:"drip_id"`
-		} `json:"ref_images"`
+		Refs []Ref `json:"ref_images"`
 	}
 	_ = json.Unmarshal(stored, &m)
 	for _, r := range m.Refs {
-		ids = append(ids, r.ID)
+		ids = append(ids, r.ID())
 	}
 	return ids
 }
@@ -190,7 +202,7 @@ func (c *Client) GenerateVideo(ctx context.Context, req VideoRequest, onProgress
 			}
 		case "error":
 			if ev.Code == "out_of_memory" {
-				return nil, noRoom("generation failed: " + ev.Message)
+				return nil, tooBig("mlx-serve ran out of memory while making it: choose a smaller size or fewer seconds, or close other programs")
 			}
 			return nil, fmt.Errorf("generation failed: %s", ev.Message)
 		case "complete":

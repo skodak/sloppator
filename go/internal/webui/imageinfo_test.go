@@ -60,8 +60,8 @@ func TestImageInfo(t *testing.T) {
 	// An edit of a copy: the link leads to the other prompt, until that image is gone.
 	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit"+q, url.Values{"folder": {itoa(f.ID)}}), 204)
 	ps, _ := st.Prompts(f.ID)
-	starts, _ := st.Images(ps[len(ps)-1].ID)
-	copied := "/dlg/image/" + itoa(starts[0].ID) + "/info"
+	starts, _ := st.Sources(ps[len(ps)-1].ID)
+	copied := "/sources/" + itoa(starts[0].ID) + "/info"
 	must(t, c.get(copied), 200, "<dt>Copy of</dt>", `image=`+itoa(imgs[0].ID)+`&amp;prompt=`+itoa(p.ID)+`"`)
 	if _, err := st.DeleteImage(imgs[0].ID); err != nil {
 		t.Fatal(err)

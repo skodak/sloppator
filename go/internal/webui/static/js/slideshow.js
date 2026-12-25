@@ -6,7 +6,7 @@
 // The images of the history are numbered by age, 1 is the oldest. The strip is read anew at
 // each step, so images that arrive meanwhile join in. The bar shows at the start, then
 // when the pointer nears the bottom.
-// The history of a video prompt plays as a film: its videos without the start images, from old to new.
+// The history of a video prompt plays as a film: its videos, from old to new.
 var show = { id: null, timer: null, hide: null, dir: 1, film: null, next: null }; // dir: 1 right, -1 left; film, next: players
 function showList() { return thumbs().filter(function (t) { return !('start' in t.dataset); }); }
 function inArchive() { return !!document.querySelector('#strip[data-archive]'); }
@@ -124,9 +124,9 @@ function fadeOut(v) {
 // Before the next video this one ends a little earlier, and where that goes on from an earlier frame of it
 // ("Continue this video"), there.
 function watchCut(v, t) {
-  var next = showList()[showAt() - 1], from = next && next.dataset.from && document.querySelector('#strip .thumb[data-image="' + next.dataset.from + '"]');
+  var next = showList()[showAt() - 1];
   if (!filmHistory() || !next) return;
-  var at = from && from.dataset.of === t.dataset.image && +from.dataset.at, end = (at || Math.round(v.duration * FPS)) - TRIM;
+  var at = next.dataset.of === t.dataset.image && +next.dataset.at, end = (at || Math.round(v.duration * FPS)) - TRIM;
   (function look() {
     if (!v.isConnected || show.film !== v) return;
     if (v.currentTime >= (end - LEAD) / FPS && !v.paused && !v.seeking && asFilm()) { showStep(-1); return; }

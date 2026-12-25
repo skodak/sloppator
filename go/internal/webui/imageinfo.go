@@ -66,6 +66,32 @@ func (s *Server) sourceRow(label string, id int64, rest string, known *store.Ori
 	return row, nil
 }
 
+// materialRow does it for one of the source media.
+func (s *Server) materialRow(label string, id int64, rest string, known *store.Origin) (row infoRow, err error) {
+	x, err := s.st.Source(id)
+	switch {
+	case err == nil:
+		row, err = s.originRow(label, *x.OriginOf())
+	case !errors.Is(err, store.ErrNotFound):
+		return row, err
+	case known != nil && known.Made == "start" && known.Drip == id:
+		row, err = s.originRow(label, *known)
+	default:
+		return infoRow{Label: label, Value: "an image (deleted)" + rest}, nil
+	}
+	if row.Value += rest; row.Image != nil {
+		row.Image.Rest += rest
+	}
+	return row, err
+}
+
+func frameNote(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", frame %d", n)
+}
+
 type infoDialog struct {
 	Image store.Image
 	Name  string // of the model preset
@@ -121,45 +147,16 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if err != nil {
 		return d, err
 	}
-	d.Like = !p.Edits() && !p.Video() && img.Prompt != ""
+	d.Like = img.Origin != gen.Edit && !p.Video() && img.Prompt != ""
 	rev, err := s.st.Revision(img.RevisionID)
 	if err != nil {
 		return d, err
 	}
-	if img.Origin == "start" {
-		// Its lineage: the archive item it is a copy of, if any, then the image or video.
-		u := img.Lineage
-		var from []infoRow
-		if u.Item != 0 {
-			row := infoRow{Label: "Copy of", Value: fmt.Sprintf("archive item #%d (deleted), file %s", u.Item, u.ItemUUID)}
-			if f, err := s.st.ArchiveFile(u.Item); err == nil {
-				if row, err = s.itemRow("Copy of", f); err != nil {
-					return d, err
-				}
-			} else if !errors.Is(err, store.ErrNotFound) {
-				return d, err
-			}
-			from = append(from, row)
-		}
-		self, err := s.st.OriginOf(img)
-		if err != nil {
-			return d, err
-		}
-		rows, err := s.lineageRows(fromLabel(*self), self.From)
-		if err != nil {
-			return d, err
-		}
-		if from = append(from, rows...); len(from) == 0 {
-			from = []infoRow{{Label: "From", Value: orNone(rev.Note)}}
-		}
-		d.Rows = append(append([]infoRow{{Label: "Start image of", Value: promptName(p)}}, from...),
-			infoRow{Label: "Size", Value: img.Size}, infoRow{Label: "Added", Value: img.CreatedAt.Local().Format("2 Jan 2006 15:04")}, infoRow{Label: "File", Value: img.File})
-		return d, nil
-	}
-	req, source, err := mlx.ParseStored(img.Request)
+	req, ref, refs, err := mlx.ParseStored(img.Request)
 	if err != nil {
 		return d, err
 	}
+	source := ref.ID()
 	var loras []config.LoRA
 	for _, l := range img.LoRAs {
 		loras = append(loras, config.LoRA{Path: l.Path, Scale: l.Scale})
@@ -191,9 +188,10 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			compare("Mode", config.ModeName(mlx.VideoPipeline(img.Request)), config.ModeName(now.Mode))
 		}
 		if gen.TakesPictures(img.Model) {
-			compare("Start images", config.DetailName(mlx.VideoRefSize(img.Request)), config.DetailName(now.Detail))
+			compare("Source detail", config.DetailName(mlx.VideoRefSize(img.Request)), config.DetailName(now.Detail))
 		}
 		first, last := mlx.VideoImages(img.Request)
+		frames := mlx.VideoFrames(img.Request)
 		type source struct {
 			label string
 			id    int64
@@ -206,7 +204,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			if x.id == 0 {
 				continue
 			}
-			row, err := s.sourceRow(x.label, x.id, "", img.Lineage.Origin)
+			row, err := s.materialRow(x.label, x.id, frameNote(frames[x.id]), img.Lineage.Origin)
 			if err != nil {
 				return d, err
 			}
@@ -231,11 +229,28 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		if img.Origin == gen.Edit {
 			label = "Edited from"
 		}
-		row, err := s.sourceRow(label, source, rest, img.Lineage.Origin)
+		of := s.sourceRow
+		if ref.Source != 0 || img.SourceID.Valid {
+			of = s.materialRow
+		}
+		if len(refs) > 0 {
+			label = "Made from <Picture 1>"
+		}
+		row, err := of(label, source, rest+frameNote(ref.Frame), img.Lineage.Origin)
 		if err != nil {
 			return d, err
 		}
 		d.Rows = append(d.Rows, row)
+		for i, r := range refs {
+			var known *store.Origin
+			if i < len(img.Lineage.With) {
+				known = img.Lineage.With[i]
+			}
+			if row, err = s.materialRow(fmt.Sprintf("<Picture %d>", i+2), r.Source, frameNote(r.Frame), known); err != nil {
+				return d, err
+			}
+			d.Rows = append(d.Rows, row)
+		}
 	}
 	if img.Origin == gen.Regenerate && img.SourceImageID.Valid && img.SourceImageID.Int64 != source {
 		row, err := s.sourceRow("Regenerated from", img.SourceImageID.Int64, "", img.Lineage.Origin)
@@ -255,7 +270,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 }
 
 // infoCompared are the lines worth comparing between two images.
-var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Mode", "Start images", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
+var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Mode", "Source detail", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
 
 // compareInfo fills in Shown: what the image on the stage has where it differs.
 func compareInfo(d, shown *infoDialog) {

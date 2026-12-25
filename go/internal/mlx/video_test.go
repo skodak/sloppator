@@ -83,7 +83,7 @@ func TestGenerateVideo(t *testing.T) {
 		})
 	}
 	if _, err := videoServer(t, "data: {\"type\":\"error\",\"code\":\"out_of_memory\",\"message\":\"no\"}\n\n").
-		GenerateVideo(context.Background(), VideoRequest{Frames: 9}, nil, nil); !errors.Is(err, ErrNoRoom) {
+		GenerateVideo(context.Background(), VideoRequest{Frames: 9}, nil, nil); !errors.Is(err, ErrTooBig) || !errors.Is(err, ErrNoRoom) {
 		t.Error(err)
 	}
 	stop := errors.New("stop")

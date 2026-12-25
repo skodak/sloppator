@@ -137,6 +137,16 @@ type noRoom string
 func (e noRoom) Error() string      { return string(e) }
 func (noRoom) Is(target error) bool { return target == ErrNoRoom }
 
+// ErrTooBig: the model is loaded, but what it was asked to make does not fit: mlx-serve says so before it begins, or
+// runs out of memory in the middle. An ErrNoRoom that waiting helps only while something else is running.
+var ErrTooBig = errors.New("no memory to make it")
+
+// tooBig tells it.
+type tooBig string
+
+func (e tooBig) Error() string      { return string(e) }
+func (tooBig) Is(target error) bool { return target == ErrTooBig || target == ErrNoRoom }
+
 // errorFrom turns a non-200 answer into an error with the server's message.
 func errorFrom(res *http.Response) error {
 	msg, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
@@ -147,6 +157,9 @@ func errorFrom(res *http.Response) error {
 		} `json:"error"`
 	}
 	if json.Unmarshal(msg, &e) == nil && e.Error.Message != "" {
+		if e.Error.Type == "out_of_memory" && res.StatusCode == http.StatusBadRequest {
+			return tooBig(e.Error.Message)
+		}
 		if e.Error.Type == "out_of_memory" {
 			return noRoom(res.Status + ": " + e.Error.Message)
 		}

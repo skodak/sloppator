@@ -51,12 +51,7 @@ CREATE TABLE prompts (
     proposal_request TEXT,                  -- JSON: task, request, base text (store.ProposalMeta)
     proposal_base    INTEGER REFERENCES prompt_revisions(id) ON DELETE SET NULL,
     created_at  TEXT    NOT NULL,
-    updated_at  TEXT    NOT NULL,
-    -- 'generate' draws the text; 'edit' changes an image as the text says. Set when
-    -- it is made, never changed.
-    kind        TEXT    NOT NULL DEFAULT 'generate',
-    -- An edit's next image to start from; NULL = its start image.
-    base_drip_id INTEGER REFERENCES drips(id) ON DELETE SET NULL
+    updated_at  TEXT    NOT NULL
 );
 CREATE INDEX prompts_folder ON prompts(folder_id, position);
 
@@ -65,7 +60,7 @@ CREATE INDEX prompts_folder ON prompts(folder_id, position);
 CREATE TABLE prompt_revisions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
-    number      INTEGER NOT NULL,           -- v1, v2, … per prompt; 0 = no text, but the start images of an edit (one) or a video
+    number      INTEGER NOT NULL,           -- rev1, rev2, … per prompt
     text        TEXT    NOT NULL,           -- exactly as typed
     lyrics      TEXT    NOT NULL DEFAULT '',-- of music, whose text is the style; exactly as typed
     source      TEXT    NOT NULL,           -- edit | ai | describe | copy
@@ -87,15 +82,15 @@ CREATE TABLE drips (
     -- How it was made: 'generate' sends the revision's text;
     -- 'regenerate' ("Generate image") sends the source drip's stored request again, with
     -- the changes in the job; 'redraw' is image-to-image from
-    -- the source drip's PNG. 'edit' changes the source drip as the revision's text says; 'start'
-    -- is an image that an edit or video prompt starts from, a copy of the source drip or of a file.
+    -- the source drip's PNG. 'edit' changes a picture of sources (in old ones a drip) as the
+    -- revision's text says.
     origin            TEXT    NOT NULL DEFAULT 'generate',
     source_drip_id   INTEGER REFERENCES drips(id) ON DELETE SET NULL,
     created_at        TEXT    NOT NULL,
     file              TEXT    NOT NULL,     -- prompts/<prompt_id>/<uuid>.png or .mp4; beside it <uuid>.thumb.jpg, and the still of a video, <uuid>.png
     media             TEXT    NOT NULL DEFAULT 'image',
     length_ms         INTEGER NOT NULL DEFAULT 0,      -- how long it plays
-    settingsjson      TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(settingsjson)),  -- what only some kinds have: frame rate, voice…; of a start image of a video what the next ones do with it (store.StartUse)
+    settingsjson      TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(settingsjson)),  -- what only some kinds have: frame rate, voice…
     -- What was actually sent (resolved, so editing config.json never
     -- rewrites history):
     preset_name       TEXT    NOT NULL,
@@ -109,7 +104,8 @@ CREATE TABLE drips (
     guidance_scale    REAL,
     loras             TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(loras)),  -- [{"path","scale"}]
     -- The exact JSON body sent to mlx-serve (minus stream and
-    -- preview; a picture in it is stored as {"drip_id": N}):
+    -- preview; a picture in it is stored as {"source_id": N} or {"drip_id": N}, which in
+    -- old ones is a source too: those were drips, and kept their ids):
     -- the source of truth for making it again. The columns above repeat
     -- parts of it for search and display.
     request           TEXT    NOT NULL CHECK (json_valid(request)),
@@ -117,11 +113,33 @@ CREATE TABLE drips (
     favorite          INTEGER NOT NULL DEFAULT 0,  -- starred: the prompt's tile, at most one per prompt
     seen              INTEGER NOT NULL DEFAULT 0,
     viewed_at         TEXT,                 -- when it was last shown on the stage
-    lineagejson       TEXT    NOT NULL DEFAULT '{}'  -- what it was made from, and that in turn, only ids, uuids and numbers (origins.go): stays when that is deleted
+    lineagejson       TEXT    NOT NULL DEFAULT '{}', -- what it was made from, and that in turn, only ids, uuids and numbers (origins.go): stays when that is deleted
+    source_id         INTEGER REFERENCES sources(id) ON DELETE SET NULL  -- the first of the sources it was made from
 );
 CREATE INDEX drips_prompt  ON drips(prompt_id, id);
 CREATE INDEX drips_revision ON drips(prompt_revision_id);
 CREATE INDEX drips_unseen  ON drips(prompt_id) WHERE seen = 0;
+
+-- Source media: what the results of a prompt are made from. Files of their own, in the user's
+-- order, which gives them the names some models know them by (<Picture 1>). Their ids and those
+-- of the drips are never the same in an old stash, see drips.request.
+CREATE TABLE sources (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,
+    media       TEXT    NOT NULL,           -- also of an empty place
+    uuid        TEXT    UNIQUE,             -- NULL = an empty place: what was there is missing
+    file        TEXT    NOT NULL DEFAULT '',  -- sources/<prompt_id>/<uuid>, with the endings of drips.file
+    name        TEXT    NOT NULL DEFAULT '',  -- a label: the uploaded file's name, or of a copy its prompt and revision
+    width       INTEGER NOT NULL DEFAULT 0,
+    height      INTEGER NOT NULL DEFAULT 0,
+    length_ms   INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL,
+    usejson     TEXT    NOT NULL DEFAULT '{}',  -- what the next results do with it (store.Use)
+    lineagejson TEXT    NOT NULL DEFAULT '{}',  -- as that of drips
+    settingsjson TEXT   NOT NULL DEFAULT '{}'   -- as that of drips: frames of a video
+);
+CREATE INDEX sources_prompt ON sources(prompt_id, position);
 
 -- Flagged images, in an order of the user's: the Flagged page, to act on all at once.
 CREATE TABLE flags (
@@ -269,7 +287,7 @@ CREATE TABLE sessions (
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in drips.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'revision' | 'note' (of a revision) | 'drip' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'chat' (a message) | 'chattitle'
+    kind   UNINDEXED,   -- 'revision' | 'note' (of a revision) | 'drip' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'source' (its name) | 'chat' (a message) | 'chattitle'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'

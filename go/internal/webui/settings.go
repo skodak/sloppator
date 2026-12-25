@@ -282,7 +282,7 @@ func (s *Server) settingsView(v *view) {
 		d.Finished, _ = s.st.CountFinished()
 		d.Asks, _ = s.st.CountAsks()
 		d.FreeSpace, _ = s.st.FreeSpace()
-		d.Undoable = s.undo.count() + s.arcUndo.count()
+		d.Undoable = s.undo.count() + s.arcUndo.count() + s.srcUndo.count()
 	}
 	for _, k := range presetKinds {
 		l, def := presetList{Title: k.title}, c.DefaultName(k.media)
@@ -500,7 +500,7 @@ func (s *Server) handlePurgeHistoryDialog(w http.ResponseWriter, r *http.Request
 		return
 	}
 	v := s.baseView(r)
-	v.Dialog = struct{ Finished, Asks, Backups, Undoable int }{finished, asks, len(copies), s.undo.count() + s.arcUndo.count()}
+	v.Dialog = struct{ Finished, Asks, Backups, Undoable int }{finished, asks, len(copies), s.undo.count() + s.arcUndo.count() + s.srcUndo.count()}
 	s.render(w, http.StatusOK, "purgehistory", v)
 }
 
@@ -518,6 +518,7 @@ func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
 	s.hub.notify(event{Topic: evQueue})
 	s.undo.forgetAll()
 	s.arcUndo.forgetAll()
+	s.srcUndo.forgetAll()
 	s.mateUndo.forgetAll()
 	if err := s.st.PurgeUndo(); err != nil {
 		serverError(w, err)

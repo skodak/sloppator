@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -317,10 +316,11 @@ func (s *Server) handleArchiveFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, file)
 }
 
-// handleArchiveCopy copies the images (id) or items of an archive (file), in their order, as new files of the archive.
+// handleArchiveCopy copies the images (id) or items of an archive (file), in their order, or one of the source media (src), as new files of the archive.
 func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
 	ids, files, id := imageIDs(r), formIDs(r, "file"), formID(r, "archive")
-	if len(ids)+len(files) == 0 {
+	src := formID(r, "src")
+	if len(ids)+len(files) == 0 && src == 0 {
 		http.Error(w, "Select the images to copy first.", http.StatusBadRequest)
 		return
 	}
@@ -336,6 +336,13 @@ func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := 0
+	if src != 0 {
+		if _, err := s.st.CopySourceToArchive(a.ID, src); err != nil {
+			fail(w, err)
+			return
+		}
+		n++
+	}
 	for _, imgID := range ids {
 		img, err := s.st.Image(imgID)
 		if errors.Is(err, store.ErrNotFound) {
@@ -373,23 +380,6 @@ func (s *Server) handleArchiveCopy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// startFromArchive copies an archive file into an edit prompt as its start.
-func (s *Server) startFromArchive(promptID, fileID int64) error {
-	f, err := s.st.ArchiveFile(fileID)
-	if err != nil {
-		return err
-	}
-	if f.Video() {
-		return errors.New("that works only with an image, not with a video")
-	}
-	data, err := os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(f.File)))
-	if err != nil {
-		return err
-	}
-	_, err = s.st.SetStartItem(promptID, data, f)
-	return err
-}
-
 // handleArchiveFileEditPanel asks for the folder of a new edit of an archive item, or a video of it.
 func (s *Server) handleArchiveFileEditPanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
@@ -413,7 +403,11 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := s.st.ArchiveFile(id); err != nil {
+	f, err := s.st.ArchiveFile(id)
+	if err == nil && f.Video() {
+		err = errNotPicture
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -422,7 +416,7 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err = s.startFromArchive(p.ID, id); err != nil {
+	if _, err = s.st.SourceFromItem(p.ID, id, true); err != nil {
 		_ = s.st.DeletePrompt(p.ID) // just made, for nothing
 		fail(w, err)
 		return
@@ -501,19 +495,25 @@ func (s *Server) itemInfo(f store.ArchiveFile) (infoDialog, error) {
 	if err != nil {
 		return d, err
 	}
-	d.Rows = append(d.Rows, promptRows("Start image of", ps)...)
+	d.Rows = append(d.Rows, promptRows("Source of", ps)...)
 	return d, nil
 }
 
 // lineageRows tells what a copy was made from, and that in turn, back to the beginning.
 func (s *Server) lineageRows(label string, o *store.Origin) (rows []infoRow, err error) {
+	var with []*store.Origin // of an edit from several, after the first of them
 	for ; o != nil && len(rows) < maxParts; o = o.From {
-		row, err := s.originRow(label, *o)
-		if err != nil {
-			return nil, err
+		for i, x := range append([]*store.Origin{o}, with...) {
+			if i > 0 {
+				label = "and from"
+			}
+			row, err := s.originRow(label, *x)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, row)
 		}
-		rows = append(rows, row)
-		label = fromLabel(*o)
+		label, with = fromLabel(*o), o.With
 	}
 	return rows, nil
 }
@@ -541,9 +541,9 @@ func fromLabel(o store.Origin) string {
 // to make it again.
 func (s *Server) originRow(label string, o store.Origin) (infoRow, error) {
 	what := fmt.Sprintf("%s #%d", o.Media, o.Drip)
-	rest := ""
-	if o.Made != "start" {
-		rest = fmt.Sprintf(", seed %d", o.Seed)
+	rest := fmt.Sprintf(", seed %d", o.Seed)
+	if o.Made == "start" {
+		what, rest = o.Media, "" // its number says nothing to anybody
 	}
 	p, err := s.st.Prompt(o.Prompt)
 	if errors.Is(err, store.ErrNotFound) {
@@ -553,7 +553,16 @@ func (s *Server) originRow(label string, o store.Origin) (infoRow, error) {
 	}
 	in := fmt.Sprintf("rev%d of %s", o.Rev, promptName(p))
 	if o.Made == "start" {
-		in = "a start image of " + promptName(p)
+		in = "in the source media of " + promptName(p)
+		x, err := s.st.Source(o.Drip)
+		if errors.Is(err, store.ErrNotFound) {
+			return infoRow{Label: label, Value: what + " (deleted), " + in + ", file " + o.UUID,
+				Image: &infoImage{URL: sel{Folder: p.FolderID, Prompt: p.ID}.URL(), Name: in, Before: what + " (deleted), ", Rest: ", file " + o.UUID}}, nil
+		} else if err != nil {
+			return infoRow{}, err
+		}
+		return infoRow{Label: label, Value: what + ", " + in, Image: &infoImage{Key: "s" + strconv.FormatInt(x.ID, 10),
+			URL: sel{Folder: p.FolderID, Prompt: p.ID}.WithSource(x.ID).URL(), Thumb: x.ThumbURL(), Name: what + ", " + in}}, nil
 	}
 	img, err := s.st.Image(o.Drip)
 	if errors.Is(err, store.ErrNotFound) {
@@ -566,9 +575,7 @@ func (s *Server) originRow(label string, o store.Origin) (infoRow, error) {
 	} else if err != nil {
 		return infoRow{}, err
 	}
-	if o.Made != "start" {
-		rest += ", " + img.PresetName
-	}
+	rest += ", " + img.PresetName
 	return infoRow{Label: label, Value: what + ", " + in + rest, Image: &infoImage{Key: strconv.FormatInt(o.Drip, 10),
 		URL: sel{Folder: p.FolderID, Prompt: p.ID, Image: o.Drip}.URL(), Thumb: "/img/" + img.UUID + ".thumb", Name: what + ", " + in, Rest: rest}}, nil
 }
@@ -608,7 +615,7 @@ func (s *Server) copyRows(img store.Image) (rows []infoRow, err error) {
 	if err != nil {
 		return nil, err
 	}
-	label := "Start image of"
+	label := "Source of"
 	if img.Video() {
 		label = "Continued in"
 	}

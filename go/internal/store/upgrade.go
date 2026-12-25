@@ -3,11 +3,16 @@ package store
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/skodak/sloppator/go/internal/safefile"
 )
 
 // firstVersion is the version of the first public schema, from which all upgrades start. Private builds
@@ -30,7 +35,20 @@ var errOldBuild = errors.New("this stash is from a build of sloppator before its
 // Foreign keys are off while the steps run, so a step may rebuild a table
 // (create new, copy, drop old, rename); they are checked before the commit. Such a
 // step has to keep the table's row in sqlite_sequence, the highest id ever given.
-var upgrades = []string{}
+//
+// A step that moves files names them in the temporary table file_copies: src and dst relative to the
+// stash, each with all that is kept beside it (allFiles). They are copied before the commit, and those
+// with gone = 1 deleted after it, so that it can stop anywhere and be done again.
+var upgrades = []string{
+	sourcesStep,
+	// 7 to 8: an image prompt edits when one of its sources is marked, so nothing else has to say it.
+	`ALTER TABLE prompts DROP COLUMN kind`,
+	// 8 to 9: videos among the source media.
+	`ALTER TABLE sources ADD COLUMN settingsjson TEXT NOT NULL DEFAULT '{}'`,
+}
+
+//go:embed upgrades/v7-sources.sql
+var sourcesStep string
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.
 var SchemaVersion = firstVersion + len(upgrades)
@@ -70,6 +88,9 @@ func upgrade(db *sql.DB, path string, from int, steps []string) (err error) {
 	if err := c.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&from); err != nil {
 		return err
 	}
+	if _, err := c.ExecContext(ctx, `DROP TABLE IF EXISTS temp.file_copies; CREATE TEMP TABLE file_copies (src TEXT, dst TEXT, gone INTEGER)`); err != nil {
+		return err
+	}
 	target := firstVersion + len(steps)
 	for v := from; v < target; v++ {
 		if _, err := c.ExecContext(ctx, steps[v-firstVersion]); err != nil {
@@ -83,6 +104,13 @@ func upgrade(db *sql.DB, path string, from int, steps []string) (err error) {
 	if broken > 0 {
 		return fmt.Errorf("%d rows would point at missing rows", broken)
 	}
+	gone, err := copyFiles(ctx, c, filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if _, err := c.ExecContext(ctx, `DROP TABLE temp.file_copies`); err != nil {
+		return err
+	}
 	if from < target {
 		if _, err := c.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, target)); err != nil {
 			return err
@@ -91,6 +119,46 @@ func upgrade(db *sql.DB, path string, from int, steps []string) (err error) {
 	if _, err := c.ExecContext(ctx, `COMMIT`); err != nil {
 		return err
 	}
+	for _, f := range gone {
+		removeFiles(f)
+	}
 	fmt.Fprintf(os.Stderr, "database upgraded to version %d; the old one is kept as %s\n", target, backup)
 	return nil
+}
+
+// copyFiles copies those of file_copies and returns which are to be deleted when all is done. One that is missing
+// changes nothing: it was so before, and --doctor tells.
+func copyFiles(ctx context.Context, c *sql.Conn, dir string) (gone []string, err error) {
+	rows, err := c.QueryContext(ctx, `SELECT src, dst, gone FROM file_copies`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var src, dst string
+		var del bool
+		if err := rows.Scan(&src, &dst, &del); err != nil {
+			return nil, err
+		}
+		src, dst = filepath.Join(dir, filepath.FromSlash(src)), filepath.Join(dir, filepath.FromSlash(dst))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return nil, err
+		}
+		to := allFiles(dst)
+		for i, f := range allFiles(src) {
+			data, err := os.ReadFile(f)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			if err := safefile.Write(to[i], data); err != nil {
+				return nil, err
+			}
+		}
+		if del {
+			gone = append(gone, src)
+		}
+	}
+	return gone, rows.Err()
 }

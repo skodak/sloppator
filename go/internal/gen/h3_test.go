@@ -15,7 +15,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// What the video models get of the start images: LTX and MiniMax FL2VA the first and the last picture, the others
+// What the video models get of the source media: LTX and MiniMax FL2VA the first and the last picture, the others
 // pictures with numbers.
 func TestVideoPictures(t *testing.T) {
 	st, err := store.Open(t.TempDir())
@@ -43,7 +43,7 @@ func TestVideoPictures(t *testing.T) {
 		if err := png.Encode(&b, m); err != nil {
 			t.Fatal(err)
 		}
-		img, err := st.SetStart(p.ID, b.Bytes(), 0, "a file")
+		img, err := st.AddSource(p.ID, b.Bytes(), "a file", false, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,9 +69,9 @@ func TestVideoPictures(t *testing.T) {
 		{"ref", 0, 0, []int64{0, 0}, nil, ""},
 		{"fast", b, 0, []int64{0, 0}, []int64{b, a}, ""},
 		{"fast", 0, 0, nil, nil, "<Picture 1>"},
-		{"fast", a, 0, nil, []int64{a, a, a, a, a, a, a, a, a, a}, "9 start images"},
+		{"fast", a, 0, nil, []int64{a, a, a, a, a, a, a, a, a, a}, "9 pictures"},
 	} {
-		j, err := Prepare(cfg, st, Spec{RevisionID: rev.ID, PresetName: c.preset, Size: "768x512", Seconds: 5, SourceImageID: c.first, LastImageID: c.last, Pictures: c.refs})
+		j, err := Prepare(cfg, st, Spec{RevisionID: rev.ID, PresetName: c.preset, Size: "768x512", Seconds: 5, SourceID: c.first, LastSourceID: c.last, Pictures: c.refs})
 		if c.err != "" {
 			if err == nil || !strings.Contains(err.Error(), c.err) {
 				t.Errorf("%+v: %v", c, err)
@@ -85,7 +85,7 @@ func TestVideoPictures(t *testing.T) {
 		if (r.First != "") != (c.begins[0] != 0) || (r.Last != "") != (c.begins[1] != 0) || len(r.Refs) != len(c.refs) || r.Prompt != "<Picture 1> eats chips" {
 			t.Errorf("%+v: sent %v %v %d", c, r.First != "", r.Last != "", len(r.Refs))
 		}
-		stored, err := r.StoredJSON(c.first, c.last, c.refs)
+		stored, err := r.StoredJSON(c.first, c.last, c.refs, nil)
 		if err != nil || !json.Valid(stored) || len(stored) > 400 {
 			t.Errorf("%+v: %s %v", c, stored, err)
 		}

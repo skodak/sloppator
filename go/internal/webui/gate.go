@@ -79,6 +79,13 @@ func (p *pass) enterAlone(ctx context.Context) error {
 	return err
 }
 
+// beside tells whether the other runner has a job running too.
+func (p *pass) beside() bool {
+	p.g.mu.Lock()
+	defer p.g.mu.Unlock()
+	return p.g.shared > 1
+}
+
 // leave gives back whatever the pass holds.
 func (p *pass) leave() {
 	if !p.shared && !p.alone {

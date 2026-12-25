@@ -180,9 +180,9 @@ document.addEventListener('dragenter', function (e) {
 
 // A delete while the notice of the last one shows joins it: one Undo for all, and
 // the notice stays for 15 seconds after the latest.
-// Images join images, archive items archive items.
+// Images join images, archive items archive items, source media source media.
 document.addEventListener('htmx:configRequest', function (e) {
-  var kind = /^\/images\/delete/.test(e.detail.path) ? '' : /^\/archive-files\/(\d+\/)?delete/.test(e.detail.path) ? 'archive' : null;
+  var kind = /^\/images\/delete/.test(e.detail.path) ? '' : /^\/archive-files\/(\d+\/)?delete/.test(e.detail.path) ? 'archive' : /^\/sources\/\d+\/delete/.test(e.detail.path) ? 'source' : null;
   if (kind === null) return;
   var t = document.getElementById('toast'), b = t && t.classList.contains('show') && t.querySelector('[data-join]');
   if (b && (b.dataset.joinkind || '') === kind) e.detail.parameters.join = b.dataset.join;

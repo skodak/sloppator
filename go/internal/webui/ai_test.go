@@ -286,11 +286,11 @@ func TestReadyRequests(t *testing.T) {
 	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Prompts\r\n## Night <3\r\nMake it \"night\".\r\nKeep the rest."}}), 200, "Saved.")
 	must(t, c.get("/"+q), 200, `Night &lt;3</button>`, "Make it &#34;night&#34;.\nKeep the rest.")
 	// Each kind of prompt has its own; those for edits are for the editor.
-	e, err := st.CreateEditPrompt(f.ID)
+	e, err := st.CreateEmptyPrompt(f.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SetStart(e.ID, pngBytes(t), 0, "x.png"); err != nil {
+	if _, err := st.AddSource(e.ID, pngBytes(t), "x.png", true, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Edits\n## Hat\nAdd a hat.\n# Prompts\n## Night\nAt night."}}), 200)

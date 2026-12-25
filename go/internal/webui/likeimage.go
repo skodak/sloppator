@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -89,12 +90,7 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	from, err := s.st.Prompt(img.PromptID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if from.Edits() || img.Prompt == "" {
+	if img.Origin == gen.Edit || img.Prompt == "" {
 		http.Error(w, "The text of an edit does not describe the picture.", http.StatusBadRequest)
 		return
 	}

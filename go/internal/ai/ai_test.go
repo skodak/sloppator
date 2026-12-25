@@ -77,7 +77,7 @@ func TestInstructions(t *testing.T) {
 func TestRun(t *testing.T) {
 	f := &fake{answer: "```\nA cat at night.\n```"}
 	dir := t.TempDir()
-	got, err := Run(context.Background(), f, mlx.ChatRequest{Model: "chat-model"}, dir, Spec{Task: Improve, Request: "at night", BaseText: "A cat."}, "", nil)
+	got, err := Run(context.Background(), f, mlx.ChatRequest{Model: "chat-model"}, dir, Spec{Task: Improve, Request: "at night", BaseText: "A cat."}, nil, nil)
 	if err != nil || got != "A cat at night." {
 		t.Fatalf("%q %v", got, err)
 	}
@@ -87,23 +87,23 @@ func TestRun(t *testing.T) {
 	if u := f.req.Messages[1].Content.(string); !strings.Contains(u, "<<<\nA cat.\n>>>") || !strings.Contains(u, "Change: at night") {
 		t.Errorf("user message %q", u)
 	}
-	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Improve, BaseText: "x"}, "", nil); err == nil {
+	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Improve, BaseText: "x"}, nil, nil); err == nil {
 		t.Error("improve without a request")
 	}
-	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Write}, "", nil); err == nil {
+	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Write}, nil, nil); err == nil {
 		t.Error("write without anything")
 	}
 	short, warm := f.req.MaxTokens, 0.4
-	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m", Temperature: &warm, EnableThinking: true}, dir, Spec{Task: Write, Request: "a cat"}, "", nil); err != nil ||
+	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m", Temperature: &warm, EnableThinking: true}, dir, Spec{Task: Write, Request: "a cat"}, nil, nil); err != nil ||
 		f.req.Temperature != &warm || !f.req.EnableThinking || f.req.MaxTokens <= short {
 		t.Errorf("%v, request %+v", err, f.req)
 	}
 	f.answer = "  "
-	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Write, Request: "a cat"}, "", nil); err == nil {
+	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Write, Request: "a cat"}, nil, nil); err == nil {
 		t.Error("empty answer")
 	}
 	f.answer = "A red square."
-	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Describe, ImageID: 3}, "data:image/jpeg;base64,AA==", nil); err != nil {
+	if _, err := Run(context.Background(), f, mlx.ChatRequest{Model: "m"}, dir, Spec{Task: Describe, ImageID: 3}, []string{"data:image/jpeg;base64,AA=="}, nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(f.req.Messages[1])

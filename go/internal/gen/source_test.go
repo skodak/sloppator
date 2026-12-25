@@ -44,7 +44,7 @@ func TestSourceWithoutMetadata(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.Dir, filepath.FromSlash(img.File)), dirty, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := pngBase64(st, img.ID)
+	got, err := pngBase64(st, img.File)
 	if err != nil {
 		t.Fatal(err)
 	}

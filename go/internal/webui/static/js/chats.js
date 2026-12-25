@@ -308,7 +308,7 @@ function openNewFrom(b) {
   if (!rows.length) { toast('There is no folder yet: add one first.'); return; }
   var list = p.querySelector('.nffolders');
   nf = { text: code.querySelector('code').textContent, message: msg.id.slice(1), block: Array.prototype.indexOf.call(msg.querySelectorAll('.mdcode'), code), preset: null };
-  nf.media = 'image'; // also for a text for a video: from text alone those are mostly rubbish, it needs a start image first
+  nf.media = 'image'; // also for a text for a video: from text alone those are mostly rubbish, it needs an image to begin with
   if (!nfSet()) nf.media = p.querySelector('[data-nfset]').dataset.nfset; // there is no model for that
   nf.key = nf.message + '.' + nf.block;
   if (nf.key in nfTexts) nf.text = nfTexts[nf.key];

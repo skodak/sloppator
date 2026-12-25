@@ -1,0 +1,57 @@
+{{/* The source media of a prompt, between the history and the slop pit: what the next results are made from, in
+     the user's order (sources.js, drag.js). The divider is outside of the region, which is replaced at any moment. */}}
+{{define "sourcesdoes"}}{{template "sources" .}}{{template "namelabel" .}}{{template "runcfg" .}}{{template "helpbtn" .}}{{template "genbtn" .}}{{end}}
+
+{{define "sourcebox"}}<div class="srcbox"><div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-srcsplit aria-label="Height of the source media"
+  title="Drag for more rows (double-click: one row)"></div>{{template "sources" .}}</div>{{end}}
+
+{{define "sources"}}<section id="sources" class="sources" aria-label="Source media" hx-get="/col/sources" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{if .Prompt}}{{if not .Prompt.Video}} hx-vals='{"was":"{{.Does}}"}'{{end}} data-sources="{{.Prompt.ID}}" data-hint="{{template "edhint" .}}"{{with .FitSize}} data-fit="{{.}}"{{end}}{{end}}>
+{{if .Prompt}}{{$p := .Prompt}}
+  <div class="srchead"><span class="v">Source media</span><span class="sp"></span>
+    <button type="button" hx-get="/prompts/{{$p.ID}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Video}}Images for the next videos to begin or end with{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer">Add…</button></div>
+  {{if .Sources}}<div class="shots srctiles">
+    {{range .Sources}}{{$to := ($.Sel.WithSource .ID).Query}}<a class="thumb srctile{{if $.Src}}{{if eq .ID $.Src.ID}} on{{end}}{{end}}" href="/?{{$to}}" draggable="true" data-kind="source" data-id="{{.ID}}" data-image="s{{.ID}}"{{if $.NoFrame .}} data-needframe="{{.Use.Frame}}" data-clip="/vid/{{.UUID}}" data-fps="{{.Clip.FPS}}"{{end}}
+      hx-get="/col/stage?{{$to}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$to}}"{{with .Name}} title="{{.}}"{{end}}>
+      <img src="{{.ThumbURL}}" alt="" loading="lazy" draggable="false">{{if .Video}}<i class="playmark clipmark" title="Frame {{.Use.Frame}} of {{.Clip.Frames}} of a video">{{template "playicon"}} {{.Use.Frame}}</i>{{end}}
+      {{- if $.Numbered}}{{with $.PictureNumber .ID}}<span class="cnum" title="Its name in the text">&lt;Picture {{.}}&gt;</span>{{end}}{{end -}}
+      <span class="suse">{{template "sourceuse" (args $ . "i")}}</span></a>
+      {{- end}}
+  </div>{{end}}
+{{end}}</section>{{end}}
+
+{{/* What the empty editor says: it depends on what is marked, so sources.js puts it there again. */}}
+{{define "edhint"}}{{if .Prompt.Edits}}{{if gt (len .Sources.Marked) 1}}What to make of the images, such as: put the green hat from <Picture 2> on the possum in <Picture 1>. Keep everything else in <Picture 1> the same.{{else}}What to change, such as: remove the extra hand on the left. Keep everything else.{{end}}{{else if .Begins}}What happens from this picture on, in one paragraph: who does what, how the camera moves, and what is heard. What the picture shows need not be told.{{else if .Prompt.Video}}Describe the video in one paragraph, in the order things happen: the shot, who does what, how the camera moves, and what is heard.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}{{end}}
+
+{{/* The marks of a source: under its tile, or (button) under the picture. */}}
+{{define "sourceuse"}}{{$v := index . 0}}{{$x := index . 1}}{{$b := index . 2}}
+{{- if not $v.Prompt.Video}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next image is made from this one as the text says; the text can call it by its name, such as <Picture 1>. With none marked it is made from the text alone")}}
+{{- else if $v.TakesPictures}}{{template "sourcemark" (args $b $x.ID "picture" (not $x.Use.Off) "Use" "The next videos follow this image; the text calls it by its number, such as <Picture 1>")}}
+{{- else}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Begin" "The next videos begin with this image")}}{{template "sourcemark" (args $b $x.ID "last" $x.Use.Last "End" "The next videos end with this image")}}{{end}}{{end}}
+
+{{define "sourcemark"}}{{if eq (index . 0) "i"}}<i data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}">{{index . 4}}</i>
+{{- else}}<button type="button" class="act" data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}">{{index . 4}}</button> {{end}}{{end}}
+
+{{/* One of them on the stage. */}}
+{{define "sourcestage"}}{{with .Src}}<div class="stagearea">
+  <div class="stagetools">
+    <button type="button" class="dl" hx-get="/archive-copy?{{$.Sel.Query}}&amp;src={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Copy this {{.Media}} to an archive…" aria-label="Copy this {{.Media}} to an archive">{{template "ico-archive"}}</button>
+    <button type="button" class="dl" data-infostage aria-expanded="false" title="Details of this {{.Media}} (I)" aria-label="Details of this {{.Media}}">{{template "ico-info"}}</button>
+    <span class="sp"></span>
+    <button type="button" class="del" data-srcdelete hx-post="/sources/{{.ID}}/delete?{{($.Sel.WithSource .ID).Query}}" hx-target="#toast" hx-swap="innerHTML" title="Take it out of the source media (Delete key); the notice has Undo" aria-label="Delete this source">{{template "ico-bin"}}</button>
+  </div>
+  {{if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video></div>
+  </div>
+  {{/* The id keeps it through a refresh, while it is moved. */}}
+  <div id="pick-{{.UUID}}" class="framepick srcpick" hx-preserve="true"><button type="button" class="hbtn" data-clipplay title="Play and pause (Space). Where it is paused is the frame" aria-label="Play and pause">{{template "playicon"}}</button><input type="range" step="any" min="1" max="{{.Clip.Frames}}" value="{{.Use.Frame}}" autocomplete="off" aria-label="Frame"> <output></output></div>
+  {{else}}<div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="source image {{.UUID}}"></a></div>
+  </div>{{end}}
+  <div class="meta" data-infobar title="Details of this image (I)"><span>Source {{.Media}}</span>{{if $.Numbered}}{{with $.PictureNumber .ID}}<span>&lt;Picture {{.}}&gt;</span>{{end}}{{end}}<span class="stuse">{{template "sourceuse" (args $ . "button")}}</span><span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{with .Name}}<span class="srcname" title="{{.}}">{{.}}</span>{{end}}</div>{{end}}{{end}}
+
+{{define "srcpanel"}}<div class="sidebody">
+  <div class="diffhead"><h2>Add to the source media</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <div class="sidemain">{{template "startpick" .}}</div>
+</div>{{end}}
+
+{{define "sourcedeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Source image{{else}}{{.Deleted}} source images{{end}} deleted.{{end}}
+<button type="button" hx-post="/sources-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="source">Undo</button><button type="button" class="tclose" hx-post="/sources-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}

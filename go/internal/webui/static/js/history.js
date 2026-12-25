@@ -17,13 +17,10 @@ function setSelecting(on) {
   clearPicks();
 }
 // The images that All, Invert and a revision's heading pick, oldest first, as a story
-// is made, or all items of an archive in their order. The start image of an edit cannot be
-// deleted or flagged, so only a click picks it.
+// is made, or all items of an archive in their order.
 function pickable(within) {
   if (inArchive()) return thumbs().map(function (t) { return t.dataset.image; });
-  return Array.prototype.slice.call((within || document.getElementById('strip')).querySelectorAll('.thumb')).filter(function (t) {
-    return t.querySelector('[data-flag]');
-  }).map(function (t) { return t.dataset.image; }).reverse();
+  return Array.prototype.slice.call((within || document.getElementById('strip')).querySelectorAll('.thumb')).map(function (t) { return t.dataset.image; }).reverse();
 }
 function syncPicking() {
   var strip = document.getElementById('strip');
@@ -40,7 +37,7 @@ function syncPicking() {
   });
   strip.querySelectorAll('.rev').forEach(function (v) {
     if (v.dataset.title === undefined) v.dataset.title = v.title;
-    v.title = !on ? v.dataset.title : v.matches('.start') ? '' : 'Pick all images of this revision';
+    v.title = !on ? v.dataset.title : 'Pick all images of this revision';
   });
   var b = strip.querySelector('[data-select]');
   if (!b) return;
@@ -211,7 +208,7 @@ document.addEventListener('mig:seldone', clearPicks);
 document.addEventListener('click', function (e) {
   if (!selecting() || !e.isTrusted || !e.target.closest) return;
   var a = e.target.closest('#strip .thumb'), v = e.target.closest('#strip .revwrap .rev');
-  if (!a && !v || e.target.closest('[data-flag], [data-info], [data-use]')) return; // nor the flag nor the bar is a pick
+  if (!a && !v || e.target.closest('[data-flag], [data-info]')) return; // nor the flag nor the bar is a pick
   e.preventDefault();
   e.stopPropagation();
   if (e.detail === 1) picking.before = picking.ids.slice();
@@ -307,7 +304,7 @@ document.addEventListener('keydown', function (e) {
 var wasShown = false; // before the first click
 document.addEventListener('click', function (e) {
   var t = e.target.closest && e.target.closest('#strip .thumb');
-  if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info], [data-use]')) return;
+  if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info]')) return;
   if (e.detail === 1) {
     wasShown = t.classList.contains('on') && (big() || !covered());
   }
@@ -320,7 +317,7 @@ document.addEventListener('click', function (e) {
 }, true);
 document.addEventListener('dblclick', function (e) {
   var t = e.target.closest('#strip .thumb');
-  if (!t || stitching() || e.target.closest('[data-flag], [data-info], [data-use]')) return;
+  if (!t || stitching() || e.target.closest('[data-flag], [data-info]')) return;
   if (selecting()) {
     picking.ids = picking.before;
     syncPicking();
@@ -342,18 +339,22 @@ function rowStep(all, t, down) {
   });
   return best;
 }
-// Film strip: an image click swaps only the stage, so mark it here. Showing
-// the image marks it seen on the server, so its "new" dot goes too.
-document.addEventListener('click', function (e) {
-  var a = e.target.closest('.strip .thumb');
-  if (!a) return;
-  document.querySelectorAll('.strip .thumb.on').forEach(function (x) { x.classList.remove('on'); });
+// toStage marks the tile whose image comes to the stage, of the history or of the source media.
+function toStage(a) {
+  document.querySelectorAll(':is(.strip, .sources) .thumb.on').forEach(function (x) { x.classList.remove('on'); });
   a.classList.add('on');
   setFullPage(false);
   closeAgain();
   closeSide();
   // ...so the page of a revision over it closes; the link's URL already leaves it out.
   if (revOpen()) { document.getElementById('diff').innerHTML = ''; syncRev(); }
+}
+// Film strip: an image click swaps only the stage, so mark it here. Showing
+// the image marks it seen on the server, so its "new" dot goes too.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('.strip .thumb');
+  if (!a) return;
+  toStage(a);
   var dot = a.querySelector('.slopdrip');
   if (dot) dot.remove();
 });

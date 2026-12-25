@@ -3,7 +3,8 @@
 // for the top level. Prompts and collections: drop on another to reorder, on a
 // folder to move it there. The images of a collection (cimage): on each other;
 // those of the prompt beside it (simage): among them. The pictures of an archive
-// (aimage), at the right: on each other.
+// (aimage), at the right: on each other. The source media of a prompt (source): on each other, and the images of
+// its history and of the slop pit (himage) among them, as copies.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -22,15 +23,16 @@ function clearDrop() {
   });
 }
 // zone is where on target the pointer is: before | after | into.
-function isPage(kind) { return kind === 'cimage' || kind === 'simage' || kind === 'fimage' || kind === 'aimage'; }
+function isPage(kind) { return kind === 'cimage' || kind === 'simage' || kind === 'fimage' || kind === 'aimage' || toSources(kind); }
+function toSources(kind) { return kind === 'source' || kind === 'himage'; }
 // The tiles the dragged one is dropped among: the flagged images, the archive, or the collection.
-function pageBoxID() { return !drag ? 'collection' : drag.kind === 'fimage' ? 'flagged' : drag.kind === 'aimage' ? 'strip' : 'collection'; }
+function pageBoxID() { return !drag ? 'collection' : drag.kind === 'fimage' ? 'flagged' : drag.kind === 'aimage' ? 'strip' : toSources(drag.kind) ? 'sources' : 'collection'; }
 function pageTiles(box) { return Array.prototype.slice.call(box.querySelectorAll('.ctile, .thumb')); }
 function pageBox() { return document.getElementById(pageBoxID()); }
 function isItem(kind) { return kind === 'prompt' || kind === 'collection' || kind === 'archive'; }
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
-  if (target.id === 'collection') return 'into'; // the first one
+  if (target.id === 'collection' || target.id === 'sources') return 'into'; // the first one
   if (isPage(kind) && oneColumn()) return y < 0.5 ? 'before' : 'after';
   if (isPage(kind)) return e.clientX < r.left + r.width / 2 || e.clientY < r.top ? 'before' : 'after';
   if (target.dataset.drop === 'top') return 'into';
@@ -62,7 +64,7 @@ function oneColumn() {
 // nearest one; below them all the last. An empty collection itself.
 function pageTarget(e) {
   var c = e.target.closest('#' + pageBoxID());
-  if (!c || drag.kind !== 'fimage' && !c.dataset.collection && !c.dataset.archive) return null;
+  if (!c || drag.kind !== 'fimage' && !c.dataset.collection && !c.dataset.archive && !c.dataset.sources) return null;
   var all = pageTiles(c), t = e.target.closest('.ctile, .thumb'), best = Infinity;
   if (!all.length) return c;
   if (!t && all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) t = all[all.length - 1];
@@ -79,11 +81,16 @@ document.addEventListener('dragstart', function (e) {
   if (selecting() && e.target.closest && e.target.closest('#strip .thumb')) e.preventDefault();
 });
 document.addEventListener('dragstart', function (e) {
-  var el = e.target.closest && e.target.closest('[draggable="true"][data-kind]');
+  if (e.defaultPrevented) return;
+  var el = e.target.closest && e.target.closest('[draggable="true"][data-kind]'), to = document.querySelector('#sources[data-sources]');
+  var pic = !el && e.target.closest && e.target.closest('#strip .thumb[data-image], #sloppit .newtile');
+  if (pic && to) el = pic;
+  else if (pic && pic.matches('.newtile')) e.preventDefault(); // a click that slips
   if (!el) return;
-  drag = { el: el, kind: el.dataset.kind, id: el.dataset.id };
-  e.dataTransfer.effectAllowed = drag.kind === 'simage' ? 'copy' : 'move';
-  e.dataTransfer.setData('text/plain', el.dataset.kind + ':' + el.dataset.id);
+  if (el === pic) drag = { el: el, kind: 'himage', id: el.dataset.image || el.dataset.new };
+  else drag = { el: el, kind: el.dataset.kind, id: el.dataset.id };
+  e.dataTransfer.effectAllowed = drag.kind === 'simage' || drag.kind === 'himage' ? 'copy' : 'move';
+  e.dataTransfer.setData('text/plain', drag.kind + ':' + drag.id);
   el.classList.add('dragging');
 });
 document.addEventListener('dragend', function () {
@@ -126,6 +133,10 @@ document.addEventListener('drop', function (e) {
     post('/flags/move', { image: d.id, index: siblingIndex('#flagged .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (d.kind === 'aimage') {
     post('/archive-files/' + d.id + '/move', { index: siblingIndex('#strip .thumb', t) + (z === 'after' ? 1 : 0) });
+  } else if (toSources(d.kind)) {
+    var n = z === 'into' ? 0 : siblingIndex('#sources .thumb', t) + (z === 'after' ? 1 : 0);
+    if (d.kind === 'source') post('/sources/' + d.id + '/move', { index: n });
+    else post('/prompts/' + document.getElementById('sources').dataset.sources + '/sources', { image: d.id, index: n, stay: 1 });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
       { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });

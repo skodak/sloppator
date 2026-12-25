@@ -89,11 +89,11 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 		a.Text = ""
 	}
 	if p.Video() {
-		_, first, _, err := s.st.StartImages(p.ID)
+		all, err := s.st.Sources(p.ID)
 		if err != nil {
 			return nil, err
 		}
-		a.Begins = first != nil
+		a.Begins = all.First() != nil
 	}
 	if a.Answer, err = s.st.GetProposal(p.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
@@ -233,13 +233,12 @@ func (s *Server) handleChatStarts(w http.ResponseWriter, r *http.Request) {
 		})
 		for _, img := range imgs {
 			switch {
-			case img.Origin == "start":
 			case img.Video():
 				if len(out.Videos) < maxChatStarts {
 					out.Videos = append(out.Videos, chatStart{img, img.Size, p.FolderID})
 				}
 			case len(out.Images) < maxChatStarts:
-				out.Images = append(out.Images, chatStart{img, s.videoSize(&img, nil), p.FolderID})
+				out.Images = append(out.Images, chatStart{img, gen.VideoSizeLike(img.Size, s.cfg().SizeList()), p.FolderID})
 			}
 		}
 	}

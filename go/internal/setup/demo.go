@@ -3,10 +3,6 @@ package setup
 import (
 	"context"
 	"embed"
-	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -341,8 +337,7 @@ func (d *DemoRun) scenes(ctx context.Context) (map[int64]store.Image, error) {
 // demoPoll is how often finished looks.
 var demoPoll = 2 * time.Second
 
-// finished waits until there are enough images of a prompt, or no more are waiting; the start image is
-// not one of them.
+// finished waits until there are enough images of a prompt, or no more are waiting.
 func (d *DemoRun) finished(ctx context.Context, id int64, enough func([]store.Image) bool) ([]store.Image, error) {
 	for {
 		// The jobs first: an image is stored before its job ends.
@@ -354,7 +349,6 @@ func (d *DemoRun) finished(ctx context.Context, id int64, enough func([]store.Im
 		if err != nil {
 			return nil, err
 		}
-		imgs = slices.DeleteFunc(imgs, func(img store.Image) bool { return img.Origin == "start" })
 		if len(jobs) == 0 || enough(imgs) {
 			return imgs, nil
 		}
@@ -366,21 +360,12 @@ func (d *DemoRun) finished(ctx context.Context, id int64, enough func([]store.Im
 	}
 }
 
-// begin gives a prompt a copy of img as its start image.
-func (d *DemoRun) begin(id int64, img store.Image) (store.Image, error) {
-	data, err := os.ReadFile(filepath.Join(d.st.Dir, filepath.FromSlash(img.File)))
-	if err != nil {
-		return store.Image{}, err
-	}
-	return d.st.SetStart(id, data, img.ID, fmt.Sprintf("copy of image #%d", img.ID))
-}
-
 func (d *DemoRun) edit(img store.Image) (int64, error) {
-	p, err := d.st.CreateEditPrompt(d.folder)
+	p, err := d.st.CreateEmptyPrompt(d.folder)
 	if err != nil {
 		return 0, err
 	}
-	start, err := d.begin(p.ID, img)
+	start, err := d.st.SourceFromImage(p.ID, img.ID, true)
 	if err != nil {
 		return 0, err
 	}
@@ -390,8 +375,8 @@ func (d *DemoRun) edit(img store.Image) (int64, error) {
 	}
 	var jobs []store.NewJob
 	for range d.size.edits {
-		jobs = append(jobs, d.job(p.ID, gen.Spec{Origin: gen.Edit, SourceImageID: start.ID, RevisionID: v.ID,
-			PresetName: d.cfg.DefaultName(config.Image), Size: gen.SizeLike(start.Size)}))
+		jobs = append(jobs, d.job(p.ID, gen.Spec{Origin: gen.Edit, SourceID: start.ID, RevisionID: v.ID,
+			PresetName: d.cfg.DefaultName(config.Image), Size: gen.SizeLike(start.Size())}))
 	}
 	if _, err := d.st.Enqueue(store.LanePriority, jobs); err != nil {
 		return 0, err
@@ -417,14 +402,14 @@ func (d *DemoRun) video(title, text string, img store.Image, n int) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	start, err := d.begin(id, img)
+	start, err := d.st.SourceFromImage(id, img.ID, true)
 	if err != nil {
 		return 0, err
 	}
 	var jobs []store.NewJob
 	for range n {
-		jobs = append(jobs, d.job(id, gen.Spec{RevisionID: revs[0], PresetName: d.cfg.DefaultName(config.Video), SourceImageID: start.ID,
-			Size: gen.VideoSizeLike(start.Size, d.cfg.SizeList()), Seconds: gen.DefaultSeconds}))
+		jobs = append(jobs, d.job(id, gen.Spec{RevisionID: revs[0], PresetName: d.cfg.DefaultName(config.Video), SourceID: start.ID,
+			Size: gen.VideoSizeLike(start.Size(), d.cfg.SizeList()), Seconds: gen.DefaultSeconds}))
 	}
 	_, err = d.st.Enqueue(store.LanePriority, jobs)
 	return id, err

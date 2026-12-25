@@ -32,7 +32,7 @@ func createEmptyPrompt(q querier, folderID int64, media string) (Prompt, error) 
 		return Prompt{}, err
 	}
 	id, err := res.LastInsertId()
-	return Prompt{ID: id, FolderID: folderID, Position: pos, Kind: KindGenerate, Media: media}, err
+	return Prompt{ID: id, FolderID: folderID, Position: pos, Media: media}, err
 }
 
 // CreatePromptFromChat appends a prompt for media whose first revision is text, exactly as it is: a code
@@ -126,14 +126,11 @@ func (s *Store) SaveText(promptID int64, text, source, note string) (v Revision,
 }
 
 func saveText(tx querier, promptID int64, text, source, note string) (v Revision, created bool, err error) {
-	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID))
-	if err != nil {
+	if _, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID)); err != nil {
 		return Revision{}, false, err
 	}
 	cur, err := latestRevision(tx, promptID)
 	switch {
-	case p.Edits() && errors.Is(err, ErrNotFound):
-		return Revision{}, false, errors.New("choose the image to edit first")
 	case err == nil && cur.Text == text:
 		v = cur
 	case err == nil || errors.Is(err, ErrNotFound):
@@ -201,8 +198,8 @@ func (s *Store) MovePrompt(id, folderID int64, index int) error {
 }
 
 // CopyPrompt forks a prompt right after itself: the current text as v1
-// (source copy), its draft, title and settings; no images but the start image of
-// an edit.
+// (source copy), its draft, title and settings; its sources, but no
+// images.
 func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -214,8 +211,8 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, preset_name, kind, media, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.PresetName, p.Kind, p.Media, t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, preset_name, media, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.PresetName, p.Media, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -228,21 +225,21 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 			return Prompt{}, err
 		}
 	}
-	if undo, err := s.copyStart(tx, id, nid); err != nil {
+	undo, err := s.copySources(tx, id, nid)
+	defer func() {
+		if err != nil || np.ID == 0 {
+			undo()
+		}
+	}()
+	if err != nil {
 		return Prompt{}, err
-	} else if undo != nil {
-		defer func() {
-			if err != nil || np.ID == 0 {
-				undo()
-			}
-		}()
 	}
 	cur, err := latestRevision(tx, id)
-	if err == nil && cur.Number > 0 {
+	if err == nil {
 		if _, err := addRevision(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number))); err != nil {
 			return Prompt{}, err
 		}
-	} else if err != nil && !errors.Is(err, ErrNotFound) {
+	} else if !errors.Is(err, ErrNotFound) {
 		return Prompt{}, err
 	}
 	if err := placeAfter(tx, p.FolderID, nid, id); err != nil {
@@ -251,7 +248,8 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	if np, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, nid)); err != nil {
 		return Prompt{}, err
 	}
-	return np, tx.Commit()
+	err = tx.Commit()
+	return np, err
 }
 
 // placeAfter puts a new prompt right after another one of the folder.
@@ -315,10 +313,12 @@ func (s *Store) DeletePrompt(id int64) error {
 	if _, err := s.Prompt(id); err != nil {
 		return err
 	}
-	return s.deleteWithImages(`SELECT file FROM drips WHERE prompt_id = ?1 UNION ALL SELECT 'prompts/' || ?1 || '/'`, id, func(tx querier) error {
+	return s.deleteWithImages(`SELECT file FROM drips WHERE prompt_id = ?1 UNION ALL SELECT file FROM sources WHERE prompt_id = ?1
+		UNION ALL SELECT 'prompts/' || ?1 || '/' UNION ALL SELECT 'sources/' || ?1 || '/'`, id, func(tx querier) error {
 		for _, q := range []string{
 			`DELETE FROM search WHERE kind = 'drip' AND ref_id IN (SELECT id FROM drips WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN (SELECT id FROM prompt_revisions WHERE prompt_id = ?1)`,
+			`DELETE FROM search WHERE kind = 'source' AND ref_id IN (SELECT id FROM sources WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind = 'title' AND ref_id = ?1`,
 			`DELETE FROM prompts WHERE id = ?1`,
 		} {
@@ -364,7 +364,7 @@ type SameText struct {
 func (s *Store) SameTexts(rev Revision, limit int) ([]SameText, error) {
 	rows, err := s.DB.Query(`SELECT v.id, v.number, v.prompt_id,
 			ifnull((SELECT uuid FROM drips i WHERE i.prompt_revision_id = v.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), '')
-		FROM prompt_revisions v WHERE v.text = ? AND v.id <> ? AND v.number > 0 ORDER BY v.id DESC LIMIT ?`, rev.Text, rev.ID, limit)
+		FROM prompt_revisions v WHERE v.text = ? AND v.id <> ? ORDER BY v.id DESC LIMIT ?`, rev.Text, rev.ID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -429,9 +429,6 @@ func (s *Store) DeleteRevision(id int64) (Revision, error) {
 	v, err := s.Revision(id)
 	if err != nil {
 		return Revision{}, err
-	}
-	if v.Number == 0 {
-		return Revision{}, ErrStart
 	}
 	return v, s.deleteWithImages(`SELECT file FROM drips WHERE prompt_revision_id = ?`, id, func(tx querier) error {
 		// Its jobs go too, whatever their state. Without its row a running one

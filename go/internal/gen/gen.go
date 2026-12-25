@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -35,8 +36,8 @@ const (
 
 // Spec is one image to make. It is also what an image job stores as params.
 //   - generate: RevisionID, PresetName, Override, Size, Seed;
-//   - generate a video: the same, Seconds, and SourceImageID, the image it begins with, and LastImageID (0 = none);
-//   - edit: the same, and SourceImageID, the image to change. Size "" = like it;
+//   - generate a video: the same, Seconds, and the sources it begins and ends with (0 = none), or follows;
+//   - edit: the same, and SourceID, the source to change, or Pictures, all of several. Size "" = like the first;
 //   - Regenerate: SourceImageID, Seed (nil = the source's own), LoRAs, Settings and
 //     PresetName (none = as in the stored request). The UI calls it "Generate image";
 //   - Redraw: SourceImageID, Size, Strength, Seed (nil = the source's own),
@@ -50,10 +51,13 @@ type Spec struct {
 	Seed          *int64    `json:"seed,omitempty"`
 	Seconds       int       `json:"seconds,omitempty"` // of a video
 	SourceImageID int64     `json:"source_drip_id,omitempty"`
-	LastImageID   int64     `json:"last_drip_id,omitempty"` // of a video: the image it ends with
-	// Pictures are what a video follows instead, in the order of their numbers (TakesPictures).
-	Pictures []int64  `json:"picture_drip_ids,omitempty"`
-	Strength *float64 `json:"strength,omitempty"`
+	SourceID      int64     `json:"source_id,omitempty"`      // store.Source.ID, as the next ones
+	LastSourceID  int64     `json:"last_source_id,omitempty"` // of a video: what it ends with
+	// Pictures are what a video follows instead (TakesPictures), or an edit is made from, in the order of their numbers.
+	Pictures []int64 `json:"picture_source_ids,omitempty"`
+	// Frames are those to use of the sources that are videos, by their ids.
+	Frames   map[int64]int `json:"frames,omitempty"`
+	Strength *float64      `json:"strength,omitempty"`
 	// LoRAs are all LoRAs of a Regenerate in their order, with their strengths; with
 	// NoLoRAs none at all. Else those of the image.
 	LoRAs   []config.LoRA `json:"loras,omitempty"`
@@ -83,8 +87,11 @@ func RandomSeed() int64 {
 type Job struct {
 	Req      mlx.ImageRequest
 	Video    *mlx.VideoRequest // instead of Req, for a video
-	last     int64             // the image it ends with
+	image    mlx.Ref           // the picture in Req
+	last     int64             // the source it ends with
 	pictures []int64           // or those it follows
+	frames   map[int64]int     // of those that are videos
+	refs     []mlx.Ref         // of an edit, those in Req.Refs
 	Image    store.Image       // without ID/UUID/File; filled by Run
 }
 
@@ -93,14 +100,30 @@ func (j *Job) Model() string { return j.Image.Model }
 
 // Prepare resolves a spec against today's config (generate) or the source
 // image's stored request (Regenerate, Redraw). Nothing is sent.
-func Prepare(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
+func Prepare(cfg *config.Config, st *store.Store, sp Spec) (j *Job, err error) {
 	switch sp.Origin {
 	case "", Generate, Edit:
-		return prepareGenerate(cfg, st, sp)
+		j, err = prepareGenerate(cfg, st, sp)
 	case Regenerate, Redraw:
-		return prepareFromImage(cfg, st, sp)
+		j, err = prepareFromImage(cfg, st, sp)
+	default:
+		return nil, fmt.Errorf("unknown origin %q", sp.Origin)
 	}
-	return nil, fmt.Errorf("unknown origin %q", sp.Origin)
+	if err == nil && j.Image.SourceID.Valid { // now, as the source can be deleted while the result is made
+		id := j.Image.SourceID.Int64
+		refs := append([]mlx.Ref{{Source: id, Frame: max(sp.Frames[id], j.image.Frame)}}, j.refs...)
+		var all []store.Source
+		for _, r := range refs {
+			x, err := st.Source(r.Source)
+			if err != nil {
+				return nil, err
+			}
+			x.Use.Frame = r.Frame
+			all = append(all, x)
+		}
+		j.Image.Lineage = store.MadeFrom(all)
+	}
+	return j, err
 }
 
 func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error) {
@@ -123,22 +146,31 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 		return nil, err
 	}
 	size := sp.Size
-	if p.Edits() != (sp.Origin == Edit) {
-		return nil, errors.New("this text does not fit: it describes an image or says how to change one")
+	var image string
+	var more []string
+	var refs []mlx.Ref
+	if len(sp.Pictures) > 0 {
+		sp.SourceID = sp.Pictures[0]
 	}
-	var src store.Image
+	ref := mlx.Ref{Source: sp.SourceID, Drip: sp.SourceImageID, Frame: sp.Frames[sp.SourceID]} // a drip only in a job from before there were sources
 	if sp.Origin == Edit {
-		if v.Number == 0 {
-			return nil, ErrNoText
-		}
-		if src, err = st.Image(sp.SourceImageID); err != nil {
+		var its string
+		if image, its, ref, err = picture(st, ref, v.PromptID); err != nil {
 			return nil, fmt.Errorf("the image to edit: %w", err)
 		}
-		if src.PromptID != v.PromptID {
-			return nil, errors.New("the image to edit belongs to another prompt")
+		if len(sp.Pictures) > 1 {
+			if err := CheckEdit(preset.Model, len(sp.Pictures)); err != nil {
+				return nil, err
+			}
+			for _, id := range sp.Pictures[1:] {
+				refs = append(refs, mlx.Ref{Source: id, Frame: sp.Frames[id]})
+			}
+			if more, err = pictures(st, refs, v.PromptID); err != nil {
+				return nil, err
+			}
 		}
 		if size == "" {
-			size = SizeLike(src.Size)
+			size = SizeLike(its)
 		}
 	}
 	if size == "" {
@@ -162,13 +194,32 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	}}
 	if sp.Origin == Edit {
 		j.Req.Mode, j.Image.Origin = mlx.ModeEdit, Edit
-		j.Image.SourceImageID.Int64, j.Image.SourceImageID.Valid = src.ID, true
-		if j.Req.Image, err = pngBase64(st, src.ID); err != nil {
-			return nil, err
-		}
+		j.Req.Image, j.Req.Refs = image, more
+		j.from(ref)
+		j.refs = refs
 	}
 	j.usePreset(sp.PresetName, preset)
 	return j, nil
+}
+
+var (
+	qwenImage = regexp.MustCompile(`(?i)qwen-?image`)
+	flux2     = regexp.MustCompile(`(?i)flux\.?-?2`)
+)
+
+// CheckEdit tells whether a model can edit from so many images, where the limit of mlx-serve is known.
+func CheckEdit(model string, images int) error {
+	most := images
+	switch {
+	case qwenImage.MatchString(model):
+		most = 10
+	case flux2.MatchString(model):
+		most = 4
+	}
+	if images > most {
+		return fmt.Errorf("this model edits from %d images at most: take Use from the others", most)
+	}
+	return nil
 }
 
 // SizeLike is the size to edit an image at: its own, on the grid of 32 pixels that
@@ -211,10 +262,10 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	// An edit's text does not describe the picture: it is only made again as it was,
 	// the same change of the same image, with its own model.
 	again := src.Origin == Edit && sp.Origin == Regenerate && sp.PresetName == ""
-	if src.Origin == "start" || src.Origin == Edit && !again {
+	if src.Origin == Edit && !again {
 		return nil, errors.New("only an image made from a description can be redrawn")
 	}
-	req, refID, err := mlx.ParseStored(src.Request)
+	req, ref, refs, err := mlx.ParseStored(src.Request)
 	if err != nil {
 		return nil, fmt.Errorf("source image #%d request: %w", src.ID, err)
 	}
@@ -225,17 +276,20 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	img.JobID.Valid = false
 	img.Origin = sp.Origin
 	img.SourceImageID.Int64, img.SourceImageID.Valid = src.ID, true
+	img.SourceID.Valid = false
 	if again { // still an edit, of the image the first one changed
 		img.Origin = Edit
 	}
 
 	switch sp.Origin {
 	case Regenerate:
-		if refID != 0 { // regenerating a redraw: the same source again
-			if req.Image, err = pngBase64(st, refID); err != nil {
+		if ref.ID() != 0 { // regenerating a redraw: the same source again
+			if req.Image, _, ref, err = picture(st, ref, src.PromptID); err != nil {
 				return nil, err
 			}
-			img.SourceImageID.Int64 = refID
+			if req.Refs, err = pictures(st, refs, src.PromptID); err != nil {
+				return nil, err
+			}
 		}
 		if sp.Seed != nil {
 			req.Seed = *sp.Seed
@@ -276,13 +330,18 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 			strength = *sp.Strength
 		}
 		req.Strength = &strength
-		if req.Image, err = pngBase64(st, src.ID); err != nil {
+		if req.Image, err = pngBase64(st, src.File); err != nil {
 			return nil, err
 		}
+		ref, refs = mlx.Ref{Drip: src.ID}, nil
 	}
 	img.Seed, img.Size = req.Seed, req.Size
 	img.Endpoint = cfg.Endpoint
 	j := &Job{Req: req, Image: img}
+	if ref.ID() != 0 {
+		j.from(ref)
+		j.refs = refs
+	}
 	if sp.Origin == Redraw && sp.PresetName != "" {
 		preset, err := cfg.Preset(config.Image, sp.PresetName)
 		if err != nil {
@@ -293,19 +352,65 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 	return j, nil
 }
 
-func pngBase64(st *store.Store, imageID int64) (string, error) {
-	img, err := st.Image(imageID)
-	if err != nil {
-		return "", fmt.Errorf("source image #%d: %w", imageID, err)
+// from notes what the picture in the request is.
+func (j *Job) from(ref mlx.Ref) {
+	j.image = ref
+	j.Image.SourceImageID.Int64, j.Image.SourceImageID.Valid = ref.Drip, ref.Drip != 0
+	j.Image.SourceID.Int64, j.Image.SourceID.Valid = ref.Source, ref.Source != 0
+}
+
+// picture is what a reference names, of the prompt it belongs to, with its size and what it is now: an old one can name
+// a source by the id it had as a drip.
+func picture(st *store.Store, ref mlx.Ref, promptID int64) (png, size string, now mlx.Ref, err error) {
+	var file string
+	var of int64
+	if ref.Source == 0 {
+		img, err := st.Image(ref.Drip)
+		if err == nil && img.Video() {
+			err = errors.New("it is a video")
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			ref = mlx.Ref{Source: ref.Drip}
+		} else if err != nil {
+			return "", "", ref, err
+		}
+		file, size, of = img.File, img.Size, img.PromptID
 	}
-	b, err := os.ReadFile(filepath.Join(st.Dir, filepath.FromSlash(img.File)))
+	if ref.Source != 0 {
+		x, err := st.Source(ref.Source)
+		if err != nil {
+			return "", "", ref, fmt.Errorf("source image #%d: %w", ref.Source, err)
+		}
+		x.Use.Frame = ref.Frame
+		file, size, of = x.PNG(), x.Size(), x.PromptID
+	}
+	if of != promptID {
+		return "", "", ref, errors.New("the image belongs to another prompt")
+	}
+	png, err = pngBase64(st, file)
+	return png, size, ref, err
+}
+
+func pictures(st *store.Store, refs []mlx.Ref, promptID int64) (pngs []string, err error) {
+	for _, r := range refs {
+		png, _, _, err := picture(st, r, promptID)
+		if err != nil {
+			return nil, err
+		}
+		pngs = append(pngs, png)
+	}
+	return pngs, nil
+}
+
+func pngBase64(st *store.Store, file string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(st.Dir, filepath.FromSlash(file)))
 	if err != nil {
 		return "", err
 	}
 	// The model is to look at the picture, not read what a file older than
 	// that rule (or one put there by hand) says about it.
 	if b, err = store.CleanPNG(b); err != nil {
-		return "", fmt.Errorf("source image #%d: %w", imageID, err)
+		return "", fmt.Errorf("%s: %w", file, err)
 	}
 	return base64.StdEncoding.EncodeToString(b), nil
 }
@@ -327,7 +432,7 @@ func (j *Job) Run(ctx context.Context, client Client, st *store.Store, jobID int
 	if preview {
 		req.Preview, req.PreviewMaxSide = true, 256
 	}
-	stored, err := req.StoredJSON(j.Image.SourceImageID.Int64)
+	stored, err := req.StoredJSON(j.image, j.refs)
 	if err != nil {
 		return nil, err
 	}

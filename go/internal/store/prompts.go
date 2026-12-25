@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -15,28 +16,19 @@ type Prompt struct {
 	PresetName sql.NullString
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
-	// Kind is KindGenerate or KindEdit.
-	Kind string
-	// Base is the image the next edits start from, if not the start image.
-	Base sql.NullInt64
 	// Media is what is made from it, MediaImage or MediaVideo; never changed.
 	Media string
+	edits bool
 }
-
-// Kinds of prompts: the text describes an image, or says what to change in one.
-const (
-	KindGenerate = "generate"
-	KindEdit     = "edit"
-)
 
 // Video tells that its text describes a video.
 func (p Prompt) Video() bool { return p.Media == MediaVideo }
 
-// Edits tells that the text is an instruction to change an image.
-func (p Prompt) Edits() bool { return p.Kind == KindEdit }
+// Edits tells that the next image is made by changing one of its sources, the marked one: then the text says
+// what to change. It is so when the prompt was read; the mark can change at any time.
+func (p Prompt) Edits() bool { return p.edits }
 
-// Revision is one immutable text of a prompt. Number 0 is the start of an edit: no
-// text, only the start image.
+// Revision is one immutable text of a prompt.
 type Revision struct {
 	ID       int64
 	PromptID int64
@@ -51,15 +43,16 @@ type Revision struct {
 // for a prompt with no saved text yet.
 type PromptSummary struct {
 	Prompt
-	Latest Revision
-	// Revisions counts those with a text: not the start image of an edit.
+	Latest    Revision
 	Revisions int
-	Images    int // of a video prompt its videos, without the start image
+	Images    int
 	Unseen    int
 	// FirstNew is the oldest new image (0 = none): where a click on the prompt goes.
 	FirstNew int64
-	// Thumb is the starred image, else the newest image ("" = none).
+	// Thumb is the starred image, else the newest one, else the first source ("" = none).
 	Thumb string // image uuid
+	// Sources are what it is made from, with only their UUID, Media and Use.
+	Sources Sources
 	// Waiting counts its images in the queue; Making: one is being made now.
 	Waiting int
 	Making  bool
@@ -67,16 +60,24 @@ type PromptSummary struct {
 	Asking bool
 }
 
-const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, kind, base_drip_id, media`
+const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, media,
+	media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = prompts.id AND json_extract(x.usejson, '$.first'))`
+
+// promptEdits is the last of promptCols for prompt p.
+const promptEdits = `p.media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = p.id AND json_extract(x.usejson, '$.first'))`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base, &p.Media)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
 	return p, err
 }
+
+// promptThumb is the uuid of the picture on the tile of prompt p.
+const promptThumb = `coalesce((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1),
+				(SELECT uuid FROM sources x WHERE x.prompt_id = p.id AND uuid IS NOT NULL ORDER BY x.position, x.id LIMIT 1), '')`
 
 const revisionCols = `id, prompt_id, number, text, source, note, created_at`
 
@@ -193,13 +194,15 @@ func (s *Store) LastVideoPrompts(limit int) ([]PromptSummary, error) {
 }
 
 func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.kind, p.base_drip_id, p.media,
+	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.media, `+promptEdits+`,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
-			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id AND r.number > 0),
-			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id AND (p.media = 'image' OR i.media = p.media)),
+			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id),
+			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0),
 			ifnull((SELECT min(id) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
-			ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.origin = 'start', i.id DESC LIMIT 1), ''),
+			`+promptThumb+`,
+			(SELECT json_group_array(json_object('UUID', uuid, 'Media', media, 'Use', json(usejson))) FROM
+				(SELECT uuid, media, usejson FROM sources x WHERE x.prompt_id = p.id AND uuid IS NOT NULL ORDER BY x.position, x.id)),
 			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0, ifnull(q.asking, 0) > 0
 		FROM prompts p
 		LEFT JOIN (SELECT prompt_id, sum(state = 'queued' AND lane <> 'chat') AS waiting, sum(state = 'running' AND lane <> 'chat') AS running,
@@ -216,11 +219,15 @@ func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 	for rows.Next() {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
-		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Kind, &p.Base, &p.Media,
-			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Revisions, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
+		var sources []byte
+		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits,
+			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Revisions, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &sources, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}
 		v.PromptID = p.ID
+		if err := json.Unmarshal(sources, &ps.Sources); err != nil {
+			return nil, err
+		}
 		out = append(out, ps)
 	}
 	return out, rows.Err()

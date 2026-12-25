@@ -3,15 +3,14 @@ package webui
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/gen"
+	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/pic"
 	"github.com/skodak/sloppator/go/internal/store"
 )
@@ -19,10 +18,10 @@ import (
 // maxUpload caps an uploaded image file.
 const maxUpload = 40 << 20
 
-// maxStart is the longest side of an uploaded image to edit, as no model makes more.
+// maxStart is the longest side of an uploaded source image, as no model makes more.
 const maxStart = 2048
 
-// recentImages is how many images the page of a new edit offers.
+// recentImages is how many images "Add…" of the source media offers.
 const recentImages = 24
 
 // uploaded reads the image file sent with a form (multipart "file"); no data if there
@@ -52,108 +51,6 @@ func uploaded(w http.ResponseWriter, r *http.Request) (data []byte, name string,
 	return data, filepath.Base(hdr.Filename), nil
 }
 
-// startFrom copies an image of the stash into an edit prompt as its start.
-func (s *Server) startFrom(promptID, imageID int64) error {
-	img, err := s.st.Image(imageID)
-	if err != nil {
-		return err
-	}
-	if img.Video() {
-		return errors.New("that works only with an image, not with a video")
-	}
-	data, err := os.ReadFile(filepath.Join(s.st.Dir, filepath.FromSlash(img.File)))
-	if err != nil {
-		return err
-	}
-	_, err = s.st.SetStart(promptID, data, img.ID, fmt.Sprintf("copy of image #%d", img.ID))
-	return err
-}
-
-// handlePromptStart gives a new edit its image: a file or one of the stash.
-func (s *Server) handlePromptStart(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	p, err := s.st.Prompt(id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	data, name, err := uploaded(w, r)
-	switch {
-	case err != nil:
-	case data != nil:
-		if data, err = pic.PNG(data, maxStart); err == nil {
-			_, err = s.st.SetStart(id, data, 0, name)
-		}
-	case formID(r, "image") != 0:
-		err = s.startFrom(id, formID(r, "image"))
-	case formID(r, "file") != 0:
-		err = s.startFromArchive(id, formID(r, "file"))
-	default:
-		err = errors.New("choose an image")
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	s.settle()
-	to := sel{Folder: p.FolderID, Prompt: id}
-	if p.Video() { // the new one, beside the videos made already
-		if all, _, _, err := s.st.StartImages(id); err == nil && len(all) > 0 {
-			to.Image = all[len(all)-1].ID
-		}
-	}
-	navigate(w, to)
-}
-
-// handleStartPanel asks for one more start image of a video prompt.
-func (s *Server) handleStartPanel(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	p, err := s.st.Prompt(id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	v := s.baseView(r)
-	v.Prompt = &p
-	if v.Recent, err = s.st.LastViewedPictures(recentImages); err != nil {
-		serverError(w, err)
-		return
-	}
-	s.render(w, http.StatusOK, "startpanel", v)
-}
-
-// handleStartUse makes the next videos begin or end with a start image, or follow it, or no more.
-func (s *Server) handleStartUse(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	img, err := s.st.Image(id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	use, on := img.Use(), r.PostFormValue("on") == "1"
-	switch r.PostFormValue("use") {
-	case "first":
-		use.First = on
-	case "last":
-		use.Last = on
-	case "picture":
-		use.Off = !on
-	default:
-		http.Error(w, "Begin or end?", http.StatusBadRequest)
-		return
-	}
-	if err := s.st.SetStartUse(id, use); err != nil {
-		fail(w, err)
-		return
-	}
-	s.settle()
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // continuePanel is what the panel "Continue this video" shows.
 type continuePanel struct {
 	Video store.Image
@@ -161,11 +58,7 @@ type continuePanel struct {
 	URL   string // of the prompt that goes on from it already, "" = none
 }
 
-// overlap is how many frames the slider leaves after the one that the next video begins with: only a suggestion. Both
-// videos show those, so there is something to compare in the ghost view, and the last frames of a clip can be its worst.
-const overlap = 5
-
-func (d continuePanel) Begin() int { return max(1, d.Info.Frames-overlap) }
+func (d continuePanel) Begin() int { return max(1, d.Info.Frames-store.Overlap) }
 
 func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
@@ -197,48 +90,48 @@ func (s *Server) handleContinuePanel(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "continuepanel", v)
 }
 
-// handleVideoContinue makes a new prompt for what comes after a video, or with "here" goes on in the same.
-// It begins with a frame of it, the last or another, which the browser sends (video.js).
+// handleVideoContinue makes a new prompt for what comes after a video, or with "here" goes on in the same. It begins with a frame
+// near its end; which one is chosen there.
 func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
-	data, _, err := uploaded(w, r)
+	img, err := s.st.Image(id)
+	if err == nil && !img.Video() {
+		err = errors.New("only a video can be continued")
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	img, data, at, err := s.frameOf(id, data, int(formID(r, "frame")))
-	if err != nil {
-		fail(w, err)
-		return
-	}
+	var p store.Prompt
+	var x store.Source
 	if r.PostFormValue("here") != "" {
-		p, err := s.st.Prompt(img.PromptID)
-		if err == nil {
-			img, err = s.st.ContinueHere(img, data, at)
+		if p, err = s.st.Prompt(img.PromptID); err == nil {
+			x, err = s.st.ContinueHere(p.ID, img)
 		}
-		if err != nil {
-			fail(w, err)
-			return
+	} else {
+		preset := img.PresetName
+		if _, err := s.cfg().Preset(config.Video, preset); err != nil {
+			preset = ""
 		}
-		s.settle()
-		navigate(w, sel{Folder: p.FolderID, Prompt: p.ID, Image: img.ID})
-		return
+		d := continuePanel{Video: img}
+		_ = json.Unmarshal(img.Settings, &d.Info)
+		if p, err = s.st.ContinueVideo(img, nil, d.Begin(), preset); err == nil {
+			var all store.Sources
+			if all, err = s.st.Sources(p.ID); all.First() != nil {
+				x = *all.First()
+			}
+		}
 	}
-	preset := img.PresetName
-	if _, err := s.cfg().Preset(config.Video, preset); err != nil {
-		preset = ""
-	}
-	p, err := s.st.ContinueVideo(img, data, at, preset)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID}.WithSource(x.ID))
 }
 
-// frameOf checks a frame of a video that the browser sent as a picture. at is its number as in store.StartUse.
-func (s *Server) frameOf(videoID int64, picture []byte, frame int) (video store.Image, data []byte, at int, err error) {
+// frameOf checks a frame of a video that the browser sent as a picture.
+func (s *Server) frameOf(videoID int64, picture []byte, frame int) (video store.Image, data []byte, err error) {
 	video, err = s.st.Image(videoID)
 	if err == nil && !video.Video() {
 		err = errors.New("only a video can be continued")
@@ -250,18 +143,17 @@ func (s *Server) frameOf(videoID int64, picture []byte, frame int) (video store.
 		data, err = pic.PNG(picture, maxStart)
 	}
 	if err != nil {
-		return video, nil, 0, err
+		return video, nil, err
 	}
 	var info gen.VideoInfo
 	_ = json.Unmarshal(video.Settings, &info)
-	switch {
-	case frame < 1 || frame > info.Frames:
-		return video, nil, 0, errors.New("the video has no such frame")
-	case frame == info.Frames:
-		frame = 0 // the last one
+	if frame < 1 || frame > info.Frames {
+		return video, nil, errors.New("the video has no such frame")
 	}
-	return video, data, frame, nil
+	return video, data, nil
 }
+
+var errNotPicture = errors.New("that works only with an image: a video goes into the source media of a prompt")
 
 // toVideo: the same handlers also make a video that begins with an image, by their address.
 func toVideo(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/video") }
@@ -271,7 +163,7 @@ func (s *Server) newFrom(r *http.Request) (store.Prompt, error) {
 	if toVideo(r) {
 		return s.st.CreatePromptFor(formID(r, "folder"), store.MediaVideo)
 	}
-	return s.st.CreateEditPrompt(formID(r, "folder"))
+	return s.st.CreateEmptyPrompt(formID(r, "folder"))
 }
 
 // handleImageEditPanel asks for the folder of a new edit of an image, or a video of it.
@@ -308,12 +200,16 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if img.Video() {
+		fail(w, errNotPicture)
+		return
+	}
 	p, err := s.newFrom(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if err = s.startFrom(p.ID, id); err == nil && p.Edits() && from.PresetName.Valid {
+	if _, err = s.st.SourceFromImage(p.ID, id, true); err == nil && !toVideo(r) && from.PresetName.Valid {
 		err = s.st.SetPromptPreset(p.ID, from.PresetName.String)
 	}
 	if err != nil {
@@ -325,13 +221,18 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
 }
 
+// handleImageBase makes the next edits of an image's prompt change it alone, or rather a copy among the source media.
 func (s *Server) handleImageBase(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.st.SetBase(id); err != nil {
+	img, err := s.st.Image(id)
+	if err == nil {
+		_, err = s.st.EditNext(img.PromptID, id)
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -342,40 +243,35 @@ func (s *Server) handleImageBase(w http.ResponseWriter, r *http.Request) {
 // errNotDrawn refuses to redraw an edit: its text does not describe the image.
 var errNotDrawn = errors.New("edited images cannot be redrawn: edit them once more")
 
-// errNoSource refuses to make an edit again when the image it changed is gone.
-var errNoSource = errors.New("the image this edit changed is deleted: it cannot be made again")
+// errNoSource refuses to make an edit again when an image it was made from is gone.
+var errNoSource = errors.New("an image this edit was made from is deleted: it cannot be made again")
 
-// againable tells whether the panel of the slot machine icon works on img: every image but a
-// start, and an edit only while the image it changed is still there.
-func againable(img store.Image) error {
+// againable tells whether the panel of the slot machine icon works on img: every image, but
+// an edit only while the images it was made from are still there.
+func (s *Server) againable(img store.Image) error {
 	switch {
 	case img.Video():
 		return errors.New("a video cannot be made again yet: generate it from its text")
-	case img.Origin == "start":
-		return errNotDrawn
-	case img.Origin == "edit" && !img.SourceImageID.Valid:
+	case img.Origin == "edit" && !img.SourceImageID.Valid && !img.SourceID.Valid:
 		return errNoSource
 	}
-	return nil
+	_, _, refs, err := mlx.ParseStored(img.Request)
+	for _, r := range refs {
+		if _, err := s.st.Source(r.Source); errors.Is(err, store.ErrNotFound) {
+			return errNoSource
+		} else if err != nil {
+			return err
+		}
+	}
+	return err
 }
 
 func redrawable(img store.Image) error {
-	if img.Origin == "start" || img.Origin == "edit" {
+	if img.Origin == "edit" {
 		return errNotDrawn
 	}
 	return nil
 }
 
 // HasText tells whether a text is saved.
-func (v view) HasText() bool { return v.Current != nil && v.Current.Number > 0 }
-
-// Texts are the revisions that have a text: not the start of an edit.
-func (v view) Texts() []revisionItem {
-	var out []revisionItem
-	for _, rev := range v.Revisions {
-		if rev.Number > 0 {
-			out = append(out, rev)
-		}
-	}
-	return out
-}
+func (v view) HasText() bool { return v.Current != nil }

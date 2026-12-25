@@ -95,7 +95,7 @@ func (j jobItem) What() string {
 	}
 	s := sp.PresetName
 	if sp.Origin == gen.Edit {
-		s = fmt.Sprintf("edit #%d with %s", sp.SourceImageID, s)
+		s = "edit with " + s
 	}
 	if sp.Size != "" {
 		s += " " + sp.Size

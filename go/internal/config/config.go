@@ -82,7 +82,7 @@ type Preset struct {
 	LoRAs          []LoRA   `json:"loras,omitempty"`
 	// Mode is how LTX makes a video, one of VideoModes; "" = OneStage.
 	Mode string `json:"mode,omitempty"`
-	// Detail is how big MiniMax sees the start images it follows: DetailMax, or "" = DetailMatch.
+	// Detail is how big MiniMax sees the source images it follows: DetailMax, or "" = DetailMatch.
 	Detail string `json:"reference_detail,omitempty"`
 	// Color marks its images in the history; "" = none. One of Colors.
 	Color string `json:"color,omitempty"`

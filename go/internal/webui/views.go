@@ -40,7 +40,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /stop", s.handleStop)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "folderpage", "strip", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "folderpage", "strip", "sources", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -54,11 +54,17 @@ func (s *Server) Handler() http.Handler {
 	p("POST /folders/{id}/delete", s.handleFolderDelete)
 
 	p("POST /prompts", s.handlePromptNew)
-	p("POST /prompts/{id}/start", s.handlePromptStart)
 	p("GET /images/{id}/edit", s.handleImageEditPanel)
 	p("POST /images/{id}/edit", s.handleImageEdit)
-	p("GET /prompts/{id}/start", s.handleStartPanel)
-	p("POST /images/{id}/use", s.handleStartUse)
+	p("GET /prompts/{id}/sources", s.handleSourcePick)
+	p("POST /prompts/{id}/sources", s.handleSourceAdd)
+	p("POST /sources/{id}/use", s.handleSourceUse)
+	p("POST /sources/{id}/move", s.handleSourceMove)
+	p("POST /sources/{id}/delete", s.handleSourceDelete)
+	p("POST /sources/{id}/frame", s.handleSourceFrame)
+	p("GET /sources/{id}/info", s.handleSourceInfo)
+	p("POST /sources-undo/{token}", s.handleSourceUndo)
+	p("POST /sources-undo/{token}/forget", handleUndoForget(&s.srcUndo))
 	p("GET /images/{id}/continue", s.handleContinuePanel)
 	p("POST /images/{id}/continue", s.handleVideoContinue)
 	p("GET /start-video", s.handleStartVideoPanel)
@@ -245,6 +251,7 @@ type sel struct {
 	Archive               int64  // the same
 	Item                  int64  // of the archive, on the stage
 	From                  int64  // the prompt beside a collection, to take images from
+	Source                int64  // one of the source media of the prompt, on the stage instead of an image
 	Diff, To              int64  // the revision whose page is open, and the one it is compared with (0: see revisionPage)
 	View                  string // what that page shows: a view… below, "" = what it begins with
 	Spaces                bool   // its changes also show spaces and line breaks
@@ -288,7 +295,7 @@ func parseSel(q url.Values) sel {
 	if q.Has("chats") || q.Has("chat") {
 		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality"), About: id("about")}
 	}
-	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
+	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Source: id("source"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
 	s.Overview = q.Has("all") && s.Folder != 0 && s.Prompt == 0 && s.Collection == 0 && s.Archive == 0
 	s.Tree = q.Has("tree")
 	if s.Tree {
@@ -317,6 +324,7 @@ func (s sel) Query() template.URL {
 	set("folder", s.Folder)
 	set("prompt", s.Prompt)
 	set("image", s.Image)
+	set("source", s.Source)
 	set("collection", s.Collection)
 	set("archive", s.Archive)
 	set("item", s.Item)
@@ -377,8 +385,12 @@ func (v view) CanStitch() bool {
 
 func (s sel) URL() string { return "/?" + string(s.Query()) }
 
-func (s sel) WithImage(id int64) sel { s.Image = id; return s }
-func (s sel) WithItem(id int64) sel  { s.Item = id; return s }
+func (s sel) WithImage(id int64) sel { s.Image, s.Source = id, 0; return s }
+
+// WithSource shows one of the source media.
+func (s sel) WithSource(id int64) sel { s.Image, s.Source = 0, id; return s.WithDiff(0) }
+
+func (s sel) WithItem(id int64) sel { s.Item = id; return s }
 
 // WithDiff opens the page of a revision, in the view it begins with.
 func (s sel) WithDiff(id int64) sel { s.Diff, s.To, s.View, s.Spaces = id, 0, "", false; return s }
@@ -421,16 +433,18 @@ type view struct {
 	EditorText    string
 	Dirty         bool
 	Image         *store.Image    // the one on the stage
-	Begins, Ends  *store.Image    // of a video: the start images the next ones begin and end with; nil: none
-	Base          *store.Image    // of an edit: what the next ones start from; nil: none chosen yet
-	Recent        []store.Picture // offered to a new edit
+	Sources       store.Sources   // what the results are made from
+	FitSize       string          // of a video like the image it is to begin with
+	Src           *store.Source   // the one on the stage, instead of Image
+	Recent        []store.Picture // offered as a source
 	ImageRev      int             // the number of its revision
 	Diff          *diffView
 
 	Set *settingsView // a page of Settings
 
-	Dialog any // dialog-specific data
-	Undo   string
+	Dialog   any                     // dialog-specific data
+	hasFrame func(store.Source) bool // store.HasFrame
+	Undo     string
 
 	Queue      *queueView
 	Found      *searchView   // the search page
@@ -541,7 +555,7 @@ func (s *Server) sameTexts(v *view) error {
 // changes up to the current one, the current one with its text; its changes are those
 // since the one before, unless another is chosen. They always read from old to new.
 func (v *view) revisionPage() {
-	revs := v.Texts()
+	revs := v.Revisions
 	at := func(id int64) int { return slices.IndexFunc(revs, func(it revisionItem) bool { return it.ID == id }) }
 	i := at(v.Sel.Diff)
 	if i < 0 {
@@ -621,7 +635,7 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 		p, err := s.st.Prompt(v.Sel.Prompt)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			v.Sel.Prompt, v.Sel.Image, v.Sel.Diff, v.Sel.To = 0, 0, 0, 0
+			v.Sel.Prompt, v.Sel.Image, v.Sel.Source, v.Sel.Diff, v.Sel.To = 0, 0, 0, 0, 0
 		case err != nil:
 			return v, err
 		default:
@@ -756,9 +770,6 @@ func (s *Server) promptView(v *view) error {
 	}
 	for i, rev := range revisions {
 		it := revisionItem{Revision: rev, Current: i == 0, Images: byRevision[rev.ID]}
-		if rev.Number == 0 && p.Video() { // the start images have numbers (strip.html), so they read forward
-			slices.Reverse(it.Images)
-		}
 		if i+1 < len(revisions) {
 			prev := revisions[i+1].Text
 			it.WhitespaceOnly = prev != rev.Text && sameWords(prev, rev.Text)
@@ -779,11 +790,21 @@ func (s *Server) promptView(v *view) error {
 	}
 	if v.Image == nil {
 		v.Sel.Image = 0
-		for i := range images { // the newest; a start image only while there is nothing else
-			if v.Image == nil || v.Image.Origin == "start" && images[i].Origin != "start" {
-				v.Image = &images[i]
-			}
+		if len(images) > 0 { // the newest
+			v.Image = &images[0]
 		}
+	}
+	if v.Sources, err = s.st.Sources(p.ID); err != nil {
+		return err
+	}
+	v.hasFrame = s.st.HasFrame
+	for i := range v.Sources { // the first one only while there is nothing else
+		if x := &v.Sources[i]; x.ID == v.Sel.Source || i == 0 && v.Image == nil {
+			v.Src = x
+		}
+	}
+	if v.Src == nil || v.Src.ID != v.Sel.Source {
+		v.Sel.Source = 0
 	}
 	v.revisionPage()
 	if err := s.sameTexts(v); err != nil {
@@ -802,28 +823,17 @@ func (s *Server) promptView(v *view) error {
 			return err
 		}
 		if p.Video() {
-			if _, v.Begins, v.Ends, err = s.st.StartImages(p.ID); err != nil {
-				return err
-			}
-			if v.Begins != nil && v.Begins.SourceImageID.Valid && !gen.SameShape(last, v.Begins.Size) { // it goes on from a video: as big and as long
-				if src, err := s.st.Image(v.Begins.SourceImageID.Int64); err == nil && src.Video() {
-					if last == "" {
-						v.setSeconds(int(src.Length.Round(time.Second).Seconds()))
-					}
-					last = v.Begins.Size
+			first := v.Sources.First()
+			if src, ok := s.goesOn(first); ok && !gen.SameShape(last, first.Size()) { // from a video: as big and as long
+				if last == "" {
+					v.setSeconds(int(src.Length.Round(time.Second).Seconds()))
 				}
+				last = first.Size()
 			}
-			last = cmp.Or(last, s.videoSize(v.Begins, v.Ends))
+			v.FitSize = s.videoSize(first, v.Sources.Last())
+			last = cmp.Or(last, v.FitSize)
 		}
 		v.setSize(last, last)
-	} else {
-		if base, err := s.st.BaseImage(*p); err == nil {
-			v.Base = &base
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return err
-		} else if v.Recent, err = s.st.LastViewedPictures(recentImages); err != nil {
-			return err
-		}
 	}
 	if v.Image != nil {
 		rev, err := s.st.Revision(v.Image.RevisionID)
@@ -835,33 +845,11 @@ func (s *Server) promptView(v *view) error {
 	return s.aiView(v)
 }
 
-// setSize selects a size of the list, "custom" with that size, or the first one when
-// there is none. "" is a choice only for an edit.
 // Lengths are the ones to choose from for a video, in seconds.
 func (v view) Lengths() []int { return []int{2, 3, 4, 5, 6, 7, 8, 12, 16, 20} }
 
-// TakesPictures tells whether the model of the prompt follows the start images, by their numbers.
-func (v view) TakesPictures() bool { return gen.TakesPictures(v.Preset.Model) }
-
-// PictureNumber is the number of a start image in the text for such a model, 0 = it is switched off.
-func (v view) PictureNumber(id int64) (n int) {
-	if !v.HasStarts() {
-		return 0
-	}
-	for _, img := range v.Revisions[len(v.Revisions)-1].Images {
-		if !img.Use().Off {
-			if n++; img.ID == id {
-				return n
-			}
-		}
-	}
-	return 0
-}
-
-// HasStarts tells whether revision 0 is there, which has the start images.
-func (v view) HasStarts() bool {
-	return v.Current != nil && v.Revisions[len(v.Revisions)-1].Number == 0
-}
+// Heavy tells whether a video that long needs more memory than many Macs have.
+func (v view) Heavy(seconds int) bool { return seconds > 8 }
 
 func (v *view) setSeconds(n int) {
 	if v.Seconds = n; !slices.Contains(v.Lengths(), n) {
@@ -869,6 +857,8 @@ func (v *view) setSeconds(n int) {
 	}
 }
 
+// setSize selects a size of the list, "custom" with that size, or the first one when
+// there is none. "" is a choice only for an edit.
 func (v *view) setSize(size, custom string) {
 	v.CustomSize = ""
 	switch {
@@ -994,8 +984,23 @@ func (s *Server) section(name string) http.HandlerFunc {
 		if name == "diff" && r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Trigger") != "diff" {
 			w.Header().Set("HX-Push-Url", v.Sel.URL())
 		}
+		// A mark changed what the text is for, so what is around it changes too.
+		if was := r.FormValue("was"); name == "sources" && was != "" && v.Prompt != nil && was != v.Does() {
+			v.RunOOB = true
+			trigger2(w, "mig:ai")
+			s.render(w, http.StatusOK, "sourcesdoes", v)
+			return
+		}
 		s.render(w, http.StatusOK, name, v)
 	}
+}
+
+// Does names what the next image of the prompt is: a change of another one, or not.
+func (v view) Does() string {
+	if v.Prompt.Edits() {
+		return "edit"
+	}
+	return "generate"
 }
 
 // markShown marks the image on the stage seen; true if it was new.
@@ -1059,6 +1064,8 @@ var funcs = template.FuncMap{
 		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 	},
 	"base":       filepath.Base,
+	"cutfrom":    cutFrom,
+	"args":       func(a ...any) []any { return a },
 	"promptname": promptName,
 	"label": func(p store.PromptSummary) string {
 		if p.Title != "" {
@@ -1087,7 +1094,7 @@ var funcs = template.FuncMap{
 	"videomodes": func() []config.VideoMode { return config.VideoModes },
 	"hasmodes":   gen.HasModes,
 	"hasdetail":  gen.TakesPictures,
-	// The mode a video was made in, or the detail of its start images, "" for the usual ones.
+	// The mode a video was made in, or the detail of its source images, "" for the usual ones.
 	"slowmode": func(img store.Image) string {
 		if m := mlx.VideoPipeline(img.Request); m != "" {
 			return config.ModeName(m)

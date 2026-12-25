@@ -30,7 +30,7 @@
   </form>{{end}}
 </div>{{end}}{{end}}
 
-{{define "addids"}}{{$files := .Files}}{{range .Images}}<input type="hidden" name="{{if $files}}file{{else}}id{{end}}" value="{{.ID}}">{{end}}{{end}}
+{{define "addids"}}{{$d := .}}{{range .Images}}<input type="hidden" name="{{if $d.Files}}file{{else if $d.Src}}src{{else}}id{{end}}" value="{{.ID}}">{{end}}{{end}}
 
 {{define "addrow"}}<button class="nfrow d0" name="{{.Kind}}" value="{{.ID}}"{{if .First}} autofocus{{end}}><span>{{with .Path}}<small>{{.}} / </small>{{end}}{{.Name}}</span><small class="count">{{.Count}}</small></button>{{end}}
 
@@ -41,7 +41,7 @@
     <input type="hidden" name="open" value="1">
     {{if .Images}}{{range .Images}}<input type="hidden" name="{{.Field}}" value="{{.ID}}">{{end}}
     <div class="collthumbs">{{range $i, $x := .Images}}{{if lt $i 12}}<img src="{{$x.Thumb}}" alt="">{{end}}{{end}}{{if gt (len .Images) 12}}<span class="hint">and {{len (slice .Images 12)}} more</span>{{end}}</div>
-    <p>In which folder? The new prompt goes to its end, {{if gt (len .Images) 1}}with copies of the images as its start images, in this order. The first is marked Begin{{else}}with a copy of the image{{end}}.</p>{{end}}
+    <p>In which folder? The new prompt goes to its end, {{if gt (len .Images) 1}}with copies of the images among its source media, in this order. The first is marked Begin{{else}}with a copy of the image{{end}}.</p>{{end}}
     {{with .Edit}}<div class="collthumbs"><img src="{{.}}" alt=""></div>
     <p>In which folder? The new prompt goes to its end, with a copy of the image.</p>{{end}}
     {{/* Filled by panels.js: only the browser knows them. */}}
@@ -49,6 +49,6 @@
     <h3>All folders</h3>
     <div class="nfcard">{{range .Folders}}<button class="nfrow d{{depth .Depth}}" name="folder" value="{{.ID}}"{{if and .Selected (not (or $.Dialog.Edit $.Dialog.Images))}} disabled{{end}}><span>{{.Name}}</span>{{if .Selected}}<small class="count">here now</small>{{end}}</button>{{end}}</div>
     {{if .Prompts}}<h3>Or add {{if .Images}}them{{else}}it{{end}} to a video prompt you have</h3>
-    <div class="nfcard">{{range .Prompts}}<button {{if $.Dialog.Images}}name="prompt" value="{{.ID}}" class="nfrow vrow"{{else}}type="button" class="nfrow vrow" hx-post="/prompts/{{.ID}}/start" hx-vals='{"{{$.Dialog.Field}}":"{{$.Dialog.ID}}"}' hx-swap="none"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="">{{end}}<span><small>{{.Path}} / </small>{{label .PromptSummary}}</span></button>{{end}}</div>{{end}}
+    <div class="nfcard">{{range .Prompts}}<button {{if $.Dialog.Images}}name="prompt" value="{{.ID}}" class="nfrow vrow"{{else}}type="button" class="nfrow vrow" hx-post="/prompts/{{.ID}}/sources" hx-vals='{"{{$.Dialog.Field}}":"{{$.Dialog.ID}}"}' hx-swap="none"{{end}}>{{if .Thumb}}<img src="/img/{{.Thumb}}.thumb" alt="">{{end}}<span><small>{{.Path}} / </small>{{label .PromptSummary}}</span></button>{{end}}</div>{{end}}
   </form>{{else}}<div class="sidemain"><p>There is no other folder yet. Add one in "Manage folders", above the folders.</p></div>{{end}}
 </div>{{end}}{{end}}

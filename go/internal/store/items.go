@@ -54,13 +54,16 @@ func (s *Store) DeleteItems(it Items) error {
 // deleteItems takes what cte names from the search, has rows delete it, and then deletes its files.
 func (s *Store) deleteItems(cte string, arg any, rows ...string) error {
 	return s.deleteWithImages(cte+` SELECT file FROM drips WHERE prompt_id IN gonep
+		UNION ALL SELECT file FROM sources WHERE prompt_id IN gonep
 		UNION ALL SELECT file FROM archive_files WHERE archive_id IN gonea
 		UNION ALL SELECT 'prompts/' || id || '/' FROM gonep
+		UNION ALL SELECT 'sources/' || id || '/' FROM gonep
 		UNION ALL SELECT 'archives/' || id || '/' FROM gonea`, arg, func(tx querier) error {
 		for _, q := range append([]string{
 			cte + ` DELETE FROM search WHERE kind = 'drip' AND ref_id IN (SELECT id FROM drips WHERE prompt_id IN gonep)`,
 			cte + ` DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN
 				(SELECT id FROM prompt_revisions WHERE prompt_id IN gonep)`,
+			cte + ` DELETE FROM search WHERE kind = 'source' AND ref_id IN (SELECT id FROM sources WHERE prompt_id IN gonep)`,
 			cte + ` DELETE FROM search WHERE kind = 'title' AND ref_id IN gonep`,
 			cte + ` DELETE FROM search WHERE kind = 'collection' AND ref_id IN gonec`,
 			cte + ` DELETE FROM search WHERE kind = 'archive' AND ref_id IN gonea`,

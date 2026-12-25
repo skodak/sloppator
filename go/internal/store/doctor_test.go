@@ -41,7 +41,7 @@ func TestExamine(t *testing.T) {
 	st.Enqueue(LanePriority, []NewJob{
 		{PromptID: p.ID, Params: map[string]any{"source_drip_id": 999}},
 		{PromptID: p.ID, Params: map[string]any{"revision_id": 999, "preset_name": "lost"}},
-		{PromptID: p.ID, Params: map[string]any{"last_drip_id": 999}},
+		{PromptID: p.ID, Params: map[string]any{"last_source_id": 999}},
 	})
 	st.SetPromptPreset(p.ID, "gone")
 	c := st.DB
@@ -61,7 +61,7 @@ func TestExamine(t *testing.T) {
 	all := strings.Join(got, "\n")
 	for _, want := range []string{imgs[0].File + " is missing", ThumbFile(imgs[1].File) + " is missing",
 		imgs[2].File + " cannot be read", "stray.png belongs to no prompt", "drips row 4 points at a missing row of drips",
-		"folder #1 A is inside itself", "folder #2 B is inside itself", "job #1: the image", "job #3: the image its video is to end with", "job #2: its revision",
+		"folder #1 A is inside itself", "folder #2 B is inside itself", "job #1: the image", "job #3: a source of it is gone", "job #2: its revision",
 		`prompt #1 uses the model preset "gone"`, `job #2 uses the model preset "lost"`,
 		"search: 1 title rows of deleted things", "search: 1 revisions not in the index",
 		`prompt_revisions.source: 1 × "magic"`, `drips.media: 1 × ""`} {

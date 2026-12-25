@@ -33,9 +33,6 @@
   {{else if .Archive}}
     {{template "archivebar" .}}
     <div class="arcmain" data-upload="/archives/{{.Archive.ID}}/files" data-multi>{{template "arcstage" .}}{{template "arcfoot" .}}</div>
-  {{else if and .Prompt .Prompt.Edits (not .Base)}}
-    {{template "promptbar" .}}
-    {{template "startpick" .}}
   {{else if .Prompt}}
     {{template "promptbar" .}}
     {{template "stage" .}}
@@ -53,19 +50,18 @@
         hx-post="/prompts/{{.Prompt.ID}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
         hx-target="#edstatus" hx-swap="outerHTML" hx-sync="this:queue last"
         spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
-        placeholder="{{if .Prompt.Edits}}What to change, such as: remove the extra hand on the left. Keep everything else.{{else if .Begins}}What happens from this picture on, in one paragraph: who does what, how the camera moves, and what is heard. What the picture shows need not be told.{{else if .Prompt.Video}}Describe the video in one paragraph, in the order things happen: the shot, who does what, how the camera moves, and what is heard.{{else}}Describe the image, or ask AI above to write it from an idea.{{end}}">
+        placeholder="{{template "edhint" .}}">
 {{.EditorText}}</textarea>
       {{/* What can be done with the text. The first two show only
            with unsaved changes (app.css), each in its own place. Outside the status line,
            so that an autosave cannot swap them away under a click. */}}
       <div class="edtools actcol">
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Edits}}Request edit{{else}}Generate{{end}} does it too.">Save changes</button>
+          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if .Prompt.Video}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
         <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
           hx-target="#again" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
         <span class="sp"></span>
-        {{/* Not for an edit: its text does not describe a picture, and a chat sees none. */}}
-        {{if not .Prompt.Edits}}<button type="button" id="helpbtn" hx-post="/prompts/{{.Prompt.ID}}/ai/discuss" hx-include="#editor-{{.Prompt.ID}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}
+        {{template "helpbtn" .}}
         <button type="button" data-fullpage aria-pressed="false" title="The text over everything but the history (Esc goes back)">Full page</button>
       </div>
       </div>
@@ -81,8 +77,7 @@
         </div>
       </div>
       <div class="actcol">
-        <button type="button" class="go" id="genbtn" data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button>
+        {{template "genbtn" .}}
       </div>
       </div>
     </div>
@@ -90,7 +85,7 @@
     <div class="empty">{{if .Sel.Folder}}Select a prompt, collection or archive, or add one.{{else}}Select a folder.{{end}}</div>
   {{end}}
   </main>
-  {{if not (or .Collection .Set .Sel.Overview .Sel.Tree .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{template "sloppit" .}}{{end}}
+  {{if not (or .Collection .Set .Sel.Overview .Sel.Tree .Sel.Queue .Sel.Flagged .Sel.Searching .Sel.Chats)}}{{if .Archive}}{{template "arcstrip" .}}{{else}}{{template "strip" .}}{{if .Prompt}}{{template "sourcebox" .}}{{end}}{{template "sloppit" .}}{{end}}
   {{if .Prompt}}{{template "diff" .}}<div id="again" class="revpage" role="region" aria-label="Panel"></div>{{end}}
   {{/* Outside the history, which is replaced at any moment. */}}
   <div class="hsplit" role="separator" aria-orientation="vertical" aria-label="Width of the history" tabindex="0" data-hsplit
@@ -139,3 +134,11 @@
 </html>{{end}}
 
 {{define "unseen"}}<span id="unseen" hidden data-count="{{.Unseen}}" hx-get="/col/unseen" hx-trigger="mig:seen from:body" hx-swap="outerHTML"></span>{{end}}
+
+{{/* These depend on whether the next image is a change of another one. When a mark changes that, they come again
+     with the source media (sourcesdoes). */}}
+{{define "genbtn"}}<button type="button" class="go" id="genbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}} data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button>{{end}}
+
+{{/* Not for an edit: its text does not describe a picture, and a chat sees none. */}}
+{{define "helpbtn"}}<button type="button" id="helpbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}}{{if .Prompt.Edits}} hidden{{end}} hx-post="/prompts/{{.Prompt.ID}}/ai/discuss" hx-include="#editor-{{.Prompt.ID}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}

@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"encoding/base64"
 	"mime/multipart"
 	"net/http/httptest"
 	"net/url"
@@ -67,7 +68,8 @@ func TestVideo(t *testing.T) {
 	}
 	pid := itoa(ps[0].ID)
 	q := folder + "&prompt=" + pid
-	page = must(t, c.get("/"+q), 200, "Video:", `<option value="768x512" selected>`, `<option value="4" selected>4 s`, "LTX-Video (inherited)", "No videos yet.")
+	page = must(t, c.get("/"+q), 200, "Video:", `<option value="768x512" selected>`, `<option value="4" selected>4 s`, `8 s</option>
+    <optgroup label="Needs a lot of memory"><option value="12">12 s`, "LTX-Video (inherited)", "No videos yet.")
 	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `name="guidance"`) {
 		t.Error("a video prompt has what is only for images")
 	}
@@ -236,17 +238,17 @@ func TestVideoFromImage(t *testing.T) {
 		t.Fatalf("prompts %+v", ps)
 	}
 	id := ps[1].ID
-	_, first, last, err := st.StartImages(id)
+	_, first, last, err := mediaOf(st, id)
 	if err != nil || first == nil || last != nil {
 		t.Fatalf("start images %v %v %v", first, last, err)
 	}
 	start := *first
-	if start.Video() || start.UUID == src.UUID {
+	if start.UUID == src.UUID {
 		t.Fatalf("start %+v", start)
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(id)
 	// A square picture gets a square video.
-	must(t, c.get("/"+q), 200, `<option value="640x640" selected>`, "Start image", "What happens from this picture on")
+	must(t, c.get("/"+q), 200, `<option value="640x640" selected>`, "Source image", "What happens from this picture on")
 	if d, err := st.DeleteImage(src.ID); err != nil {
 		t.Fatal(err)
 	} else {
@@ -260,16 +262,16 @@ func TestVideoFromImage(t *testing.T) {
 		t.Fatalf("sent %+v", fake.films)
 	}
 	imgs, _ := st.Images(id)
-	if len(imgs) != 2 || !imgs[0].Video() || imgs[0].SourceImageID.Int64 != start.ID {
+	if len(imgs) != 1 || !imgs[0].Video() || imgs[0].SourceID.Int64 != start.ID {
 		t.Fatalf("images %+v", imgs)
 	}
-	if want := `"first_frame_image":{"drip_id":` + itoa(start.ID) + `}`; !strings.Contains(string(imgs[0].Request), want) {
+	if want := `"first_frame_image":{"source_id":` + itoa(start.ID) + `}`; !strings.Contains(string(imgs[0].Request), want) {
 		t.Errorf("request %s", imgs[0].Request)
 	}
 	if page := must(t, c.get("/"+q+"&image="+itoa(imgs[0].ID)), 200, "/vid/"); strings.Contains(page, "/redraw") {
 		t.Error("the slot machine beside a video")
 	}
-	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", "image #"+itoa(start.ID))
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", `data-toimage="s`+itoa(start.ID)+`"`)
 	if rec := c.act("/images/"+itoa(imgs[0].ID)+"/video", url.Values{"folder": {itoa(f.ID)}}); rec.Code < 400 {
 		t.Errorf("a video of a video: %d", rec.Code)
 	}
@@ -280,7 +282,7 @@ func TestVideoFromImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all, first, _, err := st.StartImages(cp.ID); err != nil || len(all) != 1 || first == nil || !cp.Video() {
+	if all, first, _, err := mediaOf(st, cp.ID); err != nil || len(all) != 1 || first == nil || !cp.Video() {
 		t.Errorf("copy: %+v %v %v", cp, all, err)
 	}
 
@@ -291,11 +293,11 @@ func TestVideoFromImage(t *testing.T) {
 	if rec := c.act(arc, url.Values{"folder": {itoa(f.ID)}}); rec.Code >= 400 {
 		t.Errorf("from an archive: %d %s", rec.Code, rec.Body)
 	}
-	must(t, c.get(arc), 200, "add it to a video prompt", `hx-post="/prompts/`+itoa(id)+`/start" hx-vals='{"file":"`+itoa(file.ID)+`"}'`)
-	if rec := c.act("/prompts/"+itoa(id)+"/start", url.Values{"file": {itoa(file.ID)}}); rec.Code >= 400 {
+	must(t, c.get(arc), 200, "add it to a video prompt", `hx-post="/prompts/`+itoa(id)+`/sources" hx-vals='{"file":"`+itoa(file.ID)+`"}'`)
+	if rec := c.act("/prompts/"+itoa(id)+"/sources", url.Values{"file": {itoa(file.ID)}}); rec.Code >= 400 {
 		t.Errorf("add to a prompt: %d %s", rec.Code, rec.Body)
 	}
-	if all, _, _, _ := st.StartImages(id); len(all) != 2 {
+	if all, _, _, _ := mediaOf(st, id); len(all) != 2 {
 		t.Errorf("%d start images", len(all))
 	}
 	if ps, _ := st.Prompts(f.ID); len(ps) != 4 {
@@ -321,24 +323,24 @@ func TestStartImages(t *testing.T) {
 		drain(s)
 		return fake.films[len(fake.films)-1]
 	}
-	must(t, c.get("/"+q), 200, "Start images", "/prompts/"+pid+"/start")
+	must(t, c.get("/"+q), 200, "Source media", "/prompts/"+pid+"/sources")
 	if r := gen(); r.First != "" || r.Last != "" {
 		t.Error("a video without start images has one")
 	}
-	must(t, c.get("/prompts/"+pid+"/start"), 200, "Add a start image", `data-upload="/prompts/`+pid+`/start"`)
+	must(t, c.get("/prompts/"+pid+"/sources"), 200, "Add to the source media", `data-upload="/prompts/`+pid+`/sources"`)
 	for _, n := range []string{"a.png", "b.png", "c.png"} { // also after the first text
-		if rec := c.sendFile("/prompts/"+pid+"/start", n, pngBytes(t)); rec.Code >= 400 {
+		if rec := c.sendFile("/prompts/"+pid+"/sources", n, pngBytes(t)); rec.Code >= 400 {
 			t.Fatalf("%s: %d %s", n, rec.Code, rec.Body)
 		}
 	}
-	all, first, last, err := st.StartImages(p.ID)
-	if err != nil || len(all) != 3 || first == nil || first.ID != all[0].ID || last != nil {
+	all, first, last, err := mediaOf(st, p.ID)
+	if err != nil || len(all) != 3 || first == nil || first.ID != all[2].ID || last != nil { // the latest one is what the next begins with
 		t.Fatalf("%d %v %v %v", len(all), first, last, err)
 	}
-	a, b := all[0].ID, all[1].ID
+	a, b := all[2].ID, all[1].ID
 	use := func(id int64, what, on string) {
 		t.Helper()
-		if rec := c.act("/images/"+itoa(id)+"/use", url.Values{"use": {what}, "on": {on}}); rec.Code != 204 {
+		if rec := c.act("/sources/"+itoa(id)+"/use", url.Values{"use": {what}, "on": {on}}); rec.Code != 204 {
 			t.Fatalf("use: %d %s", rec.Code, rec.Body)
 		}
 	}
@@ -351,9 +353,9 @@ func TestStartImages(t *testing.T) {
 		t.Errorf("sent without both: %+v", r)
 	}
 	imgs, _ := st.Images(p.ID)
-	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", "image #"+itoa(a), "Ends with", "image #"+itoa(b))
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", `data-toimage="s`+itoa(a), "Ends with", `data-toimage="s`+itoa(b))
 	use(b, "first", "1") // both: a loop
-	if _, first, last, _ := st.StartImages(p.ID); first == nil || last == nil || first.ID != b || last.ID != b {
+	if _, first, last, _ := mediaOf(st, p.ID); first == nil || last == nil || first.ID != b || last.ID != b {
 		t.Errorf("loop: %v %v", first, last)
 	}
 	use(b, "first", "0")
@@ -365,30 +367,29 @@ func TestStartImages(t *testing.T) {
 	// Deleting one takes the waiting videos that need it, and Undo brings both back.
 	use(b, "last", "1")
 	c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}, "asap": {"1"}})
-	must(t, c.get("/dlg/images/delete"+q+"&id="+itoa(b)), 200, "this image")
-	d, err := st.DeleteImage(b)
-	if err != nil {
-		t.Fatal(err)
-	}
+	gone := must(t, c.act("/sources/"+itoa(b)+"/delete"+q, nil), 200, "Source image deleted.")
 	if js, _ := st.QueuedJobs(); len(js) != 0 {
 		t.Errorf("%d jobs wait for a deleted image", len(js))
 	}
-	if err := st.UndoDelete(d); err != nil {
-		t.Fatal(err)
+	k := strings.Index(gone, `hx-post="/sources-undo/`) + len(`hx-post="/sources-undo/`)
+	token := gone[k : k+strings.IndexByte(gone[k:], '"')]
+	if rec := c.get("/undo/" + token + "/0"); rec.Code != 200 {
+		t.Errorf("no thumbnail in the notice: %d", rec.Code)
 	}
+	must(t, c.act("/sources-undo/"+token, nil), 200)
 	if js, _ := st.QueuedJobs(); len(js) != 1 {
 		t.Errorf("%d jobs after Undo", len(js))
 	}
-	if _, _, last, _ := st.StartImages(p.ID); last == nil || last.ID != b {
+	if _, _, last, _ := mediaOf(st, p.ID); last == nil || last.ID != b {
 		t.Errorf("after Undo it ends with %v", last)
 	}
 	if cp, err := st.CopyPrompt(p.ID); err != nil {
 		t.Error(err)
-	} else if all, _, last, _ := st.StartImages(cp.ID); len(all) != 3 || last == nil || last.ID != all[1].ID {
+	} else if all, _, last, _ := mediaOf(st, cp.ID); len(all) != 3 || last == nil || last.ID != all[1].ID {
 		t.Errorf("the copy has %d, ends with %v", len(all), last)
 	}
 	// The tile and the stage show what was made, not what it started from.
-	if ps, _ := st.Prompts(f.ID); slices.ContainsFunc(all, func(i store.Image) bool { return i.UUID == ps[0].Thumb }) {
+	if ps, _ := st.Prompts(f.ID); slices.ContainsFunc(all, func(i store.Source) bool { return i.UUID == ps[0].Thumb }) {
 		t.Error("the tile shows a start image")
 	}
 }
@@ -416,9 +417,9 @@ func TestVideoFromChat(t *testing.T) {
 	_ = st.DeleteChat(talks[0].ID)
 	ip, _ := st.CreatePromptFor(f.ID, store.MediaImage)
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ip.ID)), 200, `class="aiask"`, ">Ask for help<")
-	ep, _ := st.CreateEditPrompt(f.ID)
-	_, _ = st.SetStart(ep.ID, pngBytes(t), 0, "a.png")
-	if body := must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ep.ID)), 200, `class="aiask"`); strings.Contains(body, "Ask for help") {
+	ep, _ := st.CreateEmptyPrompt(f.ID)
+	_, _ = st.AddSource(ep.ID, pngBytes(t), "a.png", false, store.Lineage{})
+	if body := must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ep.ID)), 200, `class="aiask"`); !strings.Contains(body, `id="helpbtn" hidden`) {
 		t.Error("the text of an edit does not describe a picture")
 	}
 	_ = st.DeletePrompt(ep.ID)
@@ -482,7 +483,7 @@ func TestVideoFromChat(t *testing.T) {
 	drain(s)
 	ps, _ = st.Prompts(f.ID)
 	last := ps[len(ps)-1]
-	if all, first, _, _ := st.StartImages(last.ID); len(all) != 1 || first == nil || last.Images == 0 {
+	if all, first, _, _ := mediaOf(st, last.ID); len(all) != 1 || first == nil || last.Images == 0 {
 		t.Errorf("%+v begins with %v", last, first)
 	}
 
@@ -513,7 +514,6 @@ func TestVideoFromChat(t *testing.T) {
 	}
 	must(t, send(itoa(film.ID), "40", false), 400, "frame is missing")
 	must(t, send(itoa(film.ID), "50", true), 400, "no such frame")
-	must(t, send(itoa(first(st.StartImages(last.ID)).ID), "40", true), 400, "Only a video")
 	if now, _ := st.Prompts(f.ID); len(now) != len(ps) {
 		t.Error("a prompt is left over")
 	}
@@ -521,8 +521,8 @@ func TestVideoFromChat(t *testing.T) {
 	drain(s)
 	ps, _ = st.Prompts(f.ID)
 	next := ps[len(ps)-1]
-	begin := first(st.StartImages(next.ID))
-	if begin == nil || begin.SourceImageID.Int64 != film.ID || begin.Use().At != 40 || next.Images == 0 {
+	begin := first(mediaOf(st, next.ID))
+	if begin == nil || begin.Lineage.Origin.Drip != film.ID || begin.Use.Frame != 40 || next.Images == 0 {
 		t.Errorf("%+v begins with %+v", next, begin)
 	}
 }
@@ -545,7 +545,7 @@ func TestContinueVideo(t *testing.T) {
 		must(t, c.act("/prompts/"+pid+"/generate"+q, v), 200)
 		drain(s)
 	}
-	if rec := c.sendFile("/prompts/"+pid+"/start", "a.png", pngBytes(t)); rec.Code >= 400 {
+	if rec := c.sendFile("/prompts/"+pid+"/sources", "a.png", pngBytes(t)); rec.Code >= 400 {
 		t.Fatal(rec.Body)
 	}
 	gen(url.Values{})
@@ -558,85 +558,129 @@ func TestContinueVideo(t *testing.T) {
 	}
 	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/continue"`)
 	path := "/images/" + itoa(film.ID) + "/continue"
-	must(t, c.get(path), 200, `value="44"`, "/vid/"+film.UUID, "<b>New prompt</b>", "<b>This prompt</b>")
-	must(t, c.act(path, nil), 400, "frame is missing")
-	send := func(frame string) *httptest.ResponseRecorder {
-		var b bytes.Buffer
-		m := multipart.NewWriter(&b)
-		w, _ := m.CreateFormFile("file", "frame.png")
-		w.Write(sized(t, 128, 64))
-		m.WriteField("frame", frame)
-		m.Close()
-		req := httptest.NewRequest("POST", path, &b)
-		req.Header.Set("Content-Type", m.FormDataContentType())
-		return c.upload(req)
-	}
-	for _, no := range []string{"0", "50", "x"} {
-		must(t, send(no), 400, "no such frame")
-	}
+	must(t, c.get(path), 200, "<b>New prompt</b>", "<b>This prompt</b>")
 	var next store.PromptSummary
 	for range 2 { // the second time it is the same prompt
-		rec := send("49")
+		rec := c.act(path, nil)
 		ps, _ := st.Prompts(f.ID)
 		if len(ps) != 3 || ps[0].ID != p.ID || ps[2].ID != other.ID {
 			t.Fatalf("%d %s: %+v", rec.Code, rec.Body, ps)
 		}
 		next = ps[1]
-		if to := rec.Header().Get("HX-Redirect"); !strings.Contains(to, "prompt="+itoa(next.ID)) {
+		if to := rec.Header().Get("HX-Redirect"); !strings.Contains(to, "prompt="+itoa(next.ID)) || !strings.Contains(to, "source=") {
 			t.Errorf("goes to %q", to)
 		}
 	}
-	must(t, c.get(path), 200, "Open its new prompt", "prompt="+itoa(next.ID), "<b>New prompt</b>", "<b>This prompt</b>", `max="49"`)
-	all, first, _, _ := st.StartImages(next.ID)
-	if len(all) != 1 || first == nil || first.SourceImageID.Int64 != film.ID || !next.Video() || next.PresetName.String != "ltx" || next.Revisions != 0 {
-		t.Errorf("%+v %+v", next, all)
+	must(t, c.get(path), 200, "Open its new prompt", "prompt="+itoa(next.ID), "<b>New prompt</b>", "<b>This prompt</b>")
+	all, begin, _, _ := mediaOf(st, next.ID)
+	if len(all) != 1 || begin == nil || !begin.Video() || begin.Use.Frame != 44 || begin.Clip.Frames != 49 || begin.Lineage.Origin.Drip != film.ID || !next.Video() || next.PresetName.String != "ltx" || next.Revisions != 0 {
+		t.Fatalf("%+v %+v", next, all)
 	}
-	if all, _, _, _ := st.StartImages(p.ID); len(all) != 1 {
+	if all, _, _, _ := mediaOf(st, p.ID); len(all) != 1 {
 		t.Error("the prompt of the video was changed")
 	}
 	pid = itoa(next.ID)
 	q = "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	must(t, c.get("/"+q), 200, `<option value="custom" selected>`, `value="128x64"`, `<option value="2" selected>`, "It waves.</textarea>")
-	must(t, c.get("/dlg/image/"+itoa(first.ID)+"/info"), 200, "Last frame of")
-	gen(url.Values{"size": {"128x64"}})
+	sid := itoa(begin.ID)
+
+	// The browser makes the picture of the frame; until then there is nothing to begin with.
+	must(t, c.get("/"+q+"&source="+sid), 200, `data-needframe="44" data-clip="/vid/`+begin.UUID+`"`, `<option value="2" selected>`, "It waves.</textarea>", `id="clip-`+begin.UUID+`"`, "Frame 44 of 49")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 400, "still reading the frame")
+	send := func(frame string, w int) *httptest.ResponseRecorder {
+		var b bytes.Buffer
+		m := multipart.NewWriter(&b)
+		fw, _ := m.CreateFormFile("file", "frame.png")
+		fw.Write(sized(t, w, 448))
+		m.WriteField("frame", frame)
+		m.Close()
+		req := httptest.NewRequest("POST", "/sources/"+sid+"/frame", &b)
+		req.Header.Set("Content-Type", m.FormDataContentType())
+		return c.upload(req)
+	}
+	for _, no := range []string{"0", "50", "x"} {
+		must(t, send(no, 704), 400, "no such frame")
+	}
+	must(t, send("44", 704), 204)
+	if body := must(t, c.get("/"+q), 200); strings.Contains(body, "data-needframe") {
+		t.Error("the frame is still wanted")
+	}
+	must(t, c.get("/img/"+begin.UUID), 200)
+	must(t, c.get("/vid/"+begin.UUID), 200)
+	file := func(n int) string { return filepath.Join(st.Dir, filepath.FromSlash(store.FrameFile(begin.File, n))) }
+	there := func(n int) bool { _, err := os.Stat(file(n)); return err == nil }
+	gen(url.Values{})
 	if r := fake.films[len(fake.films)-1]; r.First == "" || r.First == fake.films[0].First || r.Last != "" {
 		t.Error("it does not begin with the frame")
 	}
-	must(t, c.sendFile("/images/"+itoa(first.ID)+"/continue", "x.png", pngBytes(t)), 400, "Only a video")
 
-	// Or in the same prompt.
-	for range 2 {
-		img, err := st.ContinueHere(film, sized(t, 128, 64), 0)
-		all, first, _, _ := st.StartImages(p.ID)
-		if err != nil || len(all) != 2 || first == nil || first.ID != img.ID || first.SourceImageID.Int64 != film.ID {
-			t.Fatalf("%v: %+v", err, all)
+	// Another frame. The picture of one that was used stays, one only tried goes; a waiting video keeps its own.
+	must(t, send("30", 640), 204)
+	must(t, send("20", 576), 204)
+	if !there(44) || there(30) || !there(20) {
+		t.Error("the wrong pictures of frames are kept")
+	}
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
+	must(t, send("10", 512), 204)
+	drain(s)
+	want, _ := os.ReadFile(file(20))
+	if r := fake.films[len(fake.films)-1]; r.First != base64.StdEncoding.EncodeToString(want) {
+		t.Error("the waiting video did not begin with the frame that was chosen then")
+	}
+	made, _ := st.Images(next.ID)
+	for i, n := range []string{"20", "44"} {
+		must(t, c.get("/dlg/image/"+itoa(made[i].ID)+"/info"), 200, "Begins with", ", frame "+n)
+		if from, err := st.OriginOf(made[i]); err != nil || strconv.Itoa(from.From.At) != n {
+			t.Errorf("%+v %v", from, err)
 		}
 	}
-	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, `value="128x64"`)
+	must(t, c.get("/sources/"+sid+"/info"), 200, "Frame used", "10 of 49", "Copy of")
 
-	// An earlier frame is another prompt.
-	must(t, send("30"), 204)
-	ps, _ := st.Prompts(f.ID)
-	if len(ps) != 4 {
-		t.Fatalf("%d prompts", len(ps))
-	}
-	_, first, _, _ = st.StartImages(ps[1].ID)
-	if first == nil || first.Use().At != 30 {
-		t.Fatalf("%+v", first)
-	}
-	if err := st.SetStartUse(first.ID, store.StartUse{Last: true}); err != nil {
+	// A copy of the prompt has its own files. Deleted, all of them go, and Undo brings them back.
+	cp, err := st.CopyPrompt(next.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.get("/dlg/image/"+itoa(first.ID)+"/info"), 200, "Frame 30 of")
+	if all, x, _, _ := mediaOf(st, cp.ID); len(all) != 1 || !st.HasFrame(*x) || x.Use.Frame != 10 || x.UUID == begin.UUID {
+		t.Errorf("%+v", all)
+	} else if id, at := x.OriginOf().Frame(); id != film.ID || at != 10 {
+		t.Errorf("goes on from #%d at %d", id, at)
+	}
+	d, err := st.DeleteSource(begin.ID)
+	if err != nil || there(10) || there(44) {
+		t.Fatal(err)
+	}
+	if err := st.UndoSource(d); err != nil || !there(10) || !there(44) {
+		t.Fatal(err)
+	}
+	if err := st.DeletePrompt(cp.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Or in the same prompt, once however often. An edit can use a frame too.
+	for range 2 {
+		must(t, c.act(path, url.Values{"here": {"1"}}), 204)
+		if all, x, _, _ := mediaOf(st, p.ID); len(all) != 2 || x == nil || !x.Video() || x.Lineage.Origin.Drip != film.ID {
+			t.Fatalf("%+v", all)
+		}
+	}
+
+	// Dragged there it comes again, for another frame: one to begin and one to end with.
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/sources", url.Values{"image": {itoa(film.ID)}, "stay": {"1"}}), 204)
+	if all, x, _, _ := mediaOf(st, p.ID); len(all) != 3 || !all[1].Video() || x.ID != all[2].ID || all[1].UUID == all[2].UUID {
+		t.Errorf("%+v", all)
+	}
 
 	// The history as a film: which video goes on from which frame.
-	_, first, _, _ = st.StartImages(next.ID)
-	must(t, c.get("/"+q), 200, `data-show="-1"`, ` data-film="/vid/`, ` data-from="`+itoa(first.ID)+`"`)
-	_, first, _, _ = st.StartImages(ps[1].ID)
-	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ps[1].ID)), 200, ` data-start data-of="`+itoa(film.ID)+`" data-at="30"`)
+	must(t, c.get("/"+q), 200, `data-show="-1"`, ` data-film="/vid/`, ` data-of="`+itoa(film.ID)+`" data-at="44"`)
 }
 
-func first(_ []store.Image, first, _ *store.Image, _ error) *store.Image { return first }
+func first(_ store.Sources, first, _ *store.Source, _ error) *store.Source { return first }
+
+// mediaOf gives the source media of a prompt, and which the next videos begin and end with.
+func mediaOf(st *store.Store, promptID int64) (all store.Sources, first, last *store.Source, err error) {
+	all, err = st.Sources(promptID)
+	return all, all.First(), all.Last(), err
+}
 
 // A model that follows pictures gets all start images in the order of their numbers.
 func TestVideoFollowsPictures(t *testing.T) {
@@ -652,27 +696,27 @@ func TestVideoFollowsPictures(t *testing.T) {
 		must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"<Picture 2> eats <Picture 1>."}, "seconds": {"5"}, "asap": {"1"}}), 200)
 	}
 	for range 3 {
-		if _, err := st.SetStart(p.ID, pngBytes(t), 0, "a.png"); err != nil {
+		if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	all, _, _, _ := st.StartImages(p.ID)
+	all, _, _, _ := mediaOf(st, p.ID)
 	make()
 	drain(s)
 	if r := fake.films[0]; len(r.Refs) != 3 || r.First != "" || r.Prompt != "<Picture 2> eats <Picture 1>." || r.Frames != 124 {
 		t.Errorf("%d pictures, %d frames", len(r.Refs), r.Frames)
 	}
 	imgs, _ := st.Images(p.ID)
-	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Picture 1", "image #"+itoa(all[0].ID), "Picture 3", "image #"+itoa(all[2].ID))
+	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Picture 1", `data-toimage="s`+itoa(all[0].ID), "Picture 3", `data-toimage="s`+itoa(all[2].ID))
 	page := must(t, c.get("/"+q), 200)
 	for i, img := range all { // read forward, each with its number
-		at := strings.Index(page, `data-image="`+itoa(img.ID)+`"`)
+		at := strings.Index(page, `data-image="s`+itoa(img.ID)+`"`)
 		if at < 0 || !strings.Contains(page[at:min(at+900, len(page))], "&lt;Picture "+strconv.Itoa(i+1)+"&gt;</span>") {
 			t.Errorf("no number %d", i+1)
 		}
 	}
-	must(t, c.act("/images/"+itoa(all[0].ID)+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204) // the others move up
-	page = must(t, c.get("/"+q+"&image="+itoa(all[1].ID)), 200, "follow it</button> as &lt;Picture 1&gt;")
+	must(t, c.act("/sources/"+itoa(all[0].ID)+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204) // the others move up
+	page = must(t, c.get("/"+q+"&source="+itoa(all[1].ID)), 200, "<span>&lt;Picture 1&gt;</span>")
 	if n := strings.Count(page, `class="cnum"`); n != 2 || !strings.Contains(page, ">&lt;Picture 2&gt;</span>") || strings.Contains(page, `data-use="first"`) {
 		t.Errorf("%d numbers", n)
 	}
@@ -682,7 +726,7 @@ func TestVideoFollowsPictures(t *testing.T) {
 		t.Errorf("%d pictures with one switched off", len(r.Refs))
 	}
 	make()
-	if d, err := st.DeleteImage(all[1].ID); err != nil || len(d.Waiting) != 1 {
+	if d, err := st.DeleteSource(all[1].ID); err != nil || len(d.Waiting) != 1 {
 		t.Errorf("deleting the second leaves its video waiting: %v", err)
 	}
 }
@@ -692,8 +736,9 @@ func TestLastVideoPrompts(t *testing.T) {
 	_, st, _ := settingsServer(t)
 	f, _ := st.CreateFolder(0, "F")
 	a, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	img, err := st.SetStart(a.ID, pngBytes(t), 0, "a.png")
-	if err != nil {
+	v, _ := st.AddRevision(a.ID, "it runs", "edit", "")
+	img := store.Image{PromptID: a.ID, RevisionID: v.ID, Request: []byte(`{}`), Size: "16x16"}
+	if err := st.AddImage(&img, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(3 * time.Millisecond)
@@ -740,8 +785,8 @@ func TestVideoFromMany(t *testing.T) {
 		t.Fatalf("prompts %+v", ps)
 	}
 	film := ps[1].ID
-	all, first, _, err := st.StartImages(film)
-	if err != nil || len(all) != 2 || first == nil || first.ID != all[0].ID || all[0].SourceImageID.Int64 != 0 && itoa(all[0].SourceImageID.Int64) != ids[2] {
+	all, first, _, err := mediaOf(st, film)
+	if err != nil || len(all) != 2 || first == nil || first.ID != all[0].ID || itoa(all[0].Lineage.Origin.Drip) != ids[2] {
 		t.Fatalf("start images %+v %v %v", all, first, err)
 	}
 	a, _ := st.CreateArchive(f.ID, "A")
@@ -751,7 +796,7 @@ func TestVideoFromMany(t *testing.T) {
 	must(t, c.get("/start-video?file="+itoa(x.ID)+"&file="+itoa(y.ID)), 200, "add them to a video prompt", `name="prompt" value="`+itoa(film)+`"`)
 	must(t, c.act("/start-video", url.Values{"prompt": {itoa(film)}, "file": {itoa(y.ID), itoa(x.ID)}}), 204)
 	revs, _ := st.Prompts(f.ID)
-	if all, _, _, _ := st.StartImages(film); len(all) != 4 || len(revs) != 2 {
+	if all, _, _, _ := mediaOf(st, film); len(all) != 4 || len(revs) != 2 {
 		t.Errorf("after adding %d images, %d prompts", len(all), len(revs))
 	}
 	if rec := c.act("/start-video", url.Values{"prompt": {itoa(p.ID)}, "id": {ids[0]}}); rec.Code < 400 {
@@ -772,7 +817,7 @@ func TestOpeningTellsOfStartImage(t *testing.T) {
 	if a, err := s.talkAbout(p.ID); err != nil || strings.Contains(a.opening("video"), hint) {
 		t.Errorf("without an image: %+v %v", a, err)
 	}
-	if _, err := st.SetStart(p.ID, pngBytes(t), 0, "a.png"); err != nil {
+	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := s.talkAbout(p.ID); err != nil || !strings.Contains(a.opening("video"), hint) {
@@ -960,7 +1005,7 @@ func TestVideoDetail(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
 	ps, _ := st.Prompts(f.ID)
-	if _, err := st.SetStart(ps[0].ID, pngBytes(t), 0, "a file"); err != nil {
+	if _, err := st.AddSource(ps[0].ID, pngBytes(t), "a file", false, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	pid := itoa(ps[0].ID)

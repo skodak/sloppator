@@ -137,11 +137,12 @@ var (
 )
 
 // fit sends a request, and again, alone, while mlx-serve has no room for its
-// model. r.pass holds the place; stage is shown while it waits for the other
+// model. What is too big for it is sent again only if the other runner was in the way, else it would begin
+// again and again, for minutes each time. r.pass holds the place; stage is shown while it waits for the other
 // runner.
 func (r *runner) fit(ctx context.Context, stage string, send func() error) error {
 	err := send()
-	if !errors.Is(err, mlx.ErrNoRoom) {
+	if !errors.Is(err, mlx.ErrNoRoom) || errors.Is(err, mlx.ErrTooBig) && !r.pass.beside() {
 		return err
 	}
 	old := r.setStage(stage)
@@ -152,7 +153,7 @@ func (r *runner) fit(ctx context.Context, stage string, send func() error) error
 	giveUp := time.Now().Add(roomFor)
 	for {
 		err := send()
-		if !errors.Is(err, mlx.ErrNoRoom) || !time.Now().Before(giveUp) {
+		if !errors.Is(err, mlx.ErrNoRoom) || errors.Is(err, mlx.ErrTooBig) || !time.Now().Before(giveUp) {
 			return err
 		}
 		r.setStage("Waiting for memory") // until the answer or its progress comes

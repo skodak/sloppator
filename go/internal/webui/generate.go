@@ -153,7 +153,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	var v store.Revision
 	if old := r.PostForm.Get("revision"); old != "" {
 		n, _ := strconv.ParseInt(old, 10, 64)
-		if v, err = s.st.Revision(n); errors.Is(err, store.ErrNotFound) || err == nil && (v.PromptID != id || v.Number == 0) {
+		if v, err = s.st.Revision(n); errors.Is(err, store.ErrNotFound) || err == nil && v.PromptID != id {
 			http.Error(w, "That revision is gone.", http.StatusNotFound)
 			return
 		} else if err != nil {
@@ -208,30 +208,33 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
 			spec.Seconds = gen.DefaultSeconds
 		}
-		all, first, last, err := s.st.StartImages(id)
+		all, err := s.st.Sources(id)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
+		first, last := all.First(), all.Last()
 		if first != nil {
-			spec.SourceImageID = first.ID
+			spec.SourceID = first.ID
 		}
 		if last != nil {
-			spec.LastImageID = last.ID
+			spec.LastSourceID = last.ID
 		}
 		if size == "" {
 			spec.Size = s.videoSize(first, last)
 		}
 		if gen.TakesPictures(preset.Model) {
-			spec.SourceImageID, spec.LastImageID = 0, 0
-			for _, img := range all {
-				if !img.Use().Off {
-					spec.Pictures = append(spec.Pictures, img.ID)
-				}
+			spec.SourceID, spec.LastSourceID = 0, 0
+			for _, x := range all.On() {
+				spec.Pictures = append(spec.Pictures, x.ID)
 			}
 			if len(spec.Pictures) > 0 {
-				spec.SourceImageID = spec.Pictures[0]
+				spec.SourceID = spec.Pictures[0]
 			}
+		}
+		if err := s.useFrames(&spec, all); err != nil {
+			fail(w, err)
+			return
 		}
 		if err := gen.CheckVideo(spec.Size, spec.Seconds); err != nil {
 			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
@@ -239,17 +242,32 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if p.Edits() {
-		base, err := s.st.BaseImage(p)
-		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
-			return
-		} else if err != nil {
+		all, err := s.st.Sources(id)
+		if err != nil {
 			serverError(w, err)
 			return
 		}
-		spec.Origin, spec.SourceImageID = gen.Edit, base.ID
+		used := all.Marked()
+		if len(used) == 0 { // unmarked this moment
+			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
+			return
+		}
+		if err := gen.CheckEdit(preset.Model, len(used)); err != nil {
+			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+			return
+		}
+		spec.Origin, spec.SourceID = gen.Edit, used[0].ID
+		if len(used) > 1 {
+			for _, x := range used {
+				spec.Pictures = append(spec.Pictures, x.ID)
+			}
+		}
+		if err := s.useFrames(&spec, all); err != nil {
+			fail(w, err)
+			return
+		}
 		if size == "" {
-			spec.Size = gen.SizeLike(base.Size)
+			spec.Size = gen.SizeLike(used[0].Size())
 		}
 	}
 	if v.ID == 0 {
@@ -299,13 +317,13 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 }
 
 // videoSize fits the image a video begins with, else the one it ends with.
-func (s *Server) videoSize(first, last *store.Image) string {
+func (s *Server) videoSize(first, last *store.Source) string {
 	if first == nil {
 		first = last
 	}
 	size := ""
 	if first != nil {
-		size = first.Size
+		size = first.Size()
 	}
 	return gen.VideoSizeLike(size, s.cfg().SizeList())
 }

@@ -137,10 +137,10 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 			continue
 		}
 		seen["final"]++
-		if all, first, _, err := st.StartImages(p.ID); err != nil || len(all) != 1 || first == nil {
+		if all, err := st.Sources(p.ID); err != nil || len(all) != 1 || all.First() == nil {
 			t.Error("the last one has nothing to begin with", err)
 		}
-		if imgs, _ := st.Images(p.ID); len(imgs) != 1 {
+		if imgs, _ := st.Images(p.ID); len(imgs) != 0 {
 			t.Error("the last one is made", len(imgs))
 		}
 	}

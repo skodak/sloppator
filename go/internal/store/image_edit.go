@@ -11,7 +11,7 @@ import (
 
 const imageCols = `id, uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 	preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-	loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson, lineagejson`
+	loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson, lineagejson, source_id`
 
 func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	var (
@@ -28,7 +28,7 @@ func scanImage(r interface{ Scan(...any) error }) (Image, error) {
 	err := r.Scan(&img.ID, &img.UUID, &img.PromptID, &img.RevisionID, &img.JobID, &img.Origin, &img.SourceImageID,
 		&created, &img.File, &img.PresetName, &img.Endpoint, &img.Model, &img.Prompt, &img.NegativePrompt,
 		&img.Size, &img.Seed, &img.Steps, &guidance, &loras, &request, &durationMS, &img.Favorite, &img.Seen,
-		&img.Media, &lengthMS, &settings, &lineage)
+		&img.Media, &lengthMS, &settings, &lineage, &img.SourceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return img, ErrNotFound
 	}
@@ -114,7 +114,6 @@ type DeletedImage struct {
 	Sources []int64       // images whose source_drip_id was this one
 	Waiting []Job         // jobs that were to start from it
 	Places  []Place       // in collections
-	Base    bool          // the edits of its prompt were to start from it
 	Flag    sql.NullInt64 // its place among the flagged images
 }
 
@@ -139,18 +138,7 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	if err != nil {
 		return nil, err
 	}
-	if img.Origin == "start" { // of an edit; a video can do without
-		var edits bool
-		if err := tx.QueryRow(`SELECT kind = 'edit' FROM prompts WHERE id = ?`, img.PromptID).Scan(&edits); err != nil {
-			return nil, err
-		} else if edits {
-			return nil, ErrStart
-		}
-	}
 	d := &DeletedImage{Image: img}
-	if err := tx.QueryRow(`SELECT ifnull(base_drip_id = ?, 0) FROM prompts WHERE id = ?`, id, img.PromptID).Scan(&d.Base); err != nil {
-		return nil, err
-	}
 	if err := tx.QueryRow(`SELECT (SELECT position FROM flags WHERE drip_id = ?)`, id).Scan(&d.Flag); err != nil {
 		return nil, err
 	}
@@ -165,8 +153,7 @@ func (s *Store) DeleteImage(id int64) (*DeletedImage, error) {
 	}
 	// The jobs that start from it go too, also the failed ones, which could be
 	// sent again. A running one has the picture already and may finish (AddImage).
-	const its = `(?1 IN (json_extract(params, '$.source_drip_id'), json_extract(params, '$.last_drip_id'))
-		OR ?1 IN (SELECT value FROM json_each(params, '$.picture_drip_ids')))`
+	const its = `json_extract(params, '$.source_drip_id') = ?1`
 	if d.Waiting, err = jobsOf(tx, `SELECT `+jobCols+` FROM jobs WHERE state = 'queued' AND `+its, id); err != nil {
 		return nil, err
 	}
@@ -210,12 +197,12 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 		loras = []byte("[]")
 	}
 	_, err = tx.Exec(`INSERT INTO drips (`+imageCols+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM sources WHERE id = ?))`,
 		img.ID, img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File, img.PresetName, img.Endpoint, img.Model,
 		img.Prompt, img.NegativePrompt, img.Size, img.Seed, img.Steps, img.GuidanceScale,
 		string(loras), string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen,
-		img.Media, img.Length.Milliseconds(), string(img.Settings), img.Lineage.json())
+		img.Media, img.Length.Milliseconds(), string(img.Settings), img.Lineage.json(), img.SourceID)
 	if err != nil {
 		return err
 	}
@@ -224,12 +211,8 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 			return err
 		}
 	}
-	for _, j := range d.Waiting {
-		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			j.GroupID, j.Lane, j.State, j.Position, j.PromptID, string(j.Params), j.Created); err != nil {
-			return err
-		}
+	if err := putJobsBack(tx, d.Waiting); err != nil {
+		return err
 	}
 	// Another image may have been starred since: that newer choice stays.
 	if _, err := tx.Exec(`UPDATE drips SET favorite = 0 WHERE id = ?1 AND EXISTS
@@ -238,11 +221,6 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	}
 	if err := putBack(tx, img.ID, d.Places); err != nil {
 		return err
-	}
-	if d.Base { // unless another one was chosen since
-		if _, err := tx.Exec(`UPDATE prompts SET base_drip_id = ? WHERE id = ? AND base_drip_id IS NULL`, img.ID, img.PromptID); err != nil {
-			return err
-		}
 	}
 	for _, src := range d.Sources {
 		if _, err := tx.Exec(`UPDATE drips SET source_drip_id = ? WHERE id = ? AND source_drip_id IS NULL`, img.ID, src); err != nil {
@@ -265,6 +243,18 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	return nil
 }
 
+// putJobsBack queues jobs again that were deleted with what they need.
+func putJobsBack(tx querier, jobs []Job) error {
+	for _, j := range jobs {
+		if _, err := tx.Exec(`INSERT INTO jobs (group_id, lane, state, position, prompt_id, params, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			j.GroupID, j.Lane, j.State, j.Position, j.PromptID, string(j.Params), j.Created); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ForgetDeleted removes a deleted image's parked files for good.
 func (s *Store) ForgetDeleted(d *DeletedImage) {
 	removeFiles(s.parked(d.File))
@@ -273,4 +263,10 @@ func (s *Store) ForgetDeleted(d *DeletedImage) {
 // PurgeUndo removes every parked file (Undo does not survive a restart).
 func (s *Store) PurgeUndo() error {
 	return os.RemoveAll(s.undoDir())
+}
+
+// MarkViewed notes that an image was looked at now.
+func (s *Store) MarkViewed(id int64) error {
+	_, err := s.DB.Exec(`UPDATE drips SET viewed_at = ? WHERE id = ?`, now(), id)
+	return err
 }

@@ -41,9 +41,9 @@
 {{- end}}{{else}}
   <form class="aiask"{{if .First}} data-first{{end}} hx-post="/prompts/{{$id}}/ai/ask?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML">
     <span class="spark">✨</span>
-    <span class="askbox"><textarea name="request" class="aireq" rows="1" placeholder="Ask AI: {{if $.Prompt.Edits}}what to change; it sees your text and the image marked with the brush…{{else}}an idea to write up, or what to change…{{end}}" aria-label="Ask AI" autocomplete="off"></textarea><button type="button" data-askclear aria-label="Clear the request" title="Clear">×</button></span>
+    <span class="askbox"><textarea name="request" class="aireq" rows="1" placeholder="Ask AI: {{if $.Prompt.Edits}}what to change; it sees your text and the images it is made from…{{else}}an idea to write up, or what to change…{{end}}" aria-label="Ask AI" autocomplete="off"></textarea><button type="button" data-askclear aria-label="Clear the request" title="Clear">×</button></span>
     <span class="actcol">{{template "aimenu" $}}
-    <button class="askbtn" title="{{if $.Prompt.Edits}}Empty editor: write the instruction. Otherwise: change it as asked. The AI sees the text in the editor and, if the chat model can see images, the image marked with the brush, which the next edit starts from. It does not see earlier edits or the prompt the image was made from.{{else}}Empty editor: write a prompt from the idea. Otherwise: change the text as asked. The AI sees the text in the editor, not the images.{{end}} (Enter; Shift+Enter makes a new line)">Ask</button></span>
+    <button class="askbtn" title="{{if $.Prompt.Edits}}Empty editor: write the instruction. Otherwise: change it as asked. The AI sees the text in the editor and, if the chat model can see images, the images that the next edit is made from. It does not see earlier edits or the prompt the image was made from.{{else}}Empty editor: write a prompt from the idea. Otherwise: change the text as asked. The AI sees the text in the editor, not the images.{{end}} (Enter; Shift+Enter makes a new line)">Ask</button></span>
   </form>
   {{if .Blank}}<label class="aifile">
     <span class="big">🖼️</span>

@@ -30,8 +30,8 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 /* The history is a quarter of the window, or the share its divider was dragged to
    (--histw, stage.js); the prompt has the rest, and never less than 360px. */
 /* Always these four columns: the first two can be narrow, with icons only (.nofold, .nomid). */
-.app{position:relative;display:grid;--mw:200px;--fw:clamp(200px,var(--foldw,200px),max(200px,100% - 596px - var(--mw)));grid-template-columns:var(--fw) var(--mw) minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 360px - var(--mw) - var(--fw));grid-template-rows:minmax(0,1fr) auto;height:100%}
-.app>:is(.left,.mid,main){grid-row:1/-1}.app>.left{grid-column:1}.app>.mid{grid-column:2}.app>main{grid-column:3}.app>.strip{grid-area:1/-2/2/-1}.app>.sloppit{grid-area:2/-2/3/-1}
+.app{position:relative;display:grid;--mw:200px;--fw:clamp(200px,var(--foldw,200px),max(200px,100% - 596px - var(--mw)));grid-template-columns:var(--fw) var(--mw) minmax(0,1fr) clamp(236px,var(--histw,25%),100% - 360px - var(--mw) - var(--fw));grid-template-rows:minmax(0,1fr) auto auto;height:100%}
+.app>:is(.left,.mid,main){grid-row:1/-1}.app>.left{grid-column:1}.app>.mid{grid-column:2}.app>main{grid-column:3}.app>.strip{grid-area:1/-2/2/-1}.app>.srcbox{grid-area:2/-2/3/-1}.app>.sloppit{grid-area:3/-2/4/-1}
 .col{border-right:1px solid var(--sep);overflow:auto;background:var(--side)}
 /* What a column has more of fades out at that end, as in the slop pit: at the bottom, and below what
    sticks to the top. How far it is there is --up and --down, from 0 at the end (history.js). */
@@ -137,7 +137,7 @@ html:not(.nofold) .left .slim{display:none}
 .nomid .app:has(#prompts):not(:has(#qpage,#flagpage,#srchpage,#chatpage)){--mw:66px}
 .nomid #prompts{scrollbar-width:none}.nomid #prompts .colhead{overflow-x:clip}.nomid #prompts .colhead>:not(.fall){visibility:hidden;white-space:nowrap;width:0;flex:none;padding:0}.nomid #prompts .fall{flex:none;padding:4px}.nomid #prompts .fall span{display:none}
 :is(.nomid #prompts,.shelf) :is(.ptext,.cap,.cband,.hint){display:none}:is(.nomid #prompts,.shelf) .plist{padding:0 5px 12px;gap:3px}:is(.nomid #prompts,.shelf) .pitem{padding:4px}
-:is(.nomid #prompts,.shelf) .edited{--fold:15px}:is(.nomid #prompts,.shelf) .film{--perf:7px}:is(.nomid #prompts,.shelf) .film::before,:is(.nomid #prompts,.shelf) .film::after{background-size:4px 100%}
+:is(.nomid #prompts,.shelf) .film{--perf:7px}:is(.nomid #prompts,.shelf) .film::before,:is(.nomid #prompts,.shelf) .film::after{background-size:4px 100%}
 :is(.nomid #prompts,.shelf) .splash{scale:.65;transform-origin:0 0;top:-4px;left:-4px}
 :is(.nomid #prompts,.shelf) .box::before{height:9px}:is(.nomid #prompts,.shelf) .box::after{top:3px;height:3px}:is(.nomid #prompts,.shelf) .box :is(img,.noimg){top:7px;height:calc(100% - 7px);border-width:0 3px 3px}
 :is(.nomid #prompts,.shelf) .cover{margin:0 5px 5px 0;box-shadow:2px 2px 0 var(--side),3px 3px 0 var(--ink3),4px 4px 0 var(--side),5px 5px 0 var(--ink3)}
@@ -177,8 +177,9 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 /* What a tile is, by its shape: a video has the sides of a film strip, a collection is a pile, an archive a box with a lid. */
 .film::before,.film::after{content:"";position:absolute;top:0;bottom:0;width:var(--perf);background:repeating-linear-gradient(#0000 0 4px,#e9ecdf 4px 10px,#0000 10px 14px) center 0/46% 100% no-repeat #14160f}
 .film{--perf:14px}.film::before{left:0;border-radius:5px 0 0 5px}.film::after{right:0;border-radius:0 5px 5px 0}.film .cband{left:var(--perf);right:var(--perf);border-radius:0}
-/* An edit: a picture with a corner turned over, as there is another one under it. */
-.edited{--fold:30px}.edited>:is(img,.noimg){clip-path:polygon(0 0,calc(100% - var(--fold)) 0,100% var(--fold),100% 100%,0 100%)}.edited::after{content:"";position:absolute;top:0;right:0;width:var(--fold);height:var(--fold);border-radius:0 0 0 5px;background:linear-gradient(45deg,var(--ink3) 50%,#0000 51%)}.edited .tilemarks{right:calc(var(--fold) + 4px)}
+/* What its next result is made from: little pictures over the band, on a small tile only gray squares. */
+.tsrc{position:absolute;left:7px;bottom:34px;display:flex;align-items:center;gap:5px}.film .tsrc{left:calc(var(--perf) + 6px)}.tsrc i{width:clamp(18px,20cqw,44px);border-radius:4px;box-shadow:0 0 0 1.5px #fff,0 1px 5px #000}.tsrc img{border-radius:4px}.tsrc b{color:#fff;font-size:12px;text-shadow:0 0 3px #000,0 0 3px #000}
+:is(.nomid #prompts,.shelf) .tsrc{left:3px;bottom:3px;gap:3px}:is(.nomid #prompts,.shelf) .film .tsrc{left:calc(var(--perf) + 3px)}:is(.nomid #prompts,.shelf) .tsrc i{width:7px;height:7px;border-radius:1px;background:#a8a8a8;box-shadow:0 0 0 1px #222}:is(.nomid #prompts,.shelf) .tsrc :is(img,b){display:none}
 /* The icon of the band, where there is no band: on small tiles without a picture. */
 .noimg svg{display:none}:is(.nomid #prompts,.shelf) .noimg{display:grid;place-items:center;color:var(--ink3)}:is(.nomid #prompts,.shelf) .noimg svg{display:block;width:20px;height:20px}
 .box{position:relative;aspect-ratio:1}.box::before{content:"";position:absolute;top:0;left:0;right:0;height:15px;z-index:1;border-radius:4px;background:#6f8a4a;box-shadow:inset 0 -2px 0 rgb(0 0 0/.22),0 2px 3px rgb(0 0 0/.35)}.box::after{content:"";position:absolute;top:5px;left:50%;width:30%;height:4px;translate:-50% 0;z-index:1;border-radius:2px;background:rgb(24 34 12/.65)}
@@ -316,13 +317,13 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .stage .film{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.big:has(.film) .zoombar{display:none}
 /* The picture before stays until the new one is decoded (live.js). */
 .stage img.wait{visibility:hidden}.stage img.was{position:absolute;inset:0}
-/* An edit: the page that asks for its image, and the marks of what is edited. */
+/* Choosing an image for the source media, and the marks of what is edited. */
 .sending .aifile{opacity:.5;cursor:progress}
-.startpick{padding:18px;display:flex;flex-direction:column;gap:12px}
+.startpick{display:flex;flex-direction:column;gap:12px}
 /* Four seconds to think before the upload; upload.js takes no file earlier either. */
 .startpick .aifile{padding:44px 18px;animation:reveal .4s 4s backwards}
-.contframe p .ico{width:16px;height:16px;vertical-align:-3px}.contframe canvas{display:block;max-width:100%;max-height:42vh;border-radius:8px}.contframe a.nfrow{box-sizing:border-box}.contframe [data-lastframe]{min-height:120px}.framepick{display:flex;align-items:center;gap:14px;margin-top:10px;color:var(--ink2)}.framepick input{flex:1;max-width:460px;padding:0;border:0;background:none;accent-color:var(--acc)}.framepick input:focus-visible{outline:none}.framepick input:focus-visible+output{outline:2px solid var(--acc);outline-offset:4px;border-radius:3px}.framepick output{font-variant-numeric:tabular-nums}.contframe .nfrow{padding-left:14px;line-height:1.5;color:var(--ink);text-decoration:none}.contframe .nfrow span{font-weight:400;color:var(--ink2)}.contframe .nfrow b{color:var(--ink)}
-.sidemain .consent{color:#fff}.sidemain .startpick{padding:0}
+.contframe p .ico{display:inline-block;width:16px;height:16px;vertical-align:-3px}.contframe canvas{display:block;max-width:100%;max-height:42vh;border-radius:8px}.contframe a.nfrow{box-sizing:border-box}.contframe [data-lastframe]{min-height:120px}.framepick{display:flex;align-items:center;gap:14px;margin-top:10px;color:var(--ink2)}.framepick input{flex:1;max-width:460px;padding:0;border:0;background:none;accent-color:var(--acc)}.framepick input:focus-visible{outline:none}.framepick input:focus-visible+output{outline:2px solid var(--acc);outline-offset:4px;border-radius:3px}.framepick output{font-variant-numeric:tabular-nums}.contframe .nfrow{padding-left:14px;line-height:1.5;color:var(--ink);text-decoration:none}.contframe .nfrow span{font-weight:400;color:var(--ink2)}.contframe .nfrow b{color:var(--ink)}
+.sidemain .consent{color:#fff}
 .consent{animation:loom 4s ease-in-out backwards}
 @keyframes reveal{from{visibility:hidden;opacity:0}}
 @keyframes loom{0%{opacity:0;transform:translateY(70px) scale(.8)}15%,80%{opacity:1;transform:translateY(70px) scale(1.05)}}
@@ -336,16 +337,15 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .tilemarks{position:absolute;top:4px;right:4px;display:flex;gap:4px}
 .ptile .badge{min-width:20px;font-size:12px;font-weight:600;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--win)}
 /* The brush in the bottom left corner, as in the band of a tile (.cband). */
-.editmark,.thumb .basemark{position:absolute;bottom:0;left:0;padding:4px 6px;border-radius:0 6px 0 0;background:rgb(16 20 10/.72);color:#fff}.thumb .basemark{bottom:28px}
-/* What the next videos do with a start image: a tick and a filled field when on. */
+.editmark{position:absolute;bottom:0;left:0;padding:4px 6px;border-radius:0 6px 0 0;background:rgb(16 20 10/.72);color:#fff}
+/* What the next results do with a source: a tick and a filled field when on. */
 .suse{display:flex;gap:2px;padding:2px}.suse i{flex:1;font-size:11px;font-style:normal;line-height:24px;text-align:center;white-space:nowrap;border-radius:4px;color:var(--ink2);cursor:pointer}
 .suse i:hover{background:var(--sel);color:var(--ink)}.suse [aria-checked=true],.stuse [aria-checked=true]{background:var(--acc);color:var(--onacc)}.meta .stuse [aria-checked=true]{background:var(--acc);color:var(--onacc)}.nfrow.vrow{display:flex;align-items:center}.vrow img{flex:none;width:44px;height:44px;margin:-6px 10px -6px -6px;border-radius:5px;object-fit:cover}.vrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .suse [aria-checked=true]:hover{background:var(--acc);color:var(--onacc)}
 .suse [aria-checked=true]::before,.stuse [aria-checked=true]::before{content:"✓ "}
-.rev.start{cursor:default}.rev.start:hover{background:none}
 .meta .act{padding:2px 8px;background:var(--ctl);color:var(--ink);border-radius:6px}
 .isbase{color:var(--acc);font-weight:500}
-.editmark .ico,.thumb .basemark .ico,.cband .ico{display:block;flex:none;width:16px;height:16px;stroke-width:2.1}.isbase .ico{display:inline-block;width:15px;height:15px;vertical-align:-2px}
+.editmark .ico,.cband .ico{display:block;flex:none;width:16px;height:16px;stroke-width:2.1}.isbase .ico{display:inline-block;width:15px;height:15px;vertical-align:-2px}
 /* Big: over everything but the history. */
 /* It leaves the columns that are narrow (--slimw wide), to go on with another prompt. */
 .nofold .app{--slimw:42px}.nofold.nomid .app{--slimw:108px}
@@ -476,7 +476,7 @@ del{background:var(--del);border-radius:3px}
 .rev .h{display:flex;gap:6px;align-items:baseline;padding-right:20px}
 .revwrap{position:relative}
 /* A line over each revision but the first: its heading and its images below are one group. */
-.strip :is(.shots,.revwrap,.rev.start)+:is(.revwrap,.rev.start){margin-top:6px;border-top:1px solid var(--sep);padding-top:6px}
+.strip :is(.shots,.revwrap)+.revwrap{margin-top:6px;border-top:1px solid var(--sep);padding-top:6px}
 .vdel{position:absolute;top:0;right:10px;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:6px;background:var(--side);color:var(--ink2);opacity:0}
 .vdel .ico{width:20px;height:20px}.vdel:hover{background:var(--hov);color:var(--err);filter:none}
 .revwrap:hover .vdel,.vdel:focus-visible{opacity:1}
@@ -517,8 +517,8 @@ del{background:var(--del);border-radius:3px}
 .selecting #strip .thumb.picked.on{box-shadow:0 0 0 6px var(--acc);overflow:visible}
 .selecting .vdel,.selecting #strip .thumb .slopdrip{display:none}
 html:not(.selecting) .strip .thumb.on{cursor:zoom-in}html.big:not(.selecting) .strip .thumb.on{cursor:zoom-out}
-.bigthumbs .thumb{background:var(--ctl)}
-.bigthumbs .thumb img{object-fit:contain}
+.bigthumbs .strip .thumb{background:var(--ctl)}
+.bigthumbs .strip .thumb img{object-fit:contain}
 .delone{display:flex;gap:16px;align-items:center;overflow-wrap:anywhere}.delone>div{display:grid;gap:6px;min-width:0}
 .delone img{width:160px;height:160px;object-fit:contain;flex:none}
 .delseed{font-size:20px}
@@ -585,6 +585,17 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .showbar label{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .showbar input[type=number]{width:4.6em;padding:3px 6px}
 @media(prefers-reduced-motion:reduce){.showbar{transition:none}}
+/* The source media: rows of tiles under the history, one and a bit of the next until the divider gives them more. */
+.srcbox{min-width:0;border-top:1px solid var(--sep);border-left:1px solid var(--sep);background:var(--side)}
+.srcbox .split{height:9px;margin-bottom:-4px}.srcbox:not(:has(.srctile)) .split{display:none}
+.srchead{display:flex;align-items:center;padding:5px 14px}.srchead .v{font-weight:600}
+.srctiles{grid-template-columns:repeat(auto-fill,92px);align-content:start;height:min(var(--srch),60vh);max-height:min(var(--srch,142px),60vh);overflow-y:auto;padding-bottom:8px}
+/* A video there: which frame it stands for, and the slider for it under the stage. */
+.srctile .clipmark{bottom:28px;pointer-events:auto}
+.srcpick{flex:none;justify-content:center;margin:6px 20px 0}.srcpick output{min-width:15em}.srcpick svg{width:16px;height:16px;fill:currentColor}
+.srctile{overflow:visible}.srctile img{height:88px;aspect-ratio:auto;border-radius:5px 5px 0 0;background:var(--ctl)}.srctile .suse{background:var(--ctl);border-radius:0 0 5px 5px}
+#sources.drop-into{outline:3px solid var(--acc);outline-offset:-3px}
+.meta .srcname{max-width:24em}
 /* The slop pit, the new images under the history: one row that fades out before their number; .newopen
    on <html> shows more rows. */
 .sloppit{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 6px 8px 14px;border-top:1px solid var(--sep);border-left:1px solid var(--sep);background:var(--slopins)}
@@ -896,7 +907,7 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .mseed::after{content:"";position:absolute;right:6px;top:12px;width:7px;height:7px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg)}
 .mseed[aria-expanded=true]::after{top:8px;transform:rotate(225deg)}
 .playmark{position:absolute;right:0;bottom:0;padding:3px 6px;border-radius:6px 0 0;background:rgb(16 20 10/.72);color:#fff;font-size:11px;font-style:normal;font-weight:600;line-height:14px;pointer-events:none}.playmark svg{width:9px;height:9px;fill:currentColor;vertical-align:-1px}.thumb:has(.mseed) .playmark{bottom:28px}.ctile>.playmark{bottom:32px}
-.thumb:has(.mseed) .star{bottom:30px}.thumb:has(.basemark) .star{left:33px}
+.thumb:has(.mseed) .star{bottom:30px}
 .mstrip,.mdot,.swatch:not(.none){background:var(--mc)}
 .mpill{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--mc) 28%,transparent)}
 .mc-purple{--mc:light-dark(#8a4fd6,#d2a8ff)}.mc-pink{--mc:light-dark(#d4458a,#ff9bce)}

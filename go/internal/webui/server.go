@@ -56,6 +56,7 @@ type Server struct {
 	limiter        loginLimiter
 	undo           undoList[*store.DeletedImage]
 	arcUndo        undoList[store.ArchiveFile]
+	srcUndo        undoList[*store.DeletedSource]
 	mateUndo       undoList[ai.Mate]
 	aiUndo         sync.Map     // the last AI answer that went, by prompt id: a store.Proposal
 	runner         *runner      // images
@@ -125,6 +126,8 @@ func New(cfg *config.Config, st *store.Store, version, passwordFile string) *Ser
 		mateUndo: undoList[ai.Mate]{drop: func(ai.Mate) {}}, // it is only in memory
 		arcUndo: undoList[store.ArchiveFile]{
 			parked: func(f store.ArchiveFile) string { return f.File }, drop: st.ForgetArchiveFile},
+		srcUndo: undoList[*store.DeletedSource]{
+			parked: func(d *store.DeletedSource) string { return d.File }, drop: st.ForgetSource},
 		quit: make(chan struct{}),
 	}
 	s.conf.Store(cfg)

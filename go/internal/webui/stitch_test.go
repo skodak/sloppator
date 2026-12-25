@@ -253,18 +253,19 @@ func TestTrace(t *testing.T) {
 
 	// An edit that starts from an archive item knows it, and the item knows the edit.
 	pic, _ := st.AddArchiveFile(arc.ID, pngBytes(t), "Hat", 0)
-	e, _ := st.CreateEditPrompt(f.ID)
-	must(t, c.act("/prompts/"+itoa(e.ID)+"/start", url.Values{"file": {itoa(pic.ID)}}), 204)
-	base, err := st.BaseImage(e)
-	if err != nil {
-		t.Fatal(err)
+	e, _ := st.CreateEmptyPrompt(f.ID)
+	must(t, c.act("/prompts/"+itoa(e.ID)+"/sources", url.Values{"file": {itoa(pic.ID)}}), 204)
+	all, err := st.Sources(e.ID)
+	if err != nil || len(all) != 1 {
+		t.Fatal(all, err)
 	}
-	must(t, c.get("/dlg/image/"+itoa(base.ID)+"/info"), 200, "Copy of", `data-toimage="a`+itoa(pic.ID)+`"`, "Hat")
-	must(t, c.get("/archive-files/"+itoa(pic.ID)+"/info"), 200, "Start image of", ">#"+itoa(e.ID)+"<")
+	base := all[0]
+	must(t, c.get("/sources/"+itoa(base.ID)+"/info"), 200, "Copy of", `data-toimage="a`+itoa(pic.ID)+`"`, "Hat")
+	must(t, c.get("/archive-files/"+itoa(pic.ID)+"/info"), 200, "Source of", ">#"+itoa(e.ID)+"<")
 	if _, err := st.DeleteArchiveFile(pic.ID); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.get("/dlg/image/"+itoa(base.ID)+"/info"), 200, "archive item #"+itoa(pic.ID)+" (deleted), file "+pic.UUID)
+	must(t, c.get("/sources/"+itoa(base.ID)+"/info"), 200, "archive item #"+itoa(pic.ID)+" (deleted), file "+pic.UUID)
 }
 
 // Any image remembers what it was made from, also after a delete and its Undo.
@@ -350,11 +351,11 @@ func TestLineage(t *testing.T) {
 	if err := st.DeletePrompt(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	begin, _, _, err := st.StartImages(next.ID)
+	begin, err := st.Sources(next.ID)
 	if err != nil || len(begin) != 1 {
 		t.Fatal(begin, err)
 	}
-	must(t, c.get("/dlg/image/"+itoa(begin[0].ID)+"/info"), 200, "Frame 30 of<", "(deleted with its prompt #"+itoa(p.ID)+"), seed 77")
+	must(t, c.get("/sources/"+itoa(begin[0].ID)+"/info"), 200, "Frame used", "30 of 49", "Copy of<", "(deleted with its prompt #"+itoa(p.ID)+"), seed 77")
 	if err := st.DeletePrompt(next.ID); err != nil {
 		t.Fatal(err)
 	}

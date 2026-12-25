@@ -52,6 +52,8 @@ type Stamp struct {
 	// Images: count, max id, which ones are starred (the sum of their ids:
 	// moving a star changes it) — what the strip, stage and tiles show.
 	Images, ImagesMax, Favorites int64
+	// Sources: count and max id; their other changes are edits of the prompt.
+	Sources, SourcesMax int64
 	// Unseen: new-image counts only (folder badges, the tab title).
 	Unseen int64
 	// Prompts: revisions, prompts and folders, with their last edits.
@@ -70,12 +72,13 @@ func (s *Store) Stamp() (Stamp, error) {
 	err := s.DB.QueryRow(`SELECT
 		(SELECT count(*) FROM drips), (SELECT ifnull(max(id), 0) FROM drips),
 		(SELECT ifnull(sum(id * favorite), 0) FROM drips), (SELECT count(*) FROM drips WHERE seen = 0),
+		(SELECT count(*) FROM sources), (SELECT ifnull(max(id), 0) FROM sources),
 		(SELECT ifnull(max(id), 0) FROM prompt_revisions),
 		(SELECT count(*) FROM prompts), (SELECT count(*) FROM folders),
 		(SELECT ifnull(max(updated_at), '') FROM prompts), (SELECT ifnull(max(updated_at), '') FROM folders),
 		(SELECT count(*) FROM collections), (SELECT ifnull(max(updated_at), '') FROM collections),
 		(SELECT count(*) FROM archives), (SELECT ifnull(max(updated_at), '') FROM archives)`).
-		Scan(&st.Images, &st.ImagesMax, &st.Favorites, &st.Unseen, &st.Revisions, &st.Prompts, &st.Folders,
+		Scan(&st.Images, &st.ImagesMax, &st.Favorites, &st.Unseen, &st.Sources, &st.SourcesMax, &st.Revisions, &st.Prompts, &st.Folders,
 			&st.PromptsEdited, &st.FoldersEdited, &st.Collections, &st.CollectionsEdited, &st.Archives, &st.ArchivesEdited)
 	return st, err
 }

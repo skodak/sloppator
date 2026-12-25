@@ -1,10 +1,11 @@
 // An image file dropped, pasted anywhere or picked goes where the page wants one
 // (data-upload, the address): the AI bar of a new, empty prompt describes it, and
-// its answer is the bar with the job; a new edit starts from it and opens.
+// its answer is the bar with the job; the panel "Add…" adds it to the source media.
 // Text in the editor or a revision hides the drop area at once (app.css): then
-// no file is taken either, nor while the warning of a new edit stands alone.
-function dropZone() {
-  var b = document.querySelector('[data-upload]'), area = b && b.querySelector('.aifile');
+// no file is taken either, nor while the warning of the panel stands alone.
+// The panel comes before the page under it, but what is dropped or picked goes where that was done.
+function dropZone(at) {
+  var b = at && at.closest('[data-upload]') || document.querySelector('#side [data-upload]') || document.querySelector('[data-upload]'), area = b && b.querySelector('.aifile');
   return b && !(area && (!area.offsetWidth || getComputedStyle(area).visibility === 'hidden')) ? b : null;
 }
 var uploading = false;
@@ -27,11 +28,15 @@ function heicToPNG(file) {
   }).finally(function () { URL.revokeObjectURL(url); });
 }
 // sendFiles: an archive (data-multi) takes them all, one after another; else the first.
-function sendFiles(files) {
-  var zone = dropZone(), list = Array.prototype.slice.call(files || []);
+function sendFiles(files, at) {
+  var zone = dropZone(at), list = Array.prototype.slice.call(files || []);
   if (!zone || !list.length || uploading) return;
-  if (!zone.hasAttribute('data-multi')) { sendFile(list[0]); return; }
-  var to = zone.dataset.upload, done = 0, failed = 0;
+  if (!zone.hasAttribute('data-multi')) { sendFile(list[0], zone); return; }
+  sendAll(list, zone.dataset.upload, zone);
+}
+// sendAll sends them to an address, one after another; the page notices by its events.
+function sendAll(list, to, zone) {
+  var done = 0, failed = 0;
   uploading = true;
   zone.classList.add('sending');
   function next() {
@@ -62,9 +67,7 @@ function sendFiles(files) {
   }
   next();
 }
-function sendFile(file) {
-  var zone = dropZone();
-  if (!zone || !file || uploading) return;
+function sendFile(file, zone) {
   var heic = isHeic(file);
   if (!heic && !/^image\//.test(file.type)) { toast('That is not an image.'); return; }
   var to = zone.dataset.upload;
@@ -81,10 +84,10 @@ function sendFile(file) {
       return r.text().then(function (t) {
         done();
         if (!r.ok) { toast(t.trim() || 'Upload failed'); return; }
-        var now = document.querySelector('[data-upload]');
-        if (!now || now.dataset.upload !== to) return; // another prompt meanwhile
+        if (!document.querySelector('[data-upload="' + to + '"]')) return; // another prompt meanwhile
         if (r.headers.get('HX-Redirect')) { location.href = r.headers.get('HX-Redirect'); return; }
-        now.outerHTML = t;
+        var bar = document.getElementById('aibar');
+        bar.outerHTML = t;
         htmx.process(document.getElementById('aibar'));
       });
     }, function () { done(); toast('sloppator is not reachable.'); });
@@ -97,7 +100,7 @@ document.addEventListener('click', function (e) { // a button for it, outside th
   if (e.target.closest('[data-pickfile]')) document.querySelector('.arcfoot [data-aifile]').click();
 });
 document.addEventListener('change', function (e) {
-  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) { sendFiles(e.target.files); e.target.value = ''; }
+  if (e.target.matches && e.target.matches('[data-aifile]') && e.target.files[0]) { sendFiles(e.target.files, e.target); e.target.value = ''; }
 });
 // zoneAt: also the items of an archive, which are beside it.
 function zoneAt(e) { return !drag && e.target.closest && (e.target.closest('[data-upload]') || e.target.closest('#strip[data-archive]') && document.querySelector('[data-upload]')); }
@@ -105,7 +108,7 @@ document.addEventListener('dragover', function (e) {
   var bar = zoneAt(e);
   if (!bar || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
   e.preventDefault(); // else the browser would leave the page for the file
-  if (dropZone()) bar.classList.add('dropping');
+  if (dropZone(bar)) bar.classList.add('dropping');
 });
 document.addEventListener('dragleave', function (e) {
   var bar = zoneAt(e);
@@ -116,7 +119,7 @@ document.addEventListener('drop', function (e) {
   if (!bar || !e.dataTransfer || !e.dataTransfer.files.length) return;
   e.preventDefault();
   bar.classList.remove('dropping');
-  sendFiles(e.dataTransfer.files);
+  sendFiles(e.dataTransfer.files, bar);
 });
 document.addEventListener('paste', function (e) {
   if (!dropZone() || !e.clipboardData) return;

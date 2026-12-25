@@ -84,13 +84,14 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 - **Folder**: nested to any depth, ordered by hand. Only the model preset is inherited (nearest set one
   wins). Names are unique among siblings, without `/`, 64 characters at most.
 - **Prompt**: an item in a folder, addressed by id; the title is only for show. Has revisions, images, a
-  draft and optionally its own model preset. `kind` and `media` are set when it is made and never change.
-- **Edit** (`kind` `edit`): its text says what to change in an image. It begins with a **start image**, a
-  copy attached to revision 0; everywhere that number means "no text yet". `base_drip_id` is the image the
-  next edits start from, NULL the start image. Its text does not describe the picture, so edits are left
-  out where that is needed (redraw, another model preset, chats).
+  draft and optionally its own model preset. `media` is set when it is made and never changes.
+- **Source media** (`store.Source`, table `sources`, `sources/<prompt id>/`): what the results of a prompt are made from. See below.
+- **Edit**: an image prompt with images marked "Use" in its source media (`Prompt.Edits`), or an image made so (`origin`
+  `edit`). Its text says what to change and does not describe the picture, so edits are left
+  out where that is needed (redraw, another model preset, chats). No kind of prompt: the mark goes on and off at any time,
+  and what is around the text follows (`sourcesdoes`). What an image is, only the image itself says.
 - **Video prompt** (`media` `video`): everything made from it is a video, a row of `drips` like an image
-  (`Image` in Go, `Video()` tells). It can have any number of start images, also none. See Videos.
+  (`Image` in Go, `Video()` tells). It can have any number of source media, also none. See Videos.
 - **Revision** ("rev7"; "version" is only for the program and the database): immutable text with a source
   (`edit`, `ai`, `describe`, `copy`) and a note. Made by Save changes, by Generate when the text differs
   and by Accept. Typing only autosaves the draft.
@@ -121,7 +122,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
 images (lanes priority, then background). mlx-serve answers chat between the steps of an image, but makes
 images one after another, so more runners would gain nothing. Without memory for both models (503
 `out_of_memory`) the refused job waits until it can run alone (`gate.go`); refused even alone, as another
-program uses mlx-serve, it is sent again for half an hour. Within a lane, jobs of the same model run
+program uses mlx-serve, it is sent again for half an hour. But one that runs out of memory on the way (`mlx.ErrTooBig`) fails, unless a chat was running beside it: then it gets one more try alone. Within a lane, jobs of the same model run
 together. Jobs found running at startup are queued again. Deleting an image drops the waiting jobs that
 start from it, and Undo brings them back. Pause (`queue_paused` in the config, so it stays over a restart)
 finishes the running image and makes no new ones; chat goes on. The running card is redrawn at every step:
@@ -175,13 +176,25 @@ is there.
 - **Generate image** (`gen.Regenerate`) is the stored request again with other seeds, LoRA strengths,
   settings or another model preset.
 
-**Editing.** Generate with `mode: "edit"` and the image. Uploads are turned upright, into sRGB
+**Source media.** (`store/sources.go`, `webui/sources.go`, `sources.js`) Copies with files of their own, below the history, so
+that nothing they came from has to stay. All ways in (dropped from the history, the slop pit or the computer, "Add…", the brush, the
+film icon, "Edit this one next", "Continue this video") end in `AddSource`, and the same image is not copied twice (a video is, for another frame). What lies there and
+what the next result does with it (`Use`) are two things; the marks stay when the model changes. Their order is the user's, and
+the only one: the names `<Picture n>` follow it, also in old texts. Requests name them as `{"source_id": N}`; `{"drip_id": N}` in older ones can be a source too,
+as start images were drips of a revision 0 and kept their ids. For the same reason a lineage calls a source `made: "start"`.
+Deleting one drops the waiting jobs that need it, and Undo brings them back.
+A video there is a whole copy, but stands for one frame of it, used as a picture (`Use.Frame`, counted from 1). The browser makes the PNG of the
+frame (`saveFrame`, `<uuid>.f<n>.png`), also for a clip just added (`data-needframe`). A job and a result name the frame they use, and its
+PNG stays when another one is chosen (`SetFrame`). Clips as clips, for models that follow them, need a decoder in Go first.
+
+**Editing.** Generate with `mode: "edit"` and all images marked "Use", in their order (`Marked`): the first is `<Picture 1>` and gives the
+size. The names are the same for all models, so that a text goes on working with another one. "Edit this one next" takes the marks from the others. Uploads are turned upright, into sRGB
 (`pic/color.go`) and shrunk to 2048 pixels, the most a model makes. HEIC is read by the browser (only Safari
 can), as Go has no decoder. Ask AI has its own instructions for edits (`edit.md`) and gets the image; a model
 that cannot see is asked again without it.
 
 **Lineage.** (`store/origins.go`, `lineagejson` of images and archive items) What a thing was made from, and
-that in turn: ids, uuids, revision, seed, frame, the parts of a stitched video. **Whatever makes a copy, or a
+that in turn (`Origin`, and `With` for the others of an edit from several): ids, uuids, revision, seed, frame, the parts of a stitched video. **Whatever makes a copy, or a
 new thing from an old one, takes the lineage along and adds to it**: files have no metadata, so it is the
 only way from a bad part of a film back to its video and seed. It stays when the original is deleted.
 **Never a name or a text in it**: they come from prompts, and who deletes one wants it gone. What is still
@@ -210,14 +223,14 @@ the file, without ffmpeg: H.264 Constrained Baseline with every frame whole (it 
 are made in parallel), lossless FLAC (each frame names its rate, else QuickTime is silent). Patents on so old
 a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg where it is installed.
 
-- There is one kind of video prompt; its start images decide what it does. "Begin" and "End" under one say
-  what the next videos do with it (`StartUse`), both on one make a loop. Each video records in its request
+- There is one kind of video prompt; its source media decide what it does. "Begin" and "End" under one say
+  what the next videos do with it (`Use`), both on one make a loop. Each video records in its request
   the ids it was made from, so changing the marks changes no history.
 - mlx-serve cuts the image to the shape of the video, so the nearest shape is chosen (`VideoSizeLike`).
   Sizes are multiples of 64, and 768 MB of raw picture is the most it sends (`CheckVideo`).
 - There is no decoder in Go: whatever needs a picture of a video gets it from the browser, as PNG
   (`seekFrame`, `frameOf`). "seeked" alone does not mean that the new frame is there.
-- "Continue this video" begins the next one with a frame 5 before the end (`overlap`): so there is something
+- "Continue this video" puts it into the source media of the next prompt, or of the same, at a frame 5 before the end (`store.Overlap`): so there is something
   to compare when the two are stitched. With 10 the hands were too often still moving.
 - ▶ in the history plays all videos from old to new as a film, each only to the frame from which the next one
   goes on (`watchCut`). So a history with the bad tries deleted is a film.
@@ -226,7 +239,7 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
 - LoRAs work as for images, from the model preset and above Generate; steps, guidance and negative prompt are not offered.
 - MiniMax-H3 is supported from reading the source of mlx-serve, never tried: its license forbids the use in the EU, UK, USA and
   South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
-  REF2VA and FastH3 have no first and last picture, but follow all start images that are not switched off (`TakesPictures`): in the corner of
+  REF2VA and FastH3 have no first and last picture, but follow all source media that are not switched off (`TakesPictures`): in the corner of
   each is its name in the text, `<Picture n>` (`Preset.Detail`: how big the model sees them). n is its place in the list, as the model counts without gaps; the text is never changed for it.
 - Not yet, hidden and refused: Ask AI, making it again, an edit from it, the settings of the next ones.
 
@@ -277,7 +290,7 @@ escaped, links as text.
   prompt above them (`about` in the URL, `talkAbout`) and one marked "Best for this". The first message is
   then made here (`opening`), not by the model.
 - "New prompt from this" (`openNewFrom`) is under every code block of an answer, whatever its label. It opens
-  with Image, also for the text of a video, as that is mostly rubbish without a start image. Video offers the
+  with Image, also for the text of a video, as that is mostly rubbish without an image to begin with. Video offers the
   images made from this chat to begin with, "Continue video" its videos to go on from. The chat shows what
   was made from each block (`chat_prompts`), and folds the text of such a block at once; a click opens it. Only quick actions there, no settings.
 - The chat model is the one of Settings, for all, and can change in the middle of a chat; each answer keeps
@@ -302,8 +315,9 @@ only, desktop browser first.
 - A click on a folder opens all of it as a page of tiles (`all` in the URL, `folderpage`), to find things and drag them
   into order or into other folders, and so does its name over its prompts. A click on
   an item goes inside it, and so ends it; the name over the tiles goes back to the column. What can be added (`addfoot`) is under both: rows in the column, cards with a line about each here.
-- A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, an edit a corner turned over, a collection is a
-  pile, an archive a box with a lid. A new kind gets a shape of its own.
+- A tile tells by its shape what it is, also when it is small: a video has the sides of a film strip, a collection is a
+  pile, an archive a box with a lid. A new kind gets a shape of its own. What the next result is made from is on it too (`usedSources`): little
+  pictures, on small tiles only gray squares.
 - The headings of all columns and pages are equally high (`--head`), so that nothing jumps from one to the next.
 - A heading opens its thing, icons beside it act on it. Rare actions are in ⋮ menus: a `<template>` inside the
   button, shown in the shared `#menu` popover, so that a refresh of the column does not close it.
@@ -332,7 +346,7 @@ only, desktop browser first.
 - Changes always read from old to new, whitespace always marked: there is no mode to hide a changed line break.
 - Search (`store/search.go`): every term is quoted, so nothing typed is FTS5 syntax. The field is outside the
   refreshed region, as it is typed into while the page is replaced.
-- "Edit image" says in red that real people must have given their permission, alone for 4 seconds, so that
+- "Add…" of the source media says in red that real people must have given their permission, alone for 4 seconds, so that
   people stop to think: keep it.
 - A new stash has the folder "Experiments" with one prompt (`store/example.go`), so that the first click can
   be Generate. Deleted, it stays deleted.
@@ -375,6 +389,10 @@ Tested in December 2026. Qwen-Image 2.1 Turbo:
 - LoRA strengths: ±0.1 changes a smile, ±0.4 the person, the composition holds. Their order hardly matters.
 - Edits (also FLUX.2 klein; Krea cannot): what is not asked for stays practically the same. Removing one of
   several like things takes saying exactly which, and a few seeds. mlx-serve refuses a mask.
+- Edits from several images (`ref_images`; Qwen-Image takes 10 in all, FLUX.2 4): Qwen follows `<Picture 2>` in the text, in any order, and
+  "image 2" just the same, seed for seed. FLUX.2 klein mixes two hats when told only the number, but takes the right one when told how it looks.
+  An image that the text does not need leaks into the result: a hat on a hat. Some seeds leave out the new place. Best: only the
+  images needed, and say both, "the green hat from <Picture 2>".
 
 LTX 2.5:
 
@@ -404,11 +422,12 @@ Instructions for small chat models:
 1. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
    image, several times; what makes them stop and think gets fixed. Videos in Safari.
 2. The settings of the next images as a draft in the database instead of the browser.
-3. Edits: more reference images ("the hat from image 2"), making a finished edit bigger.
+3. Forking as the main way to go on: "New prompt like this" for edits and videos too, with their source media, marks and settings.
+   Then whole clips and sounds as source media, and making a finished edit bigger.
 4. Archives: moving many items at once, trimming images, music.
 5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
    unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text
-   for lyrics. Dragging the start images into order, as their numbers are names in the text (`TakesPictures`).
+   for lyrics.
 
 Maybe later: captions in collections, two pages of them at once, dragging images onto a collection; filter and
 compare as modes of the history. "Ask for help" at a failed job, with the Support guy marked.

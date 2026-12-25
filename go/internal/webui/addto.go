@@ -18,6 +18,7 @@ type addTo struct {
 	Kind    string // collection or archive
 	Images  []store.Image
 	Files   bool        // they are items of an archive
+	Src     bool        // it is one of the source media
 	Last    []addChoice // changed last, when there are many
 	All     []addGroup  // then all of them, as in the tree
 	Folder  int64       // of a new one: that of the first image, until another is chosen
@@ -137,6 +138,14 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 			fail(w, store.ErrNotFound)
 			return
 		}
+	} else if ids := formIDs(r, "src"); len(ids) > 0 && d.Archive() {
+		x, err := s.st.Source(ids[0])
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		d.Src = true
+		d.Images = []store.Image{{ID: x.ID, UUID: x.UUID, PromptID: x.PromptID, Media: x.Media}}
 	} else {
 		ids := imageIDs(r)
 		if len(ids) == 0 || len(ids) > maxDelete {

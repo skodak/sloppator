@@ -161,7 +161,7 @@ func (s *Server) handleRedrawDialog(w http.ResponseWriter, r *http.Request) {
 	}
 	img, err := s.st.Image(id)
 	if err == nil {
-		err = againable(img)
+		err = s.againable(img)
 	}
 	if err != nil {
 		fail(w, err)
@@ -369,7 +369,7 @@ func (s *Server) handleImageAgain(w http.ResponseWriter, r *http.Request) {
 	img, err := s.st.Image(id)
 	if err == nil {
 		if r.Form.Get("how") == "regenerate" {
-			err = againable(img)
+			err = s.againable(img)
 		} else {
 			err = redrawable(img)
 		}

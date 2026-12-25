@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,6 +45,10 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	sources, err := imageFiles(dir, "sources")
+	if err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", OmitHost: true, Path: path}).String()+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
@@ -76,6 +81,9 @@ func Examine(dir string, hasPreset func(name string) bool) (*Report, error) {
 	if err := r.images(db, dir, files, "drips", "prompt"); err != nil {
 		return nil, err
 	}
+	if err := r.images(db, dir, sources, "sources", "prompt"); err != nil {
+		return nil, err
+	}
 	return r, r.images(db, dir, archived, "archive_files", "archive")
 }
 
@@ -92,16 +100,16 @@ func (s *Store) Check() error {
 // words are the columns that hold one of a few words, with the words known. They have no CHECK
 // in schema.sql, as a new word would then mean to rebuild the table: it only gets added here.
 var words = []struct{ table, column, known string }{
-	{"prompts", "kind", "generate edit"},
 	{"asks", "kind", "generate edit"},
 	{"asks", "task", "write improve describe"},
 	{"asks", "outcome", strings.Join([]string{AskWaiting, AskAccepted, AskDiscarded, AskRetried, AskOwn, AskFailed}, " ")},
 	{"prompt_revisions", "source", "edit ai describe copy"},
-	{"drips", "origin", "generate regenerate redraw edit start"},
-	{"search", "kind", "revision note drip title folder collection archive archivefile chat chattitle"},
+	{"drips", "origin", "generate regenerate redraw edit"},
+	{"search", "kind", "revision note drip title folder collection archive archivefile source chat chattitle"},
 	{"folder_presets", "media", mediaWords},
 	{"prompts", "media", mediaWords},
 	{"drips", "media", mediaWords},
+	{"sources", "media", mediaWords},
 	{"archive_files", "media", mediaWords},
 	{"asks", "media", mediaWords},
 }
@@ -122,11 +130,10 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			UNION SELECT f.id FROM folders f JOIN seen ON f.parent_id = seen.id)
 			SELECT '#' || id || ' ' || name FROM folders WHERE id NOT IN seen`},
 		{"waiting job %s: the image it starts from is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
-			AND json_extract(params, '$.source_drip_id') NOT IN (SELECT id FROM drips)`},
-		{"waiting job %s: the image its video is to end with is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
-			AND json_extract(params, '$.last_drip_id') NOT IN (SELECT id FROM drips)`},
-		{"waiting job %s: a picture for its video is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
-			AND EXISTS (SELECT 1 FROM json_each(params, '$.picture_drip_ids') WHERE value NOT IN (SELECT id FROM drips))`},
+			AND json_extract(params, '$.source_drip_id') > 0 AND json_extract(params, '$.source_drip_id') NOT IN (SELECT id FROM drips)`},
+		{"waiting job %s: a source of it is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued' AND lane <> 'chat'
+			AND EXISTS (SELECT 1 FROM (SELECT json_extract(params, '$.source_id') AS id UNION ALL SELECT json_extract(params, '$.last_source_id')
+				UNION ALL SELECT value FROM json_each(params, '$.picture_source_ids')) x WHERE x.id > 0 AND x.id NOT IN (SELECT id FROM sources))`},
 		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
 			WHERE CASE kind WHEN 'revision' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
 				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
@@ -135,6 +142,7 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 				WHEN 'folder' THEN ref_id NOT IN (SELECT id FROM folders)
 				WHEN 'collection' THEN ref_id NOT IN (SELECT id FROM collections)
 				WHEN 'archive' THEN ref_id NOT IN (SELECT id FROM archives)
+				WHEN 'source' THEN ref_id NOT IN (SELECT id FROM sources)
 				WHEN 'archivefile' THEN ref_id NOT IN (SELECT id FROM archive_files)
 				WHEN 'chat' THEN ref_id NOT IN (SELECT id FROM chat_messages)
 				WHEN 'chattitle' THEN ref_id NOT IN (SELECT id FROM chats) END
@@ -147,6 +155,8 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder')
 			UNION ALL SELECT count(*), 'names of archive items' FROM archive_files WHERE name <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'archivefile')
+			UNION ALL SELECT count(*), 'names of source media' FROM sources WHERE name <> ''
+				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'source')
 			UNION ALL SELECT count(*), 'chat messages' FROM chat_messages WHERE text <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'chat'))
 			WHERE n > 0`},
@@ -193,7 +203,7 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 	return rows.Err()
 }
 
-// imageFiles lists the files under top (prompts/ or archives/), as the rows name them.
+// imageFiles lists the files under top (prompts/, sources/ or archives/), as the rows name them.
 func imageFiles(dir, top string) (map[string]time.Time, error) {
 	files := map[string]time.Time{}
 	err := filepath.WalkDir(filepath.Join(dir, top), func(p string, d fs.DirEntry, err error) error {
@@ -218,7 +228,7 @@ func imageFiles(dir, top string) (map[string]time.Time, error) {
 // images compares the pictures of a table (images, archive_files) with the files
 // on the disk; owner names what a file without a row belongs to.
 func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time, table, owner string) error {
-	names, err := stringList(db, `SELECT file FROM `+table+` ORDER BY id`)
+	names, err := stringList(db, `SELECT file FROM `+table+` WHERE file <> '' ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -228,6 +238,9 @@ func (r *Report) images(db *sql.DB, dir string, files map[string]time.Time, tabl
 			delete(files, f)
 		}
 		abs := filepath.Join(dir, filepath.FromSlash(name))
+		for _, f := range frameFiles(abs) {
+			delete(files, path.Join(path.Dir(name), filepath.Base(f)))
+		}
 		pngErr := checkPNG(StillFile(abs))
 		if pngErr == nil && StillFile(abs) != abs {
 			_, pngErr = os.Stat(abs) // a video

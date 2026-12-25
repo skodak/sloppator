@@ -46,11 +46,13 @@ type Spec struct {
 	Task     string `json:"task"`
 	Request  string `json:"request,omitempty"`
 	BaseText string `json:"base,omitempty"` // write/improve: the editor text asked about
-	// Edit: the text is an instruction to change an image, and ImageID is that image,
-	// to look at if the model can.
-	Edit    bool   `json:"edit,omitempty"`
-	ImageID int64  `json:"drip_id,omitempty"`
-	Upload  string `json:"upload,omitempty"` // file name in <data>/uploads
+	// Edit: the text is an instruction to change an image, and SourceID is that image,
+	// to look at if the model can; Pictures are all, if there are several.
+	Edit     bool    `json:"edit,omitempty"`
+	SourceID int64   `json:"source_id,omitempty"`
+	Pictures []int64 `json:"picture_source_ids,omitempty"`
+	ImageID  int64   `json:"drip_id,omitempty"`
+	Upload   string  `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the revision note.
 	UploadName string `json:"upload_name,omitempty"`
 	ChatID     int64  `json:"chat_id,omitempty"` // Chat: the chat to answer
@@ -124,22 +126,31 @@ func Instructions(dir, task string) string {
 	return string(b)
 }
 
-// Messages builds the chat messages for a spec. img is the image to
-// describe or to edit as a data: URL ("" for none).
-func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
+// Messages builds the chat messages for a spec. imgs are the image to
+// describe or those to edit as data: URLs.
+func Messages(system string, sp Spec, imgs []string) []mlx.ChatMessage {
 	msgs := []mlx.ChatMessage{{Role: "system", Content: system}}
 	if sp.Edit && sp.Task != Describe {
 		text := "Write the instruction for this change:\n\n"
 		if sp.Task == Improve {
 			text = "Current instruction:\n<<<\n" + sp.BaseText + "\n>>>\n\nChange: "
 		}
-		if text += strings.TrimSpace(sp.Request); img == "" {
+		text += strings.TrimSpace(sp.Request)
+		n := len(sp.Pictures)
+		if n > 1 {
+			text = fmt.Sprintf("There are %d pictures, <Picture 1> to <Picture %d>.\n\n", n, n) + text
+		}
+		if len(imgs) == 0 {
 			return append(msgs, mlx.ChatMessage{Role: "user", Content: text})
 		}
-		return append(msgs, mlx.ChatMessage{Role: "user", Content: []mlx.ContentPart{
-			{Type: "image_url", ImageURL: &mlx.ImageURL{URL: img}},
-			{Type: "text", Text: text},
-		}})
+		var parts []mlx.ContentPart
+		for i, img := range imgs {
+			if n > 1 {
+				parts = append(parts, mlx.ContentPart{Type: "text", Text: fmt.Sprintf("<Picture %d>:", i+1)})
+			}
+			parts = append(parts, mlx.ContentPart{Type: "image_url", ImageURL: &mlx.ImageURL{URL: img}})
+		}
+		return append(msgs, mlx.ChatMessage{Role: "user", Content: append(parts, mlx.ContentPart{Type: "text", Text: text})})
 	}
 	switch sp.Task {
 	case Write:
@@ -161,15 +172,15 @@ func Messages(system string, sp Spec, img string) []mlx.ChatMessage {
 		}
 		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: []mlx.ContentPart{
 			{Type: "text", Text: text},
-			{Type: "image_url", ImageURL: &mlx.ImageURL{URL: img}},
+			{Type: "image_url", ImageURL: &mlx.ImageURL{URL: imgs[0]}},
 		}})
 	}
 	return msgs
 }
 
-// Run sends one job, all but a chat, and returns the cleaned answer. img is the image
-// for describe or edit (a data: URL, see ImageDataURL). req has the model and its settings.
-func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp Spec, img string, onDelta func(string)) (string, error) {
+// Run sends one job, all but a chat, and returns the cleaned answer. imgs are the images
+// for describe or edit (data: URLs, see ImageDataURL). req has the model and its settings.
+func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp Spec, imgs []string, onDelta func(string)) (string, error) {
 	if err := sp.Valid(); err != nil {
 		return "", err
 	}
@@ -177,7 +188,7 @@ func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp
 	if sp.Edit && task != Describe {
 		task = edit
 	}
-	req.Messages = Messages(Instructions(instrDir, task), sp, img)
+	req.Messages = Messages(Instructions(instrDir, task), sp, imgs)
 	req.MaxTokens = 2048
 	if req.EnableThinking {
 		req.MaxTokens = 16384 // the thoughts count too

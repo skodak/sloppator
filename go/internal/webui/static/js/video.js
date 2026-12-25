@@ -26,16 +26,6 @@ document.addEventListener('click', function (e) {
   syncRepeat();
 });
 ['DOMContentLoaded', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncRepeat); });
-// A start image of a video: the next ones begin or end with it, or both, or not.
-document.addEventListener('click', function (e) {
-  var b = e.target.closest && e.target.closest('[data-use]');
-  if (!b) return;
-  e.preventDefault();
-  e.stopPropagation();
-  var id = b.dataset.id || b.closest('[data-image]').dataset.image;
-  post('/images/' + id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
-}, true);
-
 // seekFrame shows frame n (from 1) and calls done when it can be drawn. "seeked" alone is not enough: a busy
 // browser says it before the new picture is there, and draws the one before.
 function seekFrame(v, n, fps, done) {
@@ -80,12 +70,11 @@ function frameOf(panel, done) {
     else setTimeout(look, 30);
   })();
 }
-// "Continue this video": the browser reads its frames, as Sloppator cannot, shows the last one or the one
-// chosen with the slider, and sends it. A second player of its own, so that the one on the stage stays as it is.
+// Going on from a video of a chat: the browser reads its frames, as Sloppator cannot, shows the one
+// chosen with the slider, and chats.js sends it.
 document.addEventListener('htmx:afterSwap', function (e) {
-  var box = /^(side|nfframe)$/.test(e.target.id) && e.target.querySelector('[data-lastframe]'), f = film();
+  var box = e.target.id === 'nfframe' && e.target.querySelector('[data-lastframe]');
   if (!box) return;
-  if (f) f.pause();
   var panel = box.parentNode, pick = panel.querySelector('.framepick input'), out = panel.querySelector('.framepick output');
   var v = document.createElement('video'), c = document.createElement('canvas'), fps = +pick.dataset.fps, drawn = 0, asked = 0;
   function failed() { if (!drawn) box.textContent = 'This browser could not read the frames.'; }
@@ -107,13 +96,9 @@ document.addEventListener('htmx:afterSwap', function (e) {
       box.replaceChildren(c);
       pick.disabled = false;
     }
-    var first = !drawn;
     c.dataset.frame = drawn = asked;
     asked = 0;
-    if (drawn !== chosen()) { seek(); return; }
-    if (!first) return;
-    panel.querySelectorAll('[data-continue]').forEach(function (b) { b.disabled = false; });
-    if (box.isConnected && e.target.id === 'side') panel.querySelector('.nfrow').focus({ preventScroll: true });
+    if (drawn !== chosen()) seek();
   }
   v.addEventListener('error', failed);
   v.addEventListener('loadeddata', seek, { once: true });
@@ -125,26 +110,100 @@ document.addEventListener('htmx:afterSwap', function (e) {
   v.src = box.dataset.lastframe;
   v.load();
 });
-document.addEventListener('click', function (e) {
-  var b = e.target.closest && e.target.closest('[data-continue]');
-  if (!b || b.disabled) return;
-  var panel = b.closest('.contframe'), all = panel.querySelectorAll('[data-continue]'), here = 'here' in b.dataset, pick = panel.querySelector('.framepick input');
-  function again(text) { all.forEach(function (x) { x.disabled = false; }); pick.disabled = false; toast(text); }
-  all.forEach(function (x) { x.disabled = true; });
-  pick.disabled = true;
-  frameOf(panel, function (frame) {
-    if (!frame) { again('This browser could not read the frame.'); return; }
-    var fd = new FormData();
-    fd.append('file', frame);
-    fd.append('frame', Math.round(pick.value));
-    if (here) fd.append('here', '1');
-    fetch('/images/' + b.dataset.continue + '/continue', {
-      method: 'POST', body: fd, credentials: 'same-origin',
-      headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
-    }).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { again(t.trim() || 'Request failed'); });
-      try { sessionStorage.setItem('mig.say', (here ? 'The next video of this prompt' : 'This new prompt') + ' begins with that frame. Change the moves in the text to what happens next.'); } catch (_) {}
-      location.assign(r.headers.get('HX-Redirect'));
-    }, function () { again('sloppator is not reachable.'); });
+
+// A video among the source media is used as a picture of one of its frames (store.Source). The browser makes that
+// picture, with a player of its own: for one just copied (data-needframe), and when another one is chosen.
+var frameJobs = {}; // by source: what is wanted; working
+function saveFrame(id, src, fps, n) {
+  var j = frameJobs[id] || (frameJobs[id] = {});
+  j.want = n;
+  if (j.busy) return;
+  j.busy = true;
+  var v = document.createElement('video'), late = setTimeout(function () { failed(); }, 20000);
+  function end() { clearTimeout(late); v.removeAttribute('src'); v.load(); delete frameJobs[id]; }
+  function failed() { if (frameJobs[id] !== j) return; end(); toast('This browser could not read the frame of the video.'); }
+  function next() {
+    var n = j.want;
+    seekFrame(v, n, fps, function () {
+      var c = document.createElement('canvas'), fd = new FormData();
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      c.toBlob(function (b) {
+        if (!b) { failed(); return; }
+        fd.append('file', new File([b], 'frame.png', { type: 'image/png' }));
+        fd.append('frame', n);
+        fetch('/sources/' + id + '/frame', {
+          method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
+        }).then(function (r) {
+          if (j.want !== n) { next(); return; }
+          end();
+          if (r.ok) fire('images'); else r.text().then(function (t) { toast(t.trim() || 'Request failed'); });
+        }, function () { end(); toast('sloppator is not reachable.'); });
+      }, 'image/png');
+    });
+  }
+  v.addEventListener('error', function () { if (v.getAttribute('src')) failed(); });
+  v.addEventListener('loadeddata', next, { once: true });
+  v.muted = v.playsInline = true;
+  v.preload = 'auto';
+  v.src = src;
+  v.load();
+}
+function needFrames() {
+  document.querySelectorAll('#sources [data-needframe]').forEach(function (t) {
+    if (!frameJobs[t.dataset.id]) saveFrame(t.dataset.id, t.dataset.clip, +t.dataset.fps, +t.dataset.needframe);
   });
+}
+// On the stage it shows the chosen frame. The slider chooses, and so does a pause.
+function srcFilm() { return document.querySelector('#stage .srcfilm'); }
+function setSrcFilm(v) {
+  if (v.pickOn) return;
+  v.pickOn = true;
+  var fps = +v.dataset.fps, frames = +v.dataset.frames, n = +v.dataset.frame, saved = n, seeking = 0, shown = 0, timer = 0;
+  function pick() { return document.querySelector('#stage .srcpick input'); }
+  function tell(k) { var o = document.querySelector('#stage .srcpick output'); if (o) o.textContent = 'Frame ' + k + ' of ' + frames + ', ' + (k / fps).toFixed(1) + ' s'; }
+  function show() {
+    tell(n);
+    if (seeking || shown === n) return;
+    seeking = n;
+    seekFrame(v, n, fps, function () { shown = seeking; seeking = 0; if (v.paused && shown !== n) show(); });
+  }
+  function choose(k) {
+    n = Math.max(1, Math.min(frames, k));
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (n !== saved) saveFrame(v.dataset.id, v.getAttribute('src'), fps, saved = n); }, 400);
+  }
+  function now() { return Math.max(1, Math.min(frames, Math.floor(v.currentTime * fps + 0.05) + 1)); }
+  v.picked = function () { // the slider was moved
+    if (!v.paused) { v.sliding = true; v.pause(); }
+    choose(Math.round(pick().value));
+    show();
+  };
+  v.addEventListener('play', function () {
+    shown = 0;
+    (function follow() {
+      if (v.paused) return;
+      if (pick()) { pick().value = now(); tell(now()); }
+      requestAnimationFrame(follow);
+    })();
+  });
+  v.addEventListener('pause', function () {
+    if (v.sliding) { v.sliding = false; return; }
+    if (!v.paused || !v.isConnected || v.ended) return; // moved by a refresh, and going on
+    choose(now());
+    pick().value = n;
+    show();
+  });
+  v.addEventListener('ended', function () { pick().value = n; show(); }); // watched to its end: that chooses nothing
+  pickKeys(pick(), fps, v.picked);
+  if (v.readyState >= 2) show(); else { tell(n); v.addEventListener('loadeddata', show, { once: true }); }
+}
+document.addEventListener('input', function (e) { if (e.target.matches && e.target.matches('.srcpick input') && srcFilm()) srcFilm().picked(); });
+document.addEventListener('click', function (e) {
+  var v = e.target.closest && e.target.closest('[data-clipplay], .srcfilm') && srcFilm();
+  if (v) playFilm(v);
+});
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) {
+  document.addEventListener(type, function () { needFrames(); if (srcFilm()) setSrcFilm(srcFilm()); });
 });

@@ -290,6 +290,25 @@ func (s *Store) CopyToArchive(archiveID int64, img Image) (ArchiveFile, error) {
 	return s.addArchiveFile(archiveID, ArchiveFile{Media: img.Media, Length: img.Length, Lineage: Lineage{Origin: from}}, pngData, mp4, name, img.ID)
 }
 
+// CopySourceToArchive stores a copy of a source as the archive's last file.
+func (s *Store) CopySourceToArchive(archiveID, sourceID int64) (ArchiveFile, error) {
+	x, err := s.Source(sourceID)
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	pngData, err := os.ReadFile(s.path(StillFile(x.File)))
+	var mp4 []byte
+	from := x.OriginOf()
+	if err == nil && x.Video() { // all of it, whatever frame is chosen
+		mp4, err = os.ReadFile(s.path(x.File))
+		from.At = 0
+	}
+	if err != nil {
+		return ArchiveFile{}, err
+	}
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: x.Media, Length: x.Length, Lineage: Lineage{Origin: from}}, pngData, mp4, x.Name, 0)
+}
+
 // CopyArchiveFile stores a copy of an item as the archive's last one, with what is known about it.
 func (s *Store) CopyArchiveFile(archiveID, fileID int64) (ArchiveFile, error) {
 	f, err := s.ArchiveFile(fileID)
@@ -404,11 +423,13 @@ func (s *Store) SetArchiveFavorite(id int64, on bool) error {
 
 // ImageLabel names an image for a copy of it: the title of its prompt, else the first
 // words of its revision, else the prompt's number; and the revision, as "Hero rev3".
-func (s *Store) ImageLabel(id int64) (string, error) {
+func (s *Store) ImageLabel(id int64) (string, error) { return imageLabel(s.DB, id) }
+
+func imageLabel(q querier, id int64) (string, error) {
 	var title, text string
 	var promptID int64
 	var number int
-	err := s.DB.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM drips i JOIN prompts p ON p.id = i.prompt_id
+	err := q.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM drips i JOIN prompts p ON p.id = i.prompt_id
 		JOIN prompt_revisions v ON v.id = i.prompt_revision_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
@@ -543,9 +564,9 @@ type Picture struct {
 }
 
 // LastViewedPictures lists the images and archive files looked at last, and then
-// the newest others. Start images are left out: they are copies; and videos.
+// the newest others. Videos are left out.
 func (s *Store) LastViewedPictures(limit int) ([]Picture, error) {
-	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM drips WHERE origin <> 'start' AND media = 'image'
+	rows, err := s.DB.Query(`SELECT 0, id, uuid, size, viewed_at, created_at FROM drips WHERE media = 'image'
 		UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at FROM archive_files WHERE media = 'image'
 		ORDER BY 5 DESC NULLS LAST, 6 DESC LIMIT ?`, limit)
 	if err != nil {

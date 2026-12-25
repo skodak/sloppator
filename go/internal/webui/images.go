@@ -15,7 +15,7 @@ import (
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.thumb)?$`)
 
 // handleImageFile serves /img/<uuid> (the PNG, of a video its still) and /img/<uuid>.thumb (the
-// JPEG thumbnail). Files are immutable: the uuid names one image forever.
+// JPEG thumbnail), of an image or a source. Files are immutable: the uuid names one image forever.
 func (s *Server) handleImageFile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("uuid")
 	if !uuidRe.MatchString(name) {
@@ -23,20 +23,32 @@ func (s *Server) handleImageFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, thumb := strings.CutSuffix(name, ".thumb")
+	cache := "private, max-age=31536000, immutable"
 	img, err := s.st.ImageByUUID(id)
+	name = img.PNG()
+	if errors.Is(err, store.ErrNotFound) {
+		var x store.Source
+		x, err = s.st.SourceByUUID(id)
+		if name = x.PNG(); x.Video() {
+			cache = "private, no-cache" // the user can choose another frame
+			if !s.st.HasFrame(x) || thumb {
+				name = store.StillFile(x.File)
+			}
+		}
+	}
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	file := filepath.Join(s.st.Dir, filepath.FromSlash(img.PNG()))
+	file := filepath.Join(s.st.Dir, filepath.FromSlash(name))
 	if thumb {
 		file = store.ThumbFile(file)
 	}
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", cache)
 	http.ServeFile(w, r, file)
 }
 
-// handleVideoFile serves /vid/<uuid>, the MP4 of a prompt or an archive, any part of it, as players ask.
+// handleVideoFile serves /vid/<uuid>, the MP4 of a prompt, its source media or an archive, any part of it, as players ask.
 func (s *Server) handleVideoFile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("uuid")
 	img, err := s.st.ImageByUUID(id)
@@ -45,6 +57,11 @@ func (s *Server) handleVideoFile(w http.ResponseWriter, r *http.Request) {
 		var f store.ArchiveFile
 		f, err = s.st.ArchiveFileByUUID(id)
 		file, video = f.File, f.Video()
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		var x store.Source
+		x, err = s.st.SourceByUUID(id)
+		file, video = x.File, x.Video()
 	}
 	if err != nil || !video {
 		http.NotFound(w, r)
@@ -132,7 +149,6 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 type imagesDialog struct {
 	Images []deleteImage
 	Placed int // how many are in collections
-	Kept   int // start images among the picked ones
 }
 
 // deleteImage shows what it takes to make the image again: whoever has a
@@ -173,10 +189,6 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 				fail(w, err)
 				return
 			}
-			if img.Origin == "start" && p.Edits() {
-				d.Kept++
-				continue
-			}
 			revs[img.RevisionID], titles[img.PromptID] = rev.Number, p.Title
 		}
 		n, err := s.st.InCollections(store.ByImage, id)
@@ -188,11 +200,7 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 		d.Images = append(d.Images, deleteImage{Image: img, Rev: revs[img.RevisionID], Title: titles[img.PromptID]})
 	}
 	if len(d.Images) == 0 {
-		err := store.ErrNotFound
-		if d.Kept > 0 {
-			err = store.ErrStart
-		}
-		fail(w, err)
+		fail(w, store.ErrNotFound)
 		return
 	}
 	v := s.baseView(r)
@@ -219,7 +227,7 @@ func (s *Server) handleImagesDelete(w http.ResponseWriter, r *http.Request) {
 	var ferr error
 	for _, id := range ids {
 		d, err := s.st.DeleteImage(id)
-		if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrStart) && len(ids) > 1 {
+		if errors.Is(err, store.ErrNotFound) {
 			continue
 		} else if err != nil {
 			ferr = err

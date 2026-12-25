@@ -183,7 +183,7 @@ func (s *Store) MakeFlaggedAgain(preset string, unflag bool) (n int64, err error
 	}
 	defer tx.Rollback()
 	ids, err := idList(tx, `SELECT f.drip_id FROM flags f JOIN drips i ON i.id = f.drip_id
-		WHERE i.origin NOT IN ('edit', 'start') AND i.media = 'image' ORDER BY f.position, f.drip_id`)
+		WHERE i.origin <> 'edit' AND i.media = 'image' ORDER BY f.position, f.drip_id`)
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}

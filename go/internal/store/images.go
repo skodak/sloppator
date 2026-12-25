@@ -42,8 +42,9 @@ type Image struct {
 	PromptID       int64
 	RevisionID     int64
 	JobID          sql.NullInt64
-	Origin         string // generate | regenerate | redraw | start | edit
+	Origin         string // generate | regenerate | redraw | edit
 	SourceImageID  sql.NullInt64
+	SourceID       sql.NullInt64 // or the first Source it was made from
 	CreatedAt      time.Time
 	File           string // relative to the stash, slash-separated
 	PresetName     string
@@ -103,7 +104,7 @@ func writeFiles(file string, pngData, thumb, mp4 []byte) error {
 }
 
 func removeFiles(file string) {
-	for _, f := range allFiles(file) {
+	for _, f := range append(allFiles(file), frameFiles(file)...) {
 		os.Remove(f)
 	}
 }
@@ -117,7 +118,30 @@ func moveFiles(from, to string) error {
 	for i, f := range allFiles(from)[1:] {
 		_ = os.Rename(f, dst[i+1])
 	}
+	for _, f := range frameFiles(from) {
+		_ = os.Rename(f, strings.TrimSuffix(to, filepath.Ext(to))+strings.TrimPrefix(f, strings.TrimSuffix(from, filepath.Ext(from))))
+	}
 	return nil
+}
+
+// FrameFile is the PNG of frame n of a video among the source media, made by the browser.
+func FrameFile(file string, n int) string {
+	return strings.TrimSuffix(file, filepath.Ext(file)) + ".f" + strconv.Itoa(n) + ".png"
+}
+
+// frameFiles are those that are there.
+func frameFiles(file string) (out []string) {
+	if filepath.Ext(file) != ".mp4" {
+		return nil
+	}
+	begin := strings.TrimSuffix(filepath.Base(file), ".mp4") + ".f"
+	entries, _ := os.ReadDir(filepath.Dir(file))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), begin) && strings.HasSuffix(e.Name(), ".png") {
+			out = append(out, filepath.Join(filepath.Dir(file), e.Name()))
+		}
+	}
+	return out
 }
 
 // ThumbFile is the thumbnail path for an image file path.
@@ -212,14 +236,14 @@ func (s *Store) addImage(tx querier, img *Image, pngData, mp4 []byte) (undo func
 	res, err := tx.Exec(`INSERT INTO drips
 		(uuid, prompt_id, prompt_revision_id, job_id, origin, source_drip_id, created_at, file,
 		 preset_name, endpoint, model, prompt, negative_prompt, size, seed, steps, guidance_scale,
-		 loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson, lineagejson)
-		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 loras, request, duration_ms, favorite, seen, media, length_ms, settingsjson, lineagejson, source_id)
+		VALUES (?, ?, ?, ?, ?, (SELECT id FROM drips WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM sources WHERE id = ?))`,
 		img.UUID, img.PromptID, img.RevisionID, img.JobID, img.Origin, img.SourceImageID,
 		img.CreatedAt.UTC().Format(time.RFC3339Nano), img.File,
 		img.PresetName, img.Endpoint, img.Model, img.Prompt, img.NegativePrompt, img.Size,
 		img.Seed, img.Steps, img.GuidanceScale, string(lorasJSON),
 		string(img.Request), img.Duration.Milliseconds(), img.Favorite, img.Seen,
-		img.Media, img.Length.Milliseconds(), string(img.Settings), img.Lineage.json())
+		img.Media, img.Length.Milliseconds(), string(img.Settings), img.Lineage.json(), img.SourceID)
 	if err != nil {
 		return nil, err
 	}

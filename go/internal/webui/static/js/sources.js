@@ -1,0 +1,113 @@
+// The source media below the history (templates/sources.html). Dragging is in drag.js, choosing with "Add…" in upload.js.
+
+// A mark: what the next results do with a source.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-use]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopImmediatePropagation(); // nor a click on the tile it is in, below
+  post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
+}, true);
+// A click shows it on the stage, a click on the one that is there makes it big, as in the history.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('#sources .thumb');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (a.classList.contains('on') && (big() || !covered())) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.detail < 2) setBig(!big());
+    return;
+  }
+  toStage(a);
+}, true);
+// Delete takes the one on the stage away.
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Delete' && e.key !== 'Backspace' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || dialogOpen() || selecting()) return;
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  var b = document.querySelector('#stage [data-srcdelete]');
+  if (!b) return;
+  e.preventDefault();
+  b.click();
+});
+
+// The divider sets the height of the tiles (--srch on <html>, kept per browser), at least one whole row (.srctiles).
+var srcRow = 128;
+function setSrch(px) {
+  var root = document.documentElement;
+  if (px === null) root.style.removeProperty('--srch');
+  else root.style.setProperty('--srch', (px = Math.round(Math.max(srcRow, Math.min(innerHeight * 0.6, px)))) + 'px');
+  try { if (px === null) localStorage.removeItem('mig.srch'); else localStorage.setItem('mig.srch', String(px)); } catch (_) {}
+}
+try { var srch0 = +localStorage.getItem('mig.srch'); if (srch0) document.documentElement.style.setProperty('--srch', Math.max(srcRow, srch0) + 'px'); } catch (_) {}
+function srcHeight() { return document.querySelector('#sources .srctiles').offsetHeight; }
+document.addEventListener('pointerdown', function (e) {
+  var sp = e.target.closest && e.target.closest('[data-srcsplit]');
+  if (!sp || e.button !== 0) return;
+  e.preventDefault();
+  var from = e.clientY, height = srcHeight();
+  sp.classList.add('dragging');
+  sp.setPointerCapture(e.pointerId);
+  function move(ev) { setSrch(height + from - ev.clientY); }
+  function up() {
+    sp.classList.remove('dragging');
+    sp.removeEventListener('pointermove', move);
+    sp.removeEventListener('pointerup', up);
+    sp.removeEventListener('pointercancel', up);
+  }
+  sp.addEventListener('pointermove', move);
+  sp.addEventListener('pointerup', up);
+  sp.addEventListener('pointercancel', up);
+});
+document.addEventListener('dblclick', function (e) { if (e.target.closest && e.target.closest('[data-srcsplit]')) setSrch(null); });
+document.addEventListener('keydown', function (e) {
+  if (!e.target.matches || !e.target.matches('[data-srcsplit]') || e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  setSrch(srcHeight() + (e.key === 'ArrowUp' ? 20 : -20));
+});
+// A refresh keeps the place in more rows than are seen; the one that comes to the stage is in view.
+var srcTop = 0, srcOn = '';
+function seeSource() {
+  var on = document.querySelector('#sources .thumb.on'), id = on ? on.dataset.id : '';
+  if (on && id !== srcOn) on.scrollIntoView({ block: 'nearest' });
+  srcOn = id;
+}
+document.addEventListener('DOMContentLoaded', seeSource);
+// What depends on the marks elsewhere: the hint in the empty editor, and the size of the next video, which goes
+// along with the image it begins with until another one is chosen.
+var srcFit = {};
+function syncFit() {
+  var s = document.querySelector('#sources[data-sources]'), ed = s && document.getElementById('editor-' + s.dataset.sources);
+  if (!ed) return;
+  ed.placeholder = s.dataset.hint;
+  var fit = s.dataset.fit, was = srcFit.prompt === s.dataset.sources ? srcFit.size : '', size = document.querySelector('#runcfg .gsize');
+  srcFit = { prompt: s.dataset.sources, size: fit };
+  if (!fit || !was || fit === was || !size || size.value !== was || !size.querySelector('option[value="' + fit + '"]')) return;
+  size.value = fit;
+  size.dispatchEvent(new Event('change', { bubbles: true }));
+}
+['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, syncFit); });
+document.addEventListener('htmx:beforeSwap', function () { var l = document.querySelector('#sources .srctiles'); srcTop = l ? l.scrollTop : 0; });
+document.addEventListener('htmx:afterSwap', function () { var l = document.querySelector('#sources .srctiles'); if (l) l.scrollTop = srcTop; seeSource(); });
+
+// Files dropped from the computer: all of them, one after another.
+function filesOver(e) {
+  var s = !drag && e.target.closest && e.target.closest('#sources[data-sources]');
+  return s && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0 ? s : null;
+}
+document.addEventListener('dragover', function (e) {
+  var s = filesOver(e);
+  if (!s) return;
+  e.preventDefault(); // else the browser would leave the page for the file
+  s.classList.add('drop-into');
+});
+document.addEventListener('dragleave', function (e) {
+  var s = filesOver(e);
+  if (s && !s.contains(e.relatedTarget)) s.classList.remove('drop-into');
+});
+document.addEventListener('drop', function (e) {
+  var s = filesOver(e);
+  if (!s) return;
+  e.preventDefault();
+  s.classList.remove('drop-into');
+  if (!uploading) sendAll(Array.prototype.slice.call(e.dataTransfer.files), '/prompts/' + s.dataset.sources + '/sources?stay=1', s);
+});

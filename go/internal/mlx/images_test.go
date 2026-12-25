@@ -11,8 +11,8 @@ import (
 
 func TestStoredJSON(t *testing.T) {
 	s := 0.5
-	r := ImageRequest{Model: "m", Prompt: "p\\n", Seed: 7, Image: "AAAA", Strength: &s, Stream: true, Preview: true, PreviewMaxSide: 256}
-	b, err := r.StoredJSON(42)
+	r := ImageRequest{Model: "m", Prompt: "p\\n", Seed: 7, Image: "AAAA", Refs: []string{"BBBB"}, Strength: &s, Stream: true, Preview: true, PreviewMaxSide: 256}
+	b, err := r.StoredJSON(Ref{Source: 42}, []Ref{{Source: 43}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,19 +24,23 @@ func TestStoredJSON(t *testing.T) {
 	if _, ok := m["preview"]; ok {
 		t.Error("preview stored")
 	}
-	if img, ok := m["image"].(map[string]any); !ok || img["drip_id"] != float64(42) {
+	if img, ok := m["image"].(map[string]any); !ok || img["source_id"] != float64(42) {
 		t.Errorf("image not a reference: %s", b)
 	}
-	back, src, err := ParseStored(b)
-	if err != nil || src != 42 || back.Image != "" || back.Seed != 7 || *back.Strength != 0.5 || back.Prompt != r.Prompt {
-		t.Errorf("parse: %+v %d %v", back, src, err)
+	back, src, refs, err := ParseStored(b)
+	if err != nil || len(refs) != 1 || refs[0].Source != 43 || back.Refs != nil || src != (Ref{Source: 42}) || back.Image != "" || back.Seed != 7 || *back.Strength != 0.5 || back.Prompt != r.Prompt {
+		t.Errorf("parse: %+v %v %v", back, src, err)
 	}
-	plain, _ := ImageRequest{Model: "m", Prompt: "x", Seed: 1}.StoredJSON(0)
+	plain, _ := ImageRequest{Model: "m", Prompt: "x", Seed: 1}.StoredJSON(Ref{}, nil)
 	if string(plain) != `{"model":"m","prompt":"x","seed":1}` {
 		t.Errorf("plain %s", plain)
 	}
-	if _, src, _ := ParseStored(plain); src != 0 {
+	if _, src, _, _ := ParseStored(plain); src.ID() != 0 {
 		t.Error("source on plain")
+	}
+	// Before there were sources.
+	if _, src, _, err := ParseStored([]byte(`{"image":{"drip_id":9},"seed":1}`)); err != nil || src != (Ref{Drip: 9}) {
+		t.Error(src, err)
 	}
 }
 

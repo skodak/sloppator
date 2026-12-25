@@ -18,7 +18,8 @@ import (
 type busyMLX struct {
 	png   []byte
 	tight bool
-	never bool // not even alone
+	never bool  // not even alone
+	big   error // what an image ends with, once let go
 
 	mu      sync.Mutex
 	running map[string]int
@@ -50,7 +51,11 @@ func (f *busyMLX) Chat(ctx context.Context, _ mlx.ChatRequest, _ func(string)) (
 }
 
 func (f *busyMLX) GenerateImage(ctx context.Context, _ mlx.ImageRequest, _ func(mlx.Progress)) ([]byte, error) {
-	return f.png, f.do(ctx, "image")
+	err := f.do(ctx, "image")
+	if err == nil {
+		err = f.big
+	}
+	return f.png, err
 }
 
 func (f *busyMLX) GenerateVideo(ctx context.Context, _ mlx.VideoRequest, _ func(mlx.Progress), _ func(*mlx.Video, int, []byte) error) (*mlx.Video, error) {
@@ -201,6 +206,33 @@ func TestNeverFits(t *testing.T) {
 		t.Errorf("tries: %s", f.seen())
 	}
 }
+
+// One that ran out of memory on the way is made again, alone, if a chat was in the way, and never more often.
+func TestTooBig(t *testing.T) {
+	tries(t, time.Millisecond, time.Minute)
+	f := &busyMLX{big: tooBigErr{}}
+	_, st, _, _, _ := both(t, f)
+	until(t, "chat beside the image", func() bool { return f.seen() == "image, chat" })
+	close(f.hold["image"])
+	until(t, "waits for the chat", func() bool { js, _ := st.RecentJobs(9); return len(js) == 0 && f.seen() == "image, chat" })
+	close(f.hold["chat"])
+	until(t, "all done", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
+	time.Sleep(20 * time.Millisecond)
+	if f.seen() != "image, chat, image, image" { // the first twice, the second once
+		t.Errorf("tries: %s", f.seen())
+	}
+	js, _ := st.RecentJobs(9)
+	for _, j := range js {
+		if failed := j.State == store.JobFailed; failed != (j.Lane != store.LaneChat) {
+			t.Errorf("job %d in %s: %s %q", j.ID, j.Lane, j.State, j.Error)
+		}
+	}
+}
+
+type tooBigErr struct{}
+
+func (tooBigErr) Error() string        { return "too big" }
+func (tooBigErr) Is(target error) bool { return target == mlx.ErrTooBig || target == mlx.ErrNoRoom }
 
 // Paused, the running image is finished and no other starts; the AI goes on.
 func TestPause(t *testing.T) {

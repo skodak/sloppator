@@ -47,7 +47,7 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 			x = append(x, "mode "+config.ModeName(p.Mode))
 		}
 		if p.Detail == config.DetailMax && gen.TakesPictures(p.Model) {
-			x = append(x, "start images in maximum detail")
+			x = append(x, "source images in maximum detail")
 		}
 		if p.Steps > 0 {
 			x = append(x, fmt.Sprintf("%d steps", p.Steps))

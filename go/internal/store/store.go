@@ -2,6 +2,7 @@
 //
 //	<data>/database.sqlite
 //	<data>/prompts/<prompt id>/<uuid>.png     (+ <uuid>.thumb.jpg)
+//	<data>/sources/<prompt id>/<uuid>.png     (the same)
 //	<data>/archives/<archive id>/<uuid>.png   (the same)
 //
 // The schema is schema.sql. A database made by an older build is upgraded

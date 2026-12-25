@@ -136,7 +136,8 @@ func (w *watcher) tick() {
 	prev := w.last
 	w.last = cur
 	var evs []event
-	if cur.Images != prev.Images || cur.ImagesMax != prev.ImagesMax || cur.Favorites != prev.Favorites {
+	if cur.Images != prev.Images || cur.ImagesMax != prev.ImagesMax || cur.Favorites != prev.Favorites ||
+		cur.Sources != prev.Sources || cur.SourcesMax != prev.SourcesMax {
 		evs = append(evs, event{Topic: evImages})
 	}
 	if cur.Unseen != prev.Unseen {

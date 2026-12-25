@@ -1,38 +1,30 @@
-{{/* A new edit: the image to start from. upload.js sends a file, data-upload says where. */}}
-{{define "startpanel"}}<div class="sidebody">
-  <div class="diffhead"><h2>Add a start image</h2><span class="sp"></span>
-    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
-  <div class="sidemain">{{template "startpick" .}}</div>
-</div>{{end}}
-
-{{/* The frame is drawn by video.js, which also sends it. */}}
 {{define "continuepanel"}}{{with .Dialog}}<div class="sidebody">
   <div class="diffhead"><h2>Continue this video</h2><span class="sp"></span>
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
   <div class="sidemain contframe">
     <p>The next video is a follow-up scene: it begins with a frame near the end of this one. The few frames after it overlap with the next video: room to find the best cut when you stitch them.</p>
-    {{template "framebox" .}}
-    <p>Closed eyes, a turned face or a broken hand go on into the next video: then choose an earlier frame, or continue another try.</p>
-    <h3>Where?</h3>
     <div class="nfcard">
       {{if .URL}}<a class="nfrow" href="{{.URL}}" hx-boost="true"><span><b>Open its new prompt</b><br>There is one already that goes on from this video.</span></a>{{end}}
-      <button type="button" class="nfrow" data-continue="{{.Video.ID}}" disabled><span><b>New prompt</b><br>After this one, with the same text, size and length. Best for a story: each part keeps its own tries.</span></button>
-      <button type="button" class="nfrow" data-continue="{{.Video.ID}}" data-here disabled><span><b>This prompt</b><br>The frame becomes a new start image here, marked Begin. The next part is just another revision, with all parts in one history.</span></button>
+      <button type="button" class="nfrow" hx-post="/images/{{.Video.ID}}/continue" hx-swap="none" hx-disabled-elt="#side button"{{if not .URL}} autofocus{{end}}><span><b>New prompt</b><br>After this one, with the same text, size and length. Best for a story: each part keeps its own tries.</span></button>
+      <button type="button" class="nfrow" hx-post="/images/{{.Video.ID}}/continue" hx-vals='{"here":"1"}' hx-swap="none" hx-disabled-elt="#side button"><span><b>This prompt</b><br>The video goes to the source media here, marked Begin. The next part is just another revision, with all parts in one history.</span></button>
     </div>
+    <p>The source media then have a copy of this video, with a slider for the frame. Closed eyes, a turned face or a broken hand go on into the next video: choose an earlier frame, or continue another try.</p>
     <p>Then change the moves in the text to what happens next, and press Generate. Later you can stitch the videos together: copy them to an archive, and there click the stitch icon {{template "ico-stitch"}} beside the first one.</p>
   </div>
 </div>{{end}}{{end}}
 
+{{/* For "New prompt from this" of a chat. The frame is drawn by video.js, which also sends it. */}}
 {{define "continueframe"}}{{template "framebox" .Dialog}}{{end}}
 {{define "framebox"}}<div data-lastframe="/vid/{{.Video.UUID}}"><span class="spinner" role="img" aria-label="Reading the video"></span></div>
 <label class="framepick"><input type="range" step="any" min="1" max="{{.Info.Frames}}" value="{{.Begin}}" data-fps="{{.Info.FPS}}" autocomplete="off" disabled aria-label="Frame"> <output></output></label>{{end}}
 
-{{define "startpick"}}<div id="startpick" class="startpick" data-upload="/prompts/{{.Prompt.ID}}/start">
+{{/* An image to choose, in the panel "Add…". upload.js sends a file, data-upload says where. */}}
+{{define "startpick"}}<div id="startpick" class="startpick" data-upload="/prompts/{{.Prompt.ID}}/sources">
   <p class="consent">Upload images of real people only with their permission!!!</p>
   <label class="aifile"><span class="big">🖼️</span>
-    <span><b>Drop {{if .Prompt.Video}}an image{{else}}the image to edit{{end}} here</b><br>
+    <span><b>Drop an image here</b><br>
     <small>Or click to choose a file, or paste an image. You get a copy, the original stays as it is.</small></span>
     <input type="file" accept="image/*" data-aifile hidden></label>
   {{if .Recent}}<h3>Last viewed</h3>
-  <div class="recent">{{range .Recent}}{{if .Archive}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/start" hx-vals='{"file":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="{{if $.Prompt.Video}}Take{{else}}Edit{{end}} a copy of this archive picture ({{.Size}})"><img src="/arc/{{.UUID}}.thumb" alt="archive picture" loading="lazy"></button>{{else}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/start" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="{{if $.Prompt.Video}}Take{{else}}Edit{{end}} a copy of image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}{{end}}</div>{{end}}
+  <div class="recent">{{range .Recent}}{{if .Archive}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/sources" hx-vals='{"file":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of this archive picture ({{.Size}})"><img src="/arc/{{.UUID}}.thumb" alt="archive picture" loading="lazy"></button>{{else}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/sources" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"></button>{{end}}{{end}}</div>{{end}}
 </div>{{end}}

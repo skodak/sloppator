@@ -1,13 +1,15 @@
 {{define "promptbar"}}<form class="top" id="promptbar" hx-post="/prompts/{{.Prompt.ID}}?{{.Sel.Query}}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML">
-  <label class="namelabel" for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else if .Prompt.Video}}Video:{{else}}Prompt:{{end}}</label>
+  {{template "namelabel" .}}
   <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off">
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/prompts/{{.Prompt.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
-    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{.Prompt.Media}}s{{if .Prompt.Edits}} but the start image{{else if .Prompt.Video}} but the start images{{end}}">Copy to new prompt</button>
+    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{.Prompt.Media}}s but with the source media">Copy to new prompt</button>
   </template></button>
   <button type="button" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">Delete prompt</button>
 </form>{{end}}
+
+{{define "namelabel"}}<label class="namelabel" id="namelabel"{{if .RunOOB}} hx-swap-oob="true"{{end}} for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else if .Prompt.Video}}Video:{{else}}Prompt:{{end}}</label>{{end}}
 
 {{define "edstatus"}}<span id="edstatus"{{if .OOB}} hx-swap-oob="true"{{end}} class="edstatus{{if .Dirty}} dirty{{end}}{{if not .HasText}} first{{end}}">{{if .Dirty}}<b title="Kept as a draft, also when you leave">Unsaved changes</b>{{else if .HasText}}rev{{.Current.Number}} saved{{else}}No text yet{{end}}</span>{{end}}
 
@@ -19,12 +21,13 @@
     {{range .Presets}}<option value="{{.}}"{{if eq . $.Prompt.PresetName.String}} selected{{end}}>{{.}}</option>{{end}}
   </select>
   <select name="size" class="gsize" title="Size">
-    {{if .Prompt.Edits}}<option value="" title="The size of the image it starts from">Like the image</option>{{end}}
+    {{if .Prompt.Edits}}<option value="" title="The size of the image it changes">Like the image</option>{{end}}
     {{range sizegroups .Sizes}}<optgroup label="{{.Name}}">{{range .Sizes}}<option value="{{.}}"{{if eq . $.Size}} selected{{end}}>{{.}}</option>{{end}}</optgroup>{{end}}
     <option value="custom"{{if eq .Size "custom"}} selected{{end}}>Custom…</option>
   </select>
   {{if .Prompt.Video}}<select name="seconds" class="gsecs" title="How long it plays">
-    {{range .Lengths}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}
+    {{range .Lengths}}{{if not ($.Heavy .)}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}{{end}}
+    <optgroup label="Needs a lot of memory">{{range .Lengths}}{{if $.Heavy .}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}{{end}}</optgroup>
   </select>{{end}}
   <input name="custom" class="gcustom" placeholder="WxH" size="9" value="{{.CustomSize}}"{{if ne .Size "custom"}} hidden{{end}} autocomplete="off">
 </span>{{end}}
@@ -41,7 +44,7 @@
     {{if not .Prompt.Video}}<label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
     <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>{{else if hasmodes .Preset.Model}}{{$m := .Preset.VideoMode}}<label title="1-stage is the fastest">Mode
-      <select name="mode" data-own="{{$m}}" autocomplete="off">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Preset.Model}}<label title="Maximum detail keeps to the start images more closely, but is several times slower">Start images
+      <select name="mode" data-own="{{$m}}" autocomplete="off">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Preset.Model}}<label title="Maximum detail keeps to the source images more closely, but is several times slower">Source images
       <select name="detail" data-own="{{if eq .Preset.Detail "max"}}max{{else}}match{{end}}" autocomplete="off"><option value="match"{{if ne .Preset.Detail "max"}} selected{{end}}>Normal detail</option><option value="max"{{if eq .Preset.Detail "max"}} selected{{end}}>Maximum detail</option></select></label>{{end}}
     {{with .Preset.LoRAs}}<input type="hidden" name="lonset" value="1">{{range .}}<div class="advlr">
       <label title="{{.Path}}"><input type="checkbox" name="lon" value="{{.Path}}"{{if not .Optional}} checked{{end}} autocomplete="off"> <span class="advlora">{{base .Path}}</span></label>
@@ -52,13 +55,13 @@
   </div>
   <div class="advsum"><button type="button" class="advlist" data-advopen></button>
     <span class="sp"></span>
-    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next {{.Prompt.Media}}s" title="{{if .Prompt.Video}}{{if hasdetail .Preset.Model}}Detail of start images{{else}}Mode{{end}} and LoRAs{{else}}Steps, guidance, negative prompt and LoRAs{{end}} of the next {{.Prompt.Media}}s">{{template "ico-up"}}</button></div>{{end}}
+    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next {{.Prompt.Media}}s" title="{{if .Prompt.Video}}{{if hasdetail .Preset.Model}}Detail of source images{{else}}Mode{{end}} and LoRAs{{else}}Steps, guidance, negative prompt and LoRAs{{end}} of the next {{.Prompt.Media}}s">{{template "ico-up"}}</button></div>{{end}}
 </div>{{end}}
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.
      generate.js keeps the choice when this is replaced. */}}
-{{define "genrev"}}<span id="genrev" hx-get="/col/genrev" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">{{if gt (len .Texts) 1}}
+{{define "genrev"}}<span id="genrev" hx-get="/col/genrev" hx-trigger="mig:prompts from:body" hx-swap="outerHTML">{{if gt (len .Revisions) 1}}
   <select name="revision" id="grev" aria-label="Revision to generate" title="The text to generate from: what is in the editor (latest), or an older revision, which leaves the editor alone. Typing goes back to latest.">
     <option value="">latest</option>
-    {{range .Texts}}<option value="{{.ID}}">rev{{.Number}}</option>{{end}}
+    {{range .Revisions}}<option value="{{.ID}}">rev{{.Number}}</option>{{end}}
   </select>{{end}}</span>{{end}}

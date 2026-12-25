@@ -49,10 +49,13 @@ between columns can be dragged; a double click puts them back.
   20 seconds; the longer, the slower, and big sizes only shorter), press **Generate**. It takes a minute or more.
 - To make a picture move: the film icon beside an image or an archive picture, then the folder, or a video prompt you
   have. The text of the image, with the moves, camera and sounds added, works well.
-- To go on from a video: the icon with the arrow beside it, **Continue this video**. It shows a frame just before the end, with which
-  the next one begins (the slider picks another; the few after it are room for the cut when stitching), and asks: a new prompt or this one. Then change the text to what happens next. The clips stay separate until they are stitched in an archive.
-- **Start images** at the bottom of the History: **Add image…** for more, **Begin** and **End** under them say which the next
-  video begins and ends with. Both on one: a loop.
+- To go on from a video: the icon with the arrow beside it, **Continue this video**, then a new prompt or this one. A copy of the video goes to its
+  **Source media**, and the next one begins with a frame just before the end (the few after it are room for the cut when stitching). Then change the text to what happens next. The clips stay separate until they are stitched in an archive.
+- A video can be dragged into the **Source media** too, also of an image prompt. It is used as a picture of one frame: click it there, and choose the frame
+  with the slider under it, or play it and pause at the right place. For two frames of it, such as Begin and End, drag it there twice. Older videos keep the frame they were made from.
+- **Source media** below the History: the images the next videos are made from. Drag them there from the History, from the slop pit or from
+  a folder on your computer, or click **Add…**. **Begin** and **End** under them say which the next video begins and ends with. Both on one: a loop.
+  Drag them into order; a click shows one big, with a bin beside it. They are copies: they stay when the original is deleted.
 - ▶ at the top of the History plays all videos one after another, oldest first: delete the bad tries, and it is a film.
 - One video of two: copy both to an archive, there open the first one, click the stitch icon beside it (two pages sewn together), then the video that comes after it. **Merge** is for a video that goes on from the other: it suggests where to cut,
   and **Ghost view** shows both where they overlap. **Cut** just puts one after the other, also with a transition: fade, black, white, wipe or slime. The sliders change where, below is the result: **Play the joint**, **Play result**; **Stitch** makes a new video, with the name above it. The two stay. Stitch the new one again for a longer film.
@@ -60,14 +63,14 @@ between columns can be dragged; a double click puts them back.
   or one of each piece.
 - MiniMax models also make videos: **+ Use** beside one in Settings, **LLM API endpoint**. Nobody tried them with Sloppator yet,
   and their license forbids the use in the EU, UK, USA and South Korea. Best from 5 seconds on, and slow. FL2VA begins and ends with images as LTX does.
-  REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all start images (9 at most), and in the corner
-  of each is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one. **Start images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
+  REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all source media (9 at most), in their order, and in the corner
+  of each is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one. **Source images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask for help** beside the text of the video prompt and then the Video guy, marked "Best for this".
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
 - A text for a video from a chat: make an image first (**New prompt from this**, **Generate now**). Then **New prompt from this** under the text for the video, **Video**, and click the image it begins with: all images made from this chat are there. **Continue video** there goes on from a video of this chat: click it, the slider chooses the frame to begin with. A video from text alone is mostly rubbish.
 
-- Cannot find something in a full folder? A click on a folder, or on its name above the prompts, shows all of it as a page of tiles (its name there: back to the narrow column), with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; corner turned over: an edit; pile: a collection; box: an archive.
+- Cannot find something in a full folder? A click on a folder, or on its name above the prompts, shows all of it as a page of tiles (its name there: back to the narrow column), with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; little pictures at the bottom left (gray squares on small tiles): what its next result is made from; pile: a collection; box: an archive.
 
 ## Looking at images
 - Click: shows it. A second click: big. Esc: back. Columns made narrow stay beside the big picture, so another prompt can be clicked there. Arrow keys go through them.
@@ -85,9 +88,12 @@ between columns can be dragged; a double click puts them back.
 - Slot machine: "Redraw this picture" keeps the composition, in another size or with
   another model preset; "Generate image" makes it from scratch with other steps, LoRAs, seed
   or model preset.
-- Brush: a new prompt that edits the image, in the folder you choose. Write what to change, press **Request edit**.
-  Say exactly which thing, and try a few seeds. **Edit image** under the prompts starts
-  from an uploaded file. The model must be able to edit; not all can.
+- Brush: a new prompt that edits the image, in the folder you choose. Write what to change, press **Request edit**. **Source media** below the History has the image; **Edit this one next** under a result puts a copy of that there, and takes **Use** from the others.
+  Say exactly which thing, and try a few seeds. The model must be able to edit; not all can.
+- To change a photo of yours: **Add image prompt**, then **Add…** beside **Source media**, or drop the file there. Every image prompt can do that.
+  While **Use** is on under one, the next image is made from it. Click **Use** again to switch it off: with none on, images are made from the text alone, with **Generate**.
+- Several images in one edit: switch **Use** on under each (Qwen-Image takes 10, FLUX.2 4). In the corner is its name for the text. Say what it is, too:
+  "Put the green hat from <Picture 2> on the possum in <Picture 1>." The names follow the order of the tiles: after dragging them, check the text. Switch off those the text does not need, else they get mixed in.
 - Flagged page: **Regenerate…** makes all flagged images again with another model preset,
   such as a better one overnight.
 
@@ -122,8 +128,8 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 - No models: is mlx-serve running, is the address right, is an image model downloaded?
   Download one in mlx-serve, then **Connect**. Older versions of mlx-serve see new models
   only after a restart.
-- "out of memory": Sloppator tries again by itself. Close other programs or use a smaller
-  model.
+- "Waiting for memory": no room for the model yet, Sloppator tries again by itself. Close other programs or use a smaller
+  model. "Ran out of memory while making it": too big for this Mac. Choose a smaller size, for a video also fewer seconds.
 - Negative prompt: only the things to avoid, "blurry, text", never with "no". It works only
   with guidance above 1, so not with Turbo models.
 - Bad hands or faces: another seed, the brush, or the slot machine with more steps.

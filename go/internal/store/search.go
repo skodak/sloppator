@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"regexp"
@@ -125,6 +126,8 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 			FROM search WHERE search MATCH ? AND kind <> 'drip' ORDER BY rank LIMIT ?)
 		SELECT 'revision', v.prompt_id, v.id, v.number, m.r, m.sn, m.kind = 'note' FROM m JOIN prompt_revisions v ON m.kind IN ('revision', 'note') AND v.id = m.ref_id
 		UNION ALL
+		SELECT 'source', x.prompt_id, 0, 0, m.r, m.sn, 0 FROM m JOIN sources x ON m.kind = 'source' AND x.id = m.ref_id
+		UNION ALL
 		SELECT 'chat', c.chat_id, c.id, 0, m.r, m.sn, 0 FROM m JOIN chat_messages c ON m.kind = 'chat' AND c.id = m.ref_id
 		UNION ALL
 		SELECT m.kind, m.ref_id, 0, 0, m.r, m.sn, 0 FROM m WHERE m.kind IN ('title', 'folder', 'collection', 'archive', 'archivefile', 'chattitle')
@@ -163,6 +166,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		hit       SearchHit
 		revisions map[int64]bool
 		title     string // the title's snippet, if it matched
+		source    string // that of the name of a source
 	}
 	byPrompt := map[int64]*promptHit{}
 	var order []int64
@@ -187,7 +191,7 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 			} else if m.kind == "chattitle" && h.Snippet == "" {
 				h.Snippet = m.snippet
 			}
-		case "revision", "title":
+		case "revision", "title", "source":
 			h := byPrompt[m.id]
 			if h == nil {
 				h = &promptHit{hit: SearchHit{ID: m.id}, revisions: map[int64]bool{}}
@@ -196,6 +200,8 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 			}
 			if m.kind == "title" {
 				h.title = m.snippet
+			} else if m.kind == "source" {
+				h.source = cmp.Or(h.source, m.snippet)
 			} else if !h.revisions[m.revID] {
 				h.revisions[m.revID] = true
 				if h.hit.RevisionID == 0 {
@@ -230,19 +236,17 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 			}
 		}
 		var title, latest string
-		var kind string
-		err := s.DB.QueryRow(`SELECT p.folder_id, p.title, p.kind,
+		err := s.DB.QueryRow(`SELECT p.folder_id, p.title, `+promptEdits+`,
 				ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = p.id ORDER BY number DESC LIMIT 1), ''),
-				ifnull((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.origin = 'start', i.id DESC LIMIT 1), ''),
+				`+promptThumb+`,
 				ifnull((SELECT id FROM drips i WHERE i.prompt_revision_id = ? ORDER BY i.id DESC LIMIT 1), 0)
-			FROM prompts p WHERE p.id = ?`, hit.RevisionID, id).Scan(&hit.FolderID, &title, &kind, &latest, &hit.Thumb, &hit.ImageID)
+			FROM prompts p WHERE p.id = ?`, hit.RevisionID, id).Scan(&hit.FolderID, &title, &hit.Edit, &latest, &hit.Thumb, &hit.ImageID)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue // deleted meanwhile
 		}
 		if err != nil {
 			return res, err
 		}
-		hit.Edit = kind == KindEdit
 		hit.Path = paths[hit.FolderID]
 		hit.Title = title
 		if hit.Title == "" {
@@ -251,8 +255,8 @@ func (s *Store) Search(q string, limit int) (SearchResults, error) {
 		if hit.Title == "" {
 			hit.Title = "(empty prompt)"
 		}
-		if hit.RevisionID == 0 { // only the title matched
-			hit.Snippet = h.title
+		if hit.RevisionID == 0 { // only the title matched, or a source
+			hit.Snippet = cmp.Or(h.title, h.source)
 		}
 		res.Prompts = append(res.Prompts, hit)
 	}

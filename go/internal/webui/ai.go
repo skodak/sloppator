@@ -244,8 +244,29 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 	} else if err := r.s.chatModelThere(ctx, model); err != nil {
 		return "", err
 	}
-	var img string
-	if sp.Task == ai.Describe || sp.Edit && sp.ImageID != 0 {
+	var imgs []string
+	if sp.Edit && sp.Task != ai.Describe {
+		ids := sp.Pictures
+		if len(ids) == 0 && sp.SourceID != 0 {
+			ids = []int64{sp.SourceID}
+		}
+		for _, id := range ids {
+			x, err := r.s.st.Source(id)
+			var data []byte
+			if err == nil {
+				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(x.PNG())))
+			}
+			var img string
+			if err == nil {
+				img, err = ai.ImageDataURL(data)
+			}
+			if err != nil { // it can be worded without them, but not with some: the numbers would be wrong
+				imgs = nil
+				break
+			}
+			imgs = append(imgs, img)
+		}
+	} else if sp.Task == ai.Describe {
 		var data []byte
 		var err error
 		if sp.Upload != "" {
@@ -256,21 +277,23 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(im.PNG())))
 			}
 		}
+		var img string
 		if err == nil {
 			img, err = ai.ImageDataURL(data)
 		}
-		if err != nil && !sp.Edit { // an edit can be worded without it
+		if err != nil {
 			return "", fmt.Errorf("the image to describe: %w", err)
 		}
+		imgs = []string{img}
 	}
 	onText := r.writing()
 	var text string
 	err := r.fit(ctx, "Waiting for the image", func() (err error) {
 		c := r.s.cfg().Chat
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
-		text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, img, onText)
-		if sp.Edit && img != "" && errors.Is(err, mlx.ErrBlind) { // known only now
-			text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, "", onText)
+		text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, imgs, onText)
+		if sp.Edit && len(imgs) > 0 && errors.Is(err, mlx.ErrBlind) { // known only now
+			text, err = ai.Run(ctx, r.client, req, r.s.instrDir, sp, nil, onText)
 		}
 		return err
 	})
@@ -313,8 +336,20 @@ func (s *Server) blankPrompt(p store.Prompt) (bool, error) {
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return false, err
 	}
+	if all, err := s.st.Sources(p.ID); err != nil || len(all) > 0 {
+		return false, err
+	}
 	ims, err := s.st.Images(p.ID)
 	return len(ims) == 0, err
+}
+
+// editSource lets the AI see the images that the next edit is made from.
+func (s *Server) editSource(sp *ai.Spec, promptID int64) error {
+	all, err := s.st.Sources(promptID)
+	for _, x := range all.Marked() {
+		sp.Pictures = append(sp.Pictures, x.ID)
+	}
+	return err
 }
 
 func describedFrom(st *store.Store, sp ai.Spec) string {
@@ -417,12 +452,16 @@ func (s *Server) aiView(v *view) error {
 		return err
 	}
 	a.Blank = blank
-	if v.Prompt.Edits() { // with its start image (revision 0), not yet an instruction
-		lv, err := s.st.LatestRevision(v.Prompt.ID)
+	if v.Prompt.Edits() { // it has an image, but no instruction yet
+		_, err := s.st.LatestRevision(v.Prompt.ID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-		a.First = err == nil && lv.Number == 0
+		all, serr := s.st.Sources(v.Prompt.ID)
+		if serr != nil {
+			return serr
+		}
+		a.First = err != nil && len(all) > 0
 	}
 	jobs, err := s.st.PromptJobs(v.Prompt.ID)
 	if err != nil {
@@ -539,12 +578,11 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 		sp.Task = ai.Write
 	}
 	if p.Edits() {
-		base, err := s.st.BaseImage(p)
-		if err != nil {
+		sp.Edit = true
+		if err := s.editSource(&sp, id); err != nil {
 			fail(w, err)
 			return
 		}
-		sp.Edit, sp.ImageID = true, base.ID
 	}
 	if err := s.enqueueAI(id, sp); err != nil {
 		s.renderAI(w, r, capitalize(err.Error())+".")
@@ -739,6 +777,12 @@ func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 		return
 	} else {
 		sp.Edit = pr.Edits()
+	}
+	if sp.Edit {
+		if err := s.editSource(&sp, id); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if err := s.enqueueAI(id, sp); err != nil {
 		fail(w, err)

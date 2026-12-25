@@ -35,7 +35,7 @@ type presetForm struct {
 	Models                    []modelOption
 	Steps, Guidance, Negative string
 	Mode                      string // of a video, one of config.VideoModes
-	Detail                    string // of the start images of a video
+	Detail                    string // of the source images of a video
 	Color                     string
 	LoRAs                     []loraRow
 	Suggest                   []loraOption // for the fields of its LoRAs

@@ -60,6 +60,14 @@ func TestChat(t *testing.T) {
 	if err := errorFrom(res("out_of_memory")); !errors.Is(err, ErrNoRoom) || err.Error() != "503 Service Unavailable: No." {
 		t.Errorf("no room: %v", err)
 	}
+	big := res("out_of_memory")
+	big.StatusCode = 400
+	if err := errorFrom(big); !errors.Is(err, ErrTooBig) || err.Error() != "No." {
+		t.Errorf("too big: %v", err)
+	}
+	if err := errorFrom(res("out_of_memory")); errors.Is(err, ErrTooBig) {
+		t.Errorf("no room yet: %v", err)
+	}
 	if err := errorFrom(res("model_not_loaded")); errors.Is(err, ErrNoRoom) {
 		t.Errorf("another 503: %v", err)
 	}

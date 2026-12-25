@@ -2,7 +2,8 @@
 
 {{define "filmicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M6.6 5.8l3.6 2.2-3.6 2.2z"/></svg>{{end}}
 {{/* On the still of a video: what it is and how long it plays. */}}
-{{define "playmark"}}<i class="playmark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg> {{plays .}}</i>{{end}}
+{{define "playmark"}}<i class="playmark">{{template "playicon"}} {{plays .}}</i>{{end}}
+{{define "playicon"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg>{{end}}
 
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
   <div class="colhead">{{if .Sel.Folder}}<a class="fall" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page">{{template "ico-expand"}} <span>{{.FolderPath}}</span></a>{{else}}<span class="fpath">No folder selected</span>{{end}}
@@ -12,7 +13,7 @@
   </div>{{end}}
 </section>{{end}}
 
-{{define "pitems"}}{{range .Items}}{{with .Archive}}<a class="pitem coll arc{{if eq .ID $.Sel.Archive}} on{{end}}" href="/?folder={{.FolderID}}&amp;archive={{.ID}}" hx-boost="true"
+{{define "pitems"}}{{range .Items}}{{$used := .Used}}{{with .Archive}}<a class="pitem coll arc{{if eq .ID $.Sel.Archive}} on{{end}}" href="/?folder={{.FolderID}}&amp;archive={{.ID}}" hx-boost="true"
       title="{{with .Title}}{{.}}{{else}}(untitled archive){{end}}" draggable="true" data-kind="archive" data-id="{{.ID}}" data-folder="{{.FolderID}}">
     <div class="box">{{if .Cover}}<img src="/arc/{{.Cover}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg"></div>{{end}}
       <span class="cband">{{template "boxicon"}} {{.Files}} <span class="w">item{{if ne .Files 1}}s{{end}}</span></span></div>
@@ -24,8 +25,9 @@
     <div class="ptext">{{with .Title}}{{.}}{{else}}(untitled collection){{end}}</div>
   </a>{{end}}{{with $p := .Prompt}}<a class="pitem{{if eq $p.ID $.Sel.Prompt}} on{{end}}" href="/?folder={{$p.FolderID}}&amp;prompt={{$p.ID}}{{with $p.FirstNew}}&amp;image={{.}}{{end}}" hx-boost="true"
       title="{{label $p}}" draggable="true" data-kind="prompt" data-id="{{$p.ID}}" data-folder="{{$p.FolderID}}">
-    <div class="ptile{{if $p.Video}} film{{else if $p.Edits}} edited{{end}}">{{if $p.Thumb}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg">{{if $p.Edits}}{{template "ico-brush"}}{{else if not $p.Video}}{{template "texticon"}}{{end}}</div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
+    <div class="ptile{{if $p.Video}} film{{end}}">{{/* Without results it is empty: its sources are only little. */}}{{if $p.Images}}<img src="/img/{{$p.Thumb}}.thumb" alt="" loading="lazy" draggable="false">{{else}}<div class="noimg">{{if not $p.Video}}{{template "texticon"}}{{end}}</div>{{end}}{{with $p.Unseen}}{{template "splash" .}}{{end}}{{if or $p.Proposal.Valid $p.Asking}}<span class="tilemarks">
       {{- if $p.Proposal.Valid}}<span class="badge ask" title="An AI answer waits for Accept or Discard">?</span>{{else if $p.Asking}}<span class="badge ask" title="Ask AI is working on it">✨</span>{{end}}</span>{{end}}
+      {{- with $used}}<span class="tsrc">{{range $i, $x := .}}{{if lt $i 3}}<i><img src="{{$x.ThumbURL}}" alt="" loading="lazy" draggable="false"></i>{{end}}{{end}}{{if gt (len .) 3}}<b>+{{len (slice . 3)}}</b>{{end}}</span>{{end}}
       {{- /* While its images are in the queue, that instead of the number. */}}<span class="cband">{{if $p.Edits}}{{template "ico-brush"}}{{else if $p.Video}}{{template "filmicon"}}{{else}}{{template "texticon"}}{{end}} {{if or $p.Making $p.Waiting}}{{if $p.Making}}<span class="spinner" role="img" aria-label="Making it"></span>{{end}}{{if $p.Waiting}}{{$p.Waiting}} <span class="w">waiting</span>{{else}}<span class="w">Generating</span>{{end}}
       {{- else if $p.Edits}}{{$p.Revisions}} <span class="w">edit{{if ne $p.Revisions 1}}s{{end}}</span>{{else}}{{$p.Revisions}} <span class="w">revision{{if ne $p.Revisions 1}}s{{end}}</span>{{end}}</span></div>
     <div class="ptext">{{label $p}}</div>
@@ -52,8 +54,7 @@
 {{/* What can be added to the folder: rows under the prompts, cards with a line about each (.why) under the page of all of a folder.
      Outside their regions, so that a refresh cannot take a button away under a click. */}}
 {{define "addfoot"}}<div class="addfoot">
-  <button type="button" class="addmain" title="Add an image prompt" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} <span class="lbl">Add image prompt</span><small class="why">Write what you want to see, or let the AI write it</small></button>
-  <button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","kind":"edit"}' hx-swap="none" title="Edit image: change an existing one by telling what to change">{{template "ico-brush"}} <span class="lbl">Edit image</span><small class="why">Change a picture by telling what to change</small></button>
+  <button type="button" class="addmain" title="Add an image prompt" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none">{{template "ico-splashplus"}} <span class="lbl">Add image prompt</span><small class="why">Write what you want to see, or what to change in a picture</small></button>
   {{if .CanVideo}}<button type="button" class="siderow" hx-post="/prompts" hx-vals='{"folder":"{{.Sel.Folder}}","media":"video"}' hx-swap="none" title="Add a video prompt: a short video with sound">{{template "ico-film"}} <span class="lbl">Add video prompt</span><small class="why">A short clip with sound, best from a picture</small></button>{{end}}
   <button type="button" class="siderow" hx-post="/collections" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add a collection: images of any prompts in order, to tell a story">{{template "ico-stack"}} <span class="lbl">Add collection</span><small class="why">Pictures in order, to tell a story</small></button>
   <button type="button" class="siderow" hx-post="/archives" hx-vals='{"folder":"{{.Sel.Folder}}"}' hx-swap="none" title="Add an archive: photos of yours and copies of images, kept when their prompts are deleted">{{template "ico-archive"}} <span class="lbl">Add archive</span><small class="why">Copies to keep, and to finish videos</small></button>

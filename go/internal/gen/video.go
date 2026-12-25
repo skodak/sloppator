@@ -81,7 +81,7 @@ var (
 // maxPictures is the most of them that mlx-serve takes.
 const maxPictures = 9
 
-// TakesPictures tells whether a video model gets all start images that are not switched off, the first of them being <Picture 1> in the text, and
+// TakesPictures tells whether a video model gets all sources that are not switched off, the first of them being <Picture 1> in the text, and
 // not one to begin and one to end with.
 func TakesPictures(model string) bool { return h3Refs.MatchString(model) }
 
@@ -178,28 +178,22 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		j.Video.LoRAScales = append(j.Video.LoRAScales, l.Scale)
 		j.Image.LoRAs = append(j.Image.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 	}
-	picture := func(id int64) (string, error) {
+	source := func(id int64) (string, error) {
 		if id == 0 {
 			return "", nil
 		}
-		src, err := st.Image(id)
-		if err != nil {
-			return "", fmt.Errorf("a start image: %w", err)
-		}
-		if src.PromptID != v.PromptID || src.Video() {
-			return "", errors.New("a video uses only the start images of its own prompt")
-		}
-		return pngBase64(st, id)
+		png, _, _, err := picture(st, mlx.Ref{Source: id, Frame: sp.Frames[id]}, v.PromptID)
+		return png, err
 	}
 	if TakesPictures(preset.Model) {
 		if len(sp.Pictures) == 0 && fastH3.MatchString(preset.Model) {
-			return nil, errors.New("this model makes videos only from pictures: add a start image, or switch one on; it is <Picture 1> in the text")
+			return nil, errors.New("this model makes videos only from pictures: add one to the source media, or mark one with Use; it is <Picture 1> in the text")
 		}
 		if len(sp.Pictures) > maxPictures {
-			return nil, fmt.Errorf("this model takes %d start images at most: switch the others off", maxPictures)
+			return nil, fmt.Errorf("this model takes %d pictures at most: take Use from the others", maxPictures)
 		}
 		for _, id := range sp.Pictures {
-			p, err := picture(id)
+			p, err := source(id)
 			if err != nil {
 				return nil, err
 			}
@@ -210,22 +204,22 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 			j.Video.RefSize = config.DetailMax
 		}
 	} else {
-		if j.Video.First, err = picture(sp.SourceImageID); err != nil {
+		if j.Video.First, err = source(sp.SourceID); err != nil {
 			return nil, err
 		}
-		if j.Video.Last, err = picture(sp.LastImageID); err != nil {
+		if j.Video.Last, err = source(sp.LastSourceID); err != nil {
 			return nil, err
 		}
 	}
-	j.Image.SourceImageID.Int64, j.Image.SourceImageID.Valid = sp.SourceImageID, sp.SourceImageID != 0
-	j.last = sp.LastImageID
+	j.Image.SourceID.Int64, j.Image.SourceID.Valid = sp.SourceID, sp.SourceID != 0
+	j.last, j.frames = sp.LastSourceID, sp.Frames
 	return j, nil
 }
 
 // runVideo makes the file while the pictures arrive: all of them raw are most of a gigabyte.
 func (j *Job) runVideo(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
 	req := *j.Video
-	stored, err := req.StoredJSON(j.Image.SourceImageID.Int64, j.last, j.pictures)
+	stored, err := req.StoredJSON(j.Image.SourceID.Int64, j.last, j.pictures, j.frames)
 	if err != nil {
 		return nil, err
 	}
@@ -280,11 +274,7 @@ func (j *Job) runVideo(ctx context.Context, client Client, st *store.Store, jobI
 }
 
 // VideoInfo is what the settings of a stored video say about it.
-type VideoInfo struct {
-	FPS    int  `json:"fps"`
-	Frames int  `json:"frames"`
-	Sound  bool `json:"sound"`
-}
+type VideoInfo = store.ClipInfo
 
 func rgbPNG(rgb []byte, w, h int) ([]byte, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))

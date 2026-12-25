@@ -206,3 +206,139 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 		})
 	}
 }
+
+// Before there were sources, start images were drips of a revision 0. The upgrade moves them with their files.
+func TestUpgradeToSources(t *testing.T) {
+	db, path := oldest(t)
+	dir := filepath.Dir(path)
+	put := func(name string) {
+		t.Helper()
+		f := filepath.Join(dir, name)
+		os.MkdirAll(filepath.Dir(f), 0o700)
+		data := grayPNG(t, 64, 32, 3)
+		if err := writeFiles(f, data, []byte("thumb of "+name), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uuid := func(n int) string { return fmt.Sprintf("01a2a5c9-7581-7d9f-8a0c-%012d", n) }
+	drip := func(id, prompt, rev int, origin, media, settings string, from any) {
+		t.Helper()
+		ext := map[string]string{"image": "png", "video": "mp4"}[media]
+		if _, err := db.Exec(`INSERT INTO drips (id, uuid, prompt_id, prompt_revision_id, origin, source_drip_id, created_at, file, media, settingsjson, preset_name, endpoint, model, prompt, size, seed, request)
+			VALUES (?, ?, ?, ?, ?, ?, 'x', ?, ?, ?, '', '', '', '', '64x32', 5, '{}')`, id, uuid(id), prompt, rev, origin, from,
+			fmt.Sprintf("prompts/%d/%s.%s", prompt, uuid(id), ext), media, settings); err != nil {
+			t.Fatal(err)
+		}
+		if media == "image" {
+			put(fmt.Sprintf("prompts/%d/%s.png", prompt, uuid(id)))
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO prompts (id, folder_id, position, title, kind, media, created_at, updated_at) VALUES (8, 1, 1, 'Hat', 'edit', 'image', 'x', 'x'),
+			(9, 1, 2, '', 'generate', 'video', 'x', 'x'), (10, 1, 3, '', 'edit', 'image', 'x', 'x')`,
+		`INSERT INTO prompt_revisions (id, prompt_id, number, text, source, note, created_at) VALUES
+			(20, 8, 0, '', 'edit', 'photo.png', 'x'), (21, 8, 1, 'a hat', 'edit', '', 'x'),
+			(22, 9, 0, '', 'edit', 'a frame of a video', 'x'), (23, 9, 1, 'it runs', 'edit', '', 'x'), (24, 10, 0, '', 'edit', 'copy of image #30', 'x')`,
+		`INSERT INTO search (kind, ref_id, text) VALUES ('note', 20, 'photo.png'), ('note', 22, 'a frame of a video'),
+			('revision', 1, 'x'), ('revision', 21, 'x'), ('revision', 23, 'x'), ('folder', 1, 'Comic')`,
+		`UPDATE prompts SET proposal_base = 20 WHERE id = 8`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drip(30, 7, 1, "generate", "image", "{}", nil)
+	drip(31, 8, 20, "start", "image", `{"first":false,"last":false}`, nil)
+	drip(32, 8, 21, "edit", "image", "{}", 31)
+	drip(33, 9, 23, "generate", "video", "{}", nil)
+	drip(34, 9, 22, "start", "image", `{"first":true,"last":false,"at":40}`, 33) // before there was a lineage
+	drip(35, 9, 22, "start", "image", `{"first":false,"last":true,"off":true}`, nil)
+	drip(36, 9, 23, "generate", "video", "{}", 34)
+	drip(37, 10, 24, "start", "image", "{}", 30)
+	os.Remove(filepath.Join(dir, "prompts/10", uuid(37)+".png")) // was missing already
+	for _, q := range []string{
+		`UPDATE prompts SET base_drip_id = 32 WHERE id = 8`,
+		`INSERT INTO flags (drip_id, position) VALUES (31, 0), (32, 1)`,
+		`INSERT INTO jobs (group_id, lane, position, prompt_id, params, created_at) VALUES
+			(1, 'background', 1, 9, '{"revision_id":23,"source_drip_id":34,"last_drip_id":35,"picture_drip_ids":[34,35]}', 'x'),
+			(2, 'background', 2, 8, '{"origin":"edit","revision_id":21,"source_drip_id":32}', 'x'),
+			(3, 'chat', 3, 8, '{"task":"write","edit":true,"drip_id":31}', 'x')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	// Where the files cannot be copied nothing changes, and it can be done again.
+	block := filepath.Join(dir, "sources")
+	os.WriteFile(block, nil, 0o600)
+	if _, err := Open(dir); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "prompts/8", uuid(31)+".png")); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(block)
+
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	all, err := st.Sources(8)
+	if err != nil || len(all) != 2 || all[0].ID != 31 || all[0].Name != "photo.png" || all[0].Size() != "64x32" || all[0].Use.First {
+		t.Fatalf("%+v %v", all, err)
+	}
+	// The result that the edits went on from: a copy, under an id no drip had.
+	if x := all[1]; x.ID != 38 || !x.Use.First || x.Name != "Hat rev1" || x.Lineage.Origin == nil || x.Lineage.Origin.Drip != 32 || x.UUID == uuid(32) || !there(st, x.File) || !there(st, ThumbFile(x.File)) {
+		t.Errorf("%+v", x)
+	}
+	if !there(st, all[0].File) || !there(st, "prompts/8/"+uuid(32)+".png") || there(st, "prompts/8/"+uuid(31)+".png") || there(st, "prompts/8/"+uuid(31)+".thumb.jpg") {
+		t.Error("wrong files")
+	}
+	all, _ = st.Sources(9)
+	if len(all) != 2 || all.First().ID != 34 || all.Last().ID != 35 || !all[1].Use.Off || all[0].Lineage.At != 40 {
+		t.Fatalf("%+v", all)
+	}
+	if id, at := all[0].OriginOf().Frame(); id != 33 || at != 40 {
+		t.Errorf("goes on from %d at %d", id, at)
+	}
+	if all, _ = st.Sources(10); len(all) != 1 || all.First() == nil || all[0].Lineage.Origin.Drip != 30 {
+		t.Errorf("%+v", all)
+	}
+	for id, src := range map[int64]int64{32: 31, 36: 34} {
+		if img, err := st.Image(id); err != nil || img.SourceID.Int64 != src || img.SourceImageID.Valid {
+			t.Errorf("%+v %v", img, err)
+		}
+	}
+	jobs, _ := st.QueuedJobs()
+	for i, want := range []string{`{"task":"write","edit":true,"source_id":31}`, `{"revision_id":23,"source_id":34,"last_source_id":35,"picture_source_ids":[34,35]}`,
+		`{"origin":"edit","revision_id":21,"source_drip_id":32}`} {
+		if string(jobs[i].Params) != want {
+			t.Errorf("job %s, want %s", jobs[i].Params, want)
+		}
+	}
+	if fl, _ := st.Flagged(); len(fl) != 1 {
+		t.Errorf("%d flags", len(fl))
+	}
+	if res, _ := st.Search("photo", 9); len(res.Prompts) != 1 || res.Prompts[0].ID != 8 {
+		t.Errorf("search %+v", res)
+	}
+	if ps, _ := st.PromptsBeginningWith(30); len(ps) != 1 || ps[0].ID != 10 {
+		t.Errorf("%+v", ps)
+	}
+	x, err := st.AddSource(9, grayPNG(t, 8, 8, 1), "", false, Lineage{})
+	if err != nil || x.ID != 39 {
+		t.Errorf("new one %d %v", x.ID, err)
+	}
+	r, err := Examine(dir, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range r.Problems { // the videos have no files here
+		if !strings.Contains(p, ".mp4") && !strings.Contains(p, "sources/10/") {
+			t.Error(p)
+		}
+	}
+}

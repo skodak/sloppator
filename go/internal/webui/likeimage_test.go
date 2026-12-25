@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/skodak/sloppator/go/internal/config"
+	"github.com/skodak/sloppator/go/internal/store"
 )
 
 // A new prompt from an image: generated at once, it asks for that very image again.
@@ -72,7 +73,12 @@ func TestPromptLikeImage(t *testing.T) {
 	// Not of an edit: its text does not describe the picture.
 	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 204)
 	ps, _ = st.Prompts(f.ID)
-	start, _ := st.Images(ps[len(ps)-1].ID)
-	must(t, c.act("/images/"+itoa(start[0].ID)+"/like", nil), 400)
+	e := ps[len(ps)-1]
+	v, _, _ := st.SaveText(e.ID, "Add a hat.", "edit", "")
+	hat := store.Image{PromptID: e.ID, RevisionID: v.ID, Origin: "edit", Prompt: v.Text, Size: "16x16", Request: []byte("{}")}
+	if err := st.AddImage(&hat, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.act("/images/"+itoa(hat.ID)+"/like", nil), 400)
 	must(t, c.act("/images/999/like", nil), 404)
 }

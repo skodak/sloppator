@@ -7,7 +7,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// Many images at once as the start images of a video prompt, from Select in the history (id) or in an
+// Many images at once as the source media of a video prompt, from Select in the history (id) or in an
 // archive (file). They keep the order in which they were picked, as that is their number (gen.TakesPictures).
 
 // startPicture is one of them.
@@ -88,11 +88,16 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	for _, x := range pics {
+	var first store.Source
+	for i, x := range pics { // the first is what the next video begins with, if nothing is marked yet
+		var one store.Source
 		if x.Field == "file" {
-			err = s.startFromArchive(p.ID, x.ID)
+			one, err = s.st.SourceFromItem(p.ID, x.ID, false)
 		} else {
-			err = s.startFrom(p.ID, x.ID)
+			one, err = s.st.SourceFromImage(p.ID, x.ID, false)
+		}
+		if i == 0 {
+			first = one
 		}
 		if err != nil {
 			if old == 0 {
@@ -104,9 +109,5 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.settle()
-	to := sel{Folder: p.FolderID, Prompt: p.ID}
-	if all, _, _, err := s.st.StartImages(p.ID); err == nil && len(all) >= len(pics) {
-		to.Image = all[len(all)-len(pics)].ID // the first of the new ones
-	}
-	navigate(w, to)
+	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID}.WithSource(first.ID))
 }

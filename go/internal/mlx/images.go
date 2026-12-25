@@ -4,6 +4,7 @@ package mlx
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -34,6 +35,7 @@ type ImageRequest struct {
 	// Image-to-image ("variation"): the source PNG as plain base64, and how
 	// far to move away from it (0.1–1). An edit has no strength.
 	Image    string   `json:"image,omitempty"`
+	Refs     []string `json:"ref_images,omitempty"` // more of them for an edit: <Picture 2> and so on
 	Strength *float64 `json:"strength,omitempty"`
 	// Transport only, never stored.
 	Stream         bool `json:"stream,omitempty"`
@@ -41,14 +43,23 @@ type ImageRequest struct {
 	PreviewMaxSide int  `json:"preview_max_side,omitempty"`
 }
 
+// Ref names a picture in a stored request: a source, or a drip. Before there were sources, those had ids of drips.
+type Ref struct {
+	Source int64 `json:"source_id,omitempty"`
+	Drip   int64 `json:"drip_id,omitempty"`
+	Frame  int   `json:"frame,omitempty"` // of a source that is a video, from 1. Last: store.SetFrame looks for it
+}
+
+func (r Ref) ID() int64 { return cmp.Or(r.Source, r.Drip) }
+
 // StoredJSON is the request as recorded with an image: exactly the body
-// sent, minus the transport-only fields, and with an image-to-image source
-// replaced by a reference to it, {"drip_id": sourceImageID}, instead of
-// megabytes of base64.
-func (r ImageRequest) StoredJSON(sourceImageID int64) ([]byte, error) {
+// sent, minus the transport-only fields, and with the images it is made from
+// replaced by references to them (Ref), instead of
+// megabytes of base64. refs are those of Refs.
+func (r ImageRequest) StoredJSON(image Ref, refs []Ref) ([]byte, error) {
 	r.Stream, r.Preview, r.PreviewMaxSide = false, false, 0
 	hasImage := r.Image != ""
-	r.Image = ""
+	r.Image, r.Refs = "", nil
 	b, err := json.Marshal(r)
 	if err != nil || !hasImage {
 		return b, err
@@ -57,31 +68,36 @@ func (r ImageRequest) StoredJSON(sourceImageID int64) ([]byte, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, err
 	}
-	m["image"] = map[string]int64{"drip_id": sourceImageID}
+	m["image"] = image
+	if len(refs) > 0 {
+		m["ref_images"] = refs
+	}
 	return json.Marshal(m)
 }
 
-// ParseStored reads a stored request back. sourceImageID is the image an
-// image-to-image request was made from (0 for none); the caller supplies its
-// PNG as Image before sending.
-func ParseStored(stored []byte) (req ImageRequest, sourceImageID int64, err error) {
+// ParseStored reads a stored request back. image is what an
+// image-to-image request was made from (0 for none), refs the others of an edit; the caller supplies their
+// PNGs as Image and Refs before sending.
+func ParseStored(stored []byte) (req ImageRequest, image Ref, refs []Ref, err error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(stored, &m); err != nil {
-		return req, 0, err
+		return req, image, nil, err
 	}
 	if raw, ok := m["image"]; ok {
-		var ref struct {
-			ImageID int64 `json:"drip_id"`
+		if err := json.Unmarshal(raw, &image); err != nil || image.ID() == 0 {
+			return req, image, nil, fmt.Errorf("stored request has an image that is not a reference: %.40s", raw)
 		}
-		if err := json.Unmarshal(raw, &ref); err != nil || ref.ImageID == 0 {
-			return req, 0, fmt.Errorf("stored request has an image that is not a reference: %.40s", raw)
-		}
-		sourceImageID = ref.ImageID
 		delete(m, "image")
+	}
+	if raw, ok := m["ref_images"]; ok {
+		if err := json.Unmarshal(raw, &refs); err != nil {
+			return req, image, nil, fmt.Errorf("stored request has images that are not references: %.40s", raw)
+		}
+		delete(m, "ref_images")
 	}
 	b, _ := json.Marshal(m)
 	err = json.Unmarshal(b, &req)
-	return req, sourceImageID, err
+	return req, image, refs, err
 }
 
 // Progress is one SSE progress event. Preview is a JPEG of the current
@@ -160,7 +176,7 @@ func (c *Client) GenerateImage(ctx context.Context, req ImageRequest, onProgress
 			}
 		case "error":
 			if ev.Code == "out_of_memory" {
-				return nil, noRoom("generation failed: " + ev.Message)
+				return nil, tooBig("mlx-serve ran out of memory while making it: choose a smaller size, or close other programs")
 			}
 			return nil, fmt.Errorf("generation failed: %s", ev.Message)
 		case "complete":
