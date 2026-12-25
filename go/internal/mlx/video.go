@@ -22,6 +22,9 @@ type VideoRequest struct {
 	Frames int    `json:"num_frames"` // 8n+1, 24 in a second
 	Seed   int64  `json:"seed"`
 	Steps  int    `json:"steps,omitempty"`
+	// As in ImageRequest.
+	LoRAPaths  []string  `json:"lora_paths,omitempty"`
+	LoRAScales []float64 `json:"lora_scales,omitempty"`
 	// Pipeline is "" (one_stage), "two_stage" or "two_stage_hq": first small, then refined.
 	Pipeline string `json:"pipeline,omitempty"`
 	// The pictures it begins and ends with: PNG or JPEG as plain base64.

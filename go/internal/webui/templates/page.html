@@ -71,7 +71,7 @@
       </div>
       <div class="genrow">
       <div class="genbar" id="genctl">
-        {{if not .Prompt.Video}}{{template "runadv" .}}{{end}}
+        {{template "runadv" .}}
         <div class="runrow">
         {{template "runcfg" .}}
         <span class="seedbox"><input name="seeds" id="gseeds" placeholder="any seed" size="9" autocomplete="off" title="Seeds to use instead of random ones, e.g. 7, 1234 (one {{.Prompt.Media}} per seed; stays until cleared)"><button type="button" data-seedclear title="Clear: random seeds again" aria-label="Clear the seeds">×</button></span>

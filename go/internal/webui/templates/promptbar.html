@@ -29,17 +29,18 @@
   <input name="custom" class="gcustom" placeholder="WxH" size="9" value="{{.CustomSize}}"{{if ne .Size "custom"}} hidden{{end}} autocomplete="off">
 </span>{{end}}
 
-{{define "runcfgadv"}}{{template "runcfg" .}}{{if not .Prompt.Video}}{{template "runadv" .}}{{end}}{{end}}
+{{define "runcfgadv"}}{{template "runcfg" .}}{{template "runadv" .}}{{end}}
 
 {{/* The settings of the next images. The line above Generate says what they will be made
      with, open or closed, and marks what is not the model preset's own (generate.js). Another model replaces
-     all this, so changes are gone then; the grey text is the model's own value. */}}
-{{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>
+     all this, so changes are gone then; the grey text is the model's own value.
+     Videos have only LoRAs there; without any it stays empty, to be filled when another model is chosen. */}}
+{{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>{{if or (not .Prompt.Video) .Preset.LoRAs}}
   <div id="advrow" class="advrow">
     {{with .Preset.Model}}<div class="advmodel">Model <span>{{.}}</span></div>{{end}}
-    <label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
+    {{if not .Prompt.Video}}<label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
-    <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>
+    <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>{{end}}
     {{with .Preset.LoRAs}}<input type="hidden" name="lonset" value="1">{{range .}}<div class="advlr">
       <label title="{{.Path}}"><input type="checkbox" name="lon" value="{{.Path}}"{{if not .Optional}} checked{{end}} autocomplete="off"> <span class="advlora">{{base .Path}}</span></label>
       <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA" aria-label="Strength of {{base .Path}}">
@@ -49,7 +50,7 @@
   </div>
   <div class="advsum"><button type="button" class="advlist" data-advopen></button>
     <span class="sp"></span>
-    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next images" title="Steps, guidance, negative prompt and LoRAs of the next images">{{template "ico-up"}}</button></div>
+    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next {{.Prompt.Media}}s" title="{{if .Prompt.Video}}LoRAs{{else}}Steps, guidance, negative prompt and LoRAs{{end}} of the next {{.Prompt.Media}}s">{{template "ico-up"}}</button></div>{{end}}
 </div>{{end}}
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.

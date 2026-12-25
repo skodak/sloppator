@@ -220,14 +220,14 @@
     <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>
     {{$c := .Color}}{{range colors}}<label class="swatch mc-{{.}}" title="{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}} aria-label="{{.}}"></label>{{end}}
   </fieldset>
-  {{if .Video}}{{template "setloranames" $}}{{else}}<fieldset class="loras"><legend>LoRAs</legend>
-    <p class="hint">A LoRA is a small add-on for a model: it teaches it one more thing, such as a style, a face or better hands. Each is made for one kind of model, so get those made for yours. The strength says how much of it you get, 1 is the full dose.</p>
+  <fieldset class="loras"><legend>LoRAs</legend>
+    <p class="hint">A LoRA is a small add-on for a model: it teaches it one more thing, such as {{if .Video}}a style, a move or a camera{{else}}a style, a face or better hands{{end}}. Each is made for one kind of model, so get those made for yours. The strength says how much of it you get, 1 is the full dose.</p>
     <p class="hint">Absolute paths on the computer where mlx-serve runs, such as /Users/you/loras/style.safetensors (on a Mac: right-click the file in Finder, hold ⌥ and choose Copy as Pathname).
-      “On” is used for every image. “Optional” only waits in the settings of the next images, where any of them is switched on or off for a prompt.</p>
+      “On” is used for every {{if .Video}}video{{else}}image{{end}}. “Optional” only waits in the settings of the next {{if .Video}}videos{{else}}images{{end}}, where any of them is switched on or off for a prompt.</p>
     <div id="loras">{{range .LoRAs}}{{template "lorafields" .}}{{end}}</div>
     {{template "setloranames" $}}
     <div><button type="button" hx-get="/dlg/preset/lora" hx-target="#loras" hx-swap="beforeend">+ Add LoRA</button></div>
-  </fieldset>{{end}}
+  </fieldset>
   {{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
   <div class="btns whenchanged"><button class="go">Save changes</button></div>
   <div class="btns unlesschanged">

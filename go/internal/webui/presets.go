@@ -39,7 +39,7 @@ type presetForm struct {
 	Suggest                   []loraOption // for the fields of its LoRAs
 	Others                    []loraOption // those the server says are not for its model: not suggested
 	Default                   bool
-	Video                     bool   // no settings but the model: LTX has its own
+	Video                     bool   // no settings but the model and its LoRAs: LTX has its own
 	Title                     string // what kind of model preset, over its page
 	media                     string // likewise, as in the config; it stays when the form is saved
 	Error                     string

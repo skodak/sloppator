@@ -126,6 +126,9 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 	if err != nil {
 		return nil, err
 	}
+	if preset, err = sp.Override.Apply(preset); err != nil {
+		return nil, err
+	}
 	size, seconds := sp.Size, sp.Seconds
 	if size == "" {
 		size = VideoSizeLike("", cfg.SizeList())
@@ -145,6 +148,11 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		Video: &mlx.VideoRequest{Model: preset.Model, Prompt: v.Text, Width: w, Height: h, Frames: videoFrames(preset.Model, w, h, seconds), Seed: seed, Steps: preset.Steps},
 		Image: store.Image{PromptID: v.PromptID, RevisionID: v.ID, Origin: Generate, Endpoint: cfg.Endpoint, Prompt: v.Text,
 			PresetName: sp.PresetName, Model: preset.Model, Steps: preset.Steps, Size: size, Seed: seed},
+	}
+	for _, l := range preset.Used() {
+		j.Video.LoRAPaths = append(j.Video.LoRAPaths, l.Path)
+		j.Video.LoRAScales = append(j.Video.LoRAScales, l.Scale)
+		j.Image.LoRAs = append(j.Image.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 	}
 	picture := func(id int64) (string, error) {
 		if id == 0 {

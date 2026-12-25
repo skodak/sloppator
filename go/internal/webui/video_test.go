@@ -55,10 +55,8 @@ func TestVideo(t *testing.T) {
 	}
 	s.cfg().Web.Listen = "" // read again from the file
 	page := must(t, c.get("/?settings=preset&preset=LTX-Video"), 200, "Video model preset")
-	for _, no := range []string{`name="steps"`, "Add LoRA"} {
-		if strings.Contains(page, no) {
-			t.Errorf("the page of a video preset has %s", no)
-		}
+	if strings.Contains(page, `name="steps"`) || !strings.Contains(page, "Add LoRA") {
+		t.Error("the page of a video preset has LoRAs, but no steps")
 	}
 
 	must(t, c.get("/"+folder), 200, "Add video prompt")
@@ -70,7 +68,7 @@ func TestVideo(t *testing.T) {
 	pid := itoa(ps[0].ID)
 	q := folder + "&prompt=" + pid
 	page = must(t, c.get("/"+q), 200, "Video:", `<option value="768x512" selected>`, `<option value="4" selected>4 s`, "LTX-Video (inherited)", "No videos yet.")
-	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `id="runadv"`) {
+	if strings.Contains(page, `id="aibar"`) || strings.Contains(page, `id="advrow"`) {
 		t.Error("a video prompt has what is only for images")
 	}
 
@@ -779,5 +777,81 @@ func TestOpeningTellsOfStartImage(t *testing.T) {
 	}
 	if a, err := s.talkAbout(p.ID); err != nil || !strings.Contains(a.opening("video"), hint) {
 		t.Errorf("with one: %+v %v", a, err)
+	}
+}
+
+// LoRAs of a video model preset: always on, optional, with another strength, and what is kept of them.
+func TestVideoLoRAs(t *testing.T) {
+	s, st, c := settingsServer(t)
+	if err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			n.Endpoint = "http://mlx"
+			n.Presets = map[string]config.Preset{"default": {Model: "qwen"}, "LTX": {Media: config.Video, Model: "ltx"}, "Plain": {Media: config.Video, Model: "ltx"}}
+			n.SetDefault(config.Video, "LTX")
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg().Web.Listen = "" // read again from the file
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	rec := c.act("/settings/preset", url.Values{"old": {"LTX"}, "name": {"LTX"}, "model": {"ltx"},
+		"lora": {"/l/dolly.safetensors", "/l/fur.safetensors"}, "scale": {"0.8", "1"}, "luse": {"on", "optional"}, "note": {"", "possums"}})
+	if p := s.cfg().Presets["LTX"]; rec.Code != 200 || p.Media != config.Video || len(p.LoRAs) != 2 || p.LoRAs[0].Scale != 0.8 || !p.LoRAs[1].Optional {
+		t.Fatalf("saved %d %+v", rec.Code, p)
+	}
+	s.cfg().Web.Listen = ""
+	must(t, c.get("/?settings=preset&preset=LTX"), 200, "/l/fur.safetensors", "for every video", "+ Add LoRA")
+
+	f, _ := st.CreateFolder(0, "F")
+	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
+	ps, _ := st.Prompts(f.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(ps[0].ID)
+	page := must(t, c.get("/"+q), 200, `id="advrow"`, "Settings of the next videos", `value="/l/dolly.safetensors" checked`, "possums")
+	for _, no := range []string{`name="steps"`, `name="guidance"`, `name="negative"`} {
+		if strings.Contains(page, no) {
+			t.Errorf("a video prompt has %s", no)
+		}
+	}
+	gen := func(v url.Values) {
+		t.Helper()
+		v.Set("text", "A possum climbs a fence.")
+		v.Set("size", "448x704")
+		v.Set("seconds", "2")
+		if rec := c.act("/prompts/"+itoa(ps[0].ID)+"/generate"+q, v); rec.Code != 200 {
+			t.Fatalf("generate: %d %s", rec.Code, rec.Body)
+		}
+		drain(s)
+	}
+	gen(url.Values{})
+	gen(url.Values{"lonset": {"1"}, "lon": {"/l/fur.safetensors"}, "lora": {"/l/dolly.safetensors", "/l/fur.safetensors"}, "scale": {"", "0.5"}})
+	if len(fake.films) != 2 {
+		t.Fatalf("requests %+v", fake.films)
+	}
+	for i, want := range []struct {
+		path  string
+		scale float64
+	}{{"/l/dolly.safetensors", 0.8}, {"/l/fur.safetensors", 0.5}} {
+		if r := fake.films[i]; !slices.Equal(r.LoRAPaths, []string{want.path}) || !slices.Equal(r.LoRAScales, []float64{want.scale}) {
+			t.Errorf("sent %+v", r)
+		}
+	}
+	imgs, _ := st.Images(ps[0].ID)
+	i := slices.IndexFunc(imgs, func(v store.Image) bool {
+		return len(v.LoRAs) == 1 && v.LoRAs[0] == store.LoRA{Path: "/l/fur.safetensors", Scale: 0.5}
+	})
+	if len(imgs) != 2 || i < 0 || !strings.Contains(string(imgs[i].Request), `"lora_paths":["/l/fur.safetensors"]`) {
+		t.Fatalf("stored %+v", imgs)
+	}
+	must(t, c.get("/"+q+"&image="+itoa(imgs[i].ID)), 200, "LoRA ×0.5</span>")
+	must(t, c.get("/dlg/image/"+itoa(imgs[i].ID)+"/info"), 200, "fur")
+
+	// Another model preset brings its own fields, or takes them away.
+	for name, has := range map[string]bool{"Plain": false, "LTX": true} {
+		rec := c.act("/prompts/"+itoa(ps[0].ID)+"/preset"+q, url.Values{"preset": {name}})
+		if body := rec.Body.String(); !strings.Contains(body, `id="runadv"`) || strings.Contains(body, `id="advrow"`) != has {
+			t.Errorf("%s: %d %s", name, rec.Code, body)
+		}
 	}
 }
