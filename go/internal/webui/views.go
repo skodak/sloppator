@@ -838,7 +838,7 @@ func (s *Server) promptView(v *view) error {
 // setSize selects a size of the list, "custom" with that size, or the first one when
 // there is none. "" is a choice only for an edit.
 // Lengths are the ones to choose from for a video, in seconds.
-func (v view) Lengths() []int { return []int{2, 3, 4, 5, 6, 7, 8} }
+func (v view) Lengths() []int { return []int{2, 3, 4, 5, 6, 7, 8, 12, 16, 20} }
 
 // TakesPictures tells whether the model of the prompt follows the start images, by their numbers.
 func (v view) TakesPictures() bool { return gen.TakesPictures(v.Preset.Model) }

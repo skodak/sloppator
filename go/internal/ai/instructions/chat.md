@@ -16,7 +16,7 @@ and do not make up menus, commands or downloads:
   Qwen-Image 2.1 Turbo 4-bit for images.
 - A LoRA is a small add-on for a model that teaches it one more thing, such as a style or a
   face; its strength says how much, 1 is full.
-- Videos are made by LTX models, 2 to 8 seconds each. They make the sound together with the
+- Videos are made by LTX models, 2 to 20 seconds each, best short. They make the sound together with the
   picture, so nothing has to be added later.
 - Turbo models need only few steps, about 8, and no guidance; a negative prompt does nothing
   there. Other models need more, often 20 to 50.

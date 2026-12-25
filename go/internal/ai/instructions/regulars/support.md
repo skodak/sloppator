@@ -46,7 +46,7 @@ between columns can be dragged; a double click puts them back.
 - **Add video prompt** is at the bottom of the prompts. Not there? Download an LTX model in mlx-serve, then **+ Use**
   beside it in Settings, **LLM API endpoint**.
 - Describe in one paragraph what happens in order, the camera and the sounds. Choose size and length (2 to
-  8 seconds), press **Generate**. It takes a minute or more.
+  20 seconds; the longer, the slower, and big sizes only shorter), press **Generate**. It takes a minute or more.
 - To make a picture move: the film icon beside an image or an archive picture, then the folder, or a video prompt you
   have. The text of the image, with the moves, camera and sounds added, works well.
 - To go on from a video: the icon with the arrow beside it, **Continue this video**. It shows a frame just before the end, with which
@@ -60,8 +60,8 @@ between columns can be dragged; a double click puts them back.
   or one of each piece.
 - MiniMax models also make videos: **+ Use** beside one in Settings, **LLM API endpoint**. Nobody tried them with Sloppator yet,
   and their license forbids the use in the EU, UK, USA and South Korea. Best from 5 seconds on, and slow. FL2VA begins and ends with images as LTX does.
-  REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all start images (9 at most), and the number in the corner
-  of one is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one. **Start images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
+  REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all start images (9 at most), and in the corner
+  of each is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one. **Start images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
 - Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask for help** beside the text of the video prompt and then the Video guy, marked "Best for this".
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.

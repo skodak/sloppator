@@ -77,7 +77,7 @@ func TestVideo(t *testing.T) {
 		v.Set("asap", "1")
 		return c.act("/prompts/"+pid+"/generate"+q, v).Code
 	}
-	for _, v := range []url.Values{{"size": {"1920x1088"}, "seconds": {"8"}}, {"size": {"700x400"}, "seconds": {"2"}}, {"seconds": {"9"}}} {
+	for _, v := range []url.Values{{"size": {"1920x1088"}, "seconds": {"8"}}, {"size": {"700x400"}, "seconds": {"2"}}, {"size": {"1024x576"}, "seconds": {"20"}}, {"seconds": {"21"}}} {
 		if code := gen(v); code != 400 {
 			t.Errorf("%v: %d", v, code)
 		}
@@ -436,8 +436,8 @@ func TestVideoFromChat(t *testing.T) {
 	must(t, c.get("/?chat="+chat), 200, `data-nfkind="video"`, `data-nfset="video" data-default="LTX"`, `<select data-nfsize="landscape"`, `data-nfsecs="8"`)
 
 	v := url.Values{"folder": {itoa(f.ID)}, "text": {"A possum runs."}, "message": {msg}, "block": {"0"}, "media": {"video"},
-		"size": {"640x640"}, "seconds": {"9"}, "preset": {"LTX"}, "generate": {"1"}}
-	must(t, c.act("/prompts", v), 400, "1 to 8 seconds")
+		"size": {"640x640"}, "seconds": {"21"}, "preset": {"LTX"}, "generate": {"1"}}
+	must(t, c.act("/prompts", v), 400, "1 to 20 seconds")
 	if ps, _ := st.Prompts(f.ID); len(ps) != 0 {
 		t.Error("a prompt was made for a video that cannot be")
 	}
@@ -667,13 +667,13 @@ func TestVideoFollowsPictures(t *testing.T) {
 	page := must(t, c.get("/"+q), 200)
 	for i, img := range all { // read forward, each with its number
 		at := strings.Index(page, `data-image="`+itoa(img.ID)+`"`)
-		if at < 0 || !strings.Contains(page[at:min(at+900, len(page))], "&lt;Picture "+strconv.Itoa(i+1)+"&gt; in the text") {
+		if at < 0 || !strings.Contains(page[at:min(at+900, len(page))], "&lt;Picture "+strconv.Itoa(i+1)+"&gt;</span>") {
 			t.Errorf("no number %d", i+1)
 		}
 	}
 	must(t, c.act("/images/"+itoa(all[0].ID)+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204) // the others move up
 	page = must(t, c.get("/"+q+"&image="+itoa(all[1].ID)), 200, "follow it</button> as &lt;Picture 1&gt;")
-	if n := strings.Count(page, `class="cnum"`); n != 2 || strings.Contains(page, `data-use="first"`) {
+	if n := strings.Count(page, `class="cnum"`); n != 2 || !strings.Contains(page, ">&lt;Picture 2&gt;</span>") || strings.Contains(page, `data-use="first"`) {
 		t.Errorf("%d numbers", n)
 	}
 	make()

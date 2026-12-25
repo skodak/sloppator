@@ -37,9 +37,9 @@ func VideoSizes(list []string) []string {
 
 const (
 	// DefaultSeconds is the length of a video where none was chosen, in seconds, and
-	// MaxSeconds the longest LTX makes at once.
+	// MaxSeconds the longest offered: LTX counts time on a scale of 20 seconds.
 	DefaultSeconds = 4
-	MaxSeconds     = 8
+	MaxSeconds     = 20
 	videoFPS       = 24
 	// maxVideoRGB is the most raw picture mlx-serve sends for one video.
 	maxVideoRGB = 768 << 20

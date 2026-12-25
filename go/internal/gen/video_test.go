@@ -38,7 +38,7 @@ func TestVideoSizes(t *testing.T) {
 }
 
 func TestCheckVideo(t *testing.T) {
-	if CheckVideo("1920x1088", 5) != nil || CheckVideo("1920x1088", 6) == nil || CheckVideo("704x448", 8) != nil || CheckVideo("704x448", 9) == nil {
+	if CheckVideo("1920x1088", 5) != nil || CheckVideo("1920x1088", 6) == nil || CheckVideo("768x512", 20) != nil || CheckVideo("768x512", 21) == nil || CheckVideo("1024x576", 18) != nil || CheckVideo("1024x576", 19) == nil {
 		t.Error("lengths")
 	}
 	for _, s := range []string{"700x448", "704x440", "0x0", "", "x"} {
