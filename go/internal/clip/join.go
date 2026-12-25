@@ -116,7 +116,7 @@ func samplesOf(file []byte, sizes *mp4.Stsz, runs *mp4.Stsc, places *mp4.Stco) (
 // blend is how long the sound of the first clip fades into that of the second, in milliseconds.
 const blend = 120
 
-// Transition are the pictures between two clips, drawn by the browser, as there is no decoder here: W*H*3 bytes of RGB
+// Transition are the pictures between two clips, drawn by the browser: W*H*3 bytes of RGB
 // each. Over: they show the end of the first clip and the beginning of the second at the same time, so they take the place of as
 // many frames of both. Else the first half is made of the one and the second half of the other.
 type Transition struct {

@@ -3,6 +3,7 @@
 {{define "filmicon"}}<svg class="stackicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M6.6 5.8l3.6 2.2-3.6 2.2z"/></svg>{{end}}
 {{/* On the still of a video: what it is and how long it plays. */}}
 {{define "playmark"}}<i class="playmark">{{template "playicon"}} {{plays .}}</i>{{end}}
+{{define "soundicon"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 3.4h2L5 .8v8.4L2 6.6H0z"/><path d="M6.6 3.2q1.3 1.8 0 3.6M8 1.8q2.4 3.2 0 6.4" fill="none" stroke="currentColor"/></svg>{{end}}
 {{define "playicon"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg>{{end}}
 
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">

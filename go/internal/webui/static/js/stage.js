@@ -120,6 +120,7 @@ function syncStripw() {
   if (strip && (big() || fullPage())) document.documentElement.style.setProperty('--stripw', strip.offsetWidth + 'px');
 }
 function onStage() { return !!document.querySelector('#stage .stage :is(a, .film)'); }
+document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-bigclose]')) setBig(false); });
 function setBig(on) {
   var strip = document.getElementById('strip');
   if (on === big() || on && !strip) return;

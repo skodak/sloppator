@@ -31,7 +31,8 @@ type loraRow struct {
 // presetForm is a model preset as typed.
 type presetForm struct {
 	Old                       string // its name before; "" = a new one
-	Name, Model               string
+	Name, Model, Family       string
+	Guess                     bool // another model was chosen in the form: its family comes along
 	Models                    []modelOption
 	Steps, Guidance, Negative string
 	Mode                      string // of a video, one of config.VideoModes
@@ -50,7 +51,7 @@ type presetForm struct {
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 func formOf(p config.Preset) presetForm {
-	d := presetForm{media: p.Media, Model: p.Model, Negative: p.NegativePrompt, Mode: p.VideoMode(), Detail: p.Detail, Color: p.Color}
+	d := presetForm{media: p.Media, Model: p.Model, Family: p.WorksLike(), Negative: p.NegativePrompt, Mode: p.VideoMode(), Detail: p.Detail, Color: p.Color}
 	if p.Steps > 0 {
 		d.Steps = strconv.Itoa(p.Steps)
 	}
@@ -61,6 +62,21 @@ func formOf(p config.Preset) presetForm {
 		d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale), l.Note, l.Optional})
 	}
 	return d
+}
+
+// Kind is what the form says of the model.
+func (d presetForm) Kind() config.Preset {
+	return config.Preset{Media: d.media, Model: d.Model, Family: d.Family}
+}
+
+// Families are those to choose from.
+func (d presetForm) Families() (out []config.Family) {
+	for _, f := range config.Families {
+		if f.Media == d.Kind().Makes() {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func (d *presetForm) fill(c *config.Config, info mlx.Info, online bool) {
@@ -346,10 +362,11 @@ func (s *Server) handleLoRARow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLoRANames(w http.ResponseWriter, r *http.Request) {
 	v := s.baseView(r)
 	info, _, _ := s.lastInfo()
-	d := presetForm{Model: r.FormValue("model"), Old: r.FormValue("old")}
+	d := presetForm{Model: r.FormValue("model"), Old: r.FormValue("old"), Guess: true}
+	d.media = s.cfg().Presets[d.Old].Media
 	d.Suggest, d.Others = loraOptions(s.cfg(), info.LoRAs, d.Model, d.Old)
 	v.Set = &settingsView{Preset: d}
-	s.render(w, http.StatusOK, "setloranames", v)
+	s.render(w, http.StatusOK, "setmodelparts", v)
 }
 
 // number reads a decimal typed with a point or a comma.
@@ -420,6 +437,12 @@ func (d presetForm) preset() (config.Preset, error) {
 	if d.Model == "" {
 		return p, errors.New("choose a model")
 	}
+	if d.Family != "" && !config.IsFamily(p.Makes(), d.Family) {
+		return p, errors.New("unknown family")
+	}
+	if d.Family != p.WorksLike() { // else only guessed, which a release can do better
+		p.Family = d.Family
+	}
 	var err error
 	if p.Steps, err = parseSteps(d.Steps); err != nil {
 		return p, err
@@ -469,7 +492,7 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Detail: f("detail"), Color: f("color")}
+	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Family: f("family"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Detail: f("detail"), Color: f("color")}
 	d.media = s.cfg().Presets[d.Old].Media
 	if !r.PostForm.Has("mode") { // not offered for its model: kept for when it is one that has them
 		d.Mode = s.cfg().Presets[d.Old].Mode

@@ -6,7 +6,7 @@ document.addEventListener('click', function (e) {
   if (!b) return;
   e.preventDefault();
   e.stopImmediatePropagation(); // nor a click on the tile it is in, below
-  post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
+  post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.dataset.to || (b.getAttribute('aria-checked') === 'true' ? '0' : '1') }).then(function () { fire('images'); });
 }, true);
 // A click shows it on the stage, a click on the one that is there makes it big, as in the history.
 document.addEventListener('click', function (e) {

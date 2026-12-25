@@ -12,8 +12,8 @@
   {{if .Sources}}<div class="shots srctiles">
     {{range .Sources}}{{$to := ($.Sel.WithSource .ID).Query}}<a class="thumb srctile{{if $.Src}}{{if eq .ID $.Src.ID}} on{{end}}{{end}}" href="/?{{$to}}" draggable="true" data-kind="source" data-id="{{.ID}}" data-image="s{{.ID}}"{{if $.NoFrame .}} data-needframe="{{.Use.Frame}}" data-clip="/vid/{{.UUID}}" data-fps="{{.Clip.FPS}}"{{end}}
       hx-get="/col/stage?{{$to}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$to}}"{{with .Name}} title="{{.}}"{{end}}>
-      <img src="{{.ThumbURL}}" alt="" loading="lazy" draggable="false">{{if .Video}}<i class="playmark clipmark" title="Frame {{.Use.Frame}} of {{.Clip.Frames}} of a video">{{template "playicon"}} {{.Use.Frame}}</i>{{end}}
-      {{- if $.Numbered}}{{with $.PictureNumber .ID}}<span class="cnum" title="Its name in the text">&lt;Picture {{.}}&gt;</span>{{end}}{{end -}}
+      <img src="{{.ThumbURL}}" alt="" loading="lazy" draggable="false">{{if .Video}}<i class="playmark clipmark" {{$as := $.UsedAs .}}title="{{if eq $as "video"}}A video{{else if eq $as "audio"}}The sound of a video{{else}}Frame {{.Use.Frame}} of {{.Clip.Frames}} of a video{{end}}">{{if eq $as "audio"}}{{template "soundicon"}}{{else}}{{template "playicon"}}{{end}}{{if eq $as "image"}} {{.Use.Frame}}{{end}}</i>{{end}}
+      {{- if $.Numbered}}{{with $.CallName .}}<span class="cnum" title="Its name in the text">{{.}}</span>{{end}}{{end -}}
       <span class="suse">{{template "sourceuse" (args $ . "i")}}</span></a>
       {{- end}}
   </div>{{end}}
@@ -25,11 +25,14 @@
 {{/* The marks of a source: under its tile, or (button) under the picture. */}}
 {{define "sourceuse"}}{{$v := index . 0}}{{$x := index . 1}}{{$b := index . 2}}
 {{- if not $v.Prompt.Video}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next image is made from this one as the text says; the text can call it by its name, such as <Picture 1>. With none marked it is made from the text alone")}}
-{{- else if $v.TakesPictures}}{{template "sourcemark" (args $b $x.ID "picture" (not $x.Use.Off) "Use" "The next videos follow this image; the text calls it by its number, such as <Picture 1>")}}
+{{- else if $v.TakesPictures}}{{template "sourcemark" (args $b $x.ID "picture" (not $x.Use.Off) "Use" "The next videos follow this one; the text calls it by its name, such as <Picture 1>")}}
 {{- else}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Begin" "The next videos begin with this image")}}{{template "sourcemark" (args $b $x.ID "last" $x.Use.Last "End" "The next videos end with this image")}}{{end}}{{end}}
 
 {{define "sourcemark"}}{{if eq (index . 0) "i"}}<i data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}">{{index . 4}}</i>
 {{- else}}<button type="button" class="act" data-use="{{index . 2}}" data-id="{{index . 1}}" role="checkbox" aria-checked="{{index . 3}}" title="{{index . 5}}">{{index . 4}}</button> {{end}}{{end}}
+
+{{/* What a model that can follow videos gets of one: one of three. */}}
+{{define "sourcepart"}}<button type="button" class="act" data-use="as" data-id="{{index . 0}}" data-to="{{index . 1}}" role="radio" aria-checked="{{index . 2}}" title="{{index . 4}}">{{index . 3}}</button> {{end}}
 
 {{/* One of them on the stage. */}}
 {{define "sourcestage"}}{{with .Src}}<div class="stagearea">
@@ -39,13 +42,14 @@
     <span class="sp"></span>
     <button type="button" class="del" data-srcdelete hx-post="/sources/{{.ID}}/delete?{{($.Sel.WithSource .ID).Query}}" hx-target="#toast" hx-swap="innerHTML" title="Take it out of the source media (Delete key); the notice has Undo" aria-label="Delete this source">{{template "ico-bin"}}</button>
   </div>
-  {{if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video></div>
+  {{if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>
   {{/* The id keeps it through a refresh, while it is moved. */}}
   <div id="pick-{{.UUID}}" class="framepick srcpick" hx-preserve="true"><button type="button" class="hbtn" data-clipplay title="Play and pause (Space). Where it is paused is the frame" aria-label="Play and pause">{{template "playicon"}}</button><input type="range" step="any" min="1" max="{{.Clip.Frames}}" value="{{.Use.Frame}}" autocomplete="off" aria-label="Frame"> <output></output></div>
   {{else}}<div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="source image {{.UUID}}"></a></div>
   </div>{{end}}
-  <div class="meta" data-infobar title="Details of this image (I)"><span>Source {{.Media}}</span>{{if $.Numbered}}{{with $.PictureNumber .ID}}<span>&lt;Picture {{.}}&gt;</span>{{end}}{{end}}<span class="stuse">{{template "sourceuse" (args $ . "button")}}</span><span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{with .Name}}<span class="srcname" title="{{.}}">{{.}}</span>{{end}}</div>{{end}}{{end}}
+  <div class="meta" data-infobar title="Details of this image (I)"><span>Source {{.Media}}</span>{{if $.Numbered}}{{with $.CallName .}}<span>{{.}}</span>{{end}}{{end}}<span class="stuse">{{template "sourceuse" (args $ . "button")}}</span>
+    {{- if and .Video $.TakesPictures}}<span class="stuse" role="group" aria-label="What is used of the video">{{$as := .UsedAs}}{{template "sourcepart" (args .ID "video" (eq $as "video") "Video" "The next videos follow it as a video, without its sound, as far as they are long themselves")}}{{template "sourcepart" (args .ID "frame" (eq $as "image") "Frame" "The next videos follow only a picture of the frame shown here")}}{{if .Clip.Sound}}{{template "sourcepart" (args .ID "audio" (eq $as "audio") "Audio" "The next videos follow only its sound, as far as they are long themselves")}}{{end}}</span>{{end}}<span>{{.Size}}</span><span>{{when .CreatedAt}}</span>{{with .Name}}<span class="srcname" title="{{.}}">{{.}}</span>{{end}}</div>{{end}}{{end}}
 
 {{define "srcpanel"}}<div class="sidebody">
   <div class="diffhead"><h2>Add to the source media</h2><span class="sp"></span>

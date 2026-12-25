@@ -85,11 +85,12 @@ func TestVideoPictures(t *testing.T) {
 		if (r.First != "") != (c.begins[0] != 0) || (r.Last != "") != (c.begins[1] != 0) || len(r.Refs) != len(c.refs) || r.Prompt != "<Picture 1> eats chips" {
 			t.Errorf("%+v: sent %v %v %d", c, r.First != "", r.Last != "", len(r.Refs))
 		}
-		stored, err := r.StoredJSON(c.first, c.last, c.refs, nil)
+		stored, err := r.StoredJSON(c.first, c.last, c.refs, nil, nil, nil)
 		if err != nil || !json.Valid(stored) || len(stored) > 400 {
 			t.Errorf("%+v: %s %v", c, stored, err)
 		}
-		if x, y := mlx.VideoImages(stored); x != c.begins[0] || y != c.begins[1] || !slices.Equal(mlx.VideoRefs(stored), c.refs) {
+		followed, _, _ := mlx.VideoRefs(stored)
+		if x, y := mlx.VideoImages(stored); x != c.begins[0] || y != c.begins[1] || !slices.Equal(followed, c.refs) {
 			t.Errorf("%+v: stored %s", c, stored)
 		}
 	}

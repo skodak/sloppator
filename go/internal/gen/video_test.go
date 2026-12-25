@@ -51,17 +51,17 @@ func TestCheckVideo(t *testing.T) {
 func TestVideoFrames(t *testing.T) {
 	const ltx, mini = "ddalcu/LTX-2.5-MLX-Serve-4bit", "ddalcu/MiniMax-H3-FL2VA-MLX-Serve-8bit"
 	for seconds, want := range map[int][2]int{2: {49, 56}, 3: {73, 73}, 4: {97, 90}, 5: {121, 124}, 6: {145, 141}, 7: {169, 175}, 8: {193, 192}} {
-		if a, b := videoFrames(ltx, 768, 512, seconds), videoFrames(mini, 768, 512, seconds); a != want[0] || b != want[1] {
+		if a, b := videoFrames(config.Preset{Media: config.Video, Model: ltx}, 768, 512, seconds), videoFrames(config.Preset{Media: config.Video, Model: mini}, 768, 512, seconds); a != want[0] || b != want[1] {
 			t.Errorf("%d seconds: %d and %d, want %v", seconds, a, b, want)
 		}
 	}
-	if n := videoFrames("x/FastH3-Omni", 1536, 1024, 7); n != 158 { // 175 are too much to send
+	if n := videoFrames(config.Preset{Media: config.Video, Model: "x/FastH3-Omni"}, 1536, 1024, 7); n != 158 { // 175 are too much to send
 		t.Errorf("a big one: %d", n)
 	}
 	for _, size := range config.DefaultSizes {
 		w, h, _ := dims(size)
 		for s := 2; s <= MaxSeconds && CheckVideo(size, s) == nil; s++ {
-			if n := videoFrames(mini, w, h, s); n%17 != 5 || n*w*h*3 > maxVideoRGB {
+			if n := videoFrames(config.Preset{Media: config.Video, Model: mini}, w, h, s); n%17 != 5 || n*w*h*3 > maxVideoRGB {
 				t.Errorf("%s, %d seconds: %d frames", size, s, n)
 			}
 		}

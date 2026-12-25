@@ -30,7 +30,7 @@
     <span class="sp"></span>
     <button type="button" class="del" hx-get="/dlg/archive-file/{{.ID}}/delete?{{$q}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this {{$media}}… (Delete key)" aria-label="Delete this {{$media}}">{{template "ico-bin"}}</button>
   </div>
-  {{if .Video}}<div class="stage"><video id="film-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" poster="/arc/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="{{or .Name "Video"}}"></video></div>
+  {{if .Video}}<div class="stage"><video id="film-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" poster="/arc/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="{{or .Name "Video"}}"></video>{{template "bigclose"}}</div>
   {{else}}<div class="stage"><a href="/arc/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/arc/{{.UUID}}" alt="{{or .Name "Picture"}}"></a></div>{{end}}
   </div>
   <div class="meta" data-infobar title="Details of this {{$media}} (I)">

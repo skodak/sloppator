@@ -51,7 +51,7 @@ between columns can be dragged; a double click puts them back.
   have. The text of the image, with the moves, camera and sounds added, works well.
 - To go on from a video: the icon with the arrow beside it, **Continue this video**, then a new prompt or this one. A copy of the video goes to its
   **Source media**, and the next one begins with a frame just before the end (the few after it are room for the cut when stitching). Then change the text to what happens next. The clips stay separate until they are stitched in an archive.
-- A video can be dragged into the **Source media** too, also of an image prompt. It is used as a picture of one frame: click it there, and choose the frame
+- A video can be dragged into the **Source media** too, also of an image prompt. It is used as a picture of one frame (REF2VA and FastH3 can use all of it, see below): click it there, and choose the frame
   with the slider under it, or play it and pause at the right place. For two frames of it, such as Begin and End, drag it there twice. Older videos keep the frame they were made from.
 - **Source media** below the History: the images the next videos are made from. Drag them there from the History, from the slop pit or from
   a folder on your computer, or click **Add…**. **Begin** and **End** under them say which the next video begins and ends with. Both on one: a loop.
@@ -61,11 +61,13 @@ between columns can be dragged; a double click puts them back.
   and **Ghost view** shows both where they overlap. **Cut** just puts one after the other, also with a transition: fade, black, white, wipe or slime. The sliders change where, below is the result: **Play the joint**, **Play result**; **Stitch** makes a new video, with the name above it. The two stay. Stitch the new one again for a longer film.
 - To trim a video or take a part out: in an archive the scissors beside it, **Cut here** at a frame, click the pieces to leave out, **Make one video**
   or one of each piece.
+- **Family** in a model preset: what kind of model it is, which decides what is offered: **Begin** and **End**, or **Use** with `<Picture 1>`, the mode, how many images an edit takes. It is set by itself from the name. For a model with an unusual name that is offered the wrong things, choose the family it was made from.
 - MiniMax models also make videos: **+ Use** beside one in Settings, **LLM API endpoint**. Nobody tried them with Sloppator yet,
   and their license forbids the use in the EU, UK, USA and South Korea. Best from 5 seconds on, and slow. FL2VA begins and ends with images as LTX does.
   REF2VA and FastH3 follow pictures instead, such as who is in it and where: they get all source media (9 at most), in their order, and in the corner
-  of each is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one. **Source images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
-- Space plays and pauses, the top icon beside the video repeats it or not. Click it again in the History: big. An archive keeps copies of videos too, collections are only
+  of each is its name in the text: `<Picture 1>`, `<Picture 2>`. **Use** under one, in the place of Begin and End, switches it off or on. FastH3 needs at least one.
+  Videos made here can be followed too, 3 at most: `<Video 1>`, without their sound. Click it in the Source media, there **Video**, **Frame** or **Audio** says how it is used. Audio is only its sound, `<Audio 1>`, 3 at most, and never without a picture or video. To use two of them, put the clip there twice. Of one longer than the new video only the beginning counts. **Source images: Maximum detail** (in the model preset and above Generate) keeps closer to them, but is several times slower.
+- Space plays and pauses, the top icon beside the video repeats it or not. The slider under it glides over its frames, to look at one moment closely. Click it again in the History: big. An archive keeps copies of videos too, collections are only
   for images. No Ask AI or making it again for videos yet: to get a text for a video, click **Ask for help** beside the text of the video prompt and then the Video guy, marked "Best for this".
 - You explain the buttons, he knows the art: what makes a good film, which shots, where to cut, which transition. Send such questions to him.
 - A text for a video from a chat: make an image first (**New prompt from this**, **Generate now**). Then **New prompt from this** under the text for the video, **Video**, and click the image it begins with: all images made from this chat are there. **Continue video** there goes on from a video of this chat: click it, the slider chooses the frame to begin with. A video from text alone is mostly rubbish.
@@ -73,7 +75,7 @@ between columns can be dragged; a double click puts them back.
 - Cannot find something in a full folder? A click on a folder, or on its name above the prompts, shows all of it as a page of tiles (its name there: back to the narrow column), with a slider for their size. Drag them into order or onto a folder at the left; a click opens one. To move or delete many at once, the tick at the top (Select), click the tiles (Shift: a range), then **Move to folder…** or **Delete…**, which has no Undo; Esc ends it. Film strip: a video prompt; little pictures at the bottom left (gray squares on small tiles): what its next result is made from; pile: a collection; box: an archive.
 
 ## Looking at images
-- Click: shows it. A second click: big. Esc: back. Columns made narrow stay beside the big picture, so another prompt can be clicked there. Arrow keys go through them.
+- Click: shows it. A second click: big. Esc: back, for a video also the × at its top right (a click on it plays). Columns made narrow stay beside the big picture, so another prompt can be clicked there. Arrow keys go through them.
 - + and - change the size of the thumbnails, or zoom in the big picture; 0 fits it.
 - Green slime in a corner: not looked at yet. The slop pit under the History collects those
   of all prompts. J: the next one, Shift+J: back. The green number beside a folder: how many are in it, a click goes to the oldest one.

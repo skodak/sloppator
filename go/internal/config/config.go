@@ -74,6 +74,8 @@ func (l LoRA) MarshalJSON() ([]byte, error) {
 // Zero values are left out of the request so the model's defaults apply.
 type Preset struct {
 	Model string `json:"model"`
+	// Family is one of Families, "" = FamilyOf the model. See WorksLike.
+	Family string `json:"family,omitempty"`
 	// Media is what it makes: Image, Video or Audio; "" = Image. See Makes.
 	Media          string   `json:"media,omitempty"`
 	Steps          int      `json:"steps,omitempty"`

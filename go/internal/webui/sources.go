@@ -91,6 +91,16 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 		use.Last = on
 	case "picture":
 		use.Off = !on
+	case "as":
+		switch as := r.PostFormValue("on"); {
+		case as == store.MediaVideo:
+			use.As = ""
+		case as == store.AsFrame, as == store.AsAudio && x.Clip.Sound:
+			use.As = as
+		default:
+			http.Error(w, "This video has no sound.", http.StatusBadRequest)
+			return
+		}
 	default:
 		http.Error(w, "Begin or end?", http.StatusBadRequest)
 		return
@@ -127,7 +137,7 @@ func (s *Server) handleSourceFrame(w http.ResponseWriter, r *http.Request) {
 // useFrames puts into a job which frames of its sources it uses. The error is for the user: a picture can still be on the way.
 func (s *Server) useFrames(spec *gen.Spec, all store.Sources) error {
 	for _, x := range all {
-		if !x.Video() || x.ID != spec.SourceID && x.ID != spec.LastSourceID && !slices.Contains(spec.Pictures, x.ID) {
+		if !x.Video() || slices.Contains(spec.Videos, x.ID) || slices.Contains(spec.Audios, x.ID) || x.ID != spec.SourceID && x.ID != spec.LastSourceID && !slices.Contains(spec.Pictures, x.ID) {
 			continue
 		}
 		if !s.st.HasFrame(x) {
@@ -263,23 +273,36 @@ func (v view) EditedNext() bool {
 }
 
 // TakesPictures tells whether the model of the prompt follows all sources, by their numbers.
-func (v view) TakesPictures() bool { return v.Prompt.Video() && gen.TakesPictures(v.Preset.Model) }
+func (v view) TakesPictures() bool { return v.Prompt.Video() && gen.TakesPictures(v.Preset) }
 
 // Numbered tells whether the text calls the sources by their numbers: for such a model and in edits.
 func (v view) Numbered() bool { return !v.Prompt.Video() || v.TakesPictures() }
 
-// PictureNumber is the number of a source in the text, 0 = it is not used.
-func (v view) PictureNumber(id int64) int {
-	used := v.Sources.On()
+// UsedAs is what the model of the prompt gets of a source, as store.Source.UsedAs: most take only pictures.
+func (v view) UsedAs(x store.Source) string {
+	if !v.TakesPictures() {
+		return store.MediaImage
+	}
+	return x.UsedAs()
+}
+
+// CallName is the name of a source in the text, such as <Picture 1>, "" = it is not used. Pictures, videos and sounds are
+// counted each on their own, in the order of the list.
+func (v view) CallName(x store.Source) string {
+	used, as := v.Sources.On(), v.UsedAs(x)
 	if !v.Prompt.Video() {
 		used = v.Sources.Marked()
 	}
-	for i, x := range used {
-		if x.ID == id {
-			return i + 1
+	n := 0
+	for _, y := range used {
+		if v.UsedAs(y) == as {
+			n++
+		}
+		if x.ID == y.ID {
+			return fmt.Sprintf("<%s %d>", map[string]string{store.MediaImage: "Picture", store.MediaVideo: "Video", store.MediaAudio: "Audio"}[as], n)
 		}
 	}
-	return 0
+	return ""
 }
 
 // cutOf is where a video goes on from another one, for a film of the whole history (slideshow.js).

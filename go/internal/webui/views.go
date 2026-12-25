@@ -1104,6 +1104,14 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	// clipinfo is what the slider under a video needs; nil where it is not known.
+	"clipinfo": func(img store.Image) *store.ClipInfo {
+		var c store.ClipInfo
+		if json.Unmarshal(img.Settings, &c) != nil || c.Frames < 2 || c.FPS < 1 {
+			return nil
+		}
+		return &c
+	},
 	"plays": func(d time.Duration) string { return fmt.Sprintf("%.0f s", d.Seconds()) },
 	"secs":  func(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) },
 	// made says how a revision came to be: "edit" would pass for an edit of an image.

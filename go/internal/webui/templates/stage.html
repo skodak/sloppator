@@ -19,9 +19,10 @@
     <button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this {{.Media}}… (Delete key)">{{template "ico-bin"}}</button>
   </div>
   {{/* The id keeps a playing video through a refresh (video.js). */}}
-  {{if .Video}}<div class="stage"><video id="film-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" poster="/img/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Video #{{.ID}}"></video></div>
+  {{if .Video}}<div class="stage"><video id="film-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}"{{with clipinfo .}} data-fps="{{.FPS}}" data-frames="{{.Frames}}" data-frame="1"{{end}} poster="/img/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Video #{{.ID}}"></video>{{template "bigclose"}}</div>
   {{else}}<div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="image {{.UUID}}"></a></div>{{end}}
   </div>
+  {{if .Video}}{{$uuid := .UUID}}{{with clipinfo .}}<div id="pick-{{$uuid}}" class="framepick srcpick" hx-preserve="true"><button type="button" class="hbtn" data-clipplay title="Play and pause (Space)" aria-label="Play and pause">{{template "playicon"}}</button><input type="range" step="any" min="1" max="{{.Frames}}" value="1" autocomplete="off" aria-label="Frame"> <output></output></div>{{end}}{{end}}
   <div class="meta" data-infobar title="Details of this {{.Media}} (I)">
     {{/* Then the order of the line with Generate. Edits are not redrawn. */}}
     <button type="button" class="info" hx-get="/col/diff?{{($.Sel.WithDiff .RevisionID).Query}}&amp;view=read" hx-target="#diff" hx-swap="outerHTML" title="Read the text this {{.Media}} was made from">rev{{$.ImageRev}}</button>
@@ -41,3 +42,6 @@
   <div class="stage empty">No {{if .Prompt}}{{.Prompt.Media}}{{else}}image{{end}}s yet.</div>
 {{end}}{{end}}
 </div>{{end}}
+
+{{/* A click on a big video plays it, so it needs a way back; on a big image a click is that. */}}
+{{define "bigclose"}}<button type="button" class="bigclose" data-bigclose title="Back to the normal size (Esc)" aria-label="Back to the normal size">{{template "ico-close"}}</button>{{end}}

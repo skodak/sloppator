@@ -155,12 +155,13 @@ function needFrames() {
     if (!frameJobs[t.dataset.id]) saveFrame(t.dataset.id, t.dataset.clip, +t.dataset.fps, +t.dataset.needframe);
   });
 }
-// On the stage it shows the chosen frame. The slider chooses, and so does a pause.
-function srcFilm() { return document.querySelector('#stage .srcfilm'); }
+// The slider under a video on the stage glides over its frames. Among the source media (data-id) it also chooses the one that
+// is used, and so does a pause. In the history it is only for looking, and the keys stay those of the history.
+function srcFilm() { return document.querySelector('#stage .film[data-fps]'); }
 function setSrcFilm(v) {
   if (v.pickOn) return;
   v.pickOn = true;
-  var fps = +v.dataset.fps, frames = +v.dataset.frames, n = +v.dataset.frame, saved = n, seeking = 0, shown = 0, timer = 0;
+  var fps = +v.dataset.fps, frames = +v.dataset.frames, n = +v.dataset.frame, saved = n, looks = !v.dataset.id, seeking = 0, shown = 0, timer = 0;
   function pick() { return document.querySelector('#stage .srcpick input'); }
   function tell(k) { var o = document.querySelector('#stage .srcpick output'); if (o) o.textContent = 'Frame ' + k + ' of ' + frames + ', ' + (k / fps).toFixed(1) + ' s'; }
   function show() {
@@ -172,7 +173,7 @@ function setSrcFilm(v) {
   function choose(k) {
     n = Math.max(1, Math.min(frames, k));
     clearTimeout(timer);
-    timer = setTimeout(function () { if (n !== saved) saveFrame(v.dataset.id, v.getAttribute('src'), fps, saved = n); }, 400);
+    if (!looks) timer = setTimeout(function () { if (n !== saved) saveFrame(v.dataset.id, v.getAttribute('src'), fps, saved = n); }, 400);
   }
   function now() { return Math.max(1, Math.min(frames, Math.floor(v.currentTime * fps + 0.05) + 1)); }
   v.picked = function () { // the slider was moved
@@ -195,6 +196,19 @@ function setSrcFilm(v) {
     pick().value = n;
     show();
   });
+  if (looks) {
+    v.addEventListener('ended', function () { n = shown = frames; pick().value = n; tell(n); });
+    v.addEventListener('seeked', function () { // with the controls of the browser
+      if (seeking || !v.paused || v.ended || !pick()) return;
+      n = shown = now();
+      pick().value = n;
+      tell(n);
+    });
+    pick().addEventListener('pointerup', function () { pick().blur(); });
+    pickKeys(pick(), fps, v.picked);
+    tell(n);
+    return;
+  }
   v.addEventListener('ended', function () { pick().value = n; show(); }); // watched to its end: that chooses nothing
   pickKeys(pick(), fps, v.picked);
   if (v.readyState >= 2) show(); else { tell(n); v.addEventListener('loadeddata', show, { once: true }); }

@@ -501,7 +501,7 @@ func (s *Server) itemInfo(f store.ArchiveFile) (infoDialog, error) {
 
 // lineageRows tells what a copy was made from, and that in turn, back to the beginning.
 func (s *Server) lineageRows(label string, o *store.Origin) (rows []infoRow, err error) {
-	var with []*store.Origin // of an edit from several, after the first of them
+	var with []*store.Origin // of what is made from several, after the first of them
 	for ; o != nil && len(rows) < maxParts; o = o.From {
 		for i, x := range append([]*store.Origin{o}, with...) {
 			if i > 0 {
@@ -531,6 +531,8 @@ func fromLabel(o store.Origin) string {
 		return "Last frame of"
 	case o.Made == "start":
 		return "Copy of"
+	case o.Media == store.MediaVideo && o.From != nil && (o.From.As != "" || len(o.With) > 0):
+		return "Follows"
 	case o.Media == store.MediaVideo:
 		return "Begins with"
 	}

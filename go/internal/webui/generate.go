@@ -223,13 +223,24 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		if size == "" {
 			spec.Size = s.videoSize(first, last)
 		}
-		if gen.TakesPictures(preset.Model) {
+		if gen.TakesPictures(preset) {
 			spec.SourceID, spec.LastSourceID = 0, 0
 			for _, x := range all.On() {
-				spec.Pictures = append(spec.Pictures, x.ID)
+				switch x.UsedAs() {
+				case store.MediaVideo:
+					spec.Videos = append(spec.Videos, x.ID)
+				case store.MediaAudio:
+					spec.Audios = append(spec.Audios, x.ID)
+				default:
+					spec.Pictures = append(spec.Pictures, x.ID)
+				}
 			}
-			if len(spec.Pictures) > 0 {
-				spec.SourceID = spec.Pictures[0]
+			if err := gen.CheckFollowed(preset, len(spec.Pictures), len(spec.Videos), len(spec.Audios)); err != nil {
+				http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+				return
+			}
+			if used := slices.Concat(spec.Pictures, spec.Videos); len(used) > 0 {
+				spec.SourceID = used[0]
 			}
 		}
 		if err := s.useFrames(&spec, all); err != nil {
@@ -252,7 +263,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
 			return
 		}
-		if err := gen.CheckEdit(preset.Model, len(used)); err != nil {
+		if err := gen.CheckEdit(preset, len(used)); err != nil {
 			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
 			return
 		}

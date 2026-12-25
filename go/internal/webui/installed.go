@@ -43,10 +43,10 @@ func installedText(c *config.Config, info mlx.Info, online bool) string {
 		if online && !info.Has(p.Model) {
 			x = append(x, "which is missing on the server")
 		}
-		if p.Makes() == config.Video && gen.HasModes(p.Model) {
+		if p.Makes() == config.Video && gen.HasModes(p) {
 			x = append(x, "mode "+config.ModeName(p.Mode))
 		}
-		if p.Detail == config.DetailMax && gen.TakesPictures(p.Model) {
+		if p.Detail == config.DetailMax && gen.TakesPictures(p) {
 			x = append(x, "source images in maximum detail")
 		}
 		if p.Steps > 0 {

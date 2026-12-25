@@ -38,13 +38,13 @@
      with, open or closed, and marks what is not the model preset's own (generate.js). Another model replaces
      all this, so changes are gone then; the grey text is the model's own value.
      Videos have only the mode (LTX) or the detail (MiniMax with references) and LoRAs there; without both it stays empty, to be filled when another model is chosen. */}}
-{{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>{{if or (not .Prompt.Video) .Preset.LoRAs (hasmodes .Preset.Model) (hasdetail .Preset.Model)}}
+{{define "runadv"}}<div id="runadv" class="runadv"{{if or .RunOOB .AdvOOB}} hx-swap-oob="true"{{end}}>{{if or (not .Prompt.Video) .Preset.LoRAs (hasmodes .Preset) (hasdetail .Preset)}}
   <div id="advrow" class="advrow">
     {{with .Preset.Model}}<div class="advmodel">Model <span>{{.}}</span></div>{{end}}
     {{if not .Prompt.Video}}<label>Steps <input name="steps" size="6" inputmode="numeric" autocomplete="off" placeholder="{{with .Preset.Steps}}{{.}}{{else}}auto{{end}}"></label>
     <label>Guidance <input name="guidance" size="6" inputmode="decimal" autocomplete="off" placeholder="{{with .Preset.GuidanceScale}}{{deref .}}{{else}}auto{{end}}" title="Normal models often need about 4, turbo ones none"></label>
-    <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>{{else if hasmodes .Preset.Model}}{{$m := .Preset.VideoMode}}<label title="1-stage is the fastest">Mode
-      <select name="mode" data-own="{{$m}}" autocomplete="off">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Preset.Model}}<label title="Maximum detail keeps to the source images more closely, but is several times slower">Source images
+    <label class="advneg">Negative prompt <input name="negative" data-own="{{.Preset.NegativePrompt}}" autocomplete="off" placeholder="{{with .Preset.NegativePrompt}}{{.}}{{else}}works only with guidance above 1{{end}}"></label>{{else if hasmodes .Preset}}{{$m := .Preset.VideoMode}}<label title="1-stage is the fastest">Mode
+      <select name="mode" data-own="{{$m}}" autocomplete="off">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Preset}}<label title="Maximum detail keeps to the source images more closely, but is several times slower">Source images
       <select name="detail" data-own="{{if eq .Preset.Detail "max"}}max{{else}}match{{end}}" autocomplete="off"><option value="match"{{if ne .Preset.Detail "max"}} selected{{end}}>Normal detail</option><option value="max"{{if eq .Preset.Detail "max"}} selected{{end}}>Maximum detail</option></select></label>{{end}}
     {{with .Preset.LoRAs}}<input type="hidden" name="lonset" value="1">{{range .}}<div class="advlr">
       <label title="{{.Path}}"><input type="checkbox" name="lon" value="{{.Path}}"{{if not .Optional}} checked{{end}} autocomplete="off"> <span class="advlora">{{base .Path}}</span></label>
@@ -55,7 +55,7 @@
   </div>
   <div class="advsum"><button type="button" class="advlist" data-advopen></button>
     <span class="sp"></span>
-    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next {{.Prompt.Media}}s" title="{{if .Prompt.Video}}{{if hasdetail .Preset.Model}}Detail of source images{{else}}Mode{{end}} and LoRAs{{else}}Steps, guidance, negative prompt and LoRAs{{end}} of the next {{.Prompt.Media}}s">{{template "ico-up"}}</button></div>{{end}}
+    <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next {{.Prompt.Media}}s" title="{{if .Prompt.Video}}{{if hasdetail .Preset}}Detail of source images{{else}}Mode{{end}} and LoRAs{{else}}Steps, guidance, negative prompt and LoRAs{{end}} of the next {{.Prompt.Media}}s">{{template "ico-up"}}</button></div>{{end}}
 </div>{{end}}
 
 {{/* Which text Generate draws: the editor's, or a saved revision as it is.

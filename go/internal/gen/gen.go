@@ -13,7 +13,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +55,10 @@ type Spec struct {
 	LastSourceID  int64     `json:"last_source_id,omitempty"` // of a video: what it ends with
 	// Pictures are what a video follows instead (TakesPictures), or an edit is made from, in the order of their numbers.
 	Pictures []int64 `json:"picture_source_ids,omitempty"`
+	// Videos are those it follows whole, with numbers of their own.
+	Videos []int64 `json:"video_source_ids,omitempty"`
+	// Audios are those of which it follows the sound.
+	Audios []int64 `json:"audio_source_ids,omitempty"`
 	// Frames are those to use of the sources that are videos, by their ids.
 	Frames   map[int64]int `json:"frames,omitempty"`
 	Strength *float64      `json:"strength,omitempty"`
@@ -90,8 +94,10 @@ type Job struct {
 	image    mlx.Ref           // the picture in Req
 	last     int64             // the source it ends with
 	pictures []int64           // or those it follows
+	videos   []int64           // and those it follows whole
+	audios   []int64           // and those whose sound it follows
 	frames   map[int64]int     // of those that are videos
-	refs     []mlx.Ref         // of an edit, those in Req.Refs
+	refs     []mlx.Ref         // of an edit, those in Req.Refs; of a video, all it follows
 	Image    store.Image       // without ID/UUID/File; filled by Run
 }
 
@@ -112,6 +118,9 @@ func Prepare(cfg *config.Config, st *store.Store, sp Spec) (j *Job, err error) {
 	if err == nil && j.Image.SourceID.Valid { // now, as the source can be deleted while the result is made
 		id := j.Image.SourceID.Int64
 		refs := append([]mlx.Ref{{Source: id, Frame: max(sp.Frames[id], j.image.Frame)}}, j.refs...)
+		if len(j.refs) > 0 && j.refs[0].Source == id {
+			refs = refs[1:]
+		}
 		var all []store.Source
 		for _, r := range refs {
 			x, err := st.Source(r.Source)
@@ -119,6 +128,9 @@ func Prepare(cfg *config.Config, st *store.Store, sp Spec) (j *Job, err error) {
 				return nil, err
 			}
 			x.Use.Frame = r.Frame
+			if x.Use.As = ""; slices.Contains(sp.Audios, x.ID) {
+				x.Use.As = store.AsAudio
+			}
 			all = append(all, x)
 		}
 		j.Image.Lineage = store.MadeFrom(all)
@@ -159,7 +171,7 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 			return nil, fmt.Errorf("the image to edit: %w", err)
 		}
 		if len(sp.Pictures) > 1 {
-			if err := CheckEdit(preset.Model, len(sp.Pictures)); err != nil {
+			if err := CheckEdit(preset, len(sp.Pictures)); err != nil {
 				return nil, err
 			}
 			for _, id := range sp.Pictures[1:] {
@@ -202,18 +214,13 @@ func prepareGenerate(cfg *config.Config, st *store.Store, sp Spec) (*Job, error)
 	return j, nil
 }
 
-var (
-	qwenImage = regexp.MustCompile(`(?i)qwen-?image`)
-	flux2     = regexp.MustCompile(`(?i)flux\.?-?2`)
-)
-
 // CheckEdit tells whether a model can edit from so many images, where the limit of mlx-serve is known.
-func CheckEdit(model string, images int) error {
+func CheckEdit(p config.Preset, images int) error {
 	most := images
-	switch {
-	case qwenImage.MatchString(model):
+	switch p.WorksLike() {
+	case config.QwenImage:
 		most = 10
-	case flux2.MatchString(model):
+	case config.Flux2:
 		most = 4
 	}
 	if images > most {

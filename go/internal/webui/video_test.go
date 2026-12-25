@@ -1053,3 +1053,167 @@ func TestVideoDetail(t *testing.T) {
 		t.Error("LTX has the detail")
 	}
 }
+
+// The family is set by itself and can be changed: an LTX that says it is a MiniMax gets all that belongs to that.
+func TestFamily(t *testing.T) {
+	s, st, c := settingsServer(t)
+	video := config.Preset{Model: "x/LTX-2.5", Media: config.Video}
+	err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error { n.Presets = map[string]config.Preset{"film": video}; return nil })
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	page := "/?settings=preset&preset=film"
+	if body := must(t, c.get(page), 200, `<option value="ltx" selected>LTX</option>`, `name="mode"`); strings.Contains(body, "Qwen-Image</option>") {
+		t.Error("families for images")
+	}
+	must(t, c.get("/dlg/preset/loranames?old=film&model=x/FastH3"), 200, `id="setfamily" name="family" hx-swap-oob="true"`, `<option value="fast-h3" selected>`)
+	save := func(family string) url.Values {
+		return url.Values{"old": {"film"}, "name": {"film"}, "model": {"x/LTX-2.5"}, "family": {family}}
+	}
+	must(t, c.act("/settings/preset", save("qwen-image")), 200, "Unknown family")
+	must(t, c.act("/settings/preset", save("ltx")), 200, "Saved.")
+	if p := s.cfg().Presets["film"]; p.Family != "" {
+		t.Errorf("a guess is stored: %+v", p)
+	}
+	must(t, c.act("/settings/preset", save("minimax-ref2va")), 200, "Saved.", `<option value="minimax-ref2va" selected>`, `name="detail"`)
+
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	if err := st.SetPromptPreset(p.ID, "film"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{}); err != nil {
+		t.Fatal(err)
+	}
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.get("/"+q), 200, `class="cnum"`, `data-use="picture"`)
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"5"}}), 200)
+	drain(s)
+	if r := fake.films[0]; len(r.Refs) != 1 || r.First != "" || r.Frames != 124 || r.Model != "x/LTX-2.5" {
+		t.Errorf("%d pictures, %d frames, %s", len(r.Refs), r.Frames, r.Model)
+	}
+	// Back to what it is: the old video still tells what was sent.
+	must(t, c.act("/settings/preset", save("ltx")), 200, "Saved.")
+	ims, _ := st.Images(p.ID)
+	must(t, c.get("/dlg/image/"+itoa(ims[0].ID)+"/info"), 200, "Source detail", "Picture 1")
+}
+
+// A video among the source media is followed whole or as a picture of one frame, each with numbers of its own.
+func TestVideoFollowsVideo(t *testing.T) {
+	s, st, c := settingsServer(t)
+	err := s.saveConfig(func(c *config.Config) (*config.Config, error) {
+		return c.Update(func(n *config.Config) error {
+			n.Presets = map[string]config.Preset{"ltx": {Model: "x/LTX-2.5", Media: config.Video}, "refs": {Model: "x/LTX-2.5", Media: config.Video, Family: config.MiniMaxRefs}}
+			return nil
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
+	if err := st.SetPromptPreset(p.ID, "ltx"); err != nil {
+		t.Fatal(err)
+	}
+	pid, q := itoa(p.ID), "?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)
+	gen := func(text string) {
+		t.Helper()
+		must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {text}, "seconds": {"2"}}), 200)
+		drain(s)
+	}
+	gen("A possum eats chips.")
+	imgs, _ := st.Images(p.ID)
+	film := imgs[0]
+	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `data-fps="24" data-frames="49" data-frame="1"`, `id="pick-`+film.UUID+`"`, `max="49"`)
+	var ids []string
+	for range 2 {
+		x, err := st.SourceFromImage(p.ID, film.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, itoa(x.ID))
+	}
+	pic, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := must(t, c.get("/"+q+"&source="+ids[1]), 200, "Frame 44 of 49 of a video"); strings.Contains(page, "data-to=") {
+		t.Error("LTX offers to follow a video")
+	}
+	if err := st.SetPromptPreset(p.ID, "refs"); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/"+q+"&source="+ids[1]), 200, "&lt;Video 1&gt;", "&lt;Video 2&gt;", "&lt;Picture 1&gt;", `data-to="video" role="radio" aria-checked="true"`, `data-to="frame" role="radio" aria-checked="false"`, `data-to="audio" role="radio" aria-checked="false"`)
+	gen("<Video 1> goes on.")
+	r := fake.films[len(fake.films)-1]
+	if len(r.RefVideos) != 2 || len(r.Refs) != 1 || r.First != "" || r.Frames != 56 || len(r.RefVideos[0].Frames) != 39 {
+		t.Fatalf("%d videos, %d pictures, %d frames", len(r.RefVideos), len(r.Refs), r.Frames)
+	}
+	imgs, _ = st.Images(p.ID)
+	made := imgs[0]
+	if !strings.Contains(string(made.Request), `"ref_videos":[{"source_id":`+ids[0]+`},{"source_id":`+ids[1]+`}]`) || len(made.Request) > 500 {
+		t.Errorf("recorded %s", made.Request)
+	}
+	if o := made.Lineage.Origin; made.SourceID.Int64 != pic.ID || o == nil || o.Drip != pic.ID || len(made.Lineage.With) != 2 || made.Lineage.With[0].As != store.MediaVideo {
+		t.Errorf("%+v %+v", made.SourceID, made.Lineage)
+	}
+	must(t, c.get("/dlg/image/"+itoa(made.ID)+"/info"), 200, "Picture 1", "Video 1", "Video 2")
+
+	// As a picture of one frame.
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"as"}, "on": {"frame"}}), 204)
+	must(t, c.get("/"+q+"&source="+ids[0]), 200, "&lt;Video 1&gt;", "&lt;Picture 2&gt;", "Frame 44 of 49 of a video")
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 400, "still reading the frame")
+	id, _ := strconv.ParseInt(ids[0], 10, 64)
+	if _, err := st.SetFrame(id, 10, pngBytes(t)); err != nil {
+		t.Fatal(err)
+	}
+	gen("<Picture 1> looks at <Video 1>.")
+	if r = fake.films[len(fake.films)-1]; len(r.RefVideos) != 1 || len(r.Refs) != 2 {
+		t.Errorf("%d videos, %d pictures", len(r.RefVideos), len(r.Refs))
+	}
+
+	// Following a whole video is not going on from it.
+	must(t, c.act("/sources/"+itoa(pic.ID)+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204)
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204)
+	gen("<Video 1> again.")
+	imgs, _ = st.Images(p.ID)
+	if made = imgs[0]; itoa(made.SourceID.Int64) != ids[1] || made.Lineage.Origin == nil || made.Lineage.Origin.As != store.MediaVideo || cutFrom(made) != nil {
+		t.Errorf("%+v %+v", made.SourceID, made.Lineage.Origin)
+	}
+
+	// Only the sound of one: with a number of its own, and not alone.
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"as"}, "on": {"audio"}}), 204)
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"as"}, "on": {"smell"}}), 400)
+	must(t, c.get("/"+q+"&source="+ids[0]), 200, "&lt;Audio 1&gt;", "&lt;Video 1&gt;", "The sound of a video")
+	gen("<Video 1> with the noise of <Audio 1>.")
+	if r = fake.films[len(fake.films)-1]; len(r.RefVideos) != 1 || len(r.RefAudios) != 1 || len(r.Refs) != 0 {
+		t.Errorf("%d videos, %d sounds, %d pictures", len(r.RefVideos), len(r.RefAudios), len(r.Refs))
+	}
+	imgs, _ = st.Images(p.ID)
+	if made = imgs[0]; !strings.Contains(string(made.Request), `"ref_audios":[{"source_id":`+ids[0]+`}]`) || made.Lineage.With[0].As != store.MediaAudio {
+		t.Errorf("%s %+v", made.Request, made.Lineage)
+	}
+	must(t, c.get("/dlg/image/"+itoa(made.ID)+"/info"), 200, "Video 1", "Audio 1")
+	must(t, c.act("/sources/"+ids[1]+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204)
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 400, "only from pictures and videos")
+	must(t, c.act("/sources/"+ids[1]+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
+
+	// A job that waits for a video or a sound goes with it.
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 200)
+	id, _ = strconv.ParseInt(ids[1], 10, 64)
+	d, err := st.DeleteSource(id)
+	if err != nil || len(d.Waiting) != 1 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	must(t, c.get("/dlg/image/"+itoa(made.ID)+"/info"), 200, "Video 1", "deleted")
+	if err := st.UndoSource(d); err != nil {
+		t.Fatal(err)
+	}
+}

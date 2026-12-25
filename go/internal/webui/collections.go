@@ -73,7 +73,7 @@ func (s *Server) usedSources(p store.PromptSummary) (out []store.Source, err err
 		if err != nil {
 			return nil, err
 		}
-		if gen.TakesPictures(s.cfg().Presets[name].Model) {
+		if gen.TakesPictures(s.cfg().Presets[name]) {
 			return p.Sources.On(), nil
 		}
 	}

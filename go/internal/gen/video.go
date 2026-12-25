@@ -9,7 +9,6 @@ import (
 	"image"
 	"image/png"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -68,30 +67,13 @@ func VideoSizeLike(size string, list []string) string {
 	return best
 }
 
-// h3 tells the MiniMax models by the last part of their ids (FastH3 is one of them). Written after the source
-// of mlx-serve and never run, as their license forbids the use where Sloppator is made.
-var h3 = regexp.MustCompile(`(?i)(?:^|/)(?:minimax-?h3|fast-?h3)[^/]*$`)
-
-// Two kinds of them have no first and last picture, but follow some that the prompt names. FastH3 does nothing without.
-var (
-	h3Refs = regexp.MustCompile(`(?i)(?:^|/)(?:minimax-?h3-?ref|fast-?h3)[^/]*$`)
-	fastH3 = regexp.MustCompile(`(?i)(?:^|/)fast-?h3[^/]*$`)
-)
-
-// maxPictures is the most of them that mlx-serve takes.
-const maxPictures = 9
-
-// TakesPictures tells whether a video model gets all sources that are not switched off, the first of them being <Picture 1> in the text, and
-// not one to begin and one to end with.
-func TakesPictures(model string) bool { return h3Refs.MatchString(model) }
-
 // HasModes tells whether a video model has the modes of LTX. MiniMax ignores them.
-func HasModes(model string) bool { return model != "" && !h3.MatchString(model) }
+func HasModes(p config.Preset) bool { return p.Model != "" && p.WorksLike() == config.LTX }
 
 // setMode puts the mode in, with the values of "Quality" and "Super Quality" of mlx-serve's own app; what is
 // not set here is the same there and in the server's defaults. The fastest is what it does when nothing is said.
 func setMode(r *mlx.VideoRequest, p config.Preset) error {
-	if !HasModes(p.Model) {
+	if !HasModes(p) {
 		return nil
 	}
 	switch p.VideoMode() {
@@ -108,9 +90,9 @@ func setMode(r *mlx.VideoRequest, p config.Preset) error {
 
 // videoFrames is the number of frames of a video that long: 8n+1 for LTX. MiniMax makes 17n+5, and mlx-serve
 // takes the next higher one, which can be too much to send: so it is asked for the nearest that is not.
-func videoFrames(model string, w, h, seconds int) int {
+func videoFrames(p config.Preset, w, h, seconds int) int {
 	n := seconds * videoFPS
-	if !h3.MatchString(model) {
+	if p.WorksLike() == config.LTX {
 		return n + 1
 	}
 	n = (n-5+8)/17*17 + 5
@@ -166,7 +148,7 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 	}
 	w, h, _ := dims(size)
 	j := &Job{
-		Video: &mlx.VideoRequest{Model: preset.Model, Prompt: v.Text, Width: w, Height: h, Frames: videoFrames(preset.Model, w, h, seconds), Seed: seed, Steps: preset.Steps},
+		Video: &mlx.VideoRequest{Model: preset.Model, Prompt: v.Text, Width: w, Height: h, Frames: videoFrames(preset, w, h, seconds), Seed: seed, Steps: preset.Steps},
 		Image: store.Image{PromptID: v.PromptID, RevisionID: v.ID, Origin: Generate, Endpoint: cfg.Endpoint, Prompt: v.Text,
 			PresetName: sp.PresetName, Model: preset.Model, Steps: preset.Steps, Size: size, Seed: seed},
 	}
@@ -185,12 +167,9 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 		png, _, _, err := picture(st, mlx.Ref{Source: id, Frame: sp.Frames[id]}, v.PromptID)
 		return png, err
 	}
-	if TakesPictures(preset.Model) {
-		if len(sp.Pictures) == 0 && fastH3.MatchString(preset.Model) {
-			return nil, errors.New("this model makes videos only from pictures: add one to the source media, or mark one with Use; it is <Picture 1> in the text")
-		}
-		if len(sp.Pictures) > maxPictures {
-			return nil, fmt.Errorf("this model takes %d pictures at most: take Use from the others", maxPictures)
+	if TakesPictures(preset) {
+		if err := CheckFollowed(preset, len(sp.Pictures), len(sp.Videos), len(sp.Audios)); err != nil {
+			return nil, err
 		}
 		for _, id := range sp.Pictures {
 			p, err := source(id)
@@ -198,8 +177,25 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 				return nil, err
 			}
 			j.Video.Refs = append(j.Video.Refs, p)
+			j.refs = append(j.refs, mlx.Ref{Source: id, Frame: sp.Frames[id]})
 		}
-		j.pictures = sp.Pictures
+		for _, id := range sp.Videos {
+			c, err := followedVideo(st, id, v.PromptID, j.Video.Frames)
+			if err != nil {
+				return nil, err
+			}
+			j.Video.RefVideos = append(j.Video.RefVideos, c)
+			j.refs = append(j.refs, mlx.Ref{Source: id})
+		}
+		for _, id := range sp.Audios {
+			a, err := followedAudio(st, id, v.PromptID, j.Video.Frames)
+			if err != nil {
+				return nil, err
+			}
+			j.Video.RefAudios = append(j.Video.RefAudios, a)
+			j.refs = append(j.refs, mlx.Ref{Source: id})
+		}
+		j.pictures, j.videos, j.audios = sp.Pictures, sp.Videos, sp.Audios
 		if preset.Detail == config.DetailMax && len(sp.Pictures) > 0 {
 			j.Video.RefSize = config.DetailMax
 		}
@@ -219,7 +215,7 @@ func prepareVideo(cfg *config.Config, st *store.Store, sp Spec, v store.Revision
 // runVideo makes the file while the pictures arrive: all of them raw are most of a gigabyte.
 func (j *Job) runVideo(ctx context.Context, client Client, st *store.Store, jobID int64, preview bool, onProgress func(mlx.Progress)) (*store.Image, error) {
 	req := *j.Video
-	stored, err := req.StoredJSON(j.Image.SourceID.Int64, j.last, j.pictures, j.frames)
+	stored, err := req.StoredJSON(j.Image.SourceID.Int64, j.last, j.pictures, j.videos, j.audios, j.frames)
 	if err != nil {
 		return nil, err
 	}

@@ -133,7 +133,9 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			AND json_extract(params, '$.source_drip_id') > 0 AND json_extract(params, '$.source_drip_id') NOT IN (SELECT id FROM drips)`},
 		{"waiting job %s: a source of it is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued' AND lane <> 'chat'
 			AND EXISTS (SELECT 1 FROM (SELECT json_extract(params, '$.source_id') AS id UNION ALL SELECT json_extract(params, '$.last_source_id')
-				UNION ALL SELECT value FROM json_each(params, '$.picture_source_ids')) x WHERE x.id > 0 AND x.id NOT IN (SELECT id FROM sources))`},
+				UNION ALL SELECT value FROM json_each(params, '$.picture_source_ids')
+				UNION ALL SELECT value FROM json_each(params, '$.video_source_ids')
+				UNION ALL SELECT value FROM json_each(params, '$.audio_source_ids')) x WHERE x.id > 0 AND x.id NOT IN (SELECT id FROM sources))`},
 		{"search: %s of deleted things in the index; harmless, search leaves them out", `SELECT count(*) || ' ' || kind || ' rows' FROM search
 			WHERE CASE kind WHEN 'revision' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)
 				WHEN 'note' THEN ref_id NOT IN (SELECT id FROM prompt_revisions)

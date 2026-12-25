@@ -174,17 +174,12 @@ func (e *H264) Frame(rgb []byte, n int) ([]byte, error) {
 }
 
 func (e *H264) encode(rgb []byte, n int) *frame {
-	f := &frame{H264: e, bw: &bitWriter{b: make([]byte, 0, e.w*e.h/4)}, qpc: chromaQP(e.qp)}
+	f := e.newFrame()
+	f.bw = &bitWriter{b: make([]byte, 0, e.w*e.h/4)}
 	f.lambda = max(1, 1<<uint(max(0, e.qp-12)/6))
-	for i := range 3 {
-		s, h := e.mw*16, e.mh*16
-		if i > 0 {
-			s, h = s/2, h/2
-		}
-		f.src[i], f.rec[i] = plane{make([]byte, s*h), s}, plane{make([]byte, s*h), s}
-		f.nnz[i] = make([]uint8, s*h/16)
+	for i, r := range f.rec {
+		f.src[i] = plane{make([]byte, len(r.p)), r.stride}
 	}
-	f.modes = make([]int8, e.mw*e.mh*16)
 	f.convert(rgb)
 
 	// slice_header
@@ -246,12 +241,13 @@ var (
 	blockX    = [16]int{0, 1, 0, 1, 2, 3, 2, 3, 0, 1, 0, 1, 2, 3, 2, 3} // of the 16 blocks in their order
 	blockY    = [16]int{0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3}
 	intraCode [48]uint32 // coded_block_pattern of a 4x4 macroblock to its code (table 9-4)
+	intraCBP  [48]int    // and back
 )
 
 func init() {
 	for code, cbp := range []int{47, 31, 15, 0, 23, 27, 29, 30, 7, 11, 13, 14, 39, 43, 45, 46, 16, 3, 5, 10, 12, 19, 21, 26,
 		28, 35, 37, 42, 44, 1, 2, 4, 8, 17, 18, 20, 24, 6, 9, 22, 25, 32, 33, 34, 36, 40, 38, 41} {
-		intraCode[cbp] = uint32(code)
+		intraCode[cbp], intraCBP[code] = uint32(code), cbp
 	}
 }
 
@@ -464,15 +460,7 @@ func (f *frame) luma16(mx, my, at, mode int, pred *[256]byte, chroma *chromaMB) 
 		}
 		ldc[i], dc[at] = l, l
 	}
-	hadamard(&dc)
-	v := dequantV[f.qp%6][0] * 16
-	for i := range dc {
-		if f.qp >= 36 {
-			dc[i] = dc[i] * v << uint(f.qp/6-6)
-		} else {
-			dc[i] = (dc[i]*v + 1<<uint(5-f.qp/6)) >> uint(6-f.qp/6)
-		}
-	}
+	f.dequantDC(&dc)
 
 	t := 1 + mode + 4*chroma.cbp
 	if any {
@@ -493,6 +481,19 @@ func (f *frame) luma16(mx, my, at, mode int, pred *[256]byte, chroma *chromaMB) 
 		b[0] = dc[blockY[i]*4+blockX[i]]
 		b.inverse()
 		b.add(f.rec[0].p[y*4*S+x*4:], S, pred[blockY[i]*64+blockX[i]*4:], 16)
+	}
+}
+
+// dequantDC makes the DC of the 16 blocks from their levels.
+func (f *frame) dequantDC(dc *block) {
+	hadamard(dc)
+	v := dequantV[f.qp%6][0] * 16
+	for i := range dc {
+		if f.qp >= 36 {
+			dc[i] = dc[i] * v << uint(f.qp/6-6)
+		} else {
+			dc[i] = (dc[i]*v + 1<<uint(5-f.qp/6)) >> uint(6-f.qp/6)
+		}
 	}
 }
 
@@ -539,7 +540,7 @@ func (f *frame) chroma(mx, my int) *chromaMB {
 			c.mode, cost, best = m, sum, p
 		}
 	}
-	mf, v := quantMF[f.qpc%6][0], dequantV[f.qpc%6][0]
+	mf := quantMF[f.qpc%6][0]
 	shift := uint(16 + f.qpc/6)
 	for i := range 2 {
 		var blocks [4]block
@@ -565,15 +566,23 @@ func (f *frame) chroma(mx, my int) *chromaMB {
 			}
 			c.dc[i][b], d[b] = l, l
 		}
-		d = [4]int{d[0] + d[1] + d[2] + d[3], d[0] - d[1] + d[2] - d[3], d[0] + d[1] - d[2] - d[3], d[0] - d[1] - d[2] + d[3]}
+		f.dequantChromaDC(&d)
 		for b := range 4 {
 			x, y := b&1*4, b>>1*4
-			blocks[b][0] = d[b] * v * 16 << uint(f.qpc/6) >> 5
+			blocks[b][0] = d[b]
 			blocks[b].inverse()
 			blocks[b].add(f.rec[1+i].p[at+y*S+x:], S, best[i][y*8+x:], 8)
 		}
 	}
 	return c
+}
+
+// dequantChromaDC makes the DC of the four blocks of one colour from their levels.
+func (f *frame) dequantChromaDC(d *[4]int) {
+	*d = [4]int{d[0] + d[1] + d[2] + d[3], d[0] - d[1] + d[2] - d[3], d[0] + d[1] - d[2] - d[3], d[0] - d[1] - d[2] + d[3]}
+	for i := range d {
+		d[i] = d[i] * dequantV[f.qpc%6][0] * 16 << uint(f.qpc/6) >> 5
+	}
 }
 
 func (c *chromaMB) write(f *frame, mx, my int) {

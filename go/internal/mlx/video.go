@@ -34,6 +34,10 @@ type VideoRequest struct {
 	Last  string `json:"last_frame_image,omitempty"`
 	// Refs are pictures to follow instead, for models that begin with none: "<Picture 1>" in the prompt is the first.
 	Refs []string `json:"ref_images,omitempty"`
+	// RefVideos are followed too: "<Video 1>".
+	RefVideos []RefVideo `json:"ref_videos,omitempty"`
+	// RefAudios are sounds to follow, WAV as plain base64: "<Audio 1>".
+	RefAudios []string `json:"ref_audios,omitempty"`
 	// RefSize is "" (match: like the video) or "max", which is several times slower.
 	RefSize string `json:"ref_image_size,omitempty"`
 	// Transport only.
@@ -42,9 +46,14 @@ type VideoRequest struct {
 	PreviewMaxSide int  `json:"preview_max_side,omitempty"`
 }
 
+// RefVideo is a video to follow: its pictures, 24 in a second, as PNG or JPEG in plain base64.
+type RefVideo struct {
+	Frames []string `json:"frames"`
+}
+
 // StoredJSON is what is kept with a video: the request without what is only transport.
 // The sources it begins and ends with, or follows, are named by their ids instead, as in ImageRequest.StoredJSON.
-func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64, frames map[int64]int) ([]byte, error) {
+func (r VideoRequest) StoredJSON(firstID, lastID int64, ids, videoIDs, audioIDs []int64, frames map[int64]int) ([]byte, error) {
 	r.Stream, r.Preview, r.PreviewMaxSide = false, false, 0
 	refs := map[string]Ref{}
 	if r.First != "" {
@@ -57,9 +66,16 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64, frames map[
 	for _, id := range ids {
 		pictures = append(pictures, Ref{Source: id, Frame: frames[id]})
 	}
-	r.First, r.Last, r.Refs = "", "", nil
+	var videos, audios []Ref
+	for _, id := range videoIDs {
+		videos = append(videos, Ref{Source: id})
+	}
+	for _, id := range audioIDs {
+		audios = append(audios, Ref{Source: id})
+	}
+	r.First, r.Last, r.Refs, r.RefVideos, r.RefAudios = "", "", nil, nil, nil
 	b, err := json.Marshal(r)
-	if err != nil || len(refs) == 0 && len(pictures) == 0 {
+	if err != nil || len(refs)+len(pictures)+len(videos)+len(audios) == 0 {
 		return b, err
 	}
 	var m map[string]any
@@ -71,6 +87,12 @@ func (r VideoRequest) StoredJSON(firstID, lastID int64, ids []int64, frames map[
 	}
 	if len(pictures) > 0 {
 		m["ref_images"] = pictures
+	}
+	if len(videos) > 0 {
+		m["ref_videos"] = videos
+	}
+	if len(audios) > 0 {
+		m["ref_audios"] = audios
 	}
 	return json.Marshal(m)
 }
@@ -120,16 +142,24 @@ func VideoRefSize(stored []byte) string {
 	return m.Size
 }
 
-// VideoRefs are the ids of the pictures that a stored request followed, in the order of their numbers.
-func VideoRefs(stored []byte) (ids []int64) {
+// VideoRefs are the ids of the pictures, the whole videos and the sounds that a stored request followed, in the order of their numbers.
+func VideoRefs(stored []byte) (pictures, videos, audios []int64) {
 	var m struct {
-		Refs []Ref `json:"ref_images"`
+		Refs   []Ref `json:"ref_images"`
+		Videos []Ref `json:"ref_videos"`
+		Audios []Ref `json:"ref_audios"`
 	}
 	_ = json.Unmarshal(stored, &m)
 	for _, r := range m.Refs {
-		ids = append(ids, r.ID())
+		pictures = append(pictures, r.ID())
 	}
-	return ids
+	for _, r := range m.Videos {
+		videos = append(videos, r.ID())
+	}
+	for _, r := range m.Audios {
+		audios = append(audios, r.ID())
+	}
+	return pictures, videos, audios
 }
 
 // Video is what came: raw pictures, given away one by one, and raw sound.

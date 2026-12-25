@@ -199,6 +199,9 @@
   <datalist id="loraothers">{{range .Preset.Others}}{{template "loraoption" .}}{{end}}</datalist></div>{{end}}{{end}}
 {{define "loraoption"}}<option value="{{.ID}}"{{with .Use}} data-use="{{.}}"{{end}}{{with .Scale}} data-scale="{{.}}"{{end}}{{with .Note}} data-note="{{.}}"{{end}}{{with .Hint}} data-hint="{{.}}"{{end}}{{with .Fit}} data-fit="{{.}}"{{end}}>{{if .In}}in {{.In}}{{else if eq .Fit "yes"}}fits this model{{end}}</option>{{end}}
 
+{{define "setmodelparts"}}{{template "setloranames" .}}{{template "setfamily" .Set.Preset}}{{end}}
+{{define "setfamily"}}<select id="setfamily" name="family"{{if .Guess}} hx-swap-oob="true"{{end}}>{{$at := .Kind.WorksLike}}{{range .Families}}<option value="{{.ID}}"{{if eq .ID $at}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{end}}
+
 {{define "setmodels"}}{{with .Set}}<select id="setmodels" name="model" required hx-get="/dlg/preset/loranames" hx-trigger="change" hx-include="closest form" hx-target="#loralists" hx-swap="outerHTML"{{if .Parts}} hx-swap-oob="true"{{end}}>{{range .Preset.Models}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
 
 {{/* Save shows once something is changed, the other buttons until then (.changed, settings.js). */}}
@@ -210,13 +213,14 @@
   <label>Name <input name="name" value="{{.Name}}" required maxlength="64" autocomplete="off" placeholder="as you want to see it in the lists"></label>
   <label>Model
     {{template "setmodels" $}}</label>
+  <label title="What kind of model it is: decides what Sloppator offers and sends. Set by itself from the name; change it if that is wrong">Family {{template "setfamily" .}}</label>
   {{with $.Set.Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
   {{if not .Video}}<div class="setline">
     <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>
     <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
   </div>
-  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{else if hasmodes .Model}}{{$m := .Mode}}
-  <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Model}}
+  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{else if hasmodes .Kind}}{{$m := .Mode}}
+  <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Kind}}
   <label>Source images <select name="detail"><option value="match"{{if ne .Detail "max"}} selected{{end}}>Normal detail</option><option value="max"{{if eq .Detail "max"}} selected{{end}}>Maximum detail</option></select></label>{{end}}
   <fieldset class="swatches"><legend>Colour of its {{if .Video}}videos{{else}}images{{end}} in the history</legend>
     <label class="swatch none" title="none"><input type="radio" name="color" value=""{{if not .Color}} checked{{end}} aria-label="none"></label>

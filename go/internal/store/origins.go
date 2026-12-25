@@ -47,6 +47,7 @@ type Origin struct {
 	Made     string `json:"made"` // Image.Origin, or "start", the old name of a source
 	Seed     int64  `json:"seed"`
 	At       int    `json:"at,omitempty"` // of a source: Lineage.At, or of a video the frame that was used
+	As       string `json:"as,omitempty"` // of a source video that was followed, but not as a picture: MediaVideo or MediaAudio
 	// What that was made from in turn: the source of a video or an edit, the image that was redrawn, what a source is a copy of.
 	From *Origin   `json:"from,omitempty"`
 	With []*Origin `json:"with,omitempty"` // Lineage.With
@@ -77,14 +78,29 @@ func originOf(q querier, img Image, deep int) (*Origin, error) {
 func (x Source) OriginOf() *Origin {
 	o := &Origin{Drip: x.ID, UUID: x.UUID, Media: x.Media, Prompt: x.PromptID, Made: "start", At: x.Lineage.At, From: x.Lineage.Origin}
 	if x.Video() {
-		o.At = x.Use.Frame
+		if o.At = x.Use.Frame; o.At == 0 {
+			o.As = x.UsedAs()
+		}
 	}
 	return o
+}
+
+// Of is what the lineage knows of one of the sources, by its id; nil = nothing.
+func (l Lineage) Of(source int64) *Origin {
+	for _, o := range append([]*Origin{l.Origin}, l.With...) {
+		if o != nil && o.Made == "start" && o.Drip == source {
+			return o
+		}
+	}
+	return nil
 }
 
 // Frame tells which frame (as in Lineage.At) of which video an origin is, going back over copies of copies, of which the last one counts; 0 = of none.
 func (o *Origin) Frame() (video int64, at int) {
 	for ; o != nil && o.Made == "start"; o = o.From {
+		if o.As != "" {
+			return 0, 0
+		}
 		if at == 0 {
 			at = o.At
 		}
@@ -106,7 +122,7 @@ func madeFrom(q querier, img Image, deep int) (*Origin, error) {
 		}
 		o := x.OriginOf()
 		if was := img.Lineage.Origin; was != nil && was.Drip == x.ID { // the frame can be another one by now
-			o.At = was.At
+			o.At, o.As = was.At, was.As
 		}
 		return o, nil
 	}

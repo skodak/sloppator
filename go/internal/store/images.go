@@ -33,6 +33,7 @@ type LoRA struct {
 const (
 	MediaImage = "image"
 	MediaVideo = "video"
+	MediaAudio = "audio" // so far only how a video is followed (Source.UsedAs)
 )
 
 // Image is one generated image's metadata, or a video's.

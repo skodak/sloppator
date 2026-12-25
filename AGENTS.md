@@ -62,7 +62,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
     go/internal/setup/   the first models of a new stash, the demo
     go/internal/store/   SQLite, image and archive files, jobs, upgrades; all the SQL is here
     go/internal/pic/     image files the user brings: limits, upright photos
-    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound; reads its own back and joins them (join.go)
+    go/internal/clip/    video files: H.264, FLAC and MP4 from raw frames and sound; reads its own back, joins them (join.go) and decodes them (decode.go)
     go/internal/mlx/     HTTP client of mlx-serve (images, videos, chat)
     go/internal/gen/     one image: preset + prompt to request, redraw, regenerate; one video (video.go)
     go/internal/ai/      chat tasks and their instruction files
@@ -138,7 +138,8 @@ server: it shows the last answer and asks from the browser when that is old.
 **Models.** Without model presets, `/` opens Settings, which asks `/v1/models` and makes a preset of every
 model of `setup.go` that is there, the first in that list being the default. mlx-serve does not tell its
 names for people, so `setup.Label` makes them from the ids of known families: a new model is a line there
-and one in its test. An API key is never sent to another address than its own. LoRAs are full paths on the
+and one in its test. What a model takes (marks, names, limits, modes, lengths) depends on its **family** (`config/family.go`), guessed from its id and set in the
+model preset where that is wrong: ask `WorksLike`, never the id. So an LTX that says it is a MiniMax shows all of that UI. An API key is never sent to another address than its own. LoRAs are full paths on the
 machine of mlx-serve, or aliases of a proxy such as mpd-llm, which lists them at `/v1/loras`; so only their
 form is checked. Notes and trigger words of LoRAs are only shown, never put into a prompt. Renaming a model
 preset renames it in folders, prompts and waiting jobs; images keep the old name. Sizes are one list for
@@ -183,14 +184,14 @@ what the next result does with it (`Use`) are two things; the marks stay when th
 the only one: the names `<Picture n>` follow it, also in old texts. Requests name them as `{"source_id": N}`; `{"drip_id": N}` in older ones can be a source too,
 as start images were drips of a revision 0 and kept their ids. For the same reason a lineage calls a source `made: "start"`.
 Deleting one drops the waiting jobs that need it, and Undo brings them back.
-A video there is a whole copy, but stands for one frame of it, used as a picture (`Use.Frame`, counted from 1). The browser makes the PNG of the
+A video there is a whole copy, but most models can only use one frame of it, as a picture (`Use.Frame`, counted from 1). The browser makes the PNG of the
 frame (`saveFrame`, `<uuid>.f<n>.png`), also for a clip just added (`data-needframe`). A job and a result name the frame they use, and its
-PNG stays when another one is chosen (`SetFrame`). Clips as clips, for models that follow them, need a decoder in Go first.
+PNG stays when another one is chosen (`SetFrame`). For a model that follows all kinds the user chooses "Video", "Frame" or "Audio" (`Use.As`, `UsedAs`); who wants two of them adds the clip twice.
 
 **Editing.** Generate with `mode: "edit"` and all images marked "Use", in their order (`Marked`): the first is `<Picture 1>` and gives the
 size. The names are the same for all models, so that a text goes on working with another one. "Edit this one next" takes the marks from the others. Uploads are turned upright, into sRGB
 (`pic/color.go`) and shrunk to 2048 pixels, the most a model makes. HEIC is read by the browser (only Safari
-can), as Go has no decoder. Ask AI has its own instructions for edits (`edit.md`) and gets the image; a model
+can), as Go has no decoder for it. Ask AI has its own instructions for edits (`edit.md`) and gets the image; a model
 that cannot see is asked again without it.
 
 **Lineage.** (`store/origins.go`, `lineagejson` of images and archive items) What a thing was made from, and
@@ -228,7 +229,7 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   the ids it was made from, so changing the marks changes no history.
 - mlx-serve cuts the image to the shape of the video, so the nearest shape is chosen (`VideoSizeLike`).
   Sizes are multiples of 64, and 768 MB of raw picture is the most it sends (`CheckVideo`).
-- There is no decoder in Go: whatever needs a picture of a video gets it from the browser, as PNG
+- What the page needs as a picture of a video, the browser makes, as PNG
   (`seekFrame`, `frameOf`). "seeked" alone does not mean that the new frame is there.
 - "Continue this video" puts it into the source media of the next prompt, or of the same, at a frame 5 before the end (`store.Overlap`): so there is something
   to compare when the two are stitched. With 10 the hands were too often still moving.
@@ -241,6 +242,10 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
   REF2VA and FastH3 have no first and last picture, but follow all source media that are not switched off (`TakesPictures`): in the corner of
   each is its name in the text, `<Picture n>` (`Preset.Detail`: how big the model sees them). n is its place in the list, as the model counts without gaps; the text is never changed for it.
+  Whole videos are `<Video n>`, counted on their own (`gen/follow.go`). They are sent as single pictures, 24 in a second,
+  from the beginning and no longer than the new video. The decoder for that (`clip/decode.go`) reads only what our encoder writes: no videos from elsewhere.
+  Their sound is never sent along: mlx-serve would number it as `<Audio n>`, and these are for sources used as audio, else the numbers jump.
+  One made so does not go on from them (`Origin.As`).
 - Not yet, hidden and refused: Ask AI, making it again, an edit from it, the settings of the next ones.
 
 ## Archives
@@ -423,7 +428,7 @@ Instructions for small chat models:
    image, several times; what makes them stop and think gets fixed. Videos in Safari.
 2. The settings of the next images as a draft in the database instead of the browser.
 3. Forking as the main way to go on: "New prompt like this" for edits and videos too, with their source media, marks and settings.
-   Then whole clips and sounds as source media, and making a finished edit bigger.
+   Then sounds as source media, and making a finished edit bigger.
 4. Archives: moving many items at once, trimming images, music.
 5. Video: a storyboard, what is still refused there. Then sound, effects first. The database has the place for it,
    unused so far: `media` "audio", a model preset of a folder for each `media` (`folder_presets`), a second text

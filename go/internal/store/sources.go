@@ -36,8 +36,9 @@ const Overlap = 5
 // ends with, or follows. A file of its own, whatever happens to what it is a copy of. The results are not sources, but a
 // copy of one can be.
 //
-// A video among them stands for one of its frames, the user's choice (Use.Frame), and is used as a picture of that. As
-// there is no decoder here, the browser makes the pictures (SetFrame); those that something was made from are kept.
+// A video among them is used as one of three things (UsedAs): itself, a picture of one of its frames, the user's choice
+// (Use.Frame), or a sound. The
+// browser makes the pictures (SetFrame); those that something was made from are kept.
 type Source struct {
 	ID            int64
 	PromptID      int64
@@ -55,6 +56,18 @@ type Source struct {
 }
 
 func (s Source) Video() bool { return s.Media == MediaVideo }
+
+// UsedAs is what it is for a model that follows all kinds (gen.TakesPictures): MediaImage, also for a frame of a video,
+// MediaVideo or MediaAudio.
+func (s Source) UsedAs() string {
+	switch {
+	case !s.Video() || s.Use.As == AsFrame:
+		return MediaImage
+	case s.Use.As == AsAudio:
+		return MediaAudio
+	}
+	return MediaVideo
+}
 
 // PNG is its picture, that of the chosen frame of a video, relative to the stash.
 func (s Source) PNG() string {
@@ -79,11 +92,18 @@ func (s Source) Size() string { return strconv.Itoa(s.Width) + "x" + strconv.Ito
 type Use struct {
 	First bool `json:"first"` // a video begins with it; an edit is made from it, and can be from several
 	Last  bool `json:"last"`  // a video ends with it
-	// Off keeps it from the models that get all sources as pictures (gen.TakesPictures).
+	// Off keeps it from the models that follow all sources (gen.TakesPictures).
 	Off bool `json:"off,omitempty"`
-	// Frame of a video, counted from its first one, which is 1.
+	// As is what they get of a video: "" the video, AsFrame or AsAudio. The other models get its Frame anyway.
+	As string `json:"as,omitempty"`
+	// Frame of a video, counted from its first one, which is 1. 0 in what was made of it: all.
 	Frame int `json:"frame,omitempty"`
 }
+
+const (
+	AsFrame = "frame"
+	AsAudio = "audio"
+)
 
 func sourceDir(promptID int64) string { return "sources/" + strconv.FormatInt(promptID, 10) + "/" }
 
@@ -423,7 +443,7 @@ func (s *Store) SourceFromItem(promptID, fileID int64, use bool) (Source, error)
 		if err != nil {
 			return Source{}, err
 		}
-		x.Clip = ClipInfo{FPS: c.FPS, Frames: len(c.Frames)}
+		x.Clip = ClipInfo{FPS: c.FPS, Frames: len(c.Frames), Sound: len(c.Sound) > 0}
 	}
 	return s.addCopy(x, f.File, use)
 }
@@ -581,7 +601,8 @@ type DeletedSource struct {
 
 // sourceJobs matches the jobs that need source ?1. Those of Ask AI can do without.
 const sourceJobs = `lane <> 'chat' AND (?1 IN (json_extract(params, '$.source_id'), json_extract(params, '$.last_source_id'))
-	OR ?1 IN (SELECT value FROM json_each(params, '$.picture_source_ids')))`
+	OR ?1 IN (SELECT value FROM json_each(params, '$.picture_source_ids')) OR ?1 IN (SELECT value FROM json_each(params, '$.video_source_ids'))
+	OR ?1 IN (SELECT value FROM json_each(params, '$.audio_source_ids')))`
 
 // DeleteSource deletes a source at once with the jobs that need it; UndoSource puts it back, ForgetSource
 // (or PurgeUndo) makes it final.

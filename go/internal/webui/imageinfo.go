@@ -184,10 +184,16 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			length += ", no sound"
 		}
 		add("Length", length)
-		if gen.HasModes(img.Model) {
+		// What was sent tells its family, not what the model preset says now.
+		was := config.Preset{Media: config.Video, Model: img.Model}
+		pictures, videos, audios := mlx.VideoRefs(img.Request)
+		if len(pictures)+len(videos)+len(audios) > 0 && !gen.TakesPictures(was) {
+			was.Family = config.MiniMaxRefs
+		}
+		if gen.HasModes(was) {
 			compare("Mode", config.ModeName(mlx.VideoPipeline(img.Request)), config.ModeName(now.Mode))
 		}
-		if gen.TakesPictures(img.Model) {
+		if gen.TakesPictures(was) {
 			compare("Source detail", config.DetailName(mlx.VideoRefSize(img.Request)), config.DetailName(now.Detail))
 		}
 		first, last := mlx.VideoImages(img.Request)
@@ -197,14 +203,20 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 			id    int64
 		}
 		from := []source{{"Begins with", first}, {"Ends with", last}}
-		for i, id := range mlx.VideoRefs(img.Request) {
+		for i, id := range pictures {
 			from = append(from, source{fmt.Sprintf("Picture %d", i+1), id})
+		}
+		for i, id := range videos {
+			from = append(from, source{fmt.Sprintf("Video %d", i+1), id})
+		}
+		for i, id := range audios {
+			from = append(from, source{fmt.Sprintf("Audio %d", i+1), id})
 		}
 		for _, x := range from {
 			if x.id == 0 {
 				continue
 			}
-			row, err := s.materialRow(x.label, x.id, frameNote(frames[x.id]), img.Lineage.Origin)
+			row, err := s.materialRow(x.label, x.id, frameNote(frames[x.id]), img.Lineage.Of(x.id))
 			if err != nil {
 				return d, err
 			}
