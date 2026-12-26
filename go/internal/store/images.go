@@ -75,6 +75,9 @@ func (i Image) Video() bool { return i.Media == MediaVideo }
 // Audio tells that File is a FLAC. Its picture shows how loud it is (clip.Waveform).
 func (i Image) Audio() bool { return isAudio(i.Media) }
 
+// Music tells a song.
+func (i Image) Music() bool { return i.Media == MediaMusic }
+
 // Plays tells that it is no picture but something to play.
 func (i Image) Plays() bool { return plays(i.Media) }
 

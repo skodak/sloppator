@@ -50,8 +50,9 @@ type Spec struct {
 	Override      *Override `json:"override,omitempty"`
 	Size          string    `json:"size,omitempty"`
 	Seed          *int64    `json:"seed,omitempty"`
-	Seconds       int       `json:"seconds,omitempty"` // of a video or sound
-	Voice         string    `json:"voice,omitempty"`   // of speech; or SourceID, also in Audios, has the voice to copy
+	Seconds       int       `json:"seconds,omitempty"`        // of a video or sound
+	Voice         string    `json:"voice,omitempty"`          // of speech; or SourceID, also in Audios, has the voice to copy
+	Cover         float64   `json:"cover_strength,omitempty"` // of a song: how closely it follows the old one, SourceID, also in Audios; 0 = as closely as it can
 	SourceImageID int64     `json:"source_drip_id,omitempty"`
 	SourceID      int64     `json:"source_id,omitempty"`      // store.Source.ID, as the next ones
 	LastSourceID  int64     `json:"last_source_id,omitempty"` // of a video: what it ends with

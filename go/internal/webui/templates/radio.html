@@ -1,0 +1,41 @@
+{{/* The radio, in a window of its own (radio.go). Nothing here is a region: radio.js fills it. */}}
+{{define "radio"}}<!doctype html>
+<html lang="en" spellcheck="false" writingsuggestions="false">
+<head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sloppator Radio</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script src="/static/js/radio.js" defer></script>
+<link rel="stylesheet" href="/static/radio.css">
+</head>
+<body data-csrf="{{.CSRF}}" data-epoch="{{.Epoch}}">
+<audio id="song" preload="auto"></audio>
+<main class="radio">
+  <div class="speaker" aria-hidden="true"><i></i></div>
+  <div class="mid">
+  <span class="brand" aria-hidden="true">Sloppator</span>
+  <div class="dial">
+    {{with .Dialog.Models}}<ol class="models" id="models" aria-label="Music models">{{range .}}<li data-model="{{.}}">{{.}}</li>{{end}}</ol>{{end}}
+    <div class="scale" aria-hidden="true"><i id="needle"></i></div>
+    <div class="now" aria-live="polite"><a id="name" href="/" title="Open its prompt">Press play</a><span id="model"></span></div>
+    <p id="info" role="alert" hidden></p>
+    <div class="line"><span id="time"></span><span id="said" role="status"></span></div>
+  </div>
+  <div class="keys">
+    <button type="button" id="back" title="The song before (←)" aria-label="The song before">{{template "ico-back"}}</button>
+    <button type="button" id="play" title="Play (Space)" aria-label="Play"><span class="isplay">{{template "ico-play"}}</span><span class="ispause">{{template "ico-pause"}}</span></button>
+    <button type="button" id="next" title="Next song (→)" aria-label="Next song">{{template "ico-next"}}</button>
+    <button type="button" id="flag" role="checkbox" aria-checked="false" title="Flag this song (F), to find it on the Flagged page" aria-label="Flag this song">{{template "ico-flag"}}</button>
+  </div>
+  <button type="button" id="album" class="big" disabled title="8 new songs by the same band: the AI writes them, ACE-Step sings them. They get a prompt of their own, beside the one of this song">Listen to their new album!</button>
+  <button type="button" id="more" class="small" disabled title="The same song once more, the same text sung by another of your music models (with only one, by that with another seed)">Sell the song to another group!</button>
+  <div class="knobs">
+    <label>Station <select id="station"><option value="0">All songs</option>{{range .Dialog.Stations}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+    <label>Volume <input type="range" id="volume" min="0" max="100" value="100"></label>
+    <label>Skin <select id="skin" title="Another skin (S)"><option value="walnut">Walnut</option><option value="amp">Amp 98</option><option value="boom">Boombox 85</option><option value="milk">Milk bar 57</option><option value="possum">Possum</option></select></label>
+  </div>
+  </div>
+  <div class="speaker" aria-hidden="true"><i></i></div>
+</main>
+</body>
+</html>{{end}}

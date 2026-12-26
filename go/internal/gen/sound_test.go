@@ -8,17 +8,17 @@ import (
 )
 
 func TestSplitSong(t *testing.T) {
-	for text, want := range map[string][2]string{
-		"polka":                                  {"polka", ""},
-		"polka\n\n[verse]\nLa\n\n[chorus]\nLo\n": {"polka", "[verse]\nLa\n\n[chorus]\nLo\n"},
-		"slow \n\nsad [very]\n \t\n  [verse]\nLa": {"slow \n\nsad [very]", "  [verse]\nLa"},
-		"[verse]\nLa": {"", "[verse]\nLa"},
-		"\n\n[verse]": {"", "[verse]"},
-		"polka\n":     {"polka\n", ""},
-		"":            {"", ""},
+	for _, x := range []struct{ text, style, lyrics string }{
+		{"polka", "polka", ""},
+		{"polka\n\n[verse]\nLa\n\n[chorus]\nLo\n", "polka", "[verse]\nLa\n\n[chorus]\nLo\n"},
+		{"slow \n\nsad [very]\n \t\n  [verse]\nLa", "slow \n\nsad [very]", "  [verse]\nLa"},
+		{"[verse]\nLa", "", "[verse]\nLa"},
+		{"\n\n[verse]", "", "[verse]"},
+		{"polka\n", "polka\n", ""},
+		{"", "", ""},
 	} {
-		if style, lyrics := SplitSong(text); style != want[0] || lyrics != want[1] {
-			t.Errorf("%q: %q %q", text, style, lyrics)
+		if style, lyrics := SplitSong(x.text); style != x.style || lyrics != x.lyrics {
+			t.Errorf("%q: %q %q", x.text, style, lyrics)
 		}
 	}
 }

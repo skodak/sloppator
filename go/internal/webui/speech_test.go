@@ -96,7 +96,7 @@ func TestSpeech(t *testing.T) {
 	}
 	imgs, _ = st.Images(ps[0].ID)
 	copied := imgs[0]
-	if strings.Contains(string(copied.Request), "UklGR") || mlx.VoiceSource(copied.Request) != xs[1].ID || copied.SourceID.Int64 != xs[1].ID || copied.Lineage.Of(xs[1].ID) == nil {
+	if strings.Contains(string(copied.Request), "UklGR") || mlx.SoundSource(copied.Request) != xs[1].ID || copied.SourceID.Int64 != xs[1].ID || copied.Lineage.Of(xs[1].ID) == nil {
 		t.Errorf("%s %+v", copied.Request, copied.Lineage)
 	}
 	must(t, c.get("/dlg/image/"+itoa(copied.ID)+"/info"), 200, "Voice copied from")

@@ -67,7 +67,9 @@ func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.baseView(r)
 	v.Prompt = &p
-	if p.Speech() {
+	if p.Music() {
+		v.Recent, err = s.st.LastViewedSongs(recentImages)
+	} else if p.Speech() {
 		v.Recent, err = s.st.LastViewedVoices(recentImages)
 	} else {
 		v.Recent, err = s.st.LastViewedPictures(recentImages)
@@ -280,7 +282,7 @@ func (s *Server) sourceInfo(x store.Source) (d infoDialog, err error) {
 
 // NoFrame tells that the browser has to make the picture of the chosen frame of a video (sources.js).
 func (v view) NoFrame(x store.Source) bool {
-	return x.Video() && !v.Prompt.Speech() && v.hasFrame != nil && !v.hasFrame(x)
+	return x.Video() && !v.Prompt.Listens() && v.hasFrame != nil && !v.hasFrame(x)
 }
 
 // Begins is what the next video begins with, or the next image is a change of; nil = nothing.
@@ -327,11 +329,11 @@ func (v view) FitSecs() int {
 }
 
 // Numbered tells whether the text calls the sources by their numbers: for such a model and in edits.
-func (v view) Numbered() bool { return !v.Prompt.Video() && !v.Prompt.Speech() || v.TakesPictures() }
+func (v view) Numbered() bool { return !v.Prompt.Video() && !v.Prompt.Listens() || v.TakesPictures() }
 
 // UsedAs is what the model of the prompt gets of a source, as store.Source.UsedAs: most take only pictures.
 func (v view) UsedAs(x store.Source) string {
-	if v.Prompt.Speech() {
+	if v.Prompt.Listens() {
 		return store.MediaAudio
 	}
 	if !v.TakesPictures() && !x.Audio() {

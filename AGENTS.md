@@ -148,7 +148,8 @@ form is checked. Notes and trigger words of LoRAs are only shown, never put into
 preset renames it in folders, prompts and waiting jobs; images keep the old name. Sizes are one list for
 all presets (`sizes`), never changed by an upgrade.
 
-**Ask AI.** Writes, improves or describes; songs have instructions of their own (`song.md`). An answer can take a day behind a long queue, so asking moves the
+**Ask AI.** Writes, improves or describes; songs have instructions of their own (`song.md`), and those for HeartMuLa and YuE2, which
+were trained on other forms of the style, are whole files too (`songFiles`): a change of the lyrics part goes into all three. An answer can take a day behind a long queue, so asking moves the
 user nowhere and holds nothing up: the Ask field becomes one line, and the answer slides up from it
 (`.peek`) or shows on the full page beside the text, as a diff against the text as it is now. Nothing but
 Discard, Accept or "Generate my text" ends it, and those have Undo. Accept saves unsaved edits as a
@@ -280,8 +281,20 @@ as for images. The picture is square, as tiles are, and stretched on the stage.
   24 kHz (`clip.Mono`), the least all models take. Kokoro cannot copy, so there the mark waits; Qwen3-TTS has no voices of its own to choose, and makes up one without a mark.
   The models tell the language from the text; the voices of Kokoro are each for one.
 - A voice comes only from what was made in Sloppator: no files from outside, so nobody's voice is taken by accident.
-- Sound effects and songs are made from the text alone: no source media. Among those of a video a sound is `<Audio n>` for the models that follow all kinds, and for LTX what the video is made to, see Videos.
-- Not yet, hidden and refused: Ask AI for sounds and speech, chats about those, making it again, stitching and cutting. Of the models: tempo and key, covers, the score of YuE2.
+- Sound effects are made from the text alone: no source media. A **cover** (`gen/cover.go`, only ACE-Step, `Limits.Covers`) is a song with an old one marked "Use" there
+  (`Prompt.Listens`): the same band and much of the tune with the style and lyrics of the text, exactly as long as the old one. It is sent as mono of 24 kHz and 4 minutes at most, as
+  proxies such as mpd-llm refuse more. Only songs made in Sloppator, as with voices. Among those of a video a sound is `<Audio n>` for the models that follow all kinds, and for LTX what the video is made to, see Videos.
+- **Radio** (`radio.go`, `radio.js`, `radio.css`, `store/radio.go`): a window of its own with none of the other scripts, so that it plays on whatever happens in the
+  page, and its stream stays open while it is hidden. New songs first, the oldest first, old ones at random while there are none; played to the end is heard.
+  A station is a folder with all inside.
+  A song sent there with the icon beside it is followed by the later ones of its prompt (`follow`). "Sell the song to another group!" makes the very song that plays once more, by another music model picked at random (`otherGroup`; never MiniMax by itself), and never as a cover, so that others sing, in the background lane; it belongs to its revision, however old. It never makes any unasked.
+  "Listen to their new album!" (`webui/album.go`, `ai/album.go`) makes a new prompt after the one that plays, with a copy of the song in the source media, and has the chat model write 8 revisions, each
+  sung as a cover that follows the old song with 5 to 7 of the 8 steps of ACE-Step (`albumCovers`): with 4 the singer becomes somebody else; with the first one there the radio goes over to it at once, as it does to a song that was sold (`arrived`). The chat model gets the style, a subject
+  a mood and an instrument in front, all picked at random (left alone it writes about mirrors each time, in the sound of the old song) and the parts with their number of lines and words, but **never a line of the old lyrics**: even one shown only
+  for its language came back in every song. Only `setup.MusicModel` makes albums, as it was tried and older copies of the 4-bit one cannot; the button says so.
+  The page and the radio stop each other through a `BroadcastChannel`. A skin is a block of variables in `radio.css` and a line in the
+  list of `radio.html`; none has the green of fresh drips. The bars of "Amp 98" are only for show: real ones would take the sound through Web Audio, which browsers stop.
+- Not yet, hidden and refused: Ask AI for sounds and speech, chats about those, making it again, stitching and cutting. Of the models: tempo and key, how closely a cover made by hand follows, the score of YuE2.
 
 ## Archives
 
@@ -459,6 +472,9 @@ Instructions for small chat models:
   they still do the first.
 - Several characters with one job each do better than one that is told everything.
 - An example of the answer works where a rule does not, and what is said last wins.
+- A big job is many small questions with code between them, as the albums are: code picks what differs (left alone, a model has the same idea every
+  time), counts, checks each answer, asks again when it is wrong and remembers what is done. Each result goes where a person can see, change or delete it.
+- What must not come back in the answer is not shown at all, not even one line as an example of something else.
 
 ## Plan
 

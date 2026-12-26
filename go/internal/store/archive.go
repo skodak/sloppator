@@ -570,6 +570,11 @@ func (s *Store) LastViewedVoices(limit int) ([]Picture, error) {
 	return s.lastViewed(`media IN ('speech', 'music', 'audio', 'video')`, `media IN ('audio', 'music'), `, limit)
 }
 
+// LastViewedSongs lists what a cover can be made of: songs first, then all else that has a sound.
+func (s *Store) LastViewedSongs(limit int) ([]Picture, error) {
+	return s.lastViewed(`media IN ('speech', 'music', 'audio', 'video')`, `media <> 'music', `, limit)
+}
+
 // LastViewedSounds lists recordings, songs and other sounds.
 func (s *Store) LastViewedSounds(limit int) ([]Picture, error) {
 	return s.lastViewed(`media IN ('speech', 'music', 'audio')`, "", limit)

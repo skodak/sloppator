@@ -25,6 +25,7 @@ type SoundLimits struct {
 	NoSteps     bool // it has its own number of them
 	NoLength    bool // the text decides
 	Copies      bool // it can copy a voice
+	Covers      bool // it can make a cover of an old song
 }
 
 func Limits(p config.Preset) SoundLimits {
@@ -32,7 +33,7 @@ func Limits(p config.Preset) SoundLimits {
 	case config.StableAudio:
 		return SoundLimits{Least: 1, Most: 120, Default: 10}
 	case config.AceStep:
-		return SoundLimits{Least: 10, Most: 600, Default: 60, NoSteps: true}
+		return SoundLimits{Least: 10, Most: 600, Default: 60, NoSteps: true, Covers: true}
 	case config.AceMusic:
 		return SoundLimits{Least: 5, Most: 600, Default: 60}
 	case config.HeartMuLa, config.YuE:
@@ -163,6 +164,9 @@ func prepareSound(cfg *config.Config, st *store.Store, sp Spec, media string, v 
 			if preset.HasLanguage() {
 				j.Sound.Language = preset.Language
 			}
+		}
+		if sp.SourceID != 0 {
+			return j, j.cover(st, preset, sp)
 		}
 	}
 	return j, nil

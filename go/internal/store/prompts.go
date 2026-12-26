@@ -36,6 +36,9 @@ func (p Prompt) Music() bool { return p.Media == MediaMusic }
 // Speech tells that its text is what is spoken. It can have a source: a sound whose voice is copied.
 func (p Prompt) Speech() bool { return p.Media == MediaSpeech }
 
+// Listens tells whether the source media are sounds, one of them for the next results: the voice of a recording, or the old song of a cover.
+func (p Prompt) Listens() bool { return p.Speech() || p.Music() }
+
 // Dirty tells that something is not saved as a revision yet.
 func (p Prompt) Dirty() bool { return p.DraftText.Valid }
 

@@ -4,7 +4,7 @@
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/prompts/{{.Prompt.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
-    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{mediaword .Prompt.Media}}s{{if or .Prompt.Speech (not .Prompt.Audio)}} but with the source media{{end}}">Copy to new prompt</button>
+    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{mediaword .Prompt.Media}}s{{if or .Prompt.Listens (not .Prompt.Audio)}} but with the source media{{end}}">Copy to new prompt</button>
   </template></button>
   <button type="button" class="icoword" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">{{template "ico-bin"}}<span>Delete prompt</span></button>
 </form>{{end}}
@@ -28,7 +28,7 @@
   {{/* The voice is in the place of the size: generate.js keeps it for a new prompt in the same way. */}}
   {{if .Prompt.Speech}}{{if .Copies}}<span class="gcopies" title="The one marked Use in the source media">Copied voice</span>{{else}}{{with .Voices}}<select name="voice" class="gsize gvoice" title="Voice">
     {{range .}}<optgroup label="{{.Name}}">{{range .Voices}}<option value="{{.ID}}"{{if eq .ID $.Voice}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}</select>{{else}}<span class="gcopies" title="{{if .CopiesVoices}}Add a sound to the source media below the history to copy the voice in it{{end}}">The model's own voice</span>{{end}}{{end}}{{end}}
-  {{if or .Prompt.Video (and .Prompt.Audio (not .Limits.NoLength))}}<select name="seconds" class="gsecs" title="{{if and .Prompt.Audio .Limits.Ends}}At most: a song ends by itself, or is cut there{{else}}How long it plays{{end}}">
+  {{if .Covers}}<span class="gcopies" title="A cover of the one marked Use in the source media, and as long as that (4 minutes at most)">Cover</span>{{else if or .Prompt.Video (and .Prompt.Audio (not .Limits.NoLength))}}<select name="seconds" class="gsecs" title="{{if and .Prompt.Audio .Limits.Ends}}At most: a song ends by itself, or is cut there{{else}}How long it plays{{end}}">
     {{range .Lengths}}{{if not ($.Heavy .)}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}{{end}}
     {{if .Prompt.Video}}<optgroup label="Needs a lot of memory">{{range .Lengths}}{{if $.Heavy .}}<option value="{{.}}"{{if eq . $.Seconds}} selected{{end}}>{{.}} s</option>{{end}}{{end}}</optgroup>{{end}}
   </select>{{end}}

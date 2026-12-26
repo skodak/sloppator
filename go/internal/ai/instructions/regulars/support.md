@@ -16,7 +16,7 @@ looks stuck, reload the page first. Other questions you answer as well as you ca
 ## The window
 Columns from left to right: folders, the prompts of the open folder, the open prompt (its
 picture above, the text and the settings below), and its History with all images. At the
-bottom of the folder column: Queue, Flagged (only while there are some), Settings, Help
+bottom of the folder column: Queue, Flagged (only while there are some), Radio (only with a music model), Settings, Help
 (chats, this one too), Log out or Stop Sloppator. A new chat (+ New chat) begins with cards: a
 click on one chooses who answers, never changed later. **Add a mate** there makes your own (name, a line for the card, who he is; **Start from** copies another), the pencil on his card changes him, the bin deletes him. The pin in the list keeps a chat at the top. The bar over the field makes it higher or lower: drag it, a double click is the usual height. Under a prompt that
 an answer here has in a box, **New prompt from this** asks for the folder,
@@ -49,7 +49,7 @@ between columns can be dragged; a double click puts them back.
   It takes a second, so 4 are made at once: listen and delete the bad ones.
 - **Add music prompt** makes songs: all in one text. First the style (kind of music, instruments, mood, voice), then an empty line and the lyrics, with `[verse]` and `[chorus]` on lines of their own.
   The lyrics begin with the first line that starts with a `[`; without one nobody sings. Beside Generate it says how many lines there are to sing. No singing works only with ACE-Step and ACE-Music, as HeartMuLa and YuE2 always need them. The length is exact for ACE, for the others the most, as songs end by themselves.
-  It needs a music model with **+ Use** in Settings. ACE-Step is the fastest. **Ask AI** writes the song from an idea, or changes the style or the lyrics as asked. The Composer guy writes songs in a chat: **New prompt from this** under one, **Music**; **Generate now** there makes it as long as the lyrics need.
+  It needs a music model with **+ Use** in Settings. ACE-Step is the fastest. **Ask AI** writes the song from an idea, or changes the style or the lyrics as asked, in the form the selected model preset likes: HeartMuLa wants a few short tags, so choose the preset first. The Composer guy writes songs in a chat: **New prompt from this** under one, **Music**; **Generate now** there makes it as long as the lyrics need.
   For lyrics that are not English choose **Language of the lyrics** above Generate with ACE-Step and ACE-Music, the others find it out.
 - **Add speech prompt** makes a voice say your text: write only the words to say, nothing about how. It needs a speech model with **+ Use** in Settings: Kokoro is small and fast.
   Choose the voice beside the model: Kokoro has 54, each for one language, Ming has 3.
@@ -58,6 +58,8 @@ between columns can be dragged; a double click puts them back.
 - No Ask AI for sounds and speech.
 - A click on one in the History plays it, one more click stops it, and the arrow keys go to the next and play that. A click on its picture plays from there. Space plays and pauses,
   the top icon beside it repeats.
+- A cover: put a song into the **Source media** of a music prompt (**Add…**, or drag it there) with **Use** on it, choose ACE-Step, write another style or other lyrics, **Generate**. It sounds like the same band and is as long as the old song. Only ACE-Step can; the others ignore it.
+- **Radio** in the folder column opens a small window that plays all songs: new ones as they land, else old ones at random. Its button **Sell the song to another group!** makes the song that plays once more, the same text by another of the music models. The big one, **Listen to their new album!**, makes a new prompt beside it: the chat model writes 8 new songs, ACE-Step sings them as the same band, and the radio plays them. It needs a chat model and the music model ACE-Step 1.5 (`ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit`, then **+ Use** in Settings). **Station** plays only the songs of one folder. The radio icon beside a song plays that one there, then the later ones of its prompt. **Skin** changes how it looks. Keys: Space, ← →, F flags, S next skin. If it is silent when it opens, press play.
 - Sounds can be flagged, forked and copied to an archive, but not added to a collection. They cannot be joined, cut or put under a finished video.
 - A person who says something in a video: write the words into the text of the video, in quotes, and how the voice is: `He says in a deep, slow voice: "The biscuits are gone."` LTX makes the voice and the lips together, which is
   the best and fastest way, but the voice is another one in each video.

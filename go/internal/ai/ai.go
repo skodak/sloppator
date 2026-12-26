@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/image/draw"
 
+	"github.com/skodak/sloppator/go/internal/config"
 	"github.com/skodak/sloppator/go/internal/mlx"
 	"github.com/skodak/sloppator/go/internal/pic"
 )
@@ -29,6 +30,8 @@ const (
 	Describe = "describe"
 	// Chat is a message of a chat: the answer becomes the chat's next message.
 	Chat = "chat"
+	// Album is one song of an album (album.go): the answer becomes a revision, and that a song.
+	Album = "album"
 )
 
 // The instruction files of Write and Improve for prompts that edit an image, and for songs.
@@ -56,12 +59,21 @@ type Spec struct {
 	Edit     bool    `json:"edit,omitempty"`
 	SourceID int64   `json:"source_id,omitempty"`
 	Pictures []int64 `json:"picture_source_ids,omitempty"`
-	Song     bool    `json:"song,omitempty"` // the text is a song: style and lyrics
+	Song     bool    `json:"song,omitempty"`   // the text is a song: style and lyrics
+	Family   string  `json:"family,omitempty"` // of the music model selected, see songFiles
 	ImageID  int64   `json:"drip_id,omitempty"`
 	Upload   string  `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the revision note.
 	UploadName string `json:"upload_name,omitempty"`
 	ChatID     int64  `json:"chat_id,omitempty"` // Chat: the chat to answer
+	// Album: BaseText are the lyrics of the old song, of which the model only gets how long they are, and Others the first
+	// lines of the songs that are there, known only when it is asked.
+	Style    string   `json:"style,omitempty"`
+	Language string   `json:"language,omitempty"` // for people
+	Track    int      `json:"track,omitempty"`    // from 1
+	Tracks   int      `json:"tracks,omitempty"`
+	Turn     string   `json:"turn,omitempty"` // how this one is to sound
+	Others   []string `json:"-"`
 }
 
 // Valid reports whether the spec names a known task with what it needs.
@@ -82,6 +94,10 @@ func (sp Spec) Valid() error {
 	case Chat:
 		if sp.ChatID == 0 {
 			return errors.New("no chat to answer")
+		}
+	case Album:
+		if strings.TrimSpace(sp.Style) == "" || sp.Track < 1 {
+			return errors.New("no song to make an album of")
 		}
 	default:
 		return fmt.Errorf("unknown AI task %q", sp.Task)
@@ -112,7 +128,7 @@ type InstructionFile struct {
 func InstructionFiles(dir string) []InstructionFile {
 	var out []InstructionFile
 	for _, f := range []InstructionFile{{Name: Write, For: "Ask AI with an empty editor"}, {Name: Improve, For: "Ask AI about a prompt"},
-		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: song, For: "Ask AI in a music prompt"}, {Name: Chat, For: "Chats"}, {Name: show, For: "Chats without support, video or composer in the name: what things look like"},
+		{Name: Describe, For: "Describe image"}, {Name: edit, For: "Ask AI in an edit"}, {Name: song, For: "Ask AI in a music prompt"}, {Name: songFiles[config.HeartMuLa], For: "Ask AI in a music prompt with HeartMuLa"}, {Name: songFiles[config.YuE], For: "Ask AI in a music prompt with YuE2"}, {Name: Album, For: "The new album on the radio"}, {Name: Chat, For: "Chats"}, {Name: show, For: "Chats without support, video or composer in the name: what things look like"},
 		{Name: video, For: "Chats without video in the name: where to ask for video prompts"},
 		{Name: music, For: "Chats without composer in the name: where to ask for songs"}} {
 		b, err := os.ReadFile(filepath.Join(dir, f.Name+".md"))
@@ -131,6 +147,24 @@ func Instructions(dir, task string) string {
 	}
 	b, _ := defaults.ReadFile("instructions/" + task + ".md")
 	return string(b)
+}
+
+// songFiles are the instructions for the music models that want the style in another form than the others, by family.
+var songFiles = map[string]string{config.HeartMuLa: "song-heartmula", config.YuE: "song-yue"}
+
+// songInstructions are those for a music model. They are whole files, not additions: told one thing in one place and
+// another in the next, small models do the first. A song.md of the user is for all models that have no own file there.
+func songInstructions(dir, family string) string {
+	task := songFiles[family]
+	if task == "" || !ownFile(dir, task) && ownFile(dir, song) {
+		task = song
+	}
+	return Instructions(dir, task)
+}
+
+func ownFile(dir, task string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, task+".md"))
+	return err == nil && len(bytes.TrimSpace(b)) > 0
 }
 
 // Messages builds the chat messages for a spec. imgs are the image to
@@ -180,6 +214,8 @@ func Messages(system string, sp Spec, imgs []string) []mlx.ChatMessage {
 		}
 		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: "Current " + what + ":\n<<<\n" + sp.BaseText +
 			"\n>>>\n\nChange: " + strings.TrimSpace(sp.Request)})
+	case Album:
+		msgs = append(msgs, mlx.ChatMessage{Role: "user", Content: albumText(sp)})
 	case Describe:
 		text := "Write the prompt for this image."
 		if r := strings.TrimSpace(sp.Request); r != "" {
@@ -205,7 +241,11 @@ func Run(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, sp
 	} else if sp.Song {
 		task = song
 	}
-	req.Messages = Messages(Instructions(instrDir, task), sp, imgs)
+	system := Instructions(instrDir, task)
+	if task == song {
+		system = songInstructions(instrDir, sp.Family)
+	}
+	req.Messages = Messages(system, sp, imgs)
 	req.MaxTokens = 2048
 	if req.EnableThinking {
 		req.MaxTokens = 16384 // the thoughts count too

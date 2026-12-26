@@ -46,6 +46,8 @@ func aiWhat(sp ai.Spec) string {
 		return "AI describe image"
 	case ai.Chat:
 		return "AI chat"
+	case ai.Album:
+		return fmt.Sprintf("AI writes song %d of %d for an album", sp.Track, sp.Tracks)
 	}
 	return "AI"
 }
@@ -58,7 +60,13 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 		r.answerChat(ctx, jctx, job, sp)
 		return
 	}
-	text, err := r.chat(jctx, sp)
+	var text string
+	var err error
+	if sp.Task == ai.Album {
+		text, err = r.writeSong(jctx, job.PromptID.Int64, sp)
+	} else {
+		text, err = r.chat(jctx, sp)
+	}
 	if ctx.Err() != nil {
 		return // shutting down: queued again at the next start
 	}
@@ -72,7 +80,11 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
 		}
 	default:
-		if err == nil {
+		if sp.Task == ai.Album {
+			if err == nil {
+				err = r.s.deliverSong(job, sp, text)
+			}
+		} else if err == nil {
 			note, err = r.s.deliverAI(job, sp, text)
 		} else {
 			r.s.failedAsk(job, sp, err)
@@ -562,6 +574,18 @@ func (s *Server) enqueueAI(promptID int64, sp ai.Spec) error {
 	return nil
 }
 
+// songFamily is that of the model selected for a music prompt, as some want the style in a form of their own.
+func (s *Server) songFamily(p store.Prompt) string {
+	if !p.Music() {
+		return ""
+	}
+	name, err := s.effectivePreset(p)
+	if err != nil {
+		return ""
+	}
+	return s.cfg().Presets[name].WorksLike()
+}
+
 // handleAIAsk: with text in the editor the AI changes it as asked; with
 // none it writes a prompt from the idea typed.
 func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
@@ -580,7 +604,7 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(text) == "" {
 		sp.Task = ai.Write
 	}
-	sp.Song = p.Music()
+	sp.Song, sp.Family = p.Music(), s.songFamily(p)
 	if p.Edits() {
 		sp.Edit = true
 		if err := s.editSource(&sp, id); err != nil {
@@ -784,7 +808,7 @@ func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	} else {
-		sp.Edit, sp.Song = pr.Edits(), pr.Music()
+		sp.Edit, sp.Song, sp.Family = pr.Edits(), pr.Music(), s.songFamily(pr)
 	}
 	if sp.Edit {
 		if err := s.editSource(&sp, id); err != nil {

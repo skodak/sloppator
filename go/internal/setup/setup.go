@@ -24,6 +24,7 @@ const (
 	ChatModel  = "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit"
 	VideoModel = "ddalcu/LTX-2.5-MLX-Serve-4bit" // needs more
 	SoundModel = "ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve"
+	MusicModel = "ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit" // fast, and the only one for albums
 )
 
 // known are the image models known to be good. The first one that is there becomes
@@ -155,8 +156,8 @@ func Choose(info mlx.Info) Choice {
 			if f := config.FamilyOf(config.Music, m.ID); m.Kind == mlx.KindMusic && f != config.MiniMaxMusic {
 				name := Name(m.ID, c.Presets)
 				c.Presets[name] = config.Preset{Media: config.Music, Model: m.ID}
-				// ACE-Step is fast, and plays without lyrics too.
-				if c.Music == "" || f == config.AceStep && c.Presets[c.Music].WorksLike() != f {
+				// ACE-Step is fast, and plays without lyrics too; MusicModel also makes albums.
+				if c.Music == "" || m.ID == MusicModel || f == config.AceStep && c.Presets[c.Music].WorksLike() != f {
 					c.Music = name
 				}
 			}

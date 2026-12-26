@@ -21,14 +21,28 @@ type SoundRequest struct {
 	Input    string `json:"input,omitempty"`
 	Voice    string `json:"voice,omitempty"`
 	RefAudio string `json:"ref_audio,omitempty"`
-	Seed     int64  `json:"seed"`
-	Steps    int    `json:"steps,omitempty"`
-	Stream   bool   `json:"stream,omitempty"` // transport only
+	// Of a song made as a cover of an old one, a WAV as plain base64, whose length it gets. The strength is how closely it follows that, up to 1.
+	Task     string  `json:"task,omitempty"`
+	SrcAudio string  `json:"src_audio,omitempty"`
+	Strength float64 `json:"cover_strength,omitempty"`
+	Seed     int64   `json:"seed"`
+	Steps    int     `json:"steps,omitempty"`
+	Stream   bool    `json:"stream,omitempty"` // transport only
 }
 
-// StoredJSON is the request as the result keeps it: source is the id of what the voice is copied from.
+// Cover is the Task of one.
+const Cover = "cover"
+
+// StoredJSON is the request as the result keeps it: source is the id of what the voice is copied from, or what it is a cover of.
 func (r SoundRequest) StoredJSON(source int64) ([]byte, error) {
 	r.Stream = false
+	if r.SrcAudio != "" {
+		r.SrcAudio = ""
+		return json.Marshal(struct {
+			SoundRequest
+			SrcAudio Ref `json:"src_audio"`
+		}{r, Ref{Source: source}})
+	}
 	if r.RefAudio == "" {
 		return json.Marshal(r)
 	}
@@ -39,27 +53,32 @@ func (r SoundRequest) StoredJSON(source int64) ([]byte, error) {
 	}{r, Ref{Source: source}})
 }
 
-// VoiceSource is the source whose voice a stored request copied, 0 = none.
-func VoiceSource(stored []byte) int64 {
+// SoundSource is the source whose voice a stored request copied, or that it is a cover of, 0 = none.
+func SoundSource(stored []byte) int64 {
 	var m struct {
 		RefAudio Ref `json:"ref_audio"`
+		SrcAudio Ref `json:"src_audio"`
 	}
 	_ = json.Unmarshal(stored, &m)
-	return m.RefAudio.ID()
+	return max(m.RefAudio.ID(), m.SrcAudio.ID())
 }
 
 // SoundVoice and SoundLanguage are what a stored request asked for, "" = nothing.
 func SoundVoice(stored []byte) string    { return soundOf(stored).Voice }
 func SoundLanguage(stored []byte) string { return soundOf(stored).Language }
 
+// SoundStrength is how closely a cover followed the old song, 0 = it is none.
+func SoundStrength(stored []byte) float64 { return soundOf(stored).Strength }
+
 func soundOf(stored []byte) (r SoundRequest) {
 	var m struct {
-		Seconds  int    `json:"duration_seconds"`
-		Voice    string `json:"voice"`
-		Language string `json:"vocal_language"`
+		Seconds  int     `json:"duration_seconds"`
+		Voice    string  `json:"voice"`
+		Language string  `json:"vocal_language"`
+		Strength float64 `json:"cover_strength"`
 	}
 	_ = json.Unmarshal(stored, &m)
-	r.Seconds, r.Voice, r.Language = m.Seconds, m.Voice, m.Language
+	r.Seconds, r.Voice, r.Language, r.Strength = m.Seconds, m.Voice, m.Language, m.Strength
 	return r
 }
 

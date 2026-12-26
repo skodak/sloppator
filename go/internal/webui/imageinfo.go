@@ -186,12 +186,19 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 		if v := mlx.SoundVoice(img.Request); v != "" {
 			add("Voice", gen.VoiceName(was, v))
 		}
-		if id := mlx.VoiceSource(img.Request); id != 0 {
-			row, err := s.materialRow("Voice copied from", id, "", img.Lineage.Of(id))
+		if id := mlx.SoundSource(img.Request); id != 0 {
+			label, how := "Voice copied from", ""
+			if img.Music() {
+				label, how = "Cover of", fmt.Sprintf("%.0f%%", 100*mlx.SoundStrength(img.Request))
+			}
+			row, err := s.materialRow(label, id, "", img.Lineage.Of(id))
 			if err != nil {
 				return d, err
 			}
 			d.Rows = append(d.Rows, row)
+			if how != "" {
+				add("Follows it", how)
+			}
 		}
 		if was.HasLanguage() && mlx.SoundLanguage(img.Request) != "" {
 			compare("Language", config.LanguageName(mlx.SoundLanguage(img.Request)), config.LanguageName(now.Language))

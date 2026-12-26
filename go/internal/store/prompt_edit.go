@@ -259,6 +259,47 @@ func (s *Store) PromptFromImage(img Image, preset string, takes ...Take) (Prompt
 	return s.promptLike(img.PromptID, img.RevisionID, img.Prompt, "from an image of", preset, takes)
 }
 
+// NewAlbum makes an empty music prompt right after the one of a song, with a copy of the song to make covers of.
+func (s *Store) NewAlbum(img Image, title, preset string) (Prompt, Source, error) {
+	from, err := s.Prompt(img.PromptID)
+	if err != nil {
+		return Prompt{}, Source{}, err
+	}
+	p, err := s.CreatePromptFor(from.FolderID, MediaMusic)
+	if err != nil {
+		return p, Source{}, err
+	}
+	var x Source
+	if err = s.UpdatePrompt(p.ID, title); err == nil {
+		err = s.SetPromptPreset(p.ID, preset)
+	}
+	if err == nil {
+		err = s.placeAfter(from, p.ID)
+	}
+	if err == nil {
+		x, err = s.SourceFromImage(p.ID, img.ID, true)
+	}
+	if err == nil {
+		p, err = s.Prompt(p.ID)
+	}
+	if err != nil {
+		return p, x, errors.Join(err, s.DeletePrompt(p.ID)) // nothing half made
+	}
+	return p, x, nil
+}
+
+func (s *Store) placeAfter(after Prompt, id int64) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := placeAfter(tx, after.FolderID, id, after.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // PromptFromRevision does it with the text of a revision and the model preset of its prompt.
 func (s *Store) PromptFromRevision(v Revision, takes ...Take) (Prompt, error) {
 	p, err := s.Prompt(v.PromptID)

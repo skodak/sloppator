@@ -367,6 +367,11 @@ func TestScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	radio, err := templateFS.ReadFile("templates/radio.html") // a page of its own
+	if err != nil {
+		t.Fatal(err)
+	}
+	head = append(head, radio...)
 	files, err := staticFS.ReadDir("static/js")
 	if err != nil {
 		t.Fatal(err)
@@ -378,6 +383,23 @@ func TestScripts(t *testing.T) {
 	}
 	if n := strings.Count(string(head), "/static/js/"); n != len(files) {
 		t.Errorf("%d scripts loaded, %d there", n, len(files))
+	}
+}
+
+// Every skin of the radio in the list has its block, but the first, which is what stands in :root.
+func TestRadioSkins(t *testing.T) {
+	page, _ := templateFS.ReadFile("templates/radio.html")
+	css, _ := staticFS.ReadFile("static/radio.css")
+	_, list, _ := strings.Cut(string(page), `<select id="skin"`)
+	list, _, _ = strings.Cut(list, "</select>")
+	names := strings.Split(list, `<option value="`)[1:]
+	if len(names) < 2 {
+		t.Fatal("no skins")
+	}
+	for _, x := range names[1:] {
+		if name, _, _ := strings.Cut(x, `"`); !strings.Contains(string(css), "[data-skin="+name+"]{--case:") {
+			t.Errorf("%s has no look", name)
+		}
 	}
 }
 

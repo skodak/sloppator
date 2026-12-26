@@ -82,3 +82,27 @@ document.addEventListener('click', function (e) {
     f.play().catch(function () {}); // some browsers want a click on it first
   });
 });
+
+// The radio (radio.js) has a window of its own, so that it plays on whatever happens here. Pressed again, it only comes to the front.
+// The icon beside a song plays that one there.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-radio]'), id = b && b.dataset.radio;
+  if (!b) return;
+  var w = window.open('', 'sloppator-radio', 'popup,width=980,height=600'), there = false;
+  if (!w) { toast('The browser did not let the radio open its window.'); return; }
+  try { there = w.location.pathname === '/radio'; } catch (_) {}
+  if (!there) w.location.replace('/radio' + (id ? '?song=' + id : ''));
+  else if (id) w.playSent(id);
+  w.focus();
+});
+// It waits while something plays here, and what plays here stops when the radio is switched on.
+var toRadio = window.BroadcastChannel && new BroadcastChannel('sloppator-radio'), toldRadio = false;
+function tellRadio() {
+  var is = filmPlays();
+  if (is !== toldRadio) toRadio.postMessage((toldRadio = is) ? 'wait' : 'go on');
+}
+if (toRadio) {
+  ['play', 'pause', 'ended', 'htmx:afterSettle'].forEach(function (type) { document.addEventListener(type, tellRadio, true); });
+  window.addEventListener('pagehide', function () { if (toldRadio) toRadio.postMessage('go on'); toldRadio = false; });
+  toRadio.onmessage = function (e) { if (e.data === 'radio' && filmPlays()) film().pause(); };
+}

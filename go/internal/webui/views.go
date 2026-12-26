@@ -213,6 +213,11 @@ func (s *Server) Handler() http.Handler {
 	p("POST /settings/purge-history", s.handlePurgeHistory)
 	p("GET /col/qpage", s.pagePart("qpage"))
 	p("POST /images/{id}/flag", s.handleImageFlag)
+	p("GET /radio", s.handleRadio)
+	p("GET /radio/songs", s.handleRadioSongs)
+	p("POST /radio/{id}/heard", s.handleRadioHeard)
+	p("POST /radio/{id}/more", s.handleRadioMore)
+	p("POST /radio/{id}/album", s.handleRadioAlbum)
 	p("POST /flags/move", s.handleFlagMove)
 	p("POST /flags/set", s.handleFlagsSet)
 	p("GET /flags/remake", s.handleFlagsRemakePanel)
@@ -912,6 +917,11 @@ func (v view) Voices() []gen.VoiceGroup {
 // Copies tells whether the next recording has the voice of one of the sources.
 func (v view) Copies() bool { return v.CopiesVoices() && v.Sources.First() != nil }
 
+// Covers tells whether the next song is a cover of one of the sources.
+func (v view) Covers() bool {
+	return v.Prompt.Music() && v.Limits().Covers && v.Sources.First() != nil
+}
+
 // CopiesVoices tells whether the model of a speech prompt can do that.
 func (v view) CopiesVoices() bool { return v.Prompt.Speech() && v.Limits().Copies }
 
@@ -1080,6 +1090,9 @@ func (v view) Does() string {
 	}
 	if v.Copies() {
 		return "copyvoice"
+	}
+	if v.Covers() {
+		return "cover"
 	}
 	if n := v.FitSecs(); n != 0 {
 		return "tosound" + strconv.Itoa(n)

@@ -107,7 +107,11 @@ func (j jobItem) What() string {
 		s += " to a sound"
 	}
 	if len(sp.Audios) > 0 && sp.Size == "" {
-		s += " with a copied voice"
+		if sp.Cover != 0 || sp.Voice == "" && sp.Seconds != 0 { // of speech there are no seconds
+			s += " as a cover"
+		} else {
+			s += " with a copied voice"
+		}
 	}
 	if sp.Seconds != 0 {
 		s += fmt.Sprintf(" %d s", sp.Seconds)

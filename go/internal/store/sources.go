@@ -244,12 +244,12 @@ func (s *Store) addSource(tx querier, x Source, pngData, played []byte, use bool
 	if err := tx.QueryRow(`SELECT media FROM prompts WHERE id = ?`, x.PromptID).Scan(&media); err != nil {
 		return out, undo, err
 	}
-	voice := media == MediaSpeech
+	voice := media == MediaSpeech || media == MediaMusic // or a cover: one sound is used
 	if voice && !x.Audio() && !(x.Video() && x.Clip.Sound) {
-		return out, undo, errors.New("a voice can only be copied from a sound, or from a video that has some")
+		return out, undo, errors.New("that has no sound")
 	}
 	if isAudio(media) && !voice {
-		return out, undo, errors.New("sounds and songs are made from their text alone")
+		return out, undo, errors.New("sounds are made from their text alone")
 	}
 	if media == MediaImage && x.Audio() {
 		return out, undo, errors.New("an image cannot be made from a sound")
@@ -361,7 +361,7 @@ func (s *Store) SetUse(id int64, use Use) error {
 	}
 	if p, err := s.Prompt(x.PromptID); err != nil {
 		return err
-	} else if p.Speech() {
+	} else if p.Listens() {
 		use = Use{First: use.First, Frame: use.Frame}
 	} else if x.Audio() { // no picture
 		use.First, use.Last, use.As = false, false, ""

@@ -8,7 +8,7 @@
 {{define "sources"}}<section id="sources" class="sources" aria-label="Source media" hx-get="/col/sources" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{if .Prompt}} hx-vals='{"was":"{{.Does}}"}' data-sources="{{.Prompt.ID}}" data-hint="{{template "edhint" .}}"{{with .FitSize}} data-fit="{{.}}"{{end}}{{with .FitSecs}} data-fitsecs="{{.}}"{{end}}{{end}}>
 {{if .Prompt}}{{$p := .Prompt}}
   <div class="srchead"><span class="v">Source media</span><span class="sp"></span>
-    <button type="button" hx-get="/prompts/{{$p.ID}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Speech}}A recording or another sound of yours, or a video, to copy the voice in it. You can also drag one here from the history or the slop pit{{else}}{{if $p.Video}}Images for the next videos to begin or end with, or a sound to make them to{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer{{end}}">Add…</button></div>
+    <button type="button" hx-get="/prompts/{{$p.ID}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Music}}A song of yours, to make a cover of it with ACE-Step. You can also drag one here from the history or the slop pit{{else}}{{if $p.Speech}}A recording or another sound of yours, or a video, to copy the voice in it. You can also drag one here from the history or the slop pit{{else}}{{if $p.Video}}Images for the next videos to begin or end with, or a sound to make them to{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer{{end}}{{end}}">Add…</button></div>
   {{if .Sources}}<div class="shots srctiles">
     {{range .Sources}}{{$to := ($.Sel.WithSource .ID).Query}}<a class="thumb srctile{{if $.Src}}{{if eq .ID $.Src.ID}} on{{end}}{{end}}" href="/?{{$to}}" draggable="true" data-kind="source" data-id="{{.ID}}" data-image="s{{.ID}}"{{if .Audio}} data-sound{{end}}{{if $.NoFrame .}} data-needframe="{{.Use.Frame}}" data-clip="/vid/{{.UUID}}" data-fps="{{.Clip.FPS}}"{{end}}
       hx-get="/col/stage?{{$to}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$to}}"{{with .Name}} title="{{.}}"{{end}}>
@@ -26,6 +26,8 @@
 {{define "sourceuse"}}{{$v := index . 0}}{{$x := index . 1}}{{$b := index . 2}}
 {{- if $v.Prompt.Speech}}{{if $v.CopiesVoices}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next recordings copy the voice in it: its first 20 seconds, best with nothing but the voice")}}
 {{- else if eq $b "i"}}<i class="nouse" title="This model cannot copy a voice">not used</i>{{else}}<span class="nouse" title="This model cannot copy a voice">not used</span>{{end}}
+{{- else if $v.Prompt.Music}}{{if $v.Limits.Covers}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next songs are covers of it: the same band and much of the tune, with the style and the lyrics of the text, and as long as this one")}}
+{{- else if eq $b "i"}}<i class="nouse" title="This model cannot make covers, only ACE-Step">not used</i>{{else}}<span class="nouse" title="This model cannot make covers, only ACE-Step">not used</span>{{end}}
 {{- else if not $v.Prompt.Video}}{{template "sourcemark" (args $b $x.ID "first" $x.Use.First "Use" "The next image is made from this one as the text says; the text can call it by its name, such as <Picture 1>. With none marked it is made from the text alone")}}
 {{- else if $v.TakesPictures}}{{template "sourcemark" (args $b $x.ID "picture" (not $x.Use.Off) "Use" "The next videos follow this one; the text calls it by its name, such as <Picture 1>")}}
 {{- else if and $x.Audio $v.TakesSound}}{{template "sourcemark" (args $b $x.ID "sound" $x.Use.Sound "Use" "The next videos are made to this sound, which plays in them: who is seen speaks, sings or moves to it. Never with 1-stage")}}
@@ -46,7 +48,7 @@
     <span class="sp"></span>
     <button type="button" class="del" data-srcdelete hx-post="/sources/{{.ID}}/delete?{{($.Sel.WithSource .ID).Query}}" hx-target="#toast" hx-swap="innerHTML" title="Take it out of the source media (Delete key); the notice has Undo" aria-label="Delete this source">{{template "ico-bin"}}</button>
   </div>
-  {{if and .Video $.Prompt.Speech}}<div class="stage"><video id="clip-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Source video"></video>{{template "bigclose"}}</div>
+  {{if and .Video $.Prompt.Listens}}<div class="stage"><video id="clip-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>
   {{else if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>
@@ -64,16 +66,16 @@
 
 {{/* A voice to copy: only from what was made here. */}}
 {{define "voicepick"}}<div id="startpick" class="startpick voicepick">
-  <p>The voice is copied from the first 20 seconds, best with nothing but the voice in it. A recording with one of Kokoro's voices works well, or a video in which somebody speaks.</p>
+  <p>{{if .Prompt.Music}}The next songs are covers of it, by ACE-Step: the same band and much of the tune, as long as it is, with the style and the lyrics of your text.{{else}}The voice is copied from the first 20 seconds, best with nothing but the voice in it. A recording with one of Kokoro's voices works well, or a video in which somebody speaks.{{end}}</p>
   {{if .Recent}}<h3>Yours, those looked at last first</h3>
   {{template "heard" (args .Prompt.ID .Recent)}}
-  {{else}}<p class="hint">There is nothing with a voice yet.</p>{{end}}
+  {{else}}<p class="hint">There is nothing to {{if .Prompt.Music}}cover{{else}}copy a voice from{{end}} yet.</p>{{end}}
 </div>{{end}}
 
 {{define "srcpanel"}}<div class="sidebody">
   <div class="diffhead"><h2>Add to the source media</h2><span class="sp"></span>
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
-  <div class="sidemain">{{if .Prompt.Speech}}{{template "voicepick" .}}{{else}}{{template "startpick" .}}{{end}}</div>
+  <div class="sidemain">{{if .Prompt.Listens}}{{template "voicepick" .}}{{else}}{{template "startpick" .}}{{end}}</div>
 </div>{{end}}
 
 {{define "sourcedeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Source{{else}}{{.Deleted}} sources{{end}} deleted.{{end}}

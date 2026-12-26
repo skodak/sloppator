@@ -164,7 +164,7 @@ func (s *Server) handlePromptPreset(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if p.Video() || p.Speech() { // the marks under a source say what the model does with it
+	if p.Video() || p.Listens() { // the marks under a source say what the model does with it
 		trigger2(w, "mig:images")
 	}
 	s.settle()

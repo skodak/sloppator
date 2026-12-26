@@ -94,10 +94,14 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest, onDelta func(text st
 			} `json:"choices"`
 			Error *struct {
 				Message string `json:"message"`
+				Type    string `json:"type"`
 			} `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			return "", fmt.Errorf("bad SSE chunk: %w", err)
+		}
+		if e := chunk.Error; e != nil && (e.Type == "out_of_memory" || strings.Contains(e.Message, "does not fit in GPU memory")) {
+			return "", tooBig(e.Message) // the same as below, but the stream had begun
 		}
 		if chunk.Error != nil {
 			return "", fmt.Errorf("chat failed: %s", chunk.Error.Message)

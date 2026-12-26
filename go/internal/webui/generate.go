@@ -227,6 +227,18 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, capitalize(gen.ErrNoStyle.Error())+".", http.StatusBadRequest)
 				return
 			}
+			all, err := s.st.Sources(id)
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			if x := all.First(); x != nil && gen.Limits(preset).Covers {
+				if spec.Seconds = gen.CoverSeconds(x.Length); spec.Seconds == 0 {
+					http.Error(w, "A cover needs an old song of at least 10 seconds.", http.StatusBadRequest)
+					return
+				}
+				spec.SourceID, spec.Audios = x.ID, []int64{x.ID}
+			}
 		}
 		if p.Speech() {
 			spec.Voice = r.PostForm.Get("voice")

@@ -49,6 +49,7 @@
 <div id="ad" class="ad"{{if not .Ads}} data-off{{end}} hidden><a href="https://github.com/skodak/sloppator" target="_blank" rel="noopener noreferrer" title="Sloppator on GitHub"><span></span></a><button type="button" data-noads title="No more ads today (free)" aria-label="No more ads today">×</button></div>
 <div class="sidefoot">
   {{template "status" .}}
+  {{if .CanMusic}}<button type="button" class="siderow" data-radio title="Radio: plays your songs in a window of its own, new ones as they land">{{template "ico-radio"}} <span class="lbl">Radio</span></button>{{end}}
   <a class="siderow{{if .Sel.Settings}} on{{end}}" href="/?settings=server" hx-boost="true" title="Settings">{{template "ico-settings"}} <span class="lbl">Settings</span></a>
   <a class="siderow{{if .Sel.Chats}} on{{end}}" href="/?chats" hx-boost="true" data-help title="Chats with the chat model, about Sloppator or anything else">{{template "ico-help"}} <span class="lbl">Help</span></a>
   <button type="button" class="siderow" hx-get="/dlg/leave" hx-target="#dlgbody" hx-swap="innerHTML" title="{{if .Open}}Stop Sloppator…{{else}}Log out or stop…{{end}}">{{template "ico-power"}} <span class="lbl">{{if .Open}}Stop Sloppator…{{else}}Log out…{{end}}</span></button>

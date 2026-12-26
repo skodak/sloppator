@@ -107,6 +107,7 @@ type likePanel struct {
 	History       []likeItem // the image itself first
 	Gone          int        // sources that were used and are nowhere any more
 	Voice         bool       // the next recording copies the voice of one
+	Cover         bool       // the next song is a cover of one
 	Begins, Names bool       // the next result begins with one, or its text calls them by their names
 	from          string     // the size of the first that was used
 }
@@ -133,11 +134,19 @@ func videoMark(u store.Use) string {
 	return strings.Join(marks, ", ")
 }
 
+// listenMark says what a recording or a song does with its source.
+func listenMark(media string) string {
+	if media == store.MediaMusic {
+		return "Cover"
+	}
+	return "Voice"
+}
+
 // sentSources reads them from what was sent, in the order of their numbers.
 func sentSources(img store.Image) (out []usedSource) {
 	if img.Audio() {
-		if id := mlx.VoiceSource(img.Request); id != 0 {
-			return []usedSource{{id, store.Use{First: true}, "Voice"}}
+		if id := mlx.SoundSource(img.Request); id != 0 {
+			return []usedSource{{id, store.Use{First: true}, listenMark(img.Media)}}
 		}
 		return nil
 	}
@@ -217,7 +226,7 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 	}
 	follows := img.Video() && gen.TakesPictures(s.cfg().Presets[img.PresetName])
 	d.Begins, d.Names = img.Video() && !follows, follows || !img.Plays()
-	d.Voice = img.Media == store.MediaSpeech
+	d.Voice, d.Cover = img.Media == store.MediaSpeech, img.Media == store.MediaMusic
 	seen := map[string]bool{}
 	for _, u := range sentSources(img) {
 		var it likeItem
@@ -254,7 +263,7 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 // addLike adds what was not used: the rest of the source media, and the history, the image itself first.
 func (s *Server) addLike(d *likePanel, all store.Sources, seen map[string]bool) error {
 	img := d.Image
-	if img.Audio() && img.Media != store.MediaSpeech { // made from its text alone
+	if img.Media == store.MediaAudio { // made from its text alone
 		return nil
 	}
 	for _, x := range all {
@@ -303,16 +312,16 @@ func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err er
 	}
 	d.Image, d.Rev, d.Action = store.Image{PromptID: p.ID, Media: p.Media}, rev.Number, "/revisions/"+strconv.FormatInt(id, 10)+"/like"
 	v := view{Prompt: &p, Sources: all, Preset: s.cfg().Presets[name]}
-	d.Begins, d.Names, d.Voice = p.Video() && !v.Numbered(), v.Numbered(), p.Speech()
+	d.Begins, d.Names, d.Voice, d.Cover = p.Video() && !v.Numbered(), v.Numbered(), p.Speech(), p.Music()
 	seen := map[string]bool{}
 	for _, x := range all {
 		var mark string
 		switch {
 		case v.Numbered():
 			mark = v.CallName(x)
-		case p.Speech():
+		case p.Listens():
 			if x.Use.First {
-				mark = "Voice"
+				mark = listenMark(p.Media)
 			}
 		default:
 			u := x.Use
@@ -376,7 +385,7 @@ func (d likePanel) takes(keys []string) (out []store.Take) {
 				continue
 			}
 			t := it.take
-			if (d.Image.Video() || d.Voice) && begins {
+			if (d.Image.Video() || d.Voice || d.Cover) && begins {
 				t.Use.First = i == 2 && !slices.ContainsFunc(out, func(x store.Take) bool { return x.Use.First })
 			}
 			out = append(out, t)

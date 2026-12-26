@@ -105,7 +105,7 @@ func TestMusic(t *testing.T) {
 			_ = json.Unmarshal(j.Params, &sp)
 		}
 	}
-	if !sp.Song || sp.Task != ai.Improve || sp.BaseText != whole {
+	if !sp.Song || sp.Family != config.HeartMuLa || sp.Task != ai.Improve || sp.BaseText != whole {
 		t.Errorf("%+v", sp)
 	}
 	must(t, c.act(path+"/ai/describe"+q, url.Values{}), 400, "cannot be made from an image")

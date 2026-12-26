@@ -44,7 +44,7 @@
       {{with .Others}}<h3>Other source media</h3>
       <div class="liketiles">{{range .}}{{template "liketile" .}}{{end}}</div>{{end}}
       {{if .History}}<h3>History</h3>
-      <p>{{if .Voice}}Tick one to copy its voice.{{else if .Begins}}To go on from a video, tick it: the next one begins with it, at a frame near its end.{{else}}What you tick here is used too: its name for the text is then in the corner of its tile.{{end}}</p>
+      <p>{{if .Voice}}Tick one to copy its voice.{{else if .Cover}}Tick one to make a cover of it; only ACE-Step can.{{else if .Begins}}To go on from a video, tick it: the next one begins with it, at a frame near its end.{{else}}What you tick here is used too: its name for the text is then in the corner of its tile.{{end}}</p>
       <div class="liketiles">{{range .History}}{{template "liketile" .}}{{end}}</div>{{end}}
     </div>
     <div class="nfgo addnew"><div class="btns"><button class="go" autofocus>Create prompt</button></div></div>
