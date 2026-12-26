@@ -84,17 +84,41 @@ document.addEventListener('click', function (e) {
 });
 
 // The radio (radio.js) has a window of its own, so that it plays on whatever happens here. Pressed again, it only comes to the front.
-// The icon beside a song plays that one there.
+// What plays here stops then. The icon beside a song plays that one there, from the place where it was here.
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-radio]'), id = b && b.dataset.radio;
   if (!b) return;
   var w = window.open('', 'sloppator-radio', 'popup,width=980,height=600'), there = false;
   if (!w) { toast('The browser did not let the radio open its window.'); return; }
-  try { there = w.location.pathname === '/radio'; } catch (_) {}
-  if (!there) w.location.replace('/radio' + (id ? '?song=' + id : ''));
-  else if (id) w.playSent(id);
+  try { there = w.location.pathname === '/radio' && !!w.playSent; } catch (_) {}
+  var f = film(), at = 0, uuid = id && f ? f.id.replace('film-', '') : '';
+  if (filmPlays()) {
+    if (id) at = f.currentTime;
+    f.pause();
+  }
+  // At once, in this click: later Safari does not let it play.
+  if (!there) {
+    handRadio(uuid, at);
+    w.location.replace('/radio' + (id ? '?song=' + id + '&at=' + at.toFixed(1) : ''));
+  } else if (id) w.playSent(id, uuid, at);
+  else w.goOn();
   w.focus();
 });
+// A new window may not play before a click in it. A player that this click has started may, also when it moves into another window:
+// so the song goes on here until the radio is there and takes it. It also asks for one when it is refused later (takePlayer in radio.js).
+var handed = null;
+function handRadio(uuid, at) {
+  var mine = handed = new Audio(), plays = null;
+  if (uuid) {
+    mine.src = '/aud/' + uuid;
+    mine.from = at; // for takePlayer
+    mine.addEventListener('loadedmetadata', function () { if (handed === mine) mine.currentTime = at; });
+    plays = mine.play();
+    plays.catch(function () {});
+  } else mine.load();
+  setTimeout(function () { if (handed === mine) { mine.pause(); handed = null; } }, 8000); // nobody came for it
+  return plays;
+}
 // It waits while something plays here, and what plays here stops when the radio is switched on.
 var toRadio = window.BroadcastChannel && new BroadcastChannel('sloppator-radio'), toldRadio = false;
 function tellRadio() {

@@ -212,7 +212,8 @@ only way from a bad part of a film back to its video and seed. It stays when the
 **Never a name or a text in it**: they come from prompts, and who deletes one wants it gone. What is still
 there is looked up when it is shown.
 
-**Live updates.** One SSE stream per page (`/events`). Events are hints without content; `live.js` fires them
+**Live updates.** One SSE stream per page (`/events`, `stream.js`); behind a proxy that holds an endless answer back, such as a
+quick tunnel of Cloudflare, each answer is one with the next events and ends (`once`). Events are hints without content; `live.js` fires them
 as `mig:<topic>` on `<body>` and regions refetch themselves. A change calls `settle()`, which also notices
 changes made by another process.
 
@@ -284,7 +285,7 @@ as for images. The picture is square, as tiles are, and stretched on the stage a
 - Sound effects are made from the text alone: no source media. A **cover** (`gen/cover.go`, only ACE-Step, `Limits.Covers`) is a song with an old one marked "Use" there
   (`Prompt.Listens`): the same band and much of the tune with the style and lyrics of the text, exactly as long as the old one. It is sent as mono of 24 kHz and 4 minutes at most, as
   proxies such as mpd-llm refuse more. Only songs made in Sloppator, as with voices. Among those of a video a sound is `<Audio n>` for the models that follow all kinds, and for LTX what the video is made to, see Videos.
-- **Radio** (`radio.go`, `radio.js`, `radio.css`, `store/radio.go`): a window of its own with none of the other scripts, so that it plays on whatever happens in the
+- **Radio** (`radio.go`, `radio.js`, `radio.css`, `store/radio.go`): a window of its own with none of the other scripts but `stream.js`, so that it plays on whatever happens in the
   page, and its stream stays open while it is hidden. New songs first, the oldest first, old ones at random while there are none; played to the end is heard.
   A station is a folder with all inside.
   A song sent there with the icon beside it is followed by the later ones of its prompt (`follow`). "Sell the song to another group!" makes the very song that plays once more, by another music model picked at random (`otherGroup`; never MiniMax by itself), and never as a cover, so that others sing, in the background lane; it belongs to its revision, however old. It never makes any unasked.
@@ -292,7 +293,9 @@ as for images. The picture is square, as tiles are, and stretched on the stage a
   sung as a cover that follows the old song with 5 to 7 of the 8 steps of ACE-Step (`albumCovers`): with 4 the singer becomes somebody else; with the first one there the radio goes over to it at once, as it does to a song that was sold (`arrived`). The chat model gets the style, a subject
   a mood and an instrument in front, all picked at random (left alone it writes about mirrors each time, in the sound of the old song) and the parts with their number of lines and words, but **never a line of the old lyrics**: even one shown only
   for its language came back in every song. Only `setup.MusicModel` makes albums, as it was tried and older copies of the 4-bit one cannot; the button says so.
-  The page and the radio stop each other through a `BroadcastChannel`. A skin is a block of variables in `radio.css` and a line in the
+  The page and the radio stop each other through a `BroadcastChannel`. What is sent to the radio starts within the click
+  in the page, before its list is asked for (`playSent`): later Safari refuses to play it. A window nobody has clicked in may not
+  play at all, so then it takes over a player started by the page (`handRadio`, `takePlayer`): that one may. A skin is a block of variables in `radio.css` and a line in the
   list of `radio.html`; none has the green of fresh drips. The bars of "Amp 98" are only for show: real ones would take the sound through Web Audio, which browsers stop.
 - Not yet, hidden and refused: Ask AI for sounds and speech, chats about those, making it again, stitching and cutting. Of the models: tempo and key, how closely a cover made by hand follows, the score of YuE2.
 

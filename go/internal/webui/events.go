@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -49,6 +50,9 @@ type subscriber struct {
 	mu      sync.Mutex
 	pending map[string]string
 	wake    chan struct{}
+	// For a stream of single answers (once): how many had events, and when it was last here; of the hub.
+	sent int
+	seen time.Time
 }
 
 func (s *subscriber) add(e event) {
@@ -77,18 +81,53 @@ func (s *subscriber) drain() []event {
 type hub struct {
 	mu   sync.Mutex
 	subs map[*subscriber]struct{}
+	kept map[string]*subscriber // of subs: those for single answers, by the id of the page
 }
 
-func newHub() *hub { return &hub{subs: map[*subscriber]struct{}{}} }
+func newHub() *hub { return &hub{subs: map[*subscriber]struct{}{}, kept: map[string]*subscriber{}} }
 
 func (h *hub) subscribe() (*subscriber, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.add()
+}
+
+func (h *hub) add() (*subscriber, bool) {
+	for id, s := range h.kept {
+		if time.Since(s.seen) > 3*heartbeat {
+			delete(h.kept, id)
+			delete(h.subs, s)
+		}
+	}
 	if len(h.subs) >= maxSubscribers {
 		return nil, false
 	}
 	s := &subscriber{pending: map[string]string{}, wake: make(chan struct{}, 1)}
 	h.subs[s] = struct{}{}
+	return s, true
+}
+
+// keep is the subscriber of a page that gets single answers. last is the id of the last one it got: when that is not the last
+// one sent, or the page is new, it may have missed anything, so it gets all topics.
+func (h *hub) keep(id, last string) (*subscriber, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.kept[id]
+	if s == nil {
+		var ok bool
+		if s, ok = h.add(); !ok {
+			return nil, false
+		}
+		h.kept[id] = s
+	}
+	s.seen = time.Now()
+	if s.sent == 0 || last != strconv.Itoa(s.sent) {
+		for _, t := range topicOrder {
+			if t != evReload {
+				s.add(event{Topic: t})
+			}
+		}
+	}
 	return s, true
 }
 
@@ -173,6 +212,10 @@ var heartbeat = 20 * time.Second
 // handleEvents is the push channel. The page sends the epoch it was rendered
 // by; a different one means a new process, and the first event says reload.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	if id := r.URL.Query().Get("once"); id != "" {
+		s.handleNextEvents(w, r, id)
+		return
+	}
 	sub, ok := s.hub.subscribe()
 	if !ok {
 		http.Error(w, "too many event streams open", http.StatusServiceUnavailable)
@@ -185,7 +228,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
-	fmt.Fprint(w, "retry: 2000\n\n")
+	fmt.Fprint(w, "retry: 2000\nevent: hello\ndata:\n\n") // hello: that events come through at all, see stream.js
 	if r.URL.Query().Get("e") != s.epoch {
 		writeEvent(w, event{evReload, "epoch"})
 	}
@@ -209,6 +252,48 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		if rc.Flush() != nil {
 			return
 		}
+	}
+}
+
+// handleNextEvents answers with the next events and ends, for a page behind a proxy that holds the stream back (stream.js).
+func (s *Server) handleNextEvents(w http.ResponseWriter, r *http.Request, page string) {
+	if len(page) > 64 {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	sub, ok := s.hub.keep(page, r.Header.Get("Last-Event-ID"))
+	if !ok {
+		http.Error(w, "too many event streams open", http.StatusServiceUnavailable)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	var evs []event
+	if r.URL.Query().Get("e") != s.epoch {
+		evs = []event{{evReload, "epoch"}}
+	}
+	end := time.After(heartbeat)
+	for len(evs) == 0 {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-end:
+			fmt.Fprint(w, "retry: 100\n\n")
+			return
+		case <-sub.wake:
+			time.Sleep(50 * time.Millisecond) // most come in twos and threes
+			evs = sub.drain()
+		}
+	}
+	s.hub.mu.Lock()
+	sub.sent++
+	sub.seen = time.Now()
+	sent := sub.sent
+	s.hub.mu.Unlock()
+	fmt.Fprintf(w, "retry: 100\nid: %d\n", sent) // the browser tells the id when it asks again
+	for _, e := range evs {
+		writeEvent(w, e)
 	}
 }
 

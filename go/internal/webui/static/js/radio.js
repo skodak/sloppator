@@ -54,17 +54,59 @@ function pick() {
 function start(x) {
   now = x;
   if (x && follow && x.prompt === follow.prompt) follow.id = Math.max(follow.id, x.id);
-  if (x) {
-    song.src = '/aud/' + x.uuid;
-    song.play().catch(function (e) { if (e.name === 'NotAllowedError') { on = false; say('Press play'); show(); } });
-  } else song.removeAttribute('src');
+  if (x) play(x.uuid);
+  else song.removeAttribute('src');
   show();
 }
+function play(uuid, at) {
+  song.src = '/aud/' + uuid;
+  var mine = song;
+  if (at) mine.addEventListener('loadedmetadata', function () { if (mine.src.endsWith(uuid)) mine.currentTime = at; }, { once: true }); // set before, it can get lost
+  song.play().catch(function (e) {
+    if (e.name !== 'NotAllowedError' || mine !== song) return;
+    function refused() { on = false; say('Press play'); show(); }
+    var plays = null;
+    try { plays = window.opener && window.opener.handRadio(uuid, at); } catch (_) {}
+    if (!plays) refused();
+    else plays.then(function () { if (mine === song && song.src.endsWith(uuid) && takePlayer()) { on = true; show(); } }, refused);
+  });
+}
+function resume() {
+  song.play().catch(function (e) { if (e.name === 'NotAllowedError' && now) play(now.uuid, song.currentTime); });
+}
+// Browsers refuse to play in a window that nobody has clicked in. The page that opened this one was clicked in, so a player that
+// was started there (handRadio in sound.js) may play, and goes on when it moves over here.
+function takePlayer() {
+  try {
+    var p = window.opener && window.opener.handed;
+    if (!p) return false;
+    window.opener.handed = null;
+    var at = Math.max(p.currentTime, p.from || 0); // the browser loads it again here, from the start
+    p.addEventListener('loadedmetadata', function () { p.currentTime = at; }, { once: true });
+    p = document.adoptNode(p);
+    if (p.readyState) p.currentTime = at;
+    p.id = 'song';
+    song.pause();
+    song.replaceWith(p);
+    song = p;
+  } catch (_) { return false; }
+  listen();
+  setVolume();
+  return true;
+}
 // playSent plays the song that the page sent here, and then those made later from its prompt, in their order (follow).
+// With its uuid it begins before all else, as Safari lets it play only during the click in the page.
 var album = 0; // the prompt of the one that is being made
 var follow = null; // {prompt, id: the last one played}
-function playSent(id) {
+function playSent(id, uuid, at) {
   function there(x) { return x.id === +id; }
+  held = false;
+  clearInterval(fading);
+  setVolume();
+  on = false; // until it is in the list, else that begins with another one
+  var begun = !!uuid || taken;
+  taken = false;
+  if (uuid) play(uuid, at);
   load().then(function () {
     if (songs.some(there) || $('station').value === '0') return;
     $('station').value = '0'; // it is of another station
@@ -72,10 +114,12 @@ function playSent(id) {
   }).then(function () {
     var x = songs.find(there);
     if (!x) { say('That song is gone'); return; }
-    on = true;
-    follow = { prompt: x.prompt, id: 0 };
+    follow = { prompt: x.prompt, id: x.id };
     if (now && now.id !== x.id) before.push(now);
-    start(x);
+    now = x;
+    if (begun) on = !song.paused;
+    else { on = true; play(x.uuid, at); }
+    show();
   });
 }
 function next() {
@@ -97,7 +141,7 @@ function back() {
 }
 function toggle() {
   if (!now) { on = true; load(); return; }
-  if (song.paused) { on = true; song.play().catch(function () {}); } else { on = false; song.pause(); }
+  if (song.paused) { on = true; resume(); } else { on = false; song.pause(); }
 }
 function clock(s) { s = Math.floor(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function show() {
@@ -125,19 +169,24 @@ function needle(li) {
   $('needle').style.left = Math.max(1, Math.min(99, (r.left + r.width / 2 - d.left) / d.width * 100)) + '%';
 }
 addEventListener('resize', show);
-song.addEventListener('ended', function () {
-  if (now) post('/radio/' + now.id + '/heard').catch(function () {});
-  next();
-});
-song.addEventListener('error', function () { // deleted meanwhile
-  if (!now || !song.getAttribute('src')) return;
-  var gone = now.id;
-  now = null;
-  songs = songs.filter(function (x) { return x.id !== gone; });
-  if (on) setTimeout(function () { if (on && !now) start(pick()); }, 1000); else show();
-});
-['play', 'pause'].forEach(function (type) { song.addEventListener(type, show); });
-song.addEventListener('timeupdate', function () { if (now) $('time').textContent = clock(song.currentTime) + ' / ' + clock(now.seconds); });
+// listen is for the player that is used now (takePlayer).
+function listen() {
+  function hear(type, f) { song.addEventListener(type, function () { if (this === song) f(); }); }
+  hear('ended', function () {
+    if (now) post('/radio/' + now.id + '/heard').catch(function () {});
+    next();
+  });
+  hear('error', function () { // deleted meanwhile
+    if (!now || !song.getAttribute('src')) return;
+    var gone = now.id;
+    now = null;
+    songs = songs.filter(function (x) { return x.id !== gone; });
+    if (on) setTimeout(function () { if (on && !now) start(pick()); }, 1000); else show();
+  });
+  hear('play', function () { held = false; if (page) page.postMessage('radio'); show(); });
+  hear('pause', show);
+  hear('timeupdate', function () { if (now) $('time').textContent = clock(song.currentTime) + ' / ' + clock(now.seconds); });
+}
 
 function flag() {
   var x = now;
@@ -253,9 +302,13 @@ var held = false, page = window.BroadcastChannel && new BroadcastChannel('sloppa
 if (page) {
   page.onmessage = function (e) {
     if (e.data === 'wait' && !song.paused) { held = true; song.pause(); }
-    else if (e.data === 'go on' && held) { held = false; song.play().catch(function () {}); }
+    else if (e.data === 'go on') goOn();
   };
-  song.addEventListener('play', function () { held = false; page.postMessage('radio'); });
+}
+function goOn() {
+  if (!held) return;
+  held = false;
+  resume();
 }
 // The media keys of the keyboard.
 if ('mediaSession' in navigator) {
@@ -263,6 +316,8 @@ if ('mediaSession' in navigator) {
     try { navigator.mediaSession.setActionHandler(a[0], a[1]); } catch (_) {}
   });
 }
+if (!takePlayer()) listen();
+var taken = !song.paused; // it brought the song that was sent
 try { setSkin(localStorage.getItem('mig.skin')); } catch (_) { setSkin(); }
 try {
   var station = localStorage.getItem('mig.station'), volume = localStorage.getItem('mig.volume');
@@ -271,14 +326,14 @@ try {
   on = sessionStorage.getItem('mig.radio') !== ''; // opening it is asking for music
   sessionStorage.removeItem('mig.radio');
 } catch (_) { on = true; }
-var sent = new URLSearchParams(location.search).get('song');
+var query = new URLSearchParams(location.search), sent = query.get('song');
 if (sent) {
   history.replaceState(null, '', '/radio'); // not again after a reload
-  on = false; // until it is there
-  playSent(sent);
+  playSent(sent, '', +query.get('at'));
 } else load();
-var es = new EventSource('/events?e=' + encodeURIComponent(document.body.dataset.epoch));
-['images', 'queue', 'flags', 'prompts'].forEach(function (t) { es.addEventListener(t, load); });
-es.addEventListener('reload', function () { stale = true; if (!now || song.paused) next(); });
-es.onopen = load;
-es.onerror = function () { if (es.readyState === EventSource.CLOSED) stale = true; };
+openStream(document.body.dataset.epoch, function (es, once) {
+  ['images', 'queue', 'flags', 'prompts'].forEach(function (t) { es.addEventListener(t, load); });
+  es.addEventListener('reload', function () { stale = true; if (!now || song.paused) next(); });
+  if (!once) es.onopen = load;
+  es.onerror = function () { if (es.readyState === EventSource.CLOSED) stale = true; };
+});

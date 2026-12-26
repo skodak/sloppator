@@ -3,7 +3,7 @@
 // before it; what runs later may use all. Handlers are delegated and the markup carries
 // data-* attributes, never on* handlers: the CSP allows nothing inline.
 
-// Live updates (events.go): one EventSource per page, opened with the epoch
+// Live updates (events.go, stream.js): one EventSource per page, opened with the epoch
 // the page was rendered by. Every server event is re-dispatched as
 // "mig:<topic>" on <body>; regions listen with
 // hx-trigger="mig:<topic> from:body" and refetch themselves. An event
@@ -51,24 +51,25 @@ document.addEventListener('htmx:afterSettle', function (e) {
 function connectEvents() {
   var m = document.querySelector('meta[name="mig-epoch"]');
   if (es || !m || !window.EventSource || document.body.classList.contains('login')) return;
-  es = new EventSource('/events?e=' + encodeURIComponent(m.content));
-  TOPICS.forEach(function (t) { es.addEventListener(t, function (e) { fire(t, e.data); }); });
-  // A new server process: the page may be from an older binary.
-  es.addEventListener('reload', function () { location.reload(); });
-  es.onopen = function () {
-    // A reconnect may have missed events; every fetch is idempotent, so
-    // replay them all.
-    if (esOpened) TOPICS.forEach(function (t) { fire(t); });
-    esOpened = true;
-  };
-  es.onerror = function () {
-    // CLOSED: the browser gave up (a non-200: logged out, or the stream cap).
-    // Reloading lands on /login when the session is gone.
-    if (es && es.readyState === EventSource.CLOSED) {
-      es = null;
-      esRetry = setTimeout(function () { location.reload(); }, 3000);
-    }
-  };
+  es = openStream(m.content, function (source, once) {
+    TOPICS.forEach(function (t) { source.addEventListener(t, function (e) { fire(t, e.data); }); });
+    // A new server process: the page may be from an older binary.
+    source.addEventListener('reload', function () { location.reload(); });
+    source.onopen = function () {
+      // A reconnect may have missed events; every fetch is idempotent, so
+      // replay them all. With "once" the server knows what was missed.
+      if (esOpened && !once) TOPICS.forEach(function (t) { fire(t); });
+      esOpened = true;
+    };
+    source.onerror = function () {
+      // CLOSED: the browser gave up (a non-200: logged out, or the stream cap).
+      // Reloading lands on /login when the session is gone.
+      if (es && es.source === source && source.readyState === EventSource.CLOSED) {
+        es = null;
+        esRetry = setTimeout(function () { location.reload(); }, 3000);
+      }
+    };
+  });
 }
 // Stopped from this page: nothing here works any more, so only that is said.
 // The class also keeps connectEvents from trying again.

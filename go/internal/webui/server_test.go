@@ -213,8 +213,11 @@ func TestEventsStream(t *testing.T) {
 		t.Fatalf("events: %d", resp.StatusCode)
 	}
 	sc := bufio.NewScanner(resp.Body)
-	sc.Scan() // retry:
-	sc.Scan() // blank
+	for _, want := range []string{"retry: 2000", "event: hello", "data:", ""} {
+		if sc.Scan(); sc.Text() != want {
+			t.Errorf("%q, not %q", sc.Text(), want)
+		}
+	}
 
 	// A change made by another process reaches the stream through the watcher.
 	if _, err := st.CreateFolder(0, "New"); err != nil {
@@ -233,6 +236,45 @@ func TestEventsStream(t *testing.T) {
 	req2.Header.Set("Accept", "text/event-stream")
 	if resp2, err := http.DefaultClient.Do(req2); err != nil || resp2.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous events: %v %v", err, resp2.StatusCode)
+	}
+}
+
+// Behind a proxy that holds the stream back each answer ends, and nothing is lost between two of them.
+func TestSingleEvents(t *testing.T) {
+	defer func(d time.Duration) { heartbeat = d }(heartbeat)
+	heartbeat = 200 * time.Millisecond
+	s, _ := newTestServer(t)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	next := func(page, last string) string {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/events?e="+s.epoch+"&once="+page, nil)
+		if last != "" {
+			req.Header.Set("Last-Event-ID", last)
+		}
+		rec := c.do(req)
+		if rec.Code != 200 {
+			t.Fatal(rec.Code)
+		}
+		return rec.Body.String()
+	}
+	if got := next("a", ""); !strings.Contains(got, "id: 1\n") || strings.Count(got, "event: ") != len(topicOrder)-1 {
+		t.Errorf("a new page: %q", got)
+	}
+	s.hub.notify(event{Topic: evImages}, event{Topic: evJob, Data: "7"})
+	if got := next("a", "1"); got != "retry: 100\nid: 2\nevent: job\ndata: 7\n\nevent: images\ndata: \n\n" {
+		t.Errorf("between two: %q", got)
+	}
+	if got := next("a", "2"); got != "retry: 100\n\n" {
+		t.Errorf("nothing new: %q", got)
+	}
+	if got := next("a", "1"); strings.Count(got, "event: ") != len(topicOrder)-1 {
+		t.Errorf("one was lost: %q", got)
+	}
+	time.Sleep(4 * heartbeat)
+	next("b", "")
+	if len(s.hub.subs) != 1 || len(s.hub.kept) != 1 {
+		t.Error("a page that is gone is kept")
 	}
 }
 
@@ -377,11 +419,11 @@ func TestScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if n := strings.Count(string(head), `<script src="/static/js/`+f.Name()+`" defer></script>`); n != 1 {
+		if n := strings.Count(string(head), `<script src="/static/js/`+f.Name()+`" defer></script>`); n != 1 && f.Name() != "stream.js" { // the radio has it too
 			t.Errorf("%s is loaded %d times", f.Name(), n)
 		}
 	}
-	if n := strings.Count(string(head), "/static/js/"); n != len(files) {
+	if n := strings.Count(string(head), "/static/js/"); n != len(files)+1 {
 		t.Errorf("%d scripts loaded, %d there", n, len(files))
 	}
 }

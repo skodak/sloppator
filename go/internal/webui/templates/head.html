@@ -3,13 +3,14 @@
 <title>sloppator</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 {{/* Everything is a same-origin file: the CSP (auth.go) allows no inline
-     script or style, and htmx is told not to evaluate anything. */}}
-<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"disableInheritance":true,"historyCacheSize":0}'>
+     script or style, and htmx is told not to evaluate anything, nor to copy styles. */}}
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"attributesToSettle":["class","width","height"],"selfRequestsOnly":true,"disableInheritance":true,"historyCacheSize":0}'>
 <meta name="mig-epoch" content="{{.Epoch}}">
 {{/* Before the scripts: they measure things, and Safari does not wait for styles that come later. */}}
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/htmx.min.js"></script>
 {{/* In this order; see live.js. */}}
+<script src="/static/js/stream.js" defer></script>
 <script src="/static/js/live.js" defer></script>
 <script src="/static/js/ui.js" defer></script>
 <script src="/static/js/fields.js" defer></script>
