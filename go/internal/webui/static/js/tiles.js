@@ -75,6 +75,7 @@ document.addEventListener('pointerup', function () {
 var widthSoon = 0;
 function widthChanged() { clearTimeout(widthSoon); widthSoon = setTimeout(function () { syncSizes(); syncPages(); }, 150); }
 window.addEventListener('resize', widthChanged);
+window.addEventListener('load', widthChanged); // Safari may have measured without the styles
 
 // syncSizes redoes what a refreshed strip lost: the slider and the full images.
 function syncSizes() {

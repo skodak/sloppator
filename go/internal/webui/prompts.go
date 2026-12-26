@@ -64,7 +64,13 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 	}
 	generate := r.PostForm.Get("generate") == "1"
 	if media == config.Music && generate { // before there is a prompt
-		p, err := s.cfg().Preset(media, cmp.Or(preset, s.cfg().DefaultName(media)))
+		all, err := s.st.AllFolders()
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		inherited, _ := s.folderPreset(foldersByID(all), formID(r, "folder"), media)
+		p, err := s.cfg().Preset(media, cmp.Or(preset, inherited))
 		if err == nil {
 			style, lyrics := gen.SplitSong(text)
 			if strings.TrimSpace(style) == "" {

@@ -1,9 +1,9 @@
 {{define "folders"}}<nav class="col folders" id="folders" hx-get="/col/folders" hx-trigger="mig:prompts from:body, mig:seen from:body" hx-swap="outerHTML">
   {{range .Folders}}<div class="row d{{depth .Depth}}{{if .Selected}} on{{end}}"
-      draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}">
+      draggable="true" data-kind="folder" data-id="{{.ID}}" data-parent="{{.ParentID.Int64}}" data-index="{{.Index}}"{{range .Sets}} data-preset-{{.Media}}="{{.Preset}}"{{end}}>
     {{if .Kids}}<button type="button" class="fold" data-fold aria-expanded="true" aria-label="What is in {{.Name}}">{{template "ico-fold"}}</button>{{end}}
     <a class="n" href="/?folder={{.ID}}&amp;all" hx-boost="true" draggable="false">{{.Name}}</a>
-    {{with .PresetName.String}}<span class="tag" title="Model preset for everything inside">{{.}}</span>{{end}}
+    {{with .Sets}}<span class="tag" title="Model presets for everything inside:{{range .}}&#10;{{.Name}}: {{.Preset}}{{end}}">{{range $i, $k := .}}{{if $i}}, {{end}}{{$k.Preset}}{{end}}</span>{{end}}
     {{/* Folded, it also counts what is in it (folders.js). */}}
     {{if .Own}}<a class="own" href="{{.OwnFirst.URL}}" hx-boost="true" draggable="false" title="Go to the oldest new image in {{.Name}}">{{template "splashnum" .Own}}</a>{{end}}{{if and .Kids .Unseen}}<a class="total" href="{{.First.URL}}" hx-boost="true" draggable="false" title="Go to the oldest new image in {{.Name}} and the folders inside">{{template "splashnum" .Unseen}}</a>{{end}}
     {{with .Shelf}}<div class="shelf">{{if .Items}}{{template "pitems" .}}{{end}}</div><span class="count">{{.Count}} item{{if ne .Count 1}}s{{end}}</span>{{end}}
@@ -74,11 +74,11 @@
       <h3><label for="fname">Name</label></h3>
       <input id="fname" class="sidename" name="name" value="{{.Name}}" required maxlength="64" autofocus autocomplete="off">
       {{with .Error}}<p class="err">{{.}}</p>{{end}}
-      <h3 id="fpreset">Model preset for everything inside</h3>
-      <div class="nfmodels" role="radiogroup" aria-labelledby="fpreset">
-        <label><input type="radio" name="preset" value=""{{if not .Preset}} checked{{end}} autocomplete="off">{{with .From}}Same as folder {{.}}{{else}}The default one{{end}} ({{.Inherited}})</label>
-        {{range $.Presets}}<label><input type="radio" name="preset" value="{{.}}"{{if eq . $.Dialog.Preset}} checked{{end}} autocomplete="off">{{.}}</label>{{end}}</div>
-      <p>Folders and prompts inside that have a model preset of their own keep it.</p>
+      {{range .Kinds}}{{$k := .}}<h3 id="fpreset_{{.Media}}">{{.Name}}: model preset for everything inside</h3>
+      <div class="nfmodels" role="radiogroup" aria-labelledby="fpreset_{{.Media}}">
+        <label><input type="radio" name="preset_{{.Media}}" value=""{{if not .Preset}} checked{{end}} autocomplete="off">{{with .From}}Same as folder {{.}}{{else}}The default one{{end}} ({{.Inherited}})</label>
+        {{range .Presets}}<label><input type="radio" name="preset_{{$k.Media}}" value="{{.}}"{{if eq . $k.Preset}} checked{{end}} autocomplete="off">{{.}}</label>{{end}}</div>
+      {{end}}{{if .Kinds}}<p>Folders and prompts inside that have a model preset of their own keep it.</p>{{end}}
     </div>
     <div class="nfgo"><div class="btns"><button class="go">Save</button></div></div>
   </form>

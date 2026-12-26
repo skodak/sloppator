@@ -242,7 +242,7 @@ func TestImageModels(t *testing.T) {
 	must(t, c.get("/dlg/preset/new?copy=styled&steps=12&lora=/l/a.safetensors&scale=0.9"), 200, `value="styled copy"`, `name="steps" value="12"`, `name="scale" value="0.9"`)
 
 	// A rename is followed everywhere.
-	if err := st.UpdateFolder(f.ID, "f", "styled"); err != nil {
+	if err := st.UpdateFolder(f.ID, "f", map[string]string{"image": "styled"}); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.SetPromptPreset(p.ID, "styled")
@@ -470,8 +470,28 @@ func TestPresetLists(t *testing.T) {
 	if strings.Contains(body, "Audio") {
 		t.Error("an empty list is shown")
 	}
-	if body := must(t, c.get("/folders/"+itoa(f.ID)+"/settings"), 200, `value="pic"`); strings.Contains(body, "clip") {
-		t.Error("a video preset for the images of a folder")
+	if body := must(t, c.get("/folders/"+itoa(f.ID)+"/settings"), 200, "Videos: model preset", `name="preset_video" value="reel"`); strings.Contains(body, "Images:") {
+		t.Error("a choice of one")
+	}
+	// The same for a folder: videos get theirs, also those of the folders inside, and what was not offered stays.
+	in, _ := st.CreateFolder(f.ID, "shorts")
+	if err := st.UpdateFolder(f.ID, "films", map[string]string{"music": "gone"}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.act("/folders", url.Values{"id": {itoa(f.ID)}, "name": {"films"}, "preset_video": {"reel"}}), 204)
+	must(t, c.get("/folders/"+itoa(in.ID)+"/settings"), 200, "Same as folder films (reel)")
+	must(t, c.get("/folders/"+itoa(f.ID)+"/settings"), 200, `value="reel" checked`, "Music: model preset")
+	p, _ := st.CreatePromptFor(in.ID, store.MediaVideo)
+	if name, err := s.effectivePreset(p); err != nil || name != "reel" {
+		t.Error(name, err)
+	}
+	must(t, c.get("/?tree"), 200, `data-preset-video="reel"`, "Videos: reel")
+	if g, _ := st.Folder(f.ID); g.Presets["music"] != "gone" || len(g.Presets) != 2 {
+		t.Errorf("%+v", g)
+	}
+	must(t, c.act("/folders", url.Values{"id": {itoa(f.ID)}, "name": {"films"}, "preset_video": {""}, "preset_music": {""}}), 204)
+	if g, _ := st.Folder(f.ID); len(g.Presets) != 0 {
+		t.Errorf("%+v", g)
 	}
 	// Each list has its default, and a saved one stays what it is.
 	must(t, c.act("/settings/default", url.Values{"name": {"reel"}}), 200)

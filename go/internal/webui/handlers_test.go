@@ -77,13 +77,13 @@ func TestBrowseAndEdit(t *testing.T) {
 	// Rename + preset, in the side panel.
 	set := "/folders/" + itoa(ch1.ID) + "/settings"
 	must(t, c.get(set), 200, "Settings of folder ch1", `value="" checked`, "The default one (default)")
-	must(t, c.act("/folders", url.Values{"id": {itoa(comic.ID)}, "name": {"Comic"}, "preset": {"fast"}}), 204)
+	must(t, c.act("/folders", url.Values{"id": {itoa(comic.ID)}, "name": {"Comic"}, "preset_image": {"fast"}}), 204)
 	must(t, c.get(set), 200, "Same as folder Comic (fast)")
-	must(t, c.act("/folders", url.Values{"id": {itoa(comic.ID)}, "name": {"Comic"}, "preset": {""}}), 204)
-	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"a/b"}, "preset": {"fast"}}), 200, "of folder ch1", `value="a/b"`, "no slash", `value="fast" checked`)
+	must(t, c.act("/folders", url.Values{"id": {itoa(comic.ID)}, "name": {"Comic"}, "preset_image": {""}}), 204)
+	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"a/b"}, "preset_image": {"fast"}}), 200, "of folder ch1", `value="a/b"`, "no slash", `value="fast" checked`)
 	must(t, c.get("/folders/999/settings"), 404)
-	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "preset": {"fast"}}), 204)
-	if f, _ := st.Folder(ch1.ID); f.Name != "Ch1" || f.PresetName.String != "fast" {
+	must(t, c.act("/folders", url.Values{"id": {itoa(ch1.ID)}, "name": {"Ch1"}, "preset_image": {"fast"}}), 204)
+	if f, _ := st.Folder(ch1.ID); f.Name != "Ch1" || f.Presets["image"] != "fast" {
 		t.Errorf("folder update: %+v", f)
 	}
 

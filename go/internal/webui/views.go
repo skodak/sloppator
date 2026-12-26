@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -1125,7 +1124,7 @@ func (s *Server) queueSection(name string) http.HandlerFunc {
 }
 
 func serverError(w http.ResponseWriter, err error) {
-	fmt.Fprintln(os.Stderr, "sloppator:", err)
+	fmt.Fprintln(term, "sloppator:", err)
 	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
@@ -1134,7 +1133,7 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, v view) 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := page.ExecuteTemplate(w, name, v); err != nil {
-		fmt.Fprintf(os.Stderr, "sloppator: template %s: %v\n", name, err)
+		fmt.Fprintf(term, "sloppator: template %s: %v\n", name, err)
 	}
 }
 

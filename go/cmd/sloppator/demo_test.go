@@ -66,7 +66,7 @@ func TestDemo(t *testing.T) {
 		return nil
 	}
 	for range 2 { // the second time it is not empty
-		if n := jobs(""); n != 82 || folders(t) != 1 {
+		if n := jobs(""); n != 83 || folders(t) != 2 {
 			t.Errorf("%d jobs", n)
 		}
 	}
@@ -139,4 +139,55 @@ func TestDemoStash(t *testing.T) {
 	put(filepath.Join(root, ".vz-init"), "")
 	put(filepath.Join(root, "workspace", "x"), "")
 	check(filepath.Join(root, "workspace", "sloppator-demo"), "two")
+}
+
+// Only the demos go, after a yes and not while one is running.
+func TestDemoRemove(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	defer func(f func(string) (string, error)) { askLine, stashDir = f, "" }(askLine)
+	answer, asked := "", 0
+	askLine = func(string) (string, error) { asked++; return answer, nil }
+	there := func(name string) bool {
+		_, err := os.Stat(filepath.Join(home, name, "config.json"))
+		return err == nil
+	}
+	remove := func(want bool) {
+		t.Helper()
+		stashDir = ""
+		if err := run([]string{"--demo-remove"}); err != nil {
+			t.Fatal(err)
+		}
+		if there(".sloppator-demo") != want || there(".sloppator-demo-big") != want || !there(".sloppator") {
+			t.Error("the wrong ones are there")
+		}
+	}
+	for _, name := range []string{".sloppator", ".sloppator-demo", ".sloppator-demo-big"} {
+		if _, _, err := config.Load(filepath.Join(home, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := store.Open(filepath.Join(home, ".sloppator-demo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"--demo-remove"}); err == nil || !strings.Contains(err.Error(), "still running") || asked != 0 {
+		t.Error("while it runs:", err)
+	}
+	st.Close()
+	remove(true) // just Enter
+	answer = "no"
+	remove(true)
+	for _, args := range [][]string{{"--demo-remove", "--stash=" + filepath.Join(home, ".sloppator")}, {"--demo-remove", "--web"}, {"--demo-remove=x"}, {"--demo-remove", "x"}} {
+		if err := run(args); err == nil {
+			t.Error(args)
+		}
+	}
+	answer = "Yes"
+	remove(false)
+	asked = 0
+	remove(false)
+	if asked != 0 {
+		t.Error("asked for nothing")
+	}
 }

@@ -49,10 +49,11 @@ type Server struct {
 	hosts        []string
 	passwordFile string
 	loopback     bool // only this machine can connect; set by Serve
-	// Extra runs beside the queue, until it returns or Sloppator stops (--demo); changed tells the
+	// Extra makes the demo beside the queue, until it is done or Sloppator stops; changed tells the
 	// queue and the pages to look at the database again.
-	Extra          func(ctx context.Context, changed func())
-	Sandbox        bool // in the sandbox of mlx-serve, where only its Mac can connect
+	Extra          func(ctx context.Context, changed func()) error
+	LastLine       string // for the terminal, after all that is told at the start
+	Sandbox        bool   // in the sandbox of mlx-serve, where only its Mac can connect
 	limiter        loginLimiter
 	undo           undoList[*store.DeletedImage]
 	arcUndo        undoList[store.ArchiveFile]
@@ -164,6 +165,9 @@ func (s *Server) poke() {
 
 // Serve listens on addr until SIGINT/SIGTERM.
 func (s *Server) Serve(out io.Writer, addr string) error {
+	if out == os.Stderr {
+		out = term // it knows about the dots
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -208,7 +212,15 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 	go s.runner.run(ctx)
 	go s.chatRunner.run(ctx)
 	if s.Extra != nil {
-		go s.Extra(ctx, func() { s.settle(); s.poke() })
+		go func() {
+			if err := s.Extra(ctx, func() { s.settle(); s.poke() }); ctx.Err() != nil {
+				return
+			} else if err != nil {
+				fmt.Fprintln(term, "demo:", err)
+				return
+			}
+			term.end("Enjoy!")
+		}()
 	}
 	go func() {
 		<-ctx.Done()
@@ -232,6 +244,10 @@ func (s *Server) Serve(out io.Writer, addr string) error {
 		line := s.modelsLine(ctx)
 		if ctx.Err() == nil {
 			fmt.Fprintf(out, "%s\nCtrl+C stops it\n\n  %s\n\n", line, browserURL(tcp))
+			if s.LastLine != "" {
+				fmt.Fprintf(out, "%s\n\n", s.LastLine)
+				term.begin("Sloppyfying: ")
+			}
 		}
 	}()
 	if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,11 +13,11 @@ import (
 
 // Folder is one node of the folder tree.
 type Folder struct {
-	ID         int64
-	ParentID   sql.NullInt64
-	Position   int
-	Name       string
-	PresetName sql.NullString
+	ID       int64
+	ParentID sql.NullInt64
+	Position int
+	Name     string
+	Presets  map[string]string // the model presets set here for all inside, by media
 }
 
 // ValidName reports whether s is a valid folder name: one line of any text, without
@@ -26,17 +27,19 @@ func ValidName(s string) bool {
 		!strings.Contains(s, "/") && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
-// folderCols has the model preset for images; those for the rest are not used yet.
 const folderCols = `id, parent_id, position, name,
-	(SELECT preset_name FROM folder_presets WHERE folder_id = folders.id AND media = 'image')`
+	(SELECT json_group_object(media, preset_name) FROM folder_presets WHERE folder_id = folders.id)`
 
 func scanFolder(r interface{ Scan(...any) error }) (Folder, error) {
 	var f Folder
-	err := r.Scan(&f.ID, &f.ParentID, &f.Position, &f.Name, &f.PresetName)
+	var presets []byte
+	err := r.Scan(&f.ID, &f.ParentID, &f.Position, &f.Name, &presets)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
+	} else if err != nil {
+		return f, err
 	}
-	return f, err
+	return f, json.Unmarshal(presets, &f.Presets)
 }
 
 func childFolder(q querier, parent sql.NullInt64, name string) (Folder, error) {
@@ -152,8 +155,8 @@ func (s *Store) CreateFolder(parent int64, name string) (Folder, error) {
 	return f, tx.Commit()
 }
 
-// UpdateFolder renames a folder and sets its preset name ("" = inherit).
-func (s *Store) UpdateFolder(id int64, name, presetName string) error {
+// UpdateFolder renames a folder and sets its model presets by media ("" = inherit); one not named stays.
+func (s *Store) UpdateFolder(id int64, name string, presets map[string]string) error {
 	if !ValidName(name) {
 		return ErrBadName
 	}
@@ -172,14 +175,16 @@ func (s *Store) UpdateFolder(id int64, name, presetName string) error {
 	if _, err := tx.Exec(`UPDATE folders SET name = ?, updated_at = ? WHERE id = ?`, name, now(), id); err != nil {
 		return err
 	}
-	if presetName == "" {
-		_, err = tx.Exec(`DELETE FROM folder_presets WHERE folder_id = ? AND media = 'image'`, id)
-	} else {
-		_, err = tx.Exec(`INSERT INTO folder_presets (folder_id, media, preset_name) VALUES (?, 'image', ?)
-			ON CONFLICT DO UPDATE SET preset_name = excluded.preset_name`, id, presetName)
-	}
-	if err != nil {
-		return err
+	for media, preset := range presets {
+		if preset == "" {
+			_, err = tx.Exec(`DELETE FROM folder_presets WHERE folder_id = ? AND media = ?`, id, media)
+		} else {
+			_, err = tx.Exec(`INSERT INTO folder_presets (folder_id, media, preset_name) VALUES (?, ?, ?)
+				ON CONFLICT DO UPDATE SET preset_name = excluded.preset_name`, id, media, preset)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if err := reindexSearch(tx, "folder", id, name); err != nil {
 		return err

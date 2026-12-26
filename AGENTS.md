@@ -8,7 +8,7 @@ the plan; keep it true when you change something it describes.
 
 ## Rules
 
-- **Never lose the user's data.** A stash (below) is never wiped. A change of
+- **Never lose the user's data.** A stash (below) is never wiped, only the demos, by `--demo-remove` and after a question. A change of
   `schema.sql` needs a step in `go/internal/store/upgrade.go`; a released step
   is never edited. A database without our mark (`appID`) is refused and left as it is.
   A column that holds one of a few words gets no CHECK if words may be added later: they are listed in `words` of `store/doctor.go`, a new one goes there.
@@ -56,7 +56,7 @@ are copied to `go/internal/webui/static/*.txt`, so that a program passed around 
 
 ## Code
 
-    go/cmd/sloppator/    the command: --web, --demo and --demo-big (demo.go: a stash of its own beside the usual one, `~/.sloppator-demo`, with one of everything, see setup/demo.go: a new feature belongs in it), the settings --password, --listen, --hosts, --api and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
+    go/cmd/sloppator/    the command: --web, --demo, --demo-big and --demo-remove (demo.go: a stash of its own beside the usual one, `~/.sloppator-demo`, with one of everything, see setup/demo.go: a new feature belongs in it), the settings --password, --listen, --hosts, --api and --api-key (password.go asks for them), the sandbox of mlx-serve (sandbox.go), --stash, --doctor (checks in store/doctor.go, read-only), --backup (store/backup.go)
     go/internal/config/  config.json: reading, and changing it from Settings (edit.go)
     go/internal/safefile/  writes a file whole or not at all, also when the machine stops: use it for all the user would miss
     go/internal/setup/   the first models of a new stash, the demo
@@ -81,8 +81,8 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   `database.sqlite`, `prompts/`, `archives/`. Default `~/.sloppator`, another with `--stash=DIR` on any
   command. Cookies are named after the port and a mark from the password hash, so that the logins of two
   stashes do not replace each other.
-- **Folder**: nested to any depth, ordered by hand. Only the model preset is inherited (nearest set one
-  wins). Names are unique among siblings, without `/`, 64 characters at most.
+- **Folder**: nested to any depth, ordered by hand. Only the model preset is inherited, one for each `media`
+  (`folder_presets`, nearest set one wins). Names are unique among siblings, without `/`, 64 characters at most.
 - **Prompt**: an item in a folder, addressed by id; the title is only for show. Has revisions, images, a
   draft and optionally its own model preset. `media` is set when it is made and never changes.
 - **Sound prompt** (`media` `audio`), **music prompt** (`music`) and **speech prompt** (`speech`): everything made from one is a **sound**, a **song** or a **recording**, the words for people
@@ -267,7 +267,7 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
 (`gen/sound.go`, `sound.js`) Each kind has a prompt of its own, as the text is another thing for each: what is heard, the style of a song,
 the words to speak. So each has its own model presets and default, a button only where there is a model for it, and nothing to switch between. What they make is the
 same afterwards: a FLAC without metadata, of 16 bits (ACE-Music sends 24), with a picture of the waveform, so that tiles, slop pit, archives and Undo work
-as for images. The picture is square, as tiles are, and stretched on the stage.
+as for images. The picture is square, as tiles are, and stretched on the stage and in the history, where the tiles of sounds are low.
 
 - What a model takes (`gen.Limits`, by family) was read in the source of mlx-serve: the lengths, whether they are only the most, its steps, whether it only sings.
 - **A song is one text**, in the one field, with one Ask AI and one diff: the style, then the lyrics, which begin with the first line that starts
@@ -483,7 +483,7 @@ Instructions for small chat models:
 2. The settings of the next images as a draft in the database instead of the browser.
 3. Sounds from files as source media, which need the same warning about permission as "Add…" of images, more so for a voice. Making a finished edit bigger.
 4. Archives: moving many items at once, trimming images.
-5. Video: a storyboard, what is still refused there. The database has the place, unused so far, for a model preset of a folder for each `media` (`folder_presets`).
+5. Video: a storyboard, what is still refused there.
 
 Maybe later: mixing sounds in archives, a tool beside Stitch: speech, music and effects on top of each other, how loud each is and when it begins, also under
 a video; captions in collections, two pages of them at once, dragging images onto a collection; filter and

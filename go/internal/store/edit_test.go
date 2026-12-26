@@ -70,14 +70,14 @@ func TestFolderEditing(t *testing.T) {
 		t.Error("moved a folder into itself")
 	}
 	// Rename keeps case-only changes; clashes are refused.
-	if err := st.UpdateFolder(a.ID, "a", "qwen"); err != nil {
+	if err := st.UpdateFolder(a.ID, "a", map[string]string{"image": "qwen", "music": "yue"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpdateFolder(a.ID, "C", ""); !errors.Is(err, ErrNameTaken) {
+	if err := st.UpdateFolder(a.ID, "C", nil); !errors.Is(err, ErrNameTaken) {
 		t.Errorf("rename clash: %v", err)
 	}
 	f, _ := st.Folder(a.ID)
-	if f.Name != "a" || f.PresetName.String != "qwen" {
+	if f.Name != "a" || f.Presets["image"] != "qwen" || f.Presets["music"] != "yue" {
 		t.Errorf("updated %+v", f)
 	}
 	// Moving into a folder with a same-named child is refused.

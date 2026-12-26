@@ -77,7 +77,7 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 	switch {
 	case stopped:
 		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
-			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
+			fmt.Fprintln(term, "sloppator: stop job:", ferr)
 		}
 	default:
 		if sp.Task == ai.Album {
@@ -90,11 +90,11 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 			r.s.failedAsk(job, sp, err)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
+			fmt.Fprintf(term, "sloppator: job #%d: %v\n", job.ID, err)
 			note.Prompt, note.Error = job.PromptID.Int64, err.Error()
 		}
 		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
-			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
+			fmt.Fprintln(term, "sloppator: finish job:", ferr)
 		}
 	}
 	if sp.Upload != "" {
@@ -121,18 +121,18 @@ func (r *runner) answerChat(ctx, jctx context.Context, job store.Job, sp ai.Spec
 	note := aiNote{Chat: sp.ChatID}
 	if stopped {
 		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
-			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
+			fmt.Fprintln(term, "sloppator: stop job:", ferr)
 		}
 	} else {
 		if err == nil {
 			_, err = r.s.st.AddChatAnswer(sp.ChatID, text, model)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
+			fmt.Fprintf(term, "sloppator: job #%d: %v\n", job.ID, err)
 			note.Error = err.Error()
 		}
 		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
-			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
+			fmt.Fprintln(term, "sloppator: finish job:", ferr)
 		}
 	}
 	r.mu.Lock()

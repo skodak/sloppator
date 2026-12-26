@@ -21,7 +21,7 @@ You need a Mac with Apple silicon; an old M2 MacBook Air with 24 GB is enough to
 2. Download a small chat model: **Bonsai 2 27B**, ~9GB <small>`prism-ml/Ternary-Bonsai-2-27B-mlx-2bit`</small>
 3. Download a small image model: **Qwen-Image 2.1 Turbo 4-bit**, ~11GB <small>`ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit`</small>
 4. Optional, for moving slop with sound: **LTX 2.5 4-bit**, ~32GB <small>`ddalcu/LTX-2.5-MLX-Serve-4bit`</small> (MiniMax was not tested)
-5. Optional, for songs, a radio, and whole albums nobody asked for: **ACE-Step 1.5 XL Turbo 8-bit**, ~6GB, the only one that can do albums <small>`ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit`</small>
+5. Optional, for songs and a radio: **ACE-Step 1.5 XL Turbo 8-bit**, ~6GB <small>`ddalcu/ACE-Step-1.5-XL-Turbo-MLX-Serve-8bit`</small> (other music models can do less)
 6. In its Settings, Server: set Host to `0.0.0.0`, so that the sandbox can reach it, and an API key,
    so that your neighbours can't
 
@@ -67,6 +67,8 @@ it in the bottom left corner, and run:
 Now make yourself a flat white. It takes five minutes or so, keep it running. When you come back, there is
 a beach full of possums to cut your teeth on. They have a stash of their own, `sloppator-demo` beside yours, so break
 anything you like; `./sloppator --web` brings you back home.
+
+Had enough of the beach? `./sloppator --demo-remove` sends the possums away, and only them.
 
 ## How to speak Sloppator
 

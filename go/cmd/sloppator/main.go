@@ -1,6 +1,6 @@
 // Command sloppator runs the web UI, which makes images through mlx-serve and records them.
 //
-//	sloppator --demo | --demo-big
+//	sloppator --demo | --demo-big | --demo-remove
 //	sloppator --doctor
 //	sloppator --backup=FILE.tgz
 //	sloppator [--web] [--password[=NEW]] [--listen[=ADDR[:PORT]]] [--hosts[=NAME,NAME]]
@@ -9,7 +9,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -38,6 +37,7 @@ const usageText = `Usage:
   sloppator --web                  start the web UI
   sloppator --demo                 a stash of possums to try things on, not your own; about 5 minutes
   sloppator --demo-big             the same with 79 possums on a beach; half an hour or more
+  sloppator --demo-remove          delete these demos, after a question
   sloppator --doctor               check the stash for damage
   sloppator --backup=FILE.tgz      pack the stash into a file
   sloppator --version
@@ -170,11 +170,8 @@ func runStash(set settings, web bool, fill string) error {
 		s := webui.New(cfg, st, version, pwFile)
 		if run != nil {
 			run.Album = s.Album
-			s.Extra = func(ctx context.Context, changed func()) {
-				if err := run.Follow(ctx, changed); err != nil && ctx.Err() == nil {
-					fmt.Fprintln(os.Stderr, "demo:", err)
-				}
-			}
+			s.LastLine = fmt.Sprintf("The demo is being made: %d images are in the queue, and more comes from them. Keep Sloppator running!", run.Queued)
+			s.Extra = run.Follow
 		}
 		s.Sandbox = inSandbox()
 		return s.Serve(os.Stderr, cfg.Web.Listen)
@@ -244,6 +241,13 @@ func run(args []string) error {
 	args, web, value := takeArg(args, "web")
 	if value != "" {
 		return errors.New("--web takes no value; the password is set with --password")
+	}
+	args, remove, value := takeArg(args, "demo-remove")
+	if remove {
+		if value != "" || web || len(args) != 0 {
+			return errors.New("--demo-remove goes alone")
+		}
+		return removeDemo()
 	}
 	fill := "" // which demo
 	for _, name := range []string{"demo", "demo-big"} {

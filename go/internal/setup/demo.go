@@ -80,6 +80,9 @@ func DemoMissing(info mlx.Info) (out []DemoModel) {
 	if c.Default != "" && c.Sound == "" {
 		out = append(out, DemoModel{SoundModel, "~2GB", "sounds", false})
 	}
+	if c.Default != "" && c.Music == "" {
+		out = append(out, DemoModel{MusicModel, "~6GB", "songs", false})
+	}
 	if c.Chat == "" {
 		out = append(out, DemoModel{ChatModel, "~9GB", "chats and Ask AI", false})
 	}
@@ -127,6 +130,7 @@ type DemoRun struct {
 	st     *store.Store
 	size   demoSizes
 	folder int64
+	secret int64                   // the folder that nobody should open, for the archive too
 	beach  int64                   // the prompt with all the scenes
 	revs   map[int]int64           // its revisions, by the scene
 	Queued int                     // how many images there are to begin with
@@ -153,6 +157,18 @@ func Demo(cfg *config.Config, st *store.Store, big bool) (*DemoRun, error) {
 		return nil, err
 	}
 	jobs = append(jobs, d.images(id, revs, d.size.example)...)
+	// There from the start, so that people wonder.
+	secret, err := st.CreateFolder(f.ID, "Do not open")
+	if err != nil {
+		return nil, err
+	}
+	d.secret, d.folder = secret.ID, secret.ID
+	id, revs, err = d.prompt("Aaah!", config.Image, demoShower)
+	d.folder = f.ID
+	if err != nil {
+		return nil, err
+	}
+	jobs = append(jobs, d.images(id, revs, 1)...)
 	var texts []string
 	for _, i := range d.size.scenes {
 		texts = append(texts, demoBegin+demoScenes[i]+demoEnd)
@@ -243,7 +259,34 @@ func (d *DemoRun) job(id int64, sp gen.Spec) store.NewJob {
 
 // Follow makes what needs finished images, as they come: a collection, an edit, a bigger one, a video,
 // an archive, an album. changed is called after each. When Sloppator stops before the end, the rest is not made.
+// It returns when all is done.
 func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
+	if err := d.follow(ctx, changed); err != nil {
+		return err
+	}
+	// And then until the queue is empty, twice in a row, as a job can move on between the two questions.
+	for empty := 0; empty < 2; {
+		running, err := d.st.RunningJobs()
+		if err != nil {
+			return err
+		}
+		waiting, err := d.st.QueuedJobs()
+		if err != nil {
+			return err
+		}
+		if empty++; len(running)+len(waiting) > 0 {
+			empty = 0
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(demoPoll):
+		}
+	}
+	return nil
+}
+
+func (d *DemoRun) follow(ctx context.Context, changed func()) error {
 	scenes, err := d.scenes(ctx)
 	if err != nil {
 		return err
@@ -323,11 +366,7 @@ func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
 		changed()
 	}
 
-	f, err := d.st.CreateFolder(d.folder, "Do not open")
-	if err != nil {
-		return err
-	}
-	a, err := d.st.CreateArchive(f.ID, "Evidence")
+	a, err := d.st.CreateArchive(d.secret, "Evidence")
 	if err != nil {
 		return err
 	}
@@ -432,6 +471,12 @@ func (d *DemoRun) edit(img store.Image) (int64, error) {
 	}
 	return p.ID, d.st.UpdatePrompt(p.ID, "Same possum, new hat")
 }
+
+const demoShower = `A chubby brushtail possum with thick, soaking wet grey-brown fur, a cream belly, tall rounded ears, a pink nose, big dark eyes and a bushy black tail takes a shower under a small waterfall in a green New Zealand forest.
+
+It wears a pink shower cap and holds a wooden back brush, with soap foam on its shoulders. It has just noticed the camera and stares at it, shocked and very offended, its mouth open.
+
+Ferns and mossy rocks around it, water splashing, a yellow rubber duck in the pool. Soft daylight. Funny, detailed, photorealistic.`
 
 const demoFlamingo = `A possum floats on a pink inflatable flamingo in shallow sea water, holding a green drink.
 

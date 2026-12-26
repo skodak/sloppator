@@ -133,7 +133,7 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 ## Folders, collections, archives, search
 - New folder: **Manage folders** under the search, then **Add folder** at the top: a field opens at the end of the list; inside another one:
   **Add folder…** in the ⋮ menu of its row there. Drag folders and prompts to move them, there or in the column.
-- The ⋮ menu of a folder has its settings (a model preset for all in it) and **Delete folder…**.
+- The ⋮ menu of a folder has its settings (a model preset for all in it: one each for images, videos, sounds, music and speech, shown where there are at least two to choose from) and **Delete folder…**.
 - **Delete prompt** is over the picture, moving it in the ⋮ menu beside.
 - Collection: images in an order of your own, to read as a story. It only links them. **Add images…** shows those of a prompt at the right: drag them over, or double-click to add at the end.
 - Archive: safe copies, which stay when the prompt is deleted. Takes uploads too (**Upload images…** in the ⋮ menu, or drop them there). Looks like a prompt: the item shown, and all at
@@ -168,5 +168,5 @@ stops after the current one; Ask AI and chats go on. It stays paused after a res
 `sloppator --web` starts it at http://localhost:8090. With it or alone: `--stash=FOLDER`
 another stash, `--password` sets a password, `--listen=0.0.0.0` lets other computers in (needs a
 password), `--api=ADDRESS` says where mlx-serve is, `--api-key` asks for its key. In the Agent Sandbox of
-mlx-serve a new stash finds mlx-serve by itself. `sloppator --demo` starts it with another stash, `~/.sloppator-demo/` (in the sandbox `/workspace/sloppator-demo`), so your own stays as it is, and fills that with possums on a beach: prompts, images, a collection, an edit, videos ("Final possum" waits for you to press Generate), an archive and three chats with ideas, written by hand. It takes about 5 minutes on a fast Mac and must keep running. `--demo-big` is the same with 79 images, half an hour or more, in `~/.sloppator-demo-big/`. The same command opens it again; to be rid of it, delete the folder. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
+mlx-serve a new stash finds mlx-serve by itself. `sloppator --demo` starts it with another stash, `~/.sloppator-demo/` (in the sandbox `/workspace/sloppator-demo`), so your own stays as it is, and fills that with possums on a beach: prompts, images, a collection, an edit, videos ("Final possum" waits for you to press Generate), an archive and three chats with ideas, written by hand. It takes about 5 minutes on a fast Mac and must keep running. `--demo-big` is the same with 79 images, half an hour or more, in `~/.sloppator-demo-big/`. The same command opens it again; to be rid of it, stop it and run `sloppator --demo-remove`, which asks first and deletes the demos only. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
 Everything is in the stash, `~/.sloppator/` if not told otherwise (in that sandbox `/workspace/sloppator-stash`).

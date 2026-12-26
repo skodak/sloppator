@@ -25,15 +25,9 @@ func demoStash(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir, err := config.Dir()
+	dir, err := demoDir(name)
 	if err != nil {
 		return "", err
-	}
-	dir += "-" + name
-	if workspace := filepath.Join(systemRoot, "workspace"); inSandbox() {
-		if fi, err := os.Stat(workspace); err == nil && fi.IsDir() {
-			dir = filepath.Join(workspace, "sloppator-"+name)
-		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "config.json")); err == nil || !errors.Is(err, os.ErrNotExist) {
 		return dir, err
@@ -54,6 +48,63 @@ func demoStash(name string) (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+// demoDir is the folder of a demo.
+func demoDir(name string) (string, error) {
+	dir, err := config.Dir()
+	if err != nil {
+		return "", err
+	}
+	if workspace := filepath.Join(systemRoot, "workspace"); inSandbox() {
+		if fi, err := os.Stat(workspace); err == nil && fi.IsDir() {
+			return filepath.Join(workspace, "sloppator-"+name), nil
+		}
+	}
+	return dir + "-" + name, nil
+}
+
+// removeDemo deletes the demos, after a question. Nothing else in Sloppator deletes a stash, and this one only those that --demo
+// and --demo-big make, never one named with --stash.
+func removeDemo() error {
+	if stashDir != "" {
+		return errors.New("--demo-remove deletes only the demo, not another stash: leave out --stash")
+	}
+	var dirs []string
+	for _, name := range []string{"demo", "demo-big"} {
+		dir, err := demoDir(name)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(filepath.Join(dir, "config.json")); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if store.InUse(dir) {
+			return errors.New("the demo is still running: stop it first, at the bottom left of its page")
+		}
+		dirs = append(dirs, dir)
+	}
+	if len(dirs) == 0 {
+		fmt.Fprintln(os.Stderr, "There is no demo to delete.")
+		return nil
+	}
+	answer, err := askLine("Did you have fun with the demo? Time to delete the demo data? (yes/no) ")
+	if err != nil {
+		return err
+	}
+	if a := strings.ToLower(strings.TrimSpace(answer)); a != "yes" && a != "y" {
+		fmt.Fprintln(os.Stderr, "Nothing was deleted.")
+		return nil
+	}
+	for _, dir := range dirs {
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintln(os.Stderr, "The possums are gone.")
+	return nil
 }
 
 // demo fills a new stash with prompts and a long queue of images. The rest of it is for the web UI, as it
@@ -81,9 +132,6 @@ func demo(cfg *config.Config, st *store.Store, big bool) (*config.Config, *setup
 		return cfg, nil, fmt.Errorf("--demo needs %s, but mlx-serve does not have it", p.Model)
 	}
 	d, err := setup.Demo(cfg, st, big)
-	if err == nil {
-		fmt.Fprintf(os.Stderr, "demo: %d images are queued in %s, and more comes from them; keep Sloppator running\n", d.Queued, st.Dir)
-	}
 	return cfg, d, err
 }
 

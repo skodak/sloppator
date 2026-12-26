@@ -47,12 +47,12 @@ const (
 var setPages = []string{setServer, setRequests, setGeneral, setPreset, setAbout}
 
 // presetKinds are the lists of model presets in Settings, in their order.
-var presetKinds = []struct{ media, title string }{
-	{config.Image, "Image model presets"},
-	{config.Video, "Video model presets"},
-	{config.Audio, "Sound model presets"},
-	{config.Music, "Music model presets"},
-	{config.Speech, "Speech model presets"},
+var presetKinds = []struct{ media, title, short string }{
+	{config.Image, "Image model presets", "Images"},
+	{config.Video, "Video model presets", "Videos"},
+	{config.Audio, "Sound model presets", "Sounds"},
+	{config.Music, "Music model presets", "Music"},
+	{config.Speech, "Speech model presets", "Speech"},
 }
 
 // presetList are the model presets for one kind of result.

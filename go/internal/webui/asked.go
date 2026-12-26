@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 
@@ -41,13 +40,13 @@ func (s *Server) failedAsk(job store.Job, sp ai.Spec, why error) {
 	a := s.askOf(job, sp)
 	a.Error, a.Outcome = why.Error(), store.AskFailed
 	if _, err := s.st.AddAsk(a); err != nil {
-		fmt.Fprintln(os.Stderr, "sloppator: record of an AI request:", err)
+		fmt.Fprintln(term, "sloppator: record of an AI request:", err)
 	}
 }
 
 func (s *Server) askOutcome(p store.Proposal, outcome string) {
 	if err := s.st.SetAskOutcome(p.Meta.AskID, outcome); err != nil {
-		fmt.Fprintln(os.Stderr, "sloppator: record of an AI request:", err)
+		fmt.Fprintln(term, "sloppator: record of an AI request:", err)
 	}
 }
 

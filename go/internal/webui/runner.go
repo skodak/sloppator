@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -188,7 +187,7 @@ func (r *runner) next() (store.Job, bool) {
 	}
 	jobs, err := r.s.st.QueuedJobs()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sloppator: queue:", err)
+		fmt.Fprintln(term, "sloppator: queue:", err)
 		return store.Job{}, false
 	}
 	var lane []store.Job
@@ -287,14 +286,16 @@ func (r *runner) runJob(ctx context.Context, job store.Job) {
 			img = nil
 		}
 		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
-			fmt.Fprintln(os.Stderr, "sloppator: stop job:", ferr)
+			fmt.Fprintln(term, "sloppator: stop job:", ferr)
 		}
 	default:
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "sloppator: job #%d: %v\n", job.ID, err)
+			fmt.Fprintf(term, "sloppator: job #%d: %v\n", job.ID, err)
+		} else if img != nil {
+			term.dot()
 		}
 		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
-			fmt.Fprintln(os.Stderr, "sloppator: finish job:", ferr)
+			fmt.Fprintln(term, "sloppator: finish job:", ferr)
 		}
 	}
 	r.mu.Lock()

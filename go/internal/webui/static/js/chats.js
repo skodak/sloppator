@@ -236,9 +236,9 @@ function nfSet() { return newFrom().querySelector('[data-nfset="' + nf.media + '
 // The model preset of a folder: the nearest one set, going up, else the default.
 function folderPreset(id) {
   var rows = foldRows();
-  if (nf.media === 'image') for (var r; (r = rows.find(function (x) { return x.dataset.id === id; })); id = r.dataset.parent) {
-    var tag = r.querySelector('.tag');
-    if (tag) return tag.textContent;
+  for (var r; (r = rows.find(function (x) { return x.dataset.id === id; })); id = r.dataset.parent) {
+    var set = r.getAttribute('data-preset-' + nf.media);
+    if (set) return set;
   }
   return nfSet().dataset.default;
 }

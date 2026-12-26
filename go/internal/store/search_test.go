@@ -108,7 +108,7 @@ func TestSearch(t *testing.T) {
 	}
 
 	// Renamed: only the new name. Deleted: gone.
-	st.UpdateFolder(f.ID, "Badgers", "")
+	st.UpdateFolder(f.ID, "Badgers", nil)
 	if r := search("possums"); len(r.Folders) != 0 {
 		t.Errorf("old name %+v", r.Folders)
 	}

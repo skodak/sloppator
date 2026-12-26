@@ -40,7 +40,7 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 	}
 	defer st.Close()
 	d, err := Demo(cfg, st, big)
-	if err != nil || d == nil || d.Queued != size.example+size.beach {
+	if err != nil || d == nil || d.Queued != size.example+size.beach+1 {
 		t.Fatal(d, err)
 	}
 	chats, err := st.Chats()
@@ -160,6 +160,9 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 	}
 	if seen["final"] != 1 {
 		t.Error("no last one")
+	}
+	if ps, _ := st.Prompts(fs[1].ID); fs[1].Name != "Do not open" || len(ps) != 1 || ps[0].Images != 1 {
+		t.Error("nobody in the shower", ps)
 	}
 	as, err := st.Archives(fs[1].ID)
 	if err != nil || len(as) != 1 {
