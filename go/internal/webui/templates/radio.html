@@ -18,6 +18,7 @@
   <div class="dial">
     {{with .Dialog.Models}}<ol class="models" id="models" aria-label="Music models">{{range .}}<li data-model="{{.}}">{{.}}</li>{{end}}</ol>{{end}}
     <div class="scale" aria-hidden="true"><i id="needle"></i></div>
+    <div class="freq">Seed frequency: <span id="seed">–</span></div>
     <div class="now" aria-live="polite"><a id="name" href="/" title="Open its prompt">Press play</a><span id="model"></span></div>
     <p id="info" role="alert" hidden></p>
     <div class="line"><span id="time"></span><span id="said" role="status"></span></div>

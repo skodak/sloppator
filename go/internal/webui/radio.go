@@ -64,6 +64,7 @@ type radioSong struct {
 	Revision int64   `json:"rev"`
 	Name     string  `json:"name"`
 	Model    string  `json:"model"`
+	Seed     int64   `json:"seed,string"`    // too long for a number of a script
 	Line     string  `json:"line,omitempty"` // the first one that is sung
 	URL      string  `json:"url"`
 	Seconds  float64 `json:"seconds"`
@@ -86,7 +87,7 @@ func (s *Server) handleRadioSongs(w http.ResponseWriter, r *http.Request) {
 		Failed  string      `json:"failed,omitempty"` // why the album asked for never comes
 	}{Songs: []radioSong{}, Paused: s.cfg().Paused}
 	for _, x := range songs {
-		out.Songs = append(out.Songs, radioSong{x.ID, x.UUID, x.PromptID, x.Revision, x.Name, x.Preset, firstSung(x.Text), sel{Folder: x.FolderID, Prompt: x.PromptID, Image: x.ID}.URL(), x.Length.Seconds(), !x.Seen, x.Flagged})
+		out.Songs = append(out.Songs, radioSong{x.ID, x.UUID, x.PromptID, x.Revision, x.Name, x.Preset, x.Seed, firstSung(x.Text), sel{Folder: x.FolderID, Prompt: x.PromptID, Image: x.ID}.URL(), x.Length.Seconds(), !x.Seen, x.Flagged})
 	}
 	if out.Waiting, err = s.songsWaiting(); err != nil {
 		serverError(w, err)

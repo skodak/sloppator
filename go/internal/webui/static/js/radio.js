@@ -152,6 +152,7 @@ function show() {
   $('name').textContent = now ? now.name : !on ? 'Press play' : songs.length ? 'Tuning…' : waiting ? 'The band is warming up…' : 'No songs here yet';
   $('name').href = now ? now.url : '/';
   $('model').textContent = !now ? '' : now.line ? '“' + now.line + '”' : now.model;
+  $('seed').textContent = now ? now.seed : '–';
   $('time').textContent = now ? clock(song.currentTime) + ' / ' + clock(now.seconds) : '';
   $('flag').setAttribute('aria-checked', String(!!now && !!now.flagged));
   $('flag').disabled = $('more').disabled = !now;

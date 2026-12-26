@@ -88,7 +88,7 @@ document.addEventListener('click', function (e) {
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-radio]'), id = b && b.dataset.radio;
   if (!b) return;
-  var w = window.open('', 'sloppator-radio', 'popup,width=980,height=600'), there = false;
+  var w = window.open('', 'sloppator-radio', 'popup,width=980,height=640'), there = false;
   if (!w) { toast('The browser did not let the radio open its window.'); return; }
   try { there = w.location.pathname === '/radio' && !!w.playSent; } catch (_) {}
   var f = film(), at = 0, uuid = id && f ? f.id.replace('film-', '') : '';

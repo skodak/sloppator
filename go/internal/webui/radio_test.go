@@ -56,7 +56,7 @@ func TestRadio(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	a := list("?folder=" + itoa(f.ID))
-	if len(a.Songs) != 1 || a.Songs[0].ID != img.ID || a.Songs[0].Name != "slow waltz" || a.Songs[0].Model != "ace" || !a.Songs[0].Fresh {
+	if len(a.Songs) != 1 || a.Songs[0].ID != img.ID || a.Songs[0].Seed != img.Seed || img.Seed == 0 || a.Songs[0].Name != "slow waltz" || a.Songs[0].Model != "ace" || !a.Songs[0].Fresh {
 		t.Fatalf("%+v", a)
 	}
 	must(t, c.act("/radio/"+itoa(img.ID)+"/heard", nil), 204)
