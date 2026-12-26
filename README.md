@@ -9,7 +9,7 @@ first sight.
 
 There is no website or social media presence. If you found one, it is not the Sloppator.
 
-<img src="screenshot.jpg" alt="Sloppator with 79 pictures of possums on a beach; the one in the middle has stolen a bag of chips">
+<img src="screenshot.jpg" alt="Sloppator with 79 pictures of possums on a beach; the one in the middle runs away with a stolen bag of chips">
 
 ## Install
 
@@ -86,7 +86,7 @@ It's like English, eh, but with more slime.
 **LoRA**: a spice for the model. Bit like Marmite: a scrape is choice, the whole jar is
 munted.
 
-**Drip**: what you got, an image or a video. Sloppator keeps the recipe, so you can cook another batch.
+**Drip**: what you got, an image, a video or a song. Sloppator keeps the recipe, so you can cook another batch.
 
 **Fresh drip**: one you waited ages for, and still haven't had a perv at.
 
@@ -101,7 +101,7 @@ model at it.
 
 **Collection**: line up your drips and spin a good yarn.
 
-**Mate**: a helpful friend to get you slopping faster. 4 included for free, plus the Support guy.
+**Mate**: a helpful friend to get you slopping faster. 5 included for free, plus the Support guy.
 
 ## Found a bug?
 
