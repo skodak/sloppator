@@ -322,23 +322,40 @@ func (s *Server) private(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// loginLimiter slows password guessing: failures are spaced at least a
-// second apart, process-wide (one user, one password).
+// loginLimiter slows password guessing: passwords are checked at least a second
+// apart, process-wide (one user, one password). They wait before the check, right
+// ones too: else many guesses at once would find the right one by its quick answer.
 type loginLimiter struct {
 	mu   sync.Mutex
 	next time.Time
 }
 
-func (l *loginLimiter) wait() {
+const (
+	loginEvery = time.Second
+	loginQueue = 10 * loginEvery // the longest anybody waits; more are refused at once
+	maxLogin   = 16 << 10        // bytes of the form
+)
+
+// wait returns false when too many are waiting, or the browser is gone.
+func (l *loginLimiter) wait(ctx context.Context) bool {
 	l.mu.Lock()
 	now := time.Now()
 	at := l.next
 	if at.Before(now) {
 		at = now
 	}
-	l.next = at.Add(time.Second)
+	if at.Sub(now) > loginQueue {
+		l.mu.Unlock()
+		return false
+	}
+	l.next = at.Add(loginEvery)
 	l.mu.Unlock()
-	time.Sleep(time.Until(at))
+	select {
+	case <-time.After(at.Sub(now)):
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
@@ -350,6 +367,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxLogin) // anybody can send it
 	if !s.csrfOK(r) {
 		http.Error(w, "cross-site request rejected", http.StatusForbidden)
 		return
@@ -359,8 +377,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if !s.limiter.wait(r.Context()) {
+		v := s.baseView(r)
+		v.Error = "Too many logins at once. Wait a few seconds and try again."
+		s.render(w, http.StatusTooManyRequests, "login", v)
+		return
+	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(r.PostFormValue("password"))) != nil {
-		s.limiter.wait()
 		v := s.baseView(r)
 		v.Error = "Wrong password."
 		s.render(w, http.StatusUnauthorized, "login", v)

@@ -217,7 +217,7 @@ as `mig:<topic>` on `<body>` and regions refetch themselves. A change calls `set
 changes made by another process.
 
 **Access.** Password login, CSRF cookie and token, Origin and Fetch Metadata checks, a Host allow-list
-(`web.hosts`), strict CSP. A password is required beyond loopback. Without one, only `localhost` and
+(`web.hosts`), strict CSP. All routes but `/login` and `/static/` go through `private`; a test tries them all. Passwords are checked a second apart, right ones too. A password is required beyond loopback. Without one, only `localhost` and
 loopback addresses are answered and proxied requests are refused. `--listen`, `--hosts`, `--api`,
 `--api-key` and `--password` save to the stash, nothing is for one run only; without a value they ask in the
 terminal, and an empty answer is the default, no key or no password.
