@@ -6,11 +6,12 @@ import (
 	"sync"
 )
 
-// terminal is where sloppator runs: what it has to say, and between that a dot for each new drip, so that it looks alive.
+// terminal is where sloppator runs: what it has to say, and while the demo is made a dot for each new drip, so that it looks alive.
 type terminal struct {
 	mu   sync.Mutex
 	w    io.Writer
-	dots bool // it is one, not a file
+	tty  bool // it is one, not a file
+	dots bool // between begin and end
 	open bool // the last line ends with a dot
 }
 
@@ -18,7 +19,7 @@ var term = newTerminal(os.Stderr)
 
 func newTerminal(f *os.File) *terminal {
 	fi, err := f.Stat()
-	return &terminal{w: f, dots: err == nil && fi.Mode()&os.ModeCharDevice != 0}
+	return &terminal{w: f, tty: err == nil && fi.Mode()&os.ModeCharDevice != 0}
 }
 
 // Write begins a new line after dots.
@@ -38,9 +39,9 @@ func (t *terminal) Write(p []byte) (int, error) {
 func (t *terminal) begin(text string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.dots && !t.open {
+	if t.tty && !t.open {
 		_, err := io.WriteString(t.w, text)
-		t.open = err == nil
+		t.open, t.dots = err == nil, true
 	}
 }
 
@@ -52,7 +53,7 @@ func (t *terminal) end(text string) {
 		text = " " + text
 	}
 	_, _ = io.WriteString(t.w, text+"\n")
-	t.open = false
+	t.open, t.dots = false, false
 }
 
 func (t *terminal) dot() {
