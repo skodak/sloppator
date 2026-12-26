@@ -153,7 +153,7 @@ func TestAlbumSong(t *testing.T) {
 		}
 	}
 	// It is the same band, whatever the chat model makes of the mood.
-	sp.Style = "sad polka, tuba"
+	sp.Style = "Very slow sad polka, tuba"
 	if got, err := ai.AlbumSong(sp, "proud march, brass", "[verse]\nLa"); err != nil || got != "sad polka, proud march, brass\n\n[verse]\nLa" {
 		t.Error(got, err)
 	}

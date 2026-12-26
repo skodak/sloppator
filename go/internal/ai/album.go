@@ -43,11 +43,16 @@ func albumText(sp Spec) string {
 	return b.String()
 }
 
-// musicKind is what a style begins with, the kind of music; "" when it is not a list.
+// musicKind is what a style begins with, the kind of music without its speed, as that is another for each song; "" when it is not a list.
 func musicKind(style string) string {
 	kind, _, more := strings.Cut(strings.Join(strings.Fields(style), " "), ",")
 	if !more || utf8.RuneCountInString(kind) > 60 {
 		return ""
+	}
+	for _, speed := range []string{"very ", "slow ", "fast ", "medium ", "mid-tempo ", "uptempo ", "upbeat "} {
+		if len(kind) > len(speed) && strings.EqualFold(kind[:len(speed)], speed) {
+			kind = kind[len(speed):]
+		}
 	}
 	return kind
 }

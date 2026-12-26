@@ -127,9 +127,10 @@ type DemoRun struct {
 	st     *store.Store
 	size   demoSizes
 	folder int64
-	beach  int64         // the prompt with all the scenes
-	revs   map[int]int64 // its revisions, by the scene
-	Queued int           // how many images there are to begin with
+	beach  int64                   // the prompt with all the scenes
+	revs   map[int]int64           // its revisions, by the scene
+	Queued int                     // how many images there are to begin with
+	Album  func(store.Image) error // makes an album of a song, if it can (nil = no)
 }
 
 // Demo fills a stash with prompts and queues their images, for people who want to see Sloppator at
@@ -241,7 +242,7 @@ func (d *DemoRun) job(id int64, sp gen.Spec) store.NewJob {
 }
 
 // Follow makes what needs finished images, as they come: a collection, an edit, a bigger one, a video,
-// an archive. changed is called after each. When Sloppator stops before the end, the rest is not made.
+// an archive, an album. changed is called after each. When Sloppator stops before the end, the rest is not made.
 func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
 	scenes, err := d.scenes(ctx)
 	if err != nil {
@@ -314,8 +315,9 @@ func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
 		}
 		changed()
 	}
+	var ballad int64
 	if len(d.cfg.PresetsFor(config.Music)) > 0 {
-		if err := d.song("Ballad of the biscuit tin", demoBallad); err != nil {
+		if ballad, err = d.song("Ballad of the biscuit tin", demoBallad); err != nil {
 			return err
 		}
 		changed()
@@ -352,6 +354,16 @@ func (d *DemoRun) Follow(ctx context.Context, changed func()) error {
 				return err
 			}
 		}
+	}
+	if ballad != 0 && d.Album != nil {
+		songs, err := d.finished(ctx, ballad, func(songs []store.Image) bool { return len(songs) > 0 })
+		if err != nil || len(songs) == 0 {
+			return err
+		}
+		if err := d.Album(songs[0]); err != nil {
+			return err
+		}
+		changed()
 	}
 	return nil
 }
@@ -462,19 +474,19 @@ Oh, the lid came off so easy, the crumbs went everywhere
 Now they've put a brick on top of it, and it isn't really fair`
 
 // song makes a music prompt and queues one song of it.
-func (d *DemoRun) song(title, text string) error {
+func (d *DemoRun) song(title, text string) (int64, error) {
 	p, err := d.st.CreatePromptFor(d.folder, config.Music)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	v, _, err := d.st.SaveText(p.ID, text, "edit", "")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if _, err := d.st.Enqueue(store.LanePriority, []store.NewJob{d.job(p.ID, gen.Spec{RevisionID: v.ID, PresetName: d.cfg.DefaultName(config.Music)})}); err != nil {
-		return err
+		return 0, err
 	}
-	return d.st.UpdatePrompt(p.ID, title)
+	return p.ID, d.st.UpdatePrompt(p.ID, title)
 }
 
 // video makes a prompt that begins with img, and queues n videos of it.

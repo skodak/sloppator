@@ -118,6 +118,12 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 	}
 	work()
 	demoPoll = time.Millisecond
+	d.Album = func(img store.Image) error {
+		if img.Music() {
+			seen["album"]++
+		}
+		return nil
+	}
 	if err := d.Follow(context.Background(), work); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +131,7 @@ func testDemo(t *testing.T, big bool, size demoSizes) {
 	if size.redraw {
 		redraws = 1
 	}
-	if seen["redrawimage"]+seen["redraw"] != redraws || seen["edit"]+seen["editimage"] != size.edits || seen["generatevideo"] != size.videos || seen["generateaudio"] != 4 || seen["generatemusic"] != 1 || seen["generatespeech"] != 1 {
+	if seen["redrawimage"]+seen["redraw"] != redraws || seen["edit"]+seen["editimage"] != size.edits || seen["generatevideo"] != size.videos || seen["generateaudio"] != 4 || seen["generatemusic"] != 1 || seen["generatespeech"] != 1 || seen["album"] != 1 {
 		t.Error(seen)
 	}
 	fs, _ := st.AllFolders()

@@ -169,6 +169,7 @@ func runStash(set settings, web bool, fill string) error {
 		}
 		s := webui.New(cfg, st, version, pwFile)
 		if run != nil {
+			run.Album = s.Album
 			s.Extra = func(ctx context.Context, changed func()) {
 				if err := run.Follow(ctx, changed); err != nil && ctx.Err() == nil {
 					fmt.Fprintln(os.Stderr, "demo:", err)

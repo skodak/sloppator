@@ -82,27 +82,55 @@ func (s *Server) handleRadioAlbum(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	preset := s.albumPreset()
-	switch {
-	case preset == "":
-		http.Error(w, s.noAlbums(), http.StatusBadRequest)
-		return
-	case s.cfg().Chat.Model == "":
-		http.Error(w, "Nobody can write the songs: choose a chat model in Settings.", http.StatusBadRequest)
-		return
-	case gen.CoverSeconds(img.Length) == 0:
-		http.Error(w, "This one is too short: it takes at least 10 seconds.", http.StatusBadRequest)
+	if why := s.albumLacks(img); why != "" {
+		http.Error(w, why, http.StatusBadRequest)
 		return
 	}
-	label, err := s.songName(img)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	p, x, err := s.st.NewAlbum(img, "Album: "+label, preset)
+	id, err = s.makeAlbum(img)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	s.settle()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(struct {
+		Prompt int64  `json:"prompt"`
+		Say    string `json:"say"`
+	}{id, "The band is in the studio…" + s.pausedNote()})
+}
+
+// Album makes one of a song for the demo, where all it takes is there.
+func (s *Server) Album(img store.Image) error {
+	if s.albumLacks(img) != "" {
+		return nil
+	}
+	_, err := s.makeAlbum(img)
+	return err
+}
+
+// albumLacks says why there can be no album of a song, "" = there can.
+func (s *Server) albumLacks(img store.Image) string {
+	switch {
+	case s.albumPreset() == "":
+		return s.noAlbums()
+	case s.cfg().Chat.Model == "":
+		return "Nobody can write the songs: choose a chat model in Settings."
+	case gen.CoverSeconds(img.Length) == 0:
+		return "This one is too short: it takes at least 10 seconds."
+	}
+	return ""
+}
+
+// makeAlbum makes the prompt of an album and queues the questions for its songs.
+func (s *Server) makeAlbum(img store.Image) (promptID int64, err error) {
+	preset := s.albumPreset()
+	label, err := s.songName(img)
+	if err != nil {
+		return 0, err
+	}
+	p, x, err := s.st.NewAlbum(img, "Album: "+label, preset)
+	if err != nil {
+		return 0, err
 	}
 	style, lyrics := gen.SplitSong(img.Prompt)
 	_, language := songLanguage(s.cfg().Presets[preset], img, lyrics)
@@ -113,17 +141,11 @@ func (s *Server) handleRadioAlbum(w http.ResponseWriter, r *http.Request) {
 			SourceID: x.ID, Track: i + 1, Tracks: len(albumCovers)}})
 	}
 	if _, err := s.st.Enqueue(store.LaneChat, jobs); err != nil {
-		serverError(w, err)
-		return
+		return 0, err
 	}
 	s.poke()
 	s.hub.notify(event{Topic: evQueue})
-	s.settle()
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(struct {
-		Prompt int64  `json:"prompt"`
-		Say    string `json:"say"`
-	}{p.ID, "The band is in the studio…" + s.pausedNote()})
+	return p.ID, nil
 }
 
 // songName is what the radio calls a song; of an album it is that of the first one.
