@@ -20,7 +20,7 @@ type Mate struct {
 	ID      string // a short word of a regular, else a UUIDv7, the name of the file
 	Name    string
 	Line    string // what he is good for, in a few words: for people, the model does not get it
-	Text    string // what the model is told
+	Text    string // what the model is told, "" = nothing at all, see Raw
 	Regular bool
 }
 
@@ -49,6 +49,9 @@ var regulars = func() (out []Mate) {
 
 // Regulars are the built-in ones.
 func Regulars() []Mate { return slices.Clone(regulars) }
+
+// Raw tells whether the model gets only the conversation, without any instructions: to see what it does by itself.
+func (m Mate) Raw() bool { return strings.TrimSpace(m.Text) == "" }
 
 // Support tells whether he is there for technical support, by his name.
 func (m Mate) Support() bool { return strings.Contains(strings.ToLower(m.Name), "support") }
@@ -149,8 +152,8 @@ func SaveMate(instrDir string, m Mate) (string, error) {
 		return "", errors.New("the name is too long, 64 characters at most")
 	case utf8.RuneCountInString(m.Line) > maxMateLine:
 		return "", errors.New("the line for the card is too long, 120 characters at most")
-	case strings.TrimSpace(m.Text) == "" || m.Text == MateSkeleton:
-		return "", errors.New("write who it is")
+	case m.Text == MateSkeleton:
+		return "", errors.New("write who it is, or empty the text for the raw model")
 	case len(m.Text) > maxMateText:
 		return "", errors.New("the text is too long")
 	}

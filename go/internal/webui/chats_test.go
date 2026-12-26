@@ -142,6 +142,24 @@ func TestChatCards(t *testing.T) {
 	must(t, c.get("/col/chatlist?chats"), 200, `class="chatrow pinned"`, `value="0" hx-post="/chats/`+itoa(list[0].ID)+`/pin"`)
 	must(t, c.act("/chats/999/pin", url.Values{"on": {"1"}}), 404)
 
+	// One without a text is the raw model: it gets nothing but the question, and the answers go on saying so.
+	must(t, c.act("/mates", url.Values{"name": {"Nobody"}, "text": {""}}), 204)
+	nobody := ai.Mates(s.instrDir)[1].ID
+	fake.answer = "A possum."
+	must(t, c.act("/chats", url.Values{"text": {"Who are you?"}, "personality": {nobody}}), 204)
+	drain(s)
+	if ms := fake.chats[len(fake.chats)-1].Messages; len(ms) != 1 || ms[0].Role != "user" || ms[0].Content != "Who are you?" {
+		t.Errorf("%+v", ms)
+	}
+	must(t, c.act("/mates/"+nobody, url.Values{"name": {"Somebody"}, "text": {"BAH."}}), 204)
+	list, _ = st.Chats()
+	for _, ch := range list {
+		body, want := c.get("/?chat="+itoa(ch.ID)).Body.String(), ch.Personality == nobody
+		if strings.Contains(body, " (raw)</small>") != want {
+			t.Errorf("chat %d: raw should be %v", ch.ID, want)
+		}
+	}
+
 	// A chat from before the IDs.
 	old, _ := st.CreateChat("x", "Video guy")
 	must(t, c.get("/?chat="+itoa(old.ID)), 200, "Talking to: Video guy<")

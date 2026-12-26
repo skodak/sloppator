@@ -40,7 +40,7 @@ type fakeMLX struct {
 
 func (f *fakeMLX) Chat(ctx context.Context, req mlx.ChatRequest, on func(string)) (string, error) {
 	f.chats = append(f.chats, req)
-	if _, parts := req.Messages[1].Content.([]mlx.ContentPart); parts && f.blind {
+	if _, parts := req.Messages[len(req.Messages)-1].Content.([]mlx.ContentPart); parts && f.blind {
 		return "", mlx.ErrBlind
 	}
 	if f.fail != nil {

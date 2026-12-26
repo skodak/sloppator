@@ -286,12 +286,8 @@ func About(model, server, place string) string {
 	return s + ", on a server on the internet: all that is said here goes there."
 }
 
-// RunChat answers a chat: its instructions, the text of the mate and about first, then the whole
-// conversation. The answer is only trimmed.
-func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, mate Mate, about string, turns []Turn, onDelta func(string)) (string, error) {
-	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {
-		return "", errors.New("there is no question to answer")
-	}
+// chatSystem is all that a chat is told before the conversation.
+func chatSystem(instrDir string, mate Mate, about string) string {
 	system := strings.TrimRight(Instructions(instrDir, Chat), "\n") + "\n\n"
 	if !mate.Videos() {
 		if !mate.Support() && !mate.Songs() {
@@ -302,8 +298,19 @@ func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string
 	if !mate.Songs() {
 		system += strings.TrimRight(Instructions(instrDir, music), "\n") + "\n\n"
 	}
-	system += mate.Text + "\n\n" + about
-	req.Messages = []mlx.ChatMessage{{Role: "system", Content: system}}
+	return system + mate.Text + "\n\n" + about
+}
+
+// RunChat answers a chat: its instructions, the text of the mate and about first, then the whole
+// conversation, which is all that a raw mate sends. The answer is only trimmed.
+func RunChat(ctx context.Context, c Client, req mlx.ChatRequest, instrDir string, mate Mate, about string, turns []Turn, onDelta func(string)) (string, error) {
+	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {
+		return "", errors.New("there is no question to answer")
+	}
+	req.Messages = nil
+	if !mate.Raw() {
+		req.Messages = []mlx.ChatMessage{{Role: "system", Content: chatSystem(instrDir, mate, about)}}
+	}
 	if turns[0].Role != "user" { // begun by "Let's discuss this"; some models refuse a talk they began
 		req.Messages = append(req.Messages, mlx.ChatMessage{Role: "user", Content: "Let's discuss my prompt."})
 	}

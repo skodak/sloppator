@@ -189,7 +189,7 @@ func TestMates(t *testing.T) {
 	if _, err := SaveMate(dir, got[0]); err != nil || Mates(dir)[0].Name != "Support Dave" || !Mates(dir)[0].Support() {
 		t.Errorf("%v %+v", err, Mates(dir))
 	}
-	for _, no := range []Mate{{Text: "x"}, {Name: "x"}, {Name: "x", Text: MateSkeleton}, {Name: strings.Repeat("é", 65), Text: "x"}, {ID: "bro", Name: "x", Text: "x"}, {ID: "../x", Name: "x", Text: "x"}} {
+	for _, no := range []Mate{{Text: "x"}, {Name: "x", Text: MateSkeleton}, {Name: strings.Repeat("é", 65), Text: "x"}, {ID: "bro", Name: "x", Text: "x"}, {ID: "../x", Name: "x", Text: "x"}} {
 		if _, err := SaveMate(dir, no); err == nil {
 			t.Errorf("saved %+v", no)
 		}
@@ -219,6 +219,19 @@ func TestMates(t *testing.T) {
 		if strings.Contains(s, "Composer guy does") == m.Songs() {
 			t.Errorf("%q: music.md is for all but the Composer guy", id)
 		}
+	}
+	raw, err := SaveMate(dir, Mate{Name: "Support nobody", Text: " \n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := MateOf(dir, raw); !m.Raw() || m.Name != "Support nobody" || Regulars()[0].Raw() {
+		t.Errorf("%+v", m)
+	}
+	if _, err := RunChat(context.Background(), f, mlx.ChatRequest{}, dir, MateOf(dir, raw), "ABOUT.", []Turn{{"user", "Hi"}}, nil); err != nil || len(f.req.Messages) != 1 || f.req.Messages[0].Content != "Hi" {
+		t.Errorf("not raw: %v %+v", err, f.req.Messages)
+	}
+	if _, err := DeleteMate(dir, raw); err != nil {
+		t.Error(err)
 	}
 	if m, err := DeleteMate(dir, dave); err != nil || m.Text != text {
 		t.Errorf("%v %+v", err, m)

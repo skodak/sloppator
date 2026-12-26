@@ -368,7 +368,13 @@ func nickName(m mlx.Model) string {
 }
 
 // By names the model that wrote an answer, for people.
-func (m chatMessage) By() string { return shortName(m.Model) }
+func (m chatMessage) By() string {
+	id, raw := strings.CutSuffix(m.Model, rawMark)
+	if raw {
+		return shortName(id) + rawMark
+	}
+	return shortName(id)
+}
 
 // shortName is the name of a model for people, or the last part of its id.
 func shortName(id string) string {

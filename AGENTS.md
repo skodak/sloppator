@@ -333,6 +333,8 @@ escaped, links as text.
   them. The user's own are `mates/<uuid>.md` in the stash. A file is `# Name`, `> the line of the card`, an
   empty line, the text; the model gets only the text. A chat keeps the id (`chats.personality`; old ones a
   name); for a mate who is gone the bloke answers.
+- A mate of the user without any text is the **raw** model (`Mate.Raw`): only the conversation is sent, to see what the model does
+  by itself. Such an answer has "(raw)" behind its model, stored with it, as the mate can change.
 - A new chat begins with the cards. Their order never changes, a new regular goes before the Support guy, who is the last (`regularIDs`).
   The mate is fixed then, as the model would copy how the one before talked. The cards do not tell where
   they are from: people are to find out.

@@ -163,11 +163,17 @@ func (r *runner) chatTurns(ctx context.Context, chatID int64) (text, model strin
 	for i, m := range ms {
 		turns[i] = ai.Turn{Role: m.Role, Text: m.Text}
 	}
+	model = c.Model
 	onText := r.writing()
 	err = r.fit(ctx, "Waiting for the image", func() (err error) {
 		req := mlx.ChatRequest{Model: c.Model, Temperature: c.Temperature, EnableThinking: c.Thinking}
-		var about string
 		mate := ai.MateOf(r.s.instrDir, chat.Personality)
+		if mate.Raw() {
+			model = c.Model + rawMark
+			text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, mate, "", turns, onText)
+			return err
+		}
+		var about string
 		if mate.Support() {
 			about = r.s.installed(ctx) + "\n"
 		}
@@ -175,8 +181,11 @@ func (r *runner) chatTurns(ctx context.Context, chatID int64) (text, model strin
 		text, err = ai.RunChat(ctx, r.client, req, r.s.instrDir, mate, about, turns, onText)
 		return err
 	})
-	return text, c.Model, err
+	return text, model, err
 }
+
+// rawMark is stored behind the model of an answer made without instructions (ai.Mate.Raw): the mate can change later.
+const rawMark = " (raw)"
 
 var errNoChatModel = errors.New("no chat model: choose one in Settings")
 

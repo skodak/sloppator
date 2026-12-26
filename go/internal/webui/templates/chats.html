@@ -78,7 +78,7 @@
     <label for="mname">Name</label><input id="mname" name="name" class="sidename" value="{{.Name}}" maxlength="64" autocomplete="off" required title="With “video” in it for prompts for videos; with “composer” for songs; with “support” in it, the model is told what is installed">
     <label for="mline">Good for what, in a few words (only for the card)</label><input id="mline" name="line" value="{{.Line}}" maxlength="120" autocomplete="off">
     {{if .From}}<h3>Start from</h3><div class="nfmodels" role="group" aria-label="Start from">{{range $i, $m := .From}}<button type="button" data-matefrom aria-pressed="{{eq $i 0}}">{{.Name}}<span hidden>{{.Text}}</span></button>{{end}}</div>{{end}}
-    <label for="mtext">Who is it, and how do they talk?</label><textarea id="mtext" name="text" autocomplete="off" required>
+    <label for="mtext">Who is it, and how do they talk?</label><textarea id="mtext" name="text" autocomplete="off" placeholder="Nothing here: the raw model. It gets only the conversation, no instructions at all.">
 {{.Text}}</textarea>
   </div>
   <div class="nfgo"><div class="btns">{{if .ID}}<span class="hint">Chats use the new text from the next answer on.</span>{{end}}<span class="sp"></span><button class="go">{{if .ID}}Save{{else}}Add{{end}}</button></div></div>
