@@ -232,14 +232,11 @@ function pick(a, range) {
   var from = range ? all.indexOf(picking.last) : -1;
   if (from >= 0) {
     var to = all.indexOf(id);
-    // Oldest first, as a story is made; the history is the other way round. The one clicked before takes its
-    // place among them, also when the range goes back from it.
+    // Numbered from the one clicked before to this one, so backwards is a countdown.
     var some = all.slice(Math.min(from, to), Math.max(from, to) + 1);
-    some = (inArchive() ? some : some.reverse()).filter(function (x) { return x === picking.last || picking.ids.indexOf(x) < 0; });
-    var at = picking.ids.indexOf(picking.last);
-    if (at < 0) at = picking.ids.length;
-    else picking.ids.splice(at, 1);
-    Array.prototype.splice.apply(picking.ids, [at, 0].concat(some));
+    (to < from ? some.reverse() : some).forEach(function (x) {
+      if (picking.ids.indexOf(x) < 0) picking.ids.push(x);
+    });
   } else if (i >= 0) picking.ids.splice(i, 1);
   else picking.ids.push(id);
   picking.last = id;
