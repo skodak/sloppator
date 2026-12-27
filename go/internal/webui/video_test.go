@@ -807,6 +807,13 @@ func TestVideoFromMany(t *testing.T) {
 	if srcs, _ := st.Sources(image.ID); image.Media != store.MediaImage || len(srcs) != 2 || srcs[0].Lineage.Item != y.ID || !srcs[0].Use.First || !srcs[1].Use.First {
 		t.Errorf("%s %+v", image.Media, srcs)
 	}
+	for _, on := range []string{"0", "1"} {
+		must(t, c.act("/prompts/"+itoa(image.ID)+"/sources/use", url.Values{"on": {on}}), 204)
+		if srcs, _ := st.Sources(image.ID); srcs[0].Use.First != (on == "1") || srcs[1].Use.First != (on == "1") {
+			t.Errorf("all %s: %+v", on, srcs)
+		}
+	}
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(image.ID)), 200, `title="Mark all of them Use" disabled>All`, ">None</button>")
 	if rec := c.act("/start-video", url.Values{"prompt": {itoa(p.ID)}, "id": {ids[0]}}); rec.Code < 400 {
 		t.Errorf("into an image prompt: %d", rec.Code)
 	}

@@ -133,6 +133,63 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// MarksMany tells whether all sources can be marked "Use" at once: for an edit, and for a video model that follows
+// them. Elsewhere one is used, or one begins and one ends the video.
+func (v view) MarksMany() bool {
+	return v.Prompt != nil && (v.Prompt.Media == store.MediaImage || v.Prompt.Video() && v.TakesPictures())
+}
+
+// MarkedSources counts those that are marked, where MarksMany.
+func (v view) MarkedSources() (n int) {
+	for _, x := range v.Sources {
+		if v.Prompt.Video() && !x.Use.Off || !v.Prompt.Video() && x.Use.First {
+			n++
+		}
+	}
+	return n
+}
+
+// handleSourcesUse marks all sources of a prompt "Use", or none.
+func (s *Server) handleSourcesUse(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	p, err := s.st.Prompt(id)
+	var name string
+	if err == nil {
+		name, err = s.effectivePreset(p)
+	}
+	var all store.Sources
+	if err == nil {
+		all, err = s.st.Sources(id)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v := view{Prompt: &p, Preset: s.cfg().Presets[name]}
+	if !v.MarksMany() {
+		http.Error(w, "Here they are marked one by one.", http.StatusBadRequest)
+		return
+	}
+	on := r.PostFormValue("on") == "1"
+	for _, x := range all {
+		use := x.Use
+		if p.Video() {
+			use.Off = !on
+		} else {
+			use.First = on
+		}
+		if use == x.Use {
+			continue
+		}
+		if err := s.st.SetUse(x.ID, use); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	s.settle()
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // handleSourceFrame takes the picture of a frame of a video, which the browser made: the one chosen now.
 func (s *Server) handleSourceFrame(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)

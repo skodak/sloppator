@@ -59,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /prompts/{id}/sources", s.handleSourcePick)
 	p("POST /prompts/{id}/sources", s.handleSourceAdd)
 	p("POST /sources/{id}/use", s.handleSourceUse)
+	p("POST /prompts/{id}/sources/use", s.handleSourcesUse)
 	p("POST /sources/{id}/move", s.handleSourceMove)
 	p("POST /sources/{id}/delete", s.handleSourceDelete)
 	p("POST /sources/{id}/frame", s.handleSourceFrame)

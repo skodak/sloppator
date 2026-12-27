@@ -606,7 +606,7 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 /* The source media: rows of tiles under the history, one and a bit of the next until the divider gives them more. */
 .srcbox{min-width:0;border-top:1px solid var(--sep);border-left:1px solid var(--sep);background:var(--side)}
 .srcbox .split{height:9px;margin-bottom:-4px}.srcbox:not(:has(.srctile)) .split{display:none}
-.srchead{display:flex;align-items:center;padding:5px 14px}.srchead .v{font-weight:600}
+.srchead{display:flex;align-items:center;gap:6px;padding:5px 14px}.srchead .v{font-weight:600}
 .srctiles{grid-template-columns:repeat(auto-fill,92px);align-content:start;height:min(var(--srch),60vh);max-height:min(var(--srch,142px),60vh);overflow-y:auto;padding-bottom:8px}
 /* A video there: which frame it stands for, and the slider for it under the stage. */
 .srctile .clipmark{bottom:28px;pointer-events:auto}
