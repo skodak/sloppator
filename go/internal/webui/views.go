@@ -420,7 +420,7 @@ type view struct {
 	Presets []string
 	Unseen  int
 
-	FolderPath string
+	FolderPath string // the names of it and of all above it, with "/" between
 	Folders    []folderRow
 	Items      []folderItem
 
@@ -1239,3 +1239,12 @@ var funcs = template.FuncMap{
 		return step * 100 / total
 	},
 }
+
+// FolderAbove and FolderLeaf are the heading of the column: the parent of the folder, if any, and its own name, as
+// a narrow column shortens the first before the second.
+func (v view) FolderAbove() string {
+	above := v.FolderPath[:max(0, strings.LastIndex(v.FolderPath, "/"))]
+	return above[strings.LastIndex(above, "/")+1:]
+}
+
+func (v view) FolderLeaf() string { return v.FolderPath[max(0, strings.LastIndex(v.FolderPath, "/")):] }

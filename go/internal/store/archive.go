@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -564,6 +565,13 @@ type Picture struct {
 	Length  time.Duration // of what plays
 	Name    string        // of an archive item, else what a copy of the image would be called
 }
+
+var revSuffix = regexp.MustCompile(` rev\d+$`)
+
+// Stem and Rev are Name in two parts, so that a long one is cut before the number of its revision.
+func (p Picture) Stem() string { return strings.TrimSuffix(p.Name, p.Rev()) }
+
+func (p Picture) Rev() string { return revSuffix.FindString(p.Name) }
 
 // LastViewedVoices lists what a voice can be copied from: recordings and videos first, then songs and
 // other sounds, of both those looked at last before the others.

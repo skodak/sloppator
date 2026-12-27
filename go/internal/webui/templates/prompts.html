@@ -10,7 +10,7 @@
 {{define "playicon"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 .8l7 4.2-7 4.2z"/></svg>{{end}}
 
 {{define "prompts"}}<section class="col prompts" id="prompts" hx-get="/col/prompts" hx-trigger="mig:prompts from:body, mig:images from:body, mig:seen from:body, mig:queue from:body" hx-swap="outerHTML">
-  <div class="colhead">{{if .Sel.Folder}}<a class="fall" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="Show all of this folder as a page">{{template "ico-expand"}} <span>{{.FolderPath}}</span></a>{{else}}<span class="fpath">No folder selected</span>{{end}}
+  <div class="colhead">{{if .Sel.Folder}}<a class="fall" href="/?folder={{.Sel.Folder}}&amp;all" hx-boost="true" title="{{.FolderPath}}&#10;Show all of this folder as a page">{{template "ico-expand"}} <span class="fcut">{{with .FolderAbove}}<span class="head">{{.}}</span>{{end}}<span class="tail">{{.FolderLeaf}}</span></span></a>{{else}}<span class="fpath">No folder selected</span>{{end}}
     {{if .Sel.Folder}}<button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of folder {{.FolderPath}}" title="Settings, delete…">⋮<template>{{template "foldermenu" .Sel.Folder}}</template></button>{{end}}</div>
   {{if .Sel.Folder}}<div class="plist">
   {{template "pitems" .}}
