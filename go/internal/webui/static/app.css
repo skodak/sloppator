@@ -339,6 +339,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .recent button{padding:0;border-radius:6px;overflow:hidden;background:var(--ctl)}
 .recent button{position:relative}.gcopies{align-self:center;color:var(--ink2);font-size:13px;white-space:nowrap}
 .recent img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.recent .pname{display:block;height:28px;padding:0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:28px;color:var(--ink2)}.recent button:has(.pname) .playmark{bottom:28px}
 .recent button:hover{outline:2px solid var(--acc);outline-offset:1px}
 .ptile{position:relative}
 .tilemarks{position:absolute;top:4px;right:4px;display:flex;gap:4px}

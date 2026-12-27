@@ -562,6 +562,7 @@ type Picture struct {
 	Size    string
 	Media   string
 	Length  time.Duration // of what plays
+	Name    string        // of an archive item, else what a copy of the image would be called
 }
 
 // LastViewedVoices lists what a voice can be copied from: recordings and videos first, then songs and
@@ -587,9 +588,9 @@ func (s *Store) LastViewedPictures(limit int) ([]Picture, error) {
 }
 
 func (s *Store) lastViewed(which, first string, limit int) ([]Picture, error) {
-	rows, err := s.DB.Query(`SELECT arc, id, uuid, size, viewed_at, created_at, media, length_ms FROM (
-			SELECT 0 AS arc, id, uuid, size, viewed_at, created_at, media, length_ms FROM drips
-			UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at, media, length_ms FROM archive_files)
+	rows, err := s.DB.Query(`SELECT arc, id, uuid, size, viewed_at, created_at, media, length_ms, name FROM (
+			SELECT 0 AS arc, id, uuid, size, viewed_at, created_at, media, length_ms, '' AS name FROM drips
+			UNION ALL SELECT 1, id, uuid, width || 'x' || height, viewed_at, created_at, media, length_ms, name FROM archive_files)
 		WHERE `+which+` ORDER BY `+first+`viewed_at DESC NULLS LAST, created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -600,11 +601,22 @@ func (s *Store) lastViewed(which, first string, limit int) ([]Picture, error) {
 		var p Picture
 		var viewed, created sql.NullString
 		var ms int64
-		if err := rows.Scan(&p.Archive, &p.ID, &p.UUID, &p.Size, &viewed, &created, &p.Media, &ms); err != nil {
+		if err := rows.Scan(&p.Archive, &p.ID, &p.UUID, &p.Size, &viewed, &created, &p.Media, &ms, &p.Name); err != nil {
 			return nil, err
 		}
 		p.Length = time.Duration(ms) * time.Millisecond
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i, p := range out {
+		if !p.Archive { // called what a copy of it would be
+			if out[i].Name, err = s.ImageLabel(p.ID); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
 }

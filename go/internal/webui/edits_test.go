@@ -283,7 +283,7 @@ func TestEditInNewPrompt(t *testing.T) {
 	// "Add…" offers what was looked at; the copies are not listed.
 	n, _ := st.CreateEmptyPrompt(f.ID)
 	body := must(t, c.get("/prompts/"+itoa(n.ID)+"/sources"), 200, "Last viewed", `{"image":"`+itoa(img.ID)+`"}`)
-	if strings.Count(body, "Take a copy of image") != 1 {
+	if strings.Count(body, "Take a copy of ") != 1 {
 		t.Error("more than the one image")
 	}
 	must(t, c.act("/prompts/"+itoa(n.ID)+"/sources", url.Values{"image": {itoa(img.ID)}}), 204)
