@@ -61,6 +61,7 @@
     <button type="button" data-seldone title="Stop selecting (Esc)">Done</button>
     <span class="selacts">
       <button type="button" class="hbtn" data-selact="/archive-copy" disabled title="Copy them to another archive, in the order of the numbers…" aria-label="Copy the picked items to another archive">{{template "ico-archive"}}</button>
+      <button type="button" class="hbtn" data-selimage data-selact="/start-image" disabled title="Make an image from them, or add them to an image prompt, in the order of the numbers…" aria-label="Make an image from the picked items">{{template "ico-brush"}}</button>
       {{if .CanVideo}}<button type="button" class="hbtn" data-selvideo data-selact="/start-video" disabled title="Make a video from them, or add them to a video prompt, in the order of the numbers…" aria-label="Make a video from the picked items">{{template "ico-film"}}</button>{{end}}
       <button type="button" class="hbtn del" data-seldelete data-selact="/dlg/archive-files/delete" disabled title="Delete them… (Delete key)" aria-label="Delete the picked items">{{template "ico-bin"}}</button>
     </span>

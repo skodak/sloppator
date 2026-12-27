@@ -235,8 +235,9 @@ func (s *Server) addPanel(w http.ResponseWriter, r *http.Request, kind string, t
 type moveTo struct {
 	Edit       string         // URL of the image to edit; else it is a move
 	Video      bool           // not to edit, but to begin a video with
+	Picture    bool           // nor that: Images are what an image is made from
 	Prompts    []videoPrompt  // then also to add to one of these
-	Images     []startPicture // of a video, more than one: Prompts are in the same form then
+	Images     []startPicture // of a video or image, more than one: Prompts are in the same form then
 	Field      string         // that takes ID in POST /prompts/{id}/start
 	ID         int64
 	Kind, Name string
@@ -251,8 +252,12 @@ type videoPrompt struct {
 }
 
 func (s *Server) movePanel(w http.ResponseWriter, r *http.Request, d moveTo, folder int64) {
-	if d.Video {
-		ps, err := s.st.LastVideoPrompts(lastChoices)
+	if d.Video || d.Picture {
+		media := store.MediaVideo
+		if d.Picture {
+			media = store.MediaImage
+		}
+		ps, err := s.st.LastPrompts(media, lastChoices)
 		if err != nil {
 			serverError(w, err)
 			return

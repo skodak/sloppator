@@ -46,8 +46,9 @@ function syncPicking() {
   n = picking.ids.length;
   strip.querySelector('.seln b').textContent = n;
   strip.querySelectorAll('.selacts button').forEach(function (x) { x.disabled = !n; });
-  var film = strip.querySelector('[data-selvideo]'), flag = strip.querySelector('[data-selflag]');
+  var film = strip.querySelector('[data-selvideo]'), flag = strip.querySelector('[data-selflag]'), image = strip.querySelector('[data-selimage]');
   if (film) film.disabled = !picking.ids.some(function (id) { return !all[id].dataset.film && !('sound' in all[id].dataset); }); // the others are left out
+  if (image) image.disabled = !picking.ids.some(function (id) { return !('sound' in all[id].dataset); });
   if (flag) flag.setAttribute('aria-pressed', String(n > 0 && picking.ids.every(function (id) { return all[id].querySelector('.flag.on'); })));
 }
 function clearPicks() { picking.ids = []; picking.last = null; syncPicking(); }
@@ -231,11 +232,14 @@ function pick(a, range) {
   var from = range ? all.indexOf(picking.last) : -1;
   if (from >= 0) {
     var to = all.indexOf(id);
-    // Oldest first, as a story is made; the history is the other way round.
+    // Oldest first, as a story is made; the history is the other way round. The one clicked before takes its
+    // place among them, also when the range goes back from it.
     var some = all.slice(Math.min(from, to), Math.max(from, to) + 1);
-    (inArchive() ? some : some.reverse()).forEach(function (x) {
-      if (picking.ids.indexOf(x) < 0) picking.ids.push(x);
-    });
+    some = (inArchive() ? some : some.reverse()).filter(function (x) { return x === picking.last || picking.ids.indexOf(x) < 0; });
+    var at = picking.ids.indexOf(picking.last);
+    if (at < 0) at = picking.ids.length;
+    else picking.ids.splice(at, 1);
+    Array.prototype.splice.apply(picking.ids, [at, 0].concat(some));
   } else if (i >= 0) picking.ids.splice(i, 1);
   else picking.ids.push(id);
   picking.last = id;

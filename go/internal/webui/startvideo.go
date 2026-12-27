@@ -7,7 +7,7 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// Many images at once as the source media of a video prompt, from Select in the history (id) or in an
+// Many at once as the source media of a video or image prompt, from Select in the history (id) or in an
 // archive (file). They keep the order in which they were picked, as that is their number (gen.TakesPictures).
 
 // startPicture is one of them.
@@ -20,15 +20,19 @@ type startPicture struct {
 
 var errOnlyPictures = errors.New("a video can begin only with images, not with videos")
 
-// startPictures are those of the request, without the videos.
+// toImage: the same handlers make an image prompt, by their address.
+func toImage(r *http.Request) bool { return r.URL.Path == "/start-image" }
+
+// startPictures are those of the request, without what cannot be used: sounds, and for a video the videos.
 func (s *Server) startPictures(r *http.Request) (out []startPicture, err error) {
+	left := func(plays, audio bool) bool { return plays && (audio || !toImage(r)) }
 	files, ids := formIDs(r, "file"), imageIDs(r)
 	if n := len(files) + len(ids); n == 0 || n > maxDelete {
 		return nil, errors.New("select the images first")
 	}
 	for _, id := range files {
 		f, err := s.st.ArchiveFile(id)
-		if errors.Is(err, store.ErrNotFound) || err == nil && f.Plays() {
+		if errors.Is(err, store.ErrNotFound) || err == nil && left(f.Plays(), f.Audio()) {
 			continue
 		} else if err != nil {
 			return nil, err
@@ -41,7 +45,7 @@ func (s *Server) startPictures(r *http.Request) (out []startPicture, err error) 
 	}
 	for _, id := range ids {
 		img, err := s.st.Image(id)
-		if errors.Is(err, store.ErrNotFound) || err == nil && img.Plays() {
+		if errors.Is(err, store.ErrNotFound) || err == nil && left(img.Plays(), img.Audio()) {
 			continue
 		} else if err != nil {
 			return nil, err
@@ -53,6 +57,9 @@ func (s *Server) startPictures(r *http.Request) (out []startPicture, err error) 
 		out = append(out, startPicture{"id", id, "/img/" + img.UUID + ".thumb", p.FolderID})
 	}
 	if len(out) == 0 {
+		if toImage(r) {
+			return nil, errors.New("an image cannot be made from a sound")
+		}
 		return nil, errOnlyPictures
 	}
 	return out, nil
@@ -64,10 +71,11 @@ func (s *Server) handleStartVideoPanel(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.movePanel(w, r, moveTo{Video: true, Images: pics, Action: "/start-video"}, pics[0].folder)
+	s.movePanel(w, r, moveTo{Video: !toImage(r), Picture: toImage(r), Images: pics, Action: r.URL.Path}, pics[0].folder)
 }
 
-// handleStartVideo puts them into a new video prompt of a folder, or into one that is there (prompt).
+// handleStartVideo puts them into a new prompt of a folder, or into one that is there (prompt). For an image all
+// are marked "Use"; a video prompt marks its own.
 func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 	pics, err := s.startPictures(r)
 	if err != nil {
@@ -78,10 +86,14 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 	old := formID(r, "prompt")
 	if old != 0 {
 		p, err = s.st.Prompt(old)
+	} else if toImage(r) {
+		p, err = s.st.CreateEmptyPrompt(formID(r, "folder"))
 	} else {
 		p, err = s.st.CreatePromptFor(formID(r, "folder"), store.MediaVideo)
 	}
-	if err == nil && !p.Video() {
+	if err == nil && toImage(r) && p.Media != store.MediaImage {
+		err = errors.New("that is not an image prompt")
+	} else if err == nil && !toImage(r) && !p.Video() {
 		err = errors.New("that is not a video prompt")
 	}
 	if err != nil {
@@ -92,9 +104,9 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 	for i, x := range pics { // the first is what the next video begins with, if nothing is marked yet
 		var one store.Source
 		if x.Field == "file" {
-			one, err = s.st.SourceFromItem(p.ID, x.ID, false)
+			one, err = s.st.SourceFromItem(p.ID, x.ID, toImage(r))
 		} else {
-			one, err = s.st.SourceFromImage(p.ID, x.ID, false)
+			one, err = s.st.SourceFromImage(p.ID, x.ID, toImage(r))
 		}
 		if i == 0 {
 			first = one

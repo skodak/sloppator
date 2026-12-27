@@ -398,7 +398,8 @@ only, desktop browser first.
 - J and the slop pit go on from the image chosen last, so that none is passed over. A run of jumps is one step
   for the browser's Back.
 - Select: picks are numbered in the order of the clicks, which is the order a collection, an archive or
-  a video prompt gets them in (`startvideo.go`; videos are left out there). On the page of a
+  a video or image prompt gets them in (`startvideo.go`; videos are left out for a video; an image, from an archive only, takes them
+  too, all marked "Use"). On the page of a
   folder (`folderpage.js`, `store/items.go`) they have a tick only, as what is moved keeps its order.
 - Images in the slideshow are numbered by age, so that a number stays when new ones come. History is newest
   first, collections and archives read forward.

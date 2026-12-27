@@ -799,6 +799,14 @@ func TestVideoFromMany(t *testing.T) {
 	if all, _, _, _ := mediaOf(st, film); len(all) != 4 || len(revs) != 2 {
 		t.Errorf("after adding %d images, %d prompts", len(all), len(revs))
 	}
+	// An image is made from them the same way, with all marked "Use".
+	must(t, c.get("/start-image?file="+itoa(y.ID)+"&file="+itoa(x.ID)), 200, "Make an image from these 2", `hx-post="/start-image"`)
+	must(t, c.act("/start-image", url.Values{"folder": {itoa(f.ID)}, "file": {itoa(y.ID), itoa(x.ID)}}), 204)
+	made, _ := st.Prompts(f.ID)
+	image := made[len(made)-1]
+	if srcs, _ := st.Sources(image.ID); image.Media != store.MediaImage || len(srcs) != 2 || srcs[0].Lineage.Item != y.ID || !srcs[0].Use.First || !srcs[1].Use.First {
+		t.Errorf("%s %+v", image.Media, srcs)
+	}
 	if rec := c.act("/start-video", url.Values{"prompt": {itoa(p.ID)}, "id": {ids[0]}}); rec.Code < 400 {
 		t.Errorf("into an image prompt: %d", rec.Code)
 	}

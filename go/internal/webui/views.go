@@ -69,6 +69,8 @@ func (s *Server) Handler() http.Handler {
 	p("POST /images/{id}/continue", s.handleVideoContinue)
 	p("GET /start-video", s.handleStartVideoPanel)
 	p("POST /start-video", s.handleStartVideo)
+	p("GET /start-image", s.handleStartVideoPanel)
+	p("POST /start-image", s.handleStartVideo)
 	p("GET /images/{id}/video", s.handleImageEditPanel)
 	p("POST /images/{id}/video", s.handleImageEdit)
 	p("GET /revisions/{id}/like", s.handleRevisionLikePanel)
