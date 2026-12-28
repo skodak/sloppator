@@ -65,6 +65,8 @@ func TestVideoPictures(t *testing.T) {
 		{"ltx", a, b, []int64{a, b}, nil, ""},
 		{"fl", a, 0, []int64{a, 0}, nil, ""},
 		{"ltx", 0, 0, []int64{0, 0}, nil, ""},
+		{"ltx", 0, b, []int64{0, b}, nil, ""},
+		{"ltx", a, a, []int64{a, a}, nil, ""},
 		{"ref", a, 0, []int64{0, 0}, []int64{a, b}, ""},
 		{"ref", 0, 0, []int64{0, 0}, nil, ""},
 		{"fast", b, 0, []int64{0, 0}, []int64{b, a}, ""},
@@ -84,6 +86,16 @@ func TestVideoPictures(t *testing.T) {
 		r := j.Video
 		if (r.First != "") != (c.begins[0] != 0) || (r.Last != "") != (c.begins[1] != 0) || len(r.Refs) != len(c.refs) || r.Prompt != "<Picture 1> eats chips" {
 			t.Errorf("%+v: sent %v %v %d", c, r.First != "", r.Last != "", len(r.Refs))
+		}
+		// The lineage has the end too, so that it is found when the source is deleted.
+		l := j.Image.Lineage
+		for _, id := range append(c.begins, c.refs...) {
+			if o := l.Of(id); id != 0 && (o == nil || o.End != (id == c.begins[1] && c.first != id)) {
+				t.Errorf("%+v: lineage of %d: %+v", c, id, o)
+			}
+		}
+		if (l.Origin != nil) != (j.Image.SourceID.Valid) || c.preset == "ltx" && len(l.With) > 1 {
+			t.Errorf("%+v: lineage %+v", c, l)
 		}
 		stored, err := r.StoredJSON(c.first, c.last, c.refs, nil, nil, nil)
 		if err != nil || !json.Valid(stored) || len(stored) > 400 {

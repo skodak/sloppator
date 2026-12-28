@@ -14,7 +14,7 @@ import (
 // Lineage is the lineagejson of an image, a video or an archive item.
 type Lineage struct {
 	Origin *Origin `json:"origin,omitempty"` // what it was made from
-	// The others that an edit was made from, <Picture 2> and so on.
+	// The others that an edit was made from, <Picture 2> and so on, and what a video ends with, also when it begins with nothing.
 	With []*Origin `json:"with,omitempty"`
 	// Of a source: the frame (from 1) of the video in Origin that it is, 0 for its last one and for a copy of an image.
 	At int `json:"at,omitempty"`
@@ -46,8 +46,9 @@ type Origin struct {
 	Rev      int    `json:"rev"`
 	Made     string `json:"made"` // Image.Origin, or "start", the old name of a source
 	Seed     int64  `json:"seed"`
-	At       int    `json:"at,omitempty"` // of a source: Lineage.At, or of a video the frame that was used
-	As       string `json:"as,omitempty"` // of a source video that was followed, but not as a picture: MediaVideo or MediaAudio
+	At       int    `json:"at,omitempty"`  // of a source: Lineage.At, or of a video the frame that was used
+	As       string `json:"as,omitempty"`  // of a source video that was followed, but not as a picture: MediaVideo or MediaAudio
+	End      bool   `json:"end,omitempty"` // of a source: the video ends with it
 	// What that was made from in turn: the source of a video or an edit, the image that was redrawn, what a source is a copy of.
 	From *Origin   `json:"from,omitempty"`
 	With []*Origin `json:"with,omitempty"` // Lineage.With
@@ -147,6 +148,19 @@ func MadeFrom(all []Source) Lineage {
 	for _, x := range all[1:] {
 		l.With = append(l.With, x.OriginOf())
 	}
+	l.shorten()
+	return l
+}
+
+// EndsWith adds what a video ends with. It is never the origin, as the video does not go on from it.
+func (l *Lineage) EndsWith(x Source) {
+	o := x.OriginOf()
+	o.End = true
+	l.With = append(l.With, o)
+	l.shorten()
+}
+
+func (l *Lineage) shorten() {
 	if b, _ := json.Marshal(l); len(b) > maxPartsNote { // edits of edits, each from several: only what each was first made from
 		for _, o := range append([]*Origin{l.Origin}, l.With...) {
 			for o = o.From; o != nil; o = o.From {
@@ -154,7 +168,6 @@ func MadeFrom(all []Source) Lineage {
 			}
 		}
 	}
-	return l
 }
 
 // maxPartsNote is how long the parts of a part may be, as JSON: they are left out of a film stitched to itself too often.

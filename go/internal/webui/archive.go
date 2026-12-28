@@ -500,9 +500,16 @@ func (s *Server) itemInfo(f store.ArchiveFile) (infoDialog, error) {
 // lineageRows tells what a copy was made from, and that in turn, back to the beginning.
 func (s *Server) lineageRows(label string, o *store.Origin) (rows []infoRow, err error) {
 	var with []*store.Origin // of what is made from several, after the first of them
-	for ; o != nil && len(rows) < maxParts; o = o.From {
+	for (o != nil || len(with) > 0) && len(rows) < maxParts {
 		for i, x := range append([]*store.Origin{o}, with...) {
-			if i > 0 {
+			switch {
+			case x == nil: // a video with only an end
+				continue
+			case x.End && o == nil:
+				label = "Ends with"
+			case x.End:
+				label = "and ends with"
+			case i > 0:
 				label = "and from"
 			}
 			row, err := s.originRow(label, *x)
@@ -511,7 +518,10 @@ func (s *Server) lineageRows(label string, o *store.Origin) (rows []infoRow, err
 			}
 			rows = append(rows, row)
 		}
-		label, with = fromLabel(*o), o.With
+		if o == nil {
+			break
+		}
+		label, with, o = fromLabel(*o), o.With, o.From
 	}
 	return rows, nil
 }
@@ -529,7 +539,7 @@ func fromLabel(o store.Origin) string {
 		return "Last frame of"
 	case o.Made == "start":
 		return "Copy of"
-	case o.Media == store.MediaVideo && o.From != nil && (o.From.As != "" || len(o.With) > 0):
+	case o.Media == store.MediaVideo && o.From != nil && (o.From.As != "" || slices.ContainsFunc(o.With, func(x *store.Origin) bool { return !x.End })):
 		return "Follows"
 	case o.Media == store.MediaVideo:
 		return "Begins with"

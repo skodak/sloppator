@@ -260,6 +260,35 @@ func TestPromptLikeVideo(t *testing.T) {
 	if _, all = like(next, "i"+itoa(film.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !all[0].Use.First {
 		t.Errorf("%+v", all)
 	}
+	// The same with what a video only ends with, and its details tell it; it goes on from nothing.
+	if x, err = st.SourceFromImage(p.ID, film.ID, false); err == nil {
+		err = st.SetUse(x.ID, store.Use{Last: true, Frame: x.Use.Frame})
+	}
+	if err == nil {
+		x, err = st.SetFrame(x.ID, 20, pngBytes(t))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := generate(url.Values{})
+	if _, err := st.DeleteSource(x.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, all = like(end, "i"+itoa(film.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !all[0].Use.Last || all[0].Use.First {
+		t.Errorf("%+v", all)
+	}
+	if cut := cutFrom(end); cut != nil {
+		t.Errorf("goes on from %+v", cut)
+	}
+	a, err := st.CreateArchive(f.ID, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := st.CopyToArchive(a.ID, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.get("/archive-files/"+itoa(item.ID)+"/info"), 200, "Ends with")
 	// One that follows: each as it was used.
 	if err := st.SetPromptPreset(p.ID, "refs"); err != nil {
 		t.Fatal(err)

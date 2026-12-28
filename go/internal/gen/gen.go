@@ -139,6 +139,14 @@ func Prepare(cfg *config.Config, st *store.Store, sp Spec) (j *Job, err error) {
 		}
 		j.Image.Lineage = store.MadeFrom(all)
 	}
+	if err == nil && j.Video != nil && j.Video.Last != "" && j.last != sp.SourceID { // a loop has it already
+		x, err := st.Source(j.last)
+		if err != nil {
+			return nil, err
+		}
+		x.Use.Frame, x.Use.As = sp.Frames[j.last], ""
+		j.Image.Lineage.EndsWith(x)
+	}
 	return j, err
 }
 
