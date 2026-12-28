@@ -424,6 +424,8 @@ only, desktop browser first.
 
 Traps:
 
+- Setting `textContent` puts a new text node, also with the same words. In a button, under a press, the click can be
+  lost (seen in Safari, about 1 in 20 of Generate). What runs after every swap writes only what differs.
 - The editor is a plain `<textarea>`, and its undo stack must survive. It is `hx-preserve`d and never inside a
   refreshed region. New text goes in with `execCommand('insertText')` (`mig:settext`), never `.value`, and only
   while the field is visible.

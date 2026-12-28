@@ -300,20 +300,24 @@ document.addEventListener('keydown', function (e) {
 
 // A click on an image shows it; one more, slow or fast, on the image shown makes the stage
 // big (below), or small again. A double click on it counts as one, and does not go there
-// and back. An image that is hidden, or behind a panel, is not shown yet.
+// and back. Only clicks close together are one: the browser goes on counting them (e.detail)
+// for as long as the system's double click takes, or longer with every impatient click. An image that is hidden, or behind a panel, is not shown yet.
 // While selecting a click picks, so there a double click does it, and leaves the picks as they were.
 var wasShown = false; // before the first click
+var tapped = -1e9; // when that was
 document.addEventListener('click', function (e) {
   var t = e.target.closest && e.target.closest('#strip .thumb');
   if (!t || !e.isTrusted || !e.detail || e.target.closest('[data-flag], [data-info]')) return;
   if (!selecting() && !stitching() && soundClick(e, t)) return;
-  if (e.detail === 1) {
+  var fresh = e.detail === 1 || e.timeStamp - tapped >= 600; // not the rest of a double click
+  if (fresh) {
+    tapped = e.timeStamp;
     wasShown = t.classList.contains('on') && (big() || !covered());
   }
   if (selecting() || stitching() || !wasShown || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   e.stopPropagation();
-  if (e.detail !== 1) return;
+  if (!fresh) return;
   seeShown();
   setBig(!big());
 }, true);
