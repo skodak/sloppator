@@ -31,9 +31,9 @@
 {{- if $v.Prompt.Speech}}{{template "sourcemark" (args $b $x "sound" "Use" "The next recordings copy the voice in it: its first 20 seconds, best with nothing but the voice. Kokoro cannot")}}
 {{- else if $v.Prompt.Music}}{{template "sourcemark" (args $b $x "sound" "Use" "The next songs are covers of it: the same band and much of the tune, with the style and the lyrics of the text, and as long as this one. Only ACE-Step can")}}
 {{- else if not $v.Prompt.Video}}{{template "sourcemark" (args $b $x "picture" "Use" "The next image is made from this one as the text says; the text can call it by its name, such as <Picture 1>. With none marked it is made from the text alone")}}
-{{- else if $x.Audio}}{{template "sourcemark" (args $b $x "sound" "Use" "The next videos follow this sound, or LTX makes them to it: who is seen speaks, sings or moves to it")}}
+{{- else if $x.Audio}}{{template "sourcemark" (args $b $x "sound" "Use" "The next videos are made to this sound: who is seen speaks, sings or moves to it")}}
 {{- else}}{{$t := "The next videos follow this picture; the text calls it by its name, such as <Picture 1>"}}{{if not $v.TakesPictures}}{{$t = "The next videos begin with the first picture in use, and end with the second"}}{{end}}
-{{- if or $x.Video $x.Empty}}{{template "sourcemark" (args $b $x "picture" "Picture" $t)}}{{template "sourcemark" (args $b $x "video" "Video" "The next videos follow it as a video, without its sound, as far as they are long themselves. LTX cannot")}}{{if or $x.Clip.Sound $x.Empty}}{{template "sourcemark" (args $b $x "sound" "Sound" "The next videos follow only its sound, or LTX makes them to it, all of it from the beginning")}}{{end}}
+{{- if or $x.Video $x.Empty}}{{template "sourcemark" (args $b $x "picture" "Picture" $t)}}{{template "sourcemark" (args $b $x "video" "Video" "The next videos follow it as a video, without its sound, as far as they are long themselves. Not all models can")}}{{if or $x.Clip.Sound $x.Empty}}{{template "sourcemark" (args $b $x "sound" "Sound" "The next videos are made to its sound, all of it from the beginning")}}{{end}}
 {{- else}}{{template "sourcemark" (args $b $x "picture" "Use" $t)}}{{end}}{{end}}{{end}}
 
 {{define "sourcemark"}}{{$x := index . 1}}{{$as := index . 2}}{{$l := index . 3}}{{if eq (index . 0) "i"}}<i data-use="{{$as}}" data-id="{{$x.ID}}" role="checkbox" aria-checked="{{eq $x.Use.As $as}}" {{if eq $l "Use"}}title="{{index . 4}}">Use{{else}}title="{{$l}}: {{index . 4}}" aria-label="{{$l}}">{{if eq $as "picture"}}{{template "ico-picture"}}{{else if eq $as "video"}}{{template "ico-film"}}{{else}}{{template "ico-wave"}}{{end}}{{end}}</i>
@@ -48,7 +48,7 @@
     <span class="sp"></span>
     <button type="button" class="del" data-srcdelete hx-post="/sources/{{.ID}}/delete?{{($.Sel.WithSource .ID).Query}}" hx-target="#toast" hx-swap="innerHTML" title="Take it out of the source media (Delete key); the notice has Undo" aria-label="Delete this source">{{template "ico-bin"}}</button>
   </div>
-  {{if .Empty}}<div class="stage"><div class="noplace">{{template "ico-plus"}}<b>An empty place</b><span>{{if $.Prompt.Video}}Drop an image, video or sound on its tile below the history.<br>As the first picture of a video with LTX it means: no start.{{else}}Drop an image on its tile below the history.{{end}}<br>What comes here is used as this place is.</span></div></div>
+  {{if .Empty}}<div class="stage"><div class="noplace">{{template "ico-plus"}}<b>An empty place</b><span>{{if $.Prompt.Video}}Drop an image, video or sound on its tile below the history.{{if not $.TakesPictures}}<br>As the first picture it means: no start.{{end}}{{else}}Drop an image on its tile below the history.{{end}}<br>What comes here is used as this place is.</span></div></div>
   </div>
   {{else if and .Video $.Prompt.Listens}}<div class="stage"><video id="clip-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>

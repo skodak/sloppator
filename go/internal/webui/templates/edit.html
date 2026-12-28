@@ -25,7 +25,7 @@
     <span><b>Drop an image here</b><br>
     <small>Or click to choose a file, or paste an image. You get a copy, the original stays as it is.</small></span>
     <input type="file" accept="image/*" data-aifile hidden></label>
-  {{if not .Into}}<button type="button" class="nfrow addplace" hx-post="/prompts/{{.Prompt.ID}}/sources" hx-vals='{"empty":"1"}' hx-swap="none" hx-disabled-elt="#startpick button">{{template "ico-plus"}}<span><b>An empty place</b><br>For something you have not made yet: it is marked and has its number already, and is filled later by dropping something on it.{{if .Prompt.Video}} As the first picture of a video with LTX it means: no start, only an end.{{end}}</span></button>{{end}}
+  {{if not .Into}}<button type="button" class="nfrow addplace" hx-post="/prompts/{{.Prompt.ID}}/sources" hx-vals='{"empty":"1"}' hx-swap="none" hx-disabled-elt="#startpick button">{{template "ico-plus"}}<span><b>An empty place</b><br>For something you have not made yet: it is marked and has its number already, and is filled later by dropping something on it.{{if and .Prompt.Video (not .TakesPictures)}} As the first picture it means: no start, only an end.{{end}}</span></button>{{end}}
   {{if .Heard}}<h3>Sounds, for who is seen to speak, sing or move to</h3>
   {{template "heard" (args .Prompt.ID .Heard .Into)}}{{end}}
   {{if .Recent}}<h3>{{if .Heard}}Images{{else}}Last viewed{{end}}</h3>
