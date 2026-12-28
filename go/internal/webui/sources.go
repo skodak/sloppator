@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/skodak/sloppator/go/internal/gen"
@@ -27,24 +28,8 @@ func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	data, name, err := uploaded(w, r)
-	var x store.Source
+	x, err := s.addSource(w, r, id)
 	into := intoPlace(r)
-	switch {
-	case err != nil:
-	case data != nil:
-		if data, err = pic.PNG(data, maxStart); err == nil {
-			x, err = s.st.AddSource(id, data, name, into, store.Lineage{})
-		}
-	case formID(r, "image") != 0:
-		x, err = s.st.SourceFromImage(id, formID(r, "image"), into)
-	case formID(r, "file") != 0:
-		x, err = s.st.SourceFromItem(id, formID(r, "file"), into)
-	case r.FormValue("empty") != "":
-		x, err = s.st.AddEmpty(id)
-	default:
-		err = errors.New("choose an image")
-	}
 	if index, nerr := strconv.Atoi(r.FormValue("index")); err == nil && nerr == nil && into == 0 {
 		err = s.st.MoveSource(x.ID, index)
 	}
@@ -58,6 +43,28 @@ func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	navigate(w, sel{Folder: p.FolderID, Prompt: id}.WithSource(x.ID))
+}
+
+// addSource adds what a request brings: a file, an image or video of the stash, an archive item or an empty place.
+func (s *Server) addSource(w http.ResponseWriter, r *http.Request, promptID int64) (x store.Source, err error) {
+	data, name, err := uploaded(w, r)
+	into := intoPlace(r)
+	switch {
+	case err != nil:
+	case data != nil:
+		if data, err = pic.PNG(data, maxStart); err == nil {
+			x, err = s.st.AddSource(promptID, data, name, into, store.Lineage{})
+		}
+	case formID(r, "image") != 0:
+		x, err = s.st.SourceFromImage(promptID, formID(r, "image"), into)
+	case formID(r, "file") != 0:
+		x, err = s.st.SourceFromItem(promptID, formID(r, "file"), into)
+	case r.FormValue("empty") != "":
+		x, err = s.st.AddEmpty(promptID)
+	default:
+		err = errors.New("choose an image")
+	}
+	return x, err
 }
 
 // intoPlace is the empty place that something is to go to, of the address or the form; 0 = none.
@@ -223,8 +230,24 @@ func (s *Server) handleSourceDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if cur := parseSel(r.URL.Query()); cur.Source == id { // as handleImagesDelete
-		w.Header().Set("HX-Replace-Url", cur.WithSource(0).URL())
+	s.sourceGone(w, r, d)
+}
+
+// handleSourceReplace puts something else into the place of a source; the notice has Undo.
+func (s *Server) handleSourceReplace(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	_, d, err := s.st.ReplaceSource(id, func(promptID int64) (store.Source, error) { return s.addSource(w, r, promptID) })
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.sourceGone(w, r, d)
+}
+
+// sourceGone answers with the notice. The one shown is then what replaced it, or the first one.
+func (s *Server) sourceGone(w http.ResponseWriter, r *http.Request, d *store.DeletedSource) {
+	if cur := parseSel(r.URL.Query()); cur.Source == d.ID { // as handleImagesDelete
+		w.Header().Set("HX-Replace-Url", cur.WithSource(d.By).URL())
 		w.Header().Set("HX-Trigger-After-Swap", "mig:moved")
 	}
 	s.settle()
@@ -234,7 +257,9 @@ func (s *Server) handleSourceDelete(w http.ResponseWriter, r *http.Request) {
 	if join := r.FormValue("join"); join != "" {
 		ds = append(ds, s.srcUndo.take(join)...)
 	}
-	v.Undo, v.Dialog = s.srcUndo.add(ds), newUndoNotice(len(ds), nil)
+	n := newUndoNotice(len(ds), nil)
+	n.Replaced = !slices.ContainsFunc(ds, func(d *store.DeletedSource) bool { return d.By == 0 })
+	v.Undo, v.Dialog = s.srcUndo.add(ds), n
 	s.render(w, http.StatusOK, "sourcedeleted", v)
 }
 

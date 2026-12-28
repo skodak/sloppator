@@ -34,9 +34,10 @@ function sendFiles(files, at) {
   if (!zone.hasAttribute('data-multi')) { sendFile(list[0], zone); return; }
   sendAll(list, zone.dataset.upload, zone);
 }
-// sendAll sends them to an address, the first with more behind it, one after another; the page notices by its events.
-function sendAll(list, to, zone, more) {
-  var done = 0, failed = 0;
+// sendAll sends them to an address, the first to another one if there is one, one after another; the page notices by its events.
+// An answer is the notice of what the first replaced.
+function sendAll(list, to, zone, first) {
+  var done = 0, failed = 0, notice = false;
   uploading = true;
   zone.classList.add('sending');
   function next() {
@@ -44,7 +45,7 @@ function sendAll(list, to, zone, more) {
     if (!file) {
       uploading = false;
       zone.classList.remove('sending');
-      if (done > 1 || failed) toast(done + ' picture' + (done === 1 ? '' : 's') + ' added' + (failed ? ', ' + failed + ' failed' : '') + '.');
+      if (done > 1 && !notice || failed) toast(done + ' picture' + (done === 1 ? '' : 's') + ' added' + (failed ? ', ' + failed + ' failed' : '') + '.');
       return;
     }
     var heic = isHeic(file);
@@ -52,13 +53,24 @@ function sendAll(list, to, zone, more) {
     (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
       var fd = new FormData();
       fd.append('file', f, f.name || 'pasted image');
-      var url = to + (more || '');
-      more = '';
+      var url = first || to;
+      first = '';
       return fetch(url, {
         method: 'POST', body: fd, credentials: 'same-origin',
         headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
       }).then(function (r) {
-        if (r.ok) { done++; return; }
+        if (r.ok) {
+          done++;
+          return r.text().then(function (t) {
+            if (!t.trim()) return;
+            var el = document.getElementById('toast'), at = r.headers.get('HX-Replace-Url');
+            notice = true;
+            el.innerHTML = t;
+            htmx.process(el);
+            toast(null, 15000);
+            if (at) { history.replaceState(history.state, '', at); fire('images'); }
+          });
+        }
         failed++;
         return r.text().then(function (t) { toast((file.name ? file.name + ': ' : '') + (t.trim() || 'Upload failed'), 8000); });
       });

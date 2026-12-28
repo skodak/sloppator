@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -470,4 +471,26 @@ func TestAwaitedImage(t *testing.T) {
 		t.Error("Generate: " + rec.Header().Get("HX-Trigger"))
 	}
 	drain(s)
+}
+
+func TestReplaceSource(t *testing.T) {
+	_, st, c, _ := aiServer(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	pid := itoa(p.ID)
+	c.sendFile("/prompts/"+pid+"/sources", "a.png", sized(t, 64, 64))
+	all, _ := st.Sources(p.ID)
+	old := itoa(all[0].ID)
+	rec := c.sendFile("/sources/"+old+"/replace?folder="+itoa(f.ID)+"&prompt="+pid+"&source="+old, "b.png", sized(t, 64, 64))
+	all, _ = st.Sources(p.ID)
+	if rec.Code != 200 || len(all) != 1 || all[0].Name != "b.png" || !strings.Contains(rec.Body.String(), "Source replaced.") ||
+		!strings.Contains(rec.Header().Get("HX-Replace-Url"), "source="+itoa(all[0].ID)) {
+		t.Fatalf("%d %s %v %+v", rec.Code, rec.Body, rec.Header(), all)
+	}
+	undo := regexp.MustCompile(`/sources-undo/[^"/]+`).FindString(rec.Body.String())
+	must(t, c.act(undo, url.Values{}), 200)
+	if all, _ = st.Sources(p.ID); len(all) != 1 || itoa(all[0].ID) != old {
+		t.Errorf("%+v", all)
+	}
+	must(t, c.act("/sources/"+old+"/replace", url.Values{}), 400, "Choose an image")
 }

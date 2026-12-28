@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts/{id}/sources/use", s.handleSourcesUse)
 	p("POST /sources/{id}/rename", s.handleSourceRename)
 	p("POST /sources/{id}/move", s.handleSourceMove)
+	p("POST /sources/{id}/replace", s.handleSourceReplace)
 	p("POST /sources/{id}/delete", s.handleSourceDelete)
 	p("POST /sources/{id}/frame", s.handleSourceFrame)
 	p("GET /sources/{id}/info", s.handleSourceInfo)
@@ -440,6 +441,7 @@ type view struct {
 	Prompt        *store.Prompt
 	Inherited     string            // the preset the prompt inherits when it sets none
 	Flagged       map[int64]bool    // flagged images of the prompt
+	Starred       map[int64]bool    // sources that are copies of a starred result
 	FlaggedImages []flaggedItem     // the Flagged page
 	Remakeable    int               // how many of them can be made again
 	Colors        map[string]string // model preset name: its colour
@@ -859,6 +861,9 @@ func (s *Server) promptView(v *view) error {
 		}
 	}
 	if v.Sources, err = s.st.Sources(p.ID); err != nil {
+		return err
+	}
+	if v.Starred, err = s.st.StarredSources(p.ID); err != nil {
 		return err
 	}
 	v.hasFrame = s.st.HasFrame

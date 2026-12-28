@@ -786,6 +786,87 @@ type DeletedSource struct {
 	Source
 	Results []int64 // made from it
 	Waiting []Job
+	By      int64 // what replaced it, 0 = nothing (ReplaceSource)
+}
+
+// ReplaceSource puts what add adds to a prompt into the place of a source: it is used as that was, if it can be, and has its label.
+// The old one is deleted as by DeleteSource.
+func (s *Store) ReplaceSource(id int64, add func(promptID int64) (Source, error)) (Source, *DeletedSource, error) {
+	was, err := s.Source(id)
+	if err != nil {
+		return was, nil, err
+	}
+	all, err := s.Sources(was.PromptID)
+	if err != nil {
+		return was, nil, err
+	}
+	x, err := add(was.PromptID)
+	if err != nil {
+		return x, nil, err
+	}
+	err = s.editSources(was.PromptID, func(tx querier, p Prompt) error {
+		if heard := all.Sound(); p.Listens() && heard != nil && heard.ID != id { // the new one took its mark
+			if err := writeUse(tx, heard.ID, heard.Use); err != nil {
+				return err
+			}
+		}
+		if !was.Used() || x.Can(was.Use.As, p.Media) {
+			x.Use.As = was.Use.As
+		}
+		if err := writeUse(tx, x.ID, x.Use); err != nil {
+			return err
+		}
+		x.Position, x.Label = was.Position, cmp.Or(was.Label, x.Label)
+		if _, err := tx.Exec(`UPDATE sources SET position = ?, label = ? WHERE id = ?`, x.Position, x.Label, x.ID); err != nil {
+			return err
+		}
+		return reindexSearch(tx, "source", x.ID, x.searched())
+	})
+	if err != nil {
+		return x, nil, err
+	}
+	d, err := s.DeleteSource(id)
+	if err != nil {
+		return x, nil, err
+	}
+	d.By, d.Use = x.ID, was.Use
+	return x, d, nil
+}
+
+// takeBack removes what replaced a source, for Undo. One that something was made from meanwhile stays, unused.
+func (s *Store) takeBack(id int64) error {
+	x, err := s.Source(id)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var needed bool
+	n := `"source_id":` + itoa(id)
+	if err := s.DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM drips WHERE prompt_id = ?2 AND (instr(request, ?3 || '}') > 0 OR instr(request, ?3 || ',') > 0))
+		OR EXISTS (SELECT 1 FROM jobs WHERE state <> 'done' AND `+sourceJobs+`)`, id, x.PromptID, n).Scan(&needed); err != nil {
+		return err
+	}
+	if needed {
+		x.Use.As = ""
+		return s.SetUse(id, x.Use)
+	}
+	d, err := s.DeleteSource(id)
+	if err == nil {
+		s.ForgetSource(d)
+	}
+	return err
+}
+
+// StarredSources are the sources of a prompt that are copies of a result with a star, by their ids.
+func (s *Store) StarredSources(promptID int64) (map[int64]bool, error) {
+	ids, err := int64List(s.DB, `SELECT x.id FROM sources x JOIN drips d ON d.id = json_extract(x.lineagejson, '$.origin.drip') AND d.uuid = json_extract(x.lineagejson, '$.origin.uuid')
+		WHERE x.prompt_id = ? AND d.favorite <> 0`, promptID)
+	out := map[int64]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
 }
 
 // sourceJobs matches the jobs that need source ?1. Those of Ask AI can do without.
@@ -849,6 +930,11 @@ func (s *Store) UndoSource(d *DeletedSource) error {
 	abs, park := s.path(d.File), s.parked(d.File)
 	if _, err := os.Stat(park); err != nil && !d.Empty() {
 		return errors.New("the deleted image's file is gone; it cannot be restored")
+	}
+	if d.By != 0 {
+		if err := s.takeBack(d.By); err != nil {
+			return err
+		}
 	}
 	moved := false
 	err := s.editSources(d.PromptID, func(tx querier, p Prompt) error {

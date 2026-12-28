@@ -103,12 +103,12 @@ function syncFit() {
 document.addEventListener('htmx:beforeSwap', function () { var l = document.querySelector('#sources .srctiles'); srcTop = l ? l.scrollTop : 0; });
 document.addEventListener('htmx:afterSwap', function () { var l = document.querySelector('#sources .srctiles'); if (l) l.scrollTop = srcTop; seeSource(); });
 
-// Files dropped from the computer: all of them, one after another, the first into the empty place it is dropped on.
+// Files dropped from the computer: all of them, one after another, the first into the place it is dropped on.
 function filesOver(e) {
   var s = !drag && e.target.closest && e.target.closest('#sources[data-sources]');
   return s && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0 ? s : null;
 }
-function placeUnder(e) { return e.target.closest('#sources .thumb[data-empty]'); }
+function placeUnder(e) { var t = e.target.closest('#sources .thumb'); return t && inMiddle(e, t) ? t : null; }
 document.addEventListener('dragover', function (e) {
   var s = filesOver(e);
   if (!s) return;
@@ -126,5 +126,7 @@ document.addEventListener('drop', function (e) {
   e.preventDefault();
   clearDrop();
   var place = placeUnder(e);
-  if (!uploading) sendAll(Array.prototype.slice.call(e.dataTransfer.files), '/prompts/' + s.dataset.sources + '/sources?stay=1', s, place && '&into=' + place.dataset.id);
+  var to = '/prompts/' + s.dataset.sources + '/sources?stay=1', first = to;
+  if (place) first = place.hasAttribute('data-empty') ? to + '&into=' + place.dataset.id : '/sources/' + place.dataset.id + '/replace' + location.search;
+  if (!uploading) sendAll(Array.prototype.slice.call(e.dataTransfer.files), to, s, first);
 });

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"slices"
@@ -398,5 +399,112 @@ func TestSourceLabels(t *testing.T) {
 	_ = st.LabelSource(e.ID, "bike")
 	if it, err := st.CopySourceToArchive(a.ID, e.ID); err != nil || it.Name != "bike" {
 		t.Errorf("%+v %v", it, err)
+	}
+}
+
+// A source is replaced: the new one takes its place, mark and label, and Undo brings the old one back.
+func TestReplaceSource(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreatePromptFor(f.ID, MediaImage)
+	add := func(name string) func(int64) (Source, error) {
+		return func(id int64) (Source, error) { return st.AddSource(id, grayPNG(t, 8, 8, 1), name, 0, Lineage{}) }
+	}
+	names := func(want string) Sources {
+		t.Helper()
+		all, _ := st.Sources(p.ID)
+		var got []string
+		for _, x := range all {
+			n := x.Title()
+			if x.Used() {
+				n += "+"
+			}
+			got = append(got, n)
+			if !there(st, x.File) {
+				t.Errorf("%s has no file", n)
+			}
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s, want %s", s, want)
+		}
+		return all
+	}
+	a, _ := add("a")(p.ID)
+	add("b")(p.ID)
+	add("c")(p.ID)
+	_ = st.LabelSource(a.ID, "hero")
+	b := names("hero+ b+ c+")[1]
+	_ = st.SetUse(b.ID, Use{})
+
+	_, d1, err := st.ReplaceSource(a.ID, add("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, d2, err := st.ReplaceSource(b.ID, add("y"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, d3, err := st.ReplaceSource(y.ID, add("z"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := names("hero+ z c+")
+	if all[0].Name != "x" || all[0].ID == a.ID || all[1].ID != z.ID {
+		t.Errorf("%+v", all)
+	}
+	for _, d := range []*DeletedSource{d3, d2, d1} {
+		if err := st.UndoSource(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if all = names("hero+ b c+"); all[0].ID != a.ID || all[1].ID != b.ID {
+		t.Errorf("%+v", all)
+	}
+
+	// What something was made from meanwhile stays, unused.
+	x, d, err := st.ReplaceSource(a.ID, add("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := st.AddRevision(p.ID, "a hat", "edit", "")
+	if _, err := st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"revision_id": r.ID, "source_id": x.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UndoSource(d); err != nil {
+		t.Fatal(err)
+	}
+	names("hero+ hero b c+")
+
+	if _, _, err := st.ReplaceSource(a.ID, func(int64) (Source, error) { return Source{}, ErrNotFound }); err == nil {
+		t.Error("replaced by nothing")
+	}
+	names("hero+ hero b c+")
+	if r, err := Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) != 0 {
+		t.Errorf("%+v %v", r, err)
+	}
+}
+
+// The star is that of the result a source is a copy of.
+func TestStarredSources(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreatePromptFor(f.ID, MediaImage)
+	r, _ := st.AddRevision(p.ID, "a possum", "edit", "")
+	img := Image{PromptID: p.ID, RevisionID: r.ID, Media: MediaImage, Request: json.RawMessage(`{}`)}
+	if err := st.AddImage(&img, grayPNG(t, 8, 8, 1)); err != nil {
+		t.Fatal(err)
+	}
+	x, err := st.SourceFromImage(p.ID, img.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "a file", 0, Lineage{})
+	for _, on := range []bool{true, false} {
+		if err := st.SetFavorite(img.ID, on); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := st.StarredSources(p.ID); err != nil || got[x.ID] != on || len(got) > 1 {
+			t.Errorf("%v: %v %v", on, got, err)
+		}
 	}
 }

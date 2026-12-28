@@ -4,7 +4,7 @@
 // folder to move it there. The images of a collection (cimage): on each other;
 // those of the prompt beside it (simage): among them. The pictures of an archive
 // (aimage), at the right: on each other. The source media of a prompt (source): on each other, and the images of
-// its history and of the slop pit (himage) among them, as copies, or on an empty place, to fill it.
+// its history and of the slop pit (himage) among them, as copies, or on the middle of one, to replace it, or to fill an empty place.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -30,10 +30,15 @@ function pageBoxID() { return !drag ? 'collection' : drag.kind === 'fimage' ? 'f
 function pageTiles(box) { return Array.prototype.slice.call(box.querySelectorAll('.ctile, .thumb')); }
 function pageBox() { return document.getElementById(pageBoxID()); }
 function isItem(kind) { return kind === 'prompt' || kind === 'collection' || kind === 'archive'; }
+// inMiddle: what is dropped there goes into the place of a source. An empty one is hit easier, as it waits for that.
+function inMiddle(e, t) {
+  var r = t.getBoundingClientRect();
+  return e.clientY >= r.top && e.clientY <= r.bottom && Math.abs(e.clientX - r.left - r.width / 2) < r.width * (t.hasAttribute('data-empty') ? 0.35 : 0.25);
+}
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
   if (target.id === 'collection' || target.id === 'sources') return 'into'; // the first one
-  if (kind === 'himage' && target.hasAttribute('data-empty') && Math.abs(e.clientX - r.left - r.width / 2) < r.width * 0.35) return 'into'; // fills the place
+  if (kind === 'himage' && inMiddle(e, target)) return 'into'; // the word on it says what happens (.drop-into)
   if (isPage(kind) && oneColumn()) return y < 0.5 ? 'before' : 'after';
   if (isPage(kind)) return e.clientX < r.left + r.width / 2 || e.clientY < r.top ? 'before' : 'after';
   if (target.dataset.drop === 'top') return 'into';
@@ -45,7 +50,8 @@ function zone(e, target, kind) {
 function dropTarget(e) {
   if (!drag) return null;
   if (isPage(drag.kind)) return pageTarget(e);
-  var t = e.target.closest('[data-kind], [data-drop]');
+  var t = e.target.closest('[data-kind], [data-drop]'), page = !t && isItem(drag.kind) && e.target.closest('#folderpage .plist');
+  if (page) t = nearest(Array.prototype.slice.call(page.querySelectorAll('.pitem')), e);
   if (!t || t === drag.el) return null;
   if (drag.kind === 'folder' && t.closest('.shelf')) t = t.closest('.row');
   if (t === drag.el || drag.kind === 'folder' && isItem(t.dataset.kind)) return null;
@@ -66,15 +72,21 @@ function oneColumn() {
 function pageTarget(e) {
   var c = e.target.closest('#' + pageBoxID());
   if (!c || drag.kind !== 'fimage' && !c.dataset.collection && !c.dataset.archive && !c.dataset.sources) return null;
-  var all = pageTiles(c), t = e.target.closest('.ctile, .thumb'), best = Infinity;
+  var all = pageTiles(c);
   if (!all.length) return c;
-  if (!t && all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) t = all[all.length - 1];
-  if (!t) all.forEach(function (x) {
+  var t = e.target.closest('.ctile, .thumb') || nearest(all, e);
+  return t === drag.el ? null : t;
+}
+// nearest: beside a gap the tile next to it, below them all the last.
+function nearest(all, e) {
+  var t = null, best = Infinity;
+  if (all.every(function (x) { return x.getBoundingClientRect().bottom < e.clientY; })) return all[all.length - 1];
+  all.forEach(function (x) {
     var r = x.getBoundingClientRect();
     var d = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
     if (d < best) { best = d; t = x; }
   });
-  return t === drag.el ? null : t;
+  return t;
 }
 // While selecting the mouse picks images: a click that slips must not
 // drag the picture or its link away.
@@ -101,11 +113,13 @@ document.addEventListener('dragend', function () {
   clearDrop();
 });
 document.addEventListener('dragover', function (e) {
-  var t = dropTarget(e);
+  // Tiles move aside for it (app.css): so where it goes is found while they are there, and nothing is done when that is the same.
+  var t = dropTarget(e), c = t && 'drop-' + zone(e, t, drag.kind);
+  if (t) e.preventDefault();
+  if (t && t.classList.contains(c)) return;
   clearDrop();
   if (!t) return;
-  e.preventDefault();
-  t.classList.add('drop-' + zone(e, t, drag.kind));
+  t.classList.add(c);
   if (isPage(drag.kind) && oneColumn()) t.classList.add('drop-v');
 });
 // siblingIndex: where among the rows matching sel (minus the dragged one)
@@ -115,11 +129,10 @@ function siblingIndex(sel, target) {
   return rows.indexOf(target);
 }
 document.addEventListener('drop', function (e) {
-  var t = dropTarget(e);
+  var t = dropTarget(e), z = t && zone(e, t, drag.kind), d = drag; // before they move back: it goes where it was shown
   clearDrop();
   if (!t) return;
   e.preventDefault();
-  var z = zone(e, t, drag.kind), d = drag;
   if (d.kind === 'folder') {
     var parent, index;
     if (t.dataset.drop === 'top') { parent = 0; index = 1e6; }
@@ -136,7 +149,9 @@ document.addEventListener('drop', function (e) {
     post('/archive-files/' + d.id + '/move', { index: siblingIndex('#strip .thumb', t) + (z === 'after' ? 1 : 0) });
   } else if (toSources(d.kind)) {
     var n = z === 'into' ? 0 : siblingIndex('#sources .thumb', t) + (z === 'after' ? 1 : 0), fill = z === 'into' && t.hasAttribute('data-empty');
+    var over = z === 'into' && !fill && t.matches('.thumb');
     if (d.kind === 'source') post('/sources/' + d.id + '/move', { index: n });
+    else if (over) htmx.ajax('POST', '/sources/' + t.dataset.id + '/replace' + location.search, { target: '#toast', swap: 'innerHTML', values: { image: d.id } });
     else post('/prompts/' + document.getElementById('sources').dataset.sources + '/sources', fill ? { image: d.id, into: t.dataset.id, stay: 1 } : { image: d.id, index: n, stay: 1 });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),

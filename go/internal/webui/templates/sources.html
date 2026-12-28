@@ -17,7 +17,7 @@
       hx-get="/col/stage?{{$to}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$to}}"{{if .Empty}} title="An empty place: drop on it what is to be there"{{else}}{{with .Title}} title="{{.}}"{{end}}{{end}}>
       {{if .Empty}}<span class="noplace">{{template "ico-plus"}}</span>{{else}}<img src="{{.ThumbURL}}" alt="" loading="lazy" draggable="false">{{end}}{{if .Video}}<i class="playmark clipmark" {{$as := .Use.As}}title="{{if eq $as "video"}}A video{{else if or (eq $as "sound") $p.Listens}}The sound of a video{{else}}Frame {{.Use.Frame}} of {{.Clip.Frames}} of a video{{end}}">{{if or (eq $as "sound") $p.Listens}}{{template "soundicon"}}{{else}}{{template "playicon"}}{{if ne $as "video"}} {{.Use.Frame}}{{end}}{{end}}</i>{{else if .Audio}}<i class="playmark clipmark" title="A sound of {{secs .Length}}">{{template "soundicon"}} {{plays .Length}}</i>{{end}}
       {{- with $.CallName .}}<span class="cnum" title="{{if $.Names}}Its name in the text{{else}}What the next video does with it{{end}}">{{.}}</span>{{end -}}
-      <span class="suse">{{template "sourceuse" (args $ . "i")}}</span>
+      {{if index $.Starred .ID}}<i class="star" title="A copy of a starred result">★</i>{{end}}<span class="suse">{{template "sourceuse" (args $ . "i")}}</span>
       {{- if .Empty}}<span class="mseed" data-nameit title="{{with .Label}}{{.}}: a click changes the name{{else}}Give it a name, to know what is to be here{{end}}">{{or .Label "name…"}}</span>{{else}}<span class="mseed" data-info="s{{.ID}}" role="button" aria-expanded="false" title="Details of {{or .Title "it"}}">{{or .Title "no name"}}</span>{{end}}</a>
       {{- end}}
   </div>{{end}}
@@ -83,5 +83,5 @@
   <div class="sidemain">{{if .Prompt.Listens}}{{template "voicepick" .}}{{else}}{{template "startpick" .}}{{end}}</div>
 </div>{{end}}
 
-{{define "sourcedeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Source{{else}}{{.Deleted}} sources{{end}} deleted.{{end}}
+{{define "sourcedeleted"}}{{with .Dialog}}<span class="uthumbs">{{range $i, $_ := .Thumbs}}<img src="/undo/{{$.Undo}}/{{$i}}" alt="">{{end}}{{with .More}}<span>+{{.}}</span>{{end}}</span>{{if eq .Deleted 1}}Source{{else}}{{.Deleted}} sources{{end}} {{if .Replaced}}replaced{{else}}deleted{{end}}.{{end}}
 <button type="button" hx-post="/sources-undo/{{.Undo}}" hx-target="#toast" hx-swap="innerHTML" data-join="{{.Undo}}" data-joinkind="source">Undo</button><button type="button" class="tclose" hx-post="/sources-undo/{{.Undo}}/forget" hx-target="#toast" hx-swap="innerHTML" title="Close: deleted for good, no Undo" aria-label="Close, deleted for good">×</button>{{end}}

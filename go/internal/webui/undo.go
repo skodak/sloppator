@@ -93,11 +93,12 @@ func handleUndoForget[T any](u *undoList[T]) http.HandlerFunc {
 
 // undoNotice is what the notice of a delete shows.
 type undoNotice struct {
-	Deleted int
-	Thumbs  []int // indexes of the thumbnails shown
-	More    int
-	Err     error
-	What    string // "image", "video" or "sound"
+	Deleted  int
+	Thumbs   []int // indexes of the thumbnails shown
+	More     int
+	Err      error
+	What     string // "image", "video" or "sound"
+	Replaced bool   // source media: something else is in their places
 }
 
 func newUndoNotice(n int, err error) undoNotice {

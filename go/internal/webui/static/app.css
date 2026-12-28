@@ -276,8 +276,6 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .cbar a{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cbar a:hover{color:var(--acc);text-decoration:underline}
 .cbar button{flex:none;width:28px;height:26px;padding:0;background:none;color:var(--ink2);font-size:17px;line-height:26px}
 .cstar:hover,.cstar[aria-pressed=true]{color:var(--warn)}.cdel:hover{color:var(--err)}
-:is(.ctile,.thumb).drop-before{box-shadow:-5px 0 0 -1px var(--acc)}:is(.ctile,.thumb).drop-after{box-shadow:5px 0 0 -1px var(--acc)}
-:is(.ctile,.thumb).drop-v.drop-before{box-shadow:0 -5px 0 -1px var(--acc)}:is(.ctile,.thumb).drop-v.drop-after{box-shadow:0 5px 0 -1px var(--acc)}
 .cpage .empty{text-align:center;line-height:2}
 /* beside it, the images of a prompt to drag over */
 .cpanes{flex:1;min-height:0;display:flex}.cpanes>.cpage{flex:1 1 0;min-width:0}
@@ -298,7 +296,6 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 
 /* drag and drop */
 .dragging{opacity:.4}
-#folderpage .drop-before{box-shadow:-5px 0 0 -1px var(--acc)}#folderpage .drop-after{box-shadow:5px 0 0 -1px var(--acc)}
 .drop-before:not(.ctile,.thumb,#folderpage *){box-shadow:inset 0 2px 0 var(--acc)}
 .drop-after:not(.ctile,.thumb,#folderpage *){box-shadow:inset 0 -2px 0 var(--acc)}
 .drop-into{outline:2px solid var(--acc);outline-offset:-2px}
@@ -554,7 +551,8 @@ dialog:has(.delone){width:min(560px,94vw)}dialog:has(.delthumbs){width:min(860px
    All slop is a bit see-through (opacity .9), as slime is; numbers on it are not. */
 /* The slop drip of a new image: a quarter of its width, whatever its size. */
 .slopdrip{position:absolute;opacity:.9;top:0;left:0;width:25%;aspect-ratio:1;overflow:visible;fill:#7dff1f;pointer-events:none;filter:drop-shadow(0 0 1px #0b2a00) drop-shadow(0 0 3px #8dff2e)}
-.thumb .star{position:absolute;bottom:2px;left:4px;color:var(--warn);font-style:normal;text-shadow:0 0 2px #000}
+/* On photos: bright in both themes, with a dark edge. */
+.thumb .star{position:absolute;bottom:2px;left:4px;color:#ffe01a;font-size:22px;line-height:1;font-style:normal;text-shadow:0 0 1px #000,0 0 2px #000,0 0 4px #000}
 
 /* dialog and toast */
 dialog{border:1px solid var(--sep);border-radius:12px;background:var(--win);color:var(--ink);padding:0;width:min(420px,90vw)}
@@ -933,7 +931,21 @@ dialog:has(.rotext){width:min(860px,94vw)}
 .mseed::after{content:"";position:absolute;right:6px;top:12px;width:7px;height:7px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg)}
 .mseed[aria-expanded=true]::after{top:8px;transform:rotate(225deg)}
 .playmark{position:absolute;right:0;bottom:0;padding:3px 6px;border-radius:6px 0 0;background:rgb(16 20 10/.72);color:#fff;font-size:11px;font-style:normal;font-weight:600;line-height:14px;pointer-events:none}.playmark svg{width:9px;height:9px;fill:currentColor;vertical-align:-1px}.thumb:has(.mseed) .playmark{bottom:28px}.ctile>.playmark{bottom:32px}
-.thumb:has(.mseed) .star{bottom:30px}
+.thumb:has(.mseed) .star{bottom:30px}.srctile.thumb:has(.mseed) .star{bottom:56px}
+/* A drop between tiles, everywhere: they move aside, and the bar is in the gap; in one column (.drop-v) up and
+   down. On the middle of a source nothing moves, and it says what happens. */
+:is(.thumb,.ctile,#folderpage .pitem){transition:translate .12s}
+:is(.thumb,.ctile,#folderpage .pitem):is(.drop-before,.drop-after){position:relative;box-shadow:none;overflow:visible}
+:is(.thumb,.ctile,#folderpage .pitem).drop-before,:is(.thumb,.ctile,#folderpage .pitem).drop-after+*{translate:22px}
+:is(.thumb,.ctile,#folderpage .pitem).drop-after,:is(.thumb,.ctile,#folderpage .pitem):has(+.drop-before){translate:-22px}
+:is(.thumb,.ctile,#folderpage .pitem):is(.drop-before,.drop-after)::before{content:"";position:absolute;top:0;bottom:0;width:6px;border-radius:3px;background:var(--acc)}
+:is(.thumb,.ctile,#folderpage .pitem).drop-before::before{left:-28px}:is(.thumb,.ctile,#folderpage .pitem).drop-after::before{right:-28px}
+:is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-before,:is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-after+*{translate:0 22px}
+:is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-after,:is(.thumb,.ctile,#folderpage .pitem):has(+.drop-v.drop-before){translate:0 -22px}
+:is(.thumb,.ctile,#folderpage .pitem).drop-v:is(.drop-before,.drop-after)::before{left:0;right:0;top:auto;bottom:auto;width:auto;height:6px}
+:is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-before::before{top:-28px}:is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-after::before{bottom:-28px}
+@media(prefers-reduced-motion:reduce){:is(.thumb,.ctile,#folderpage .pitem){transition:none}}
+.srctile.drop-into::after{content:"Replace";position:absolute;inset:0 0 28px;display:grid;place-items:center;border-radius:5px 5px 0 0;background:rgb(16 20 10/.72);color:#fff;font-weight:600}.srctile[data-empty].drop-into::after{content:"Fill"}
 .mstrip,.mdot,.swatch:not(.none){background:var(--mc)}
 .mpill{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--mc) 28%,transparent)}
 .mc-purple{--mc:light-dark(#8a4fd6,#d2a8ff)}.mc-pink{--mc:light-dark(#d4458a,#ff9bce)}
