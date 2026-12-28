@@ -505,6 +505,10 @@ del{background:var(--del);border-radius:3px}
 .thumb{scroll-margin:84px 0 8px;position:relative;border-radius:5px;overflow:hidden;display:block}
 .thumb img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .thumb.on{outline:2px solid var(--acc);outline-offset:1px}
+.waitshot{position:relative;box-sizing:border-box;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px dashed var(--sep);border-radius:5px;background:var(--ctl);color:var(--ink2);font-size:11px;line-height:14px;text-align:center;overflow:hidden}
+.waitshot.run{border-style:solid}.waitshot[data-sound]{aspect-ratio:3;min-height:52px}
+.waitshot button{position:absolute;top:2px;right:2px;width:22px;height:22px;padding:0;border-radius:50%;line-height:20px;font-size:15px;background:var(--win);color:var(--ink);opacity:.6}
+.waitshot button:is(:hover,:focus-visible){opacity:1}.waitshot button:hover{background:var(--err);color:var(--onerr);filter:none}
 /* The heading of the history: big icons, as beside the picture; below them the options of
    the mode that is on. The narrowest column still has room for all. */
 .striphead{position:sticky;top:0;z-index:1;background:var(--side);container-type:inline-size}
@@ -747,8 +751,6 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
    below its heading (--striph, its height, from history.js). */
 /* the shadow of Generate on its way to the queue (flyToQueue) */
 .goghost{position:fixed;z-index:90;display:grid;place-items:center;padding:0;border-radius:6px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgb(0 0 0/.35)}
-.pjobs{display:contents}
-.pjobs>.pjob{margin:0 6px 4px}
 .pjtop{position:sticky;top:var(--striph,40px);z-index:1;background:var(--side);padding:0 6px}
 .pjtop>#pjrun>.pjob{margin-bottom:4px}
 .pjacts{display:flex;gap:4px}.pjacts:not(:empty){padding-bottom:4px}

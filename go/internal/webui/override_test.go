@@ -35,7 +35,7 @@ func TestAdvanced(t *testing.T) {
 	if code := generate(all); code != 200 {
 		t.Fatal(code)
 	}
-	must(t, c.get("/col/pjobs"+q), 200, "default seed 7, 20 steps, cfg 3.5, negative prompt, LoRA ×0")
+	must(t, c.get("/col/strip"+q), 200, "default seed 7, 20 steps, cfg 3.5, negative prompt, LoRA ×0")
 	if code := generate(nil); code != 200 {
 		t.Fatal(code)
 	}
@@ -109,7 +109,7 @@ func TestOptionalLoRAs(t *testing.T) {
 		t.Error(got)
 	}
 	generate([]string{"9", "0.6", ""}, all[1], all[2])
-	must(t, c.get("/col/pjobs"+q), 200, "LoRA ×0.6, with b, without a")
+	must(t, c.get("/col/strip"+q), 200, "LoRA ×0.6, with b, without a")
 	if got := sent(); got != "[/l/b /l/c] [0.6 0.7]" {
 		t.Error(got)
 	}

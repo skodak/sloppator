@@ -129,7 +129,9 @@ program uses mlx-serve, it is sent again for half an hour. But one that runs out
 together. Jobs found running at startup are queued again. Deleting an image drops the waiting jobs that
 start from it, and Undo brings them back. Pause (`queue_paused` in the config, so it stays over a restart)
 finishes the running image and makes no new ones; chat goes on. The running card is redrawn at every step:
-it is a region of its own, and its buttons act on press, as a redraw under the pointer loses clicks.
+it is a region of its own, and its buttons act on press, as a redraw under the pointer loses clicks. In the
+history, every image to come is a gray tile in its revision (`.waitshot`, never `.thumb`), so that one sees
+what still hangs on a revision before deleting it.
 
 **Settings.** Nobody edits `config.json` by hand; Settings does, at once and without a restart
 (`Config.Update`, which keeps what it does not know). Code reads `s.cfg()` each time and never keeps it.

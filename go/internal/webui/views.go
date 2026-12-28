@@ -179,7 +179,6 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/pjobs", s.queueSection("pjobs"))
 	p("GET /col/pjrun", s.queueSection("pjrun"))
 	p("GET /col/pjacts", s.queueSection("pjacts"))
-	p("GET /col/pjwait", s.queueSection("pjwait"))
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
 	p("GET /jobs/{id}/result", s.handleJobResult)
 	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
@@ -512,6 +511,7 @@ type revisionItem struct {
 	Current        bool
 	WhitespaceOnly bool // differs from the revision before only in whitespace
 	Images         []store.Image
+	Waiting        []jobItem // its images to come, running or queued: tiles before Images
 }
 
 // diffView is the page of a revision.
@@ -754,7 +754,21 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 	if v.Queue, err = s.queue(false, promptID); err != nil {
 		return v, err
 	}
+	v.placeWaiting()
 	return v, nil
+}
+
+// placeWaiting gives each revision its images to come. The history is newest
+// first, so they go in the reverse of the order they are made in.
+func (v *view) placeWaiting() {
+	for i := range v.Revisions {
+		rev := &v.Revisions[i]
+		for _, j := range slices.Backward(v.Queue.Prompt) {
+			if j.Lane != store.LaneChat && j.Rev == rev.Number {
+				rev.Waiting = append(rev.Waiting, j)
+			}
+		}
+	}
 }
 
 // promptView fills the prompt columns: revisions with images, the editor

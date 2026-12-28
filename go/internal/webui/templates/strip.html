@@ -1,4 +1,4 @@
-{{define "strip"}}<aside class="col strip" id="strip" hx-get="/col/strip" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML">
+{{define "strip"}}<aside class="col strip" id="strip" hx-get="/col/strip" hx-trigger="mig:prompts from:body, mig:images from:body, mig:queue from:body" hx-swap="outerHTML">
   <div class="striphead">
   {{/* What can be done with the history: big icons after the title, at the left, where no width
        moves them. A mode that is on has its options in a row of its own below. */}}
@@ -31,7 +31,11 @@
   {{/* A sibling, not inside .rev: a click on it must not also open the diff. */}}
   <button type="button" class="vdel" hx-get="/dlg/revision/{{.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete rev{{.Number}} and its images…" aria-label="Delete rev{{.Number}}">{{template "ico-bin"}}</button>
   </div>
-  {{if .Images}}<div class="shots">
+  {{if or .Waiting .Images}}<div class="shots">
+    {{range .Waiting}}<div class="waitshot{{if eq .State "running"}} run{{end}}"{{if $.Prompt.Audio}} data-sound{{end}} title="{{.What}}">
+      <span>{{if eq .State "running"}}<i class="spinner" aria-hidden="true"></i> making{{else if $.Queue.Paused}}paused{{else}}waiting{{end}}{{if eq .Lane "background"}} (bg){{end}}</span>{{with .Spec.Seed}}<small>{{.}}</small>{{end}}
+      {{if eq .State "queued"}}<button type="button" hx-post="/jobs/{{.ID}}/cancel" hx-target="#toast" hx-swap="innerHTML" title="Cancel this waiting {{mediaword $.Prompt.Media}}" aria-label="Cancel">×</button>{{end}}
+    </div>{{end}}
     {{range .Images}}<a class="thumb{{if and $.Image (not $.Src)}}{{if eq .ID $.Image.ID}} on{{end}}{{end}}" href="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}"
       hx-get="/col/stage?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{(($.Sel.WithImage .ID).WithDiff 0).Query}}" data-image="{{.ID}}"{{if .Video}} data-film="/vid/{{.UUID}}"{{with cutfrom .}} data-of="{{.Video}}" data-at="{{.At}}"{{end}}{{end}}{{if .Audio}} data-sound{{end}}{{if .PresetName}} title="{{.PresetName}}: {{.Model}}{{range .LoRAs}} + {{base .Path}} ×{{.Scale}}{{end}}{{with .Size}}, {{.}}{{end}}, seed {{.Seed}}"{{end}}>
       <img src="/img/{{.UUID}}.thumb" alt="" loading="lazy">{{with index $.Colors .PresetName}}<i class="mstrip mc-{{.}}" aria-hidden="true"></i>{{end}}

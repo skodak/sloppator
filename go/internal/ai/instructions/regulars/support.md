@@ -129,6 +129,7 @@ between columns can be dragged; a double click puts them back.
 One image at a time. ❚❚ beside the running image, or **Pause images** on the Queue page,
 stops after the current one; Ask AI and chats go on. It stays paused after a restart until
 **Resume images**. × stops the running one. Waiting ones can be moved or cancelled there.
+In the History of a prompt, each image still to come is a gray tile in its revision; its × cancels it. **Cancel** buttons over the History take all, or those of older revisions.
 
 ## Folders, collections, archives, search
 - New folder: **Manage folders** under the search, then **Add folder** at the top: a field opens at the end of the list; inside another one:

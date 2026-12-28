@@ -16,9 +16,6 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
-// maxCards is how many of a prompt's waiting jobs show over its history.
-const maxCards = 6
-
 // jobItem is a job as the queue views show it.
 type jobItem struct {
 	store.Job
@@ -134,9 +131,8 @@ type queueView struct {
 	Total   int
 	Hidden  int // queued jobs beyond what is listed
 	Prompt  []jobItem
-	Waiting int  // how many of the prompt's are queued, also those not in Prompt
+	Waiting int  // how many of the prompt's are queued
 	Older   int  // how many of those draw an older revision than the latest
-	More    int  // how many of them are not in Prompt
 	Flagged int  // flagged images, shown beside the queue
 	Left    int  // images still to make: waiting, and the running one
 	Paused  bool // no more images are started
@@ -255,10 +251,7 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 				if it.Rev != 0 && it.Rev < latest {
 					q.Older++
 				}
-				if q.Waiting++; q.Waiting > maxCards {
-					q.More++
-					continue
-				}
+				q.Waiting++
 			}
 			q.Prompt = append(q.Prompt, it)
 		}

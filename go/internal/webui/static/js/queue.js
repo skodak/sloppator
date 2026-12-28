@@ -17,7 +17,7 @@ document.addEventListener('DOMContentLoaded', syncGlass);
 // A waiting image goes at once when cancelled, so that the next one is under
 // the pointer for the next click, not only when the list is fetched again.
 document.addEventListener('htmx:beforeRequest', function (e) {
-  var row = e.detail.elt.closest && e.detail.elt.matches('#pjwait .stopjob') && e.detail.elt.closest('.pjob');
+  var row = e.detail.elt.closest && e.detail.elt.matches('.waitshot button') && e.detail.elt.closest('.waitshot');
   if (row) row.hidden = true;
 });
 

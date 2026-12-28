@@ -18,10 +18,10 @@
 </div>{{end}}
 
 {{/* Over the history: the running job and the buttons stay in view when the
-     column scrolls (.pjtop is sticky), the waiting ones scroll away. Three regions,
-     so that the progress of the running one, redrawn at every step, does not
-     replace the buttons and the list under a click. */}}
-{{define "pjobs"}}<div class="pjtop">{{template "pjrun" .}}{{template "pjacts" .}}</div>{{template "pjwait" .}}{{end}}
+     column scrolls (.pjtop is sticky); the waiting ones are tiles in the history
+     (strip.html). Two regions, so that the progress of the running one, redrawn at
+     every step, does not replace the buttons under a click. */}}
+{{define "pjobs"}}<div class="pjtop">{{template "pjrun" .}}{{template "pjacts" .}}</div>{{end}}
 
 {{define "pjrun"}}<div id="pjrun" hx-get="/col/pjrun" hx-trigger="mig:job from:body, mig:queue from:body" hx-swap="outerHTML">
 {{- with .Queue}}{{range .Prompt}}{{if and (ne .Lane "chat") (eq .State "running")}}
@@ -40,16 +40,6 @@
   <button type="button" hx-post="/prompts/{{$id}}/cancel-queued" hx-vals='{"older":"1"}' hx-target="#toast" hx-swap="innerHTML" title="Cancel the waiting images of revisions before the latest; the running one goes on">Cancel {{.Older}} of older revs</button>{{end}}
   <button type="button" hx-post="/prompts/{{$id}}/cancel-queued" hx-target="#toast" hx-swap="innerHTML" title="Cancel this prompt's waiting images; the running one goes on (stop it with its ×)">Cancel {{if gt .Waiting 1}}all {{end}}{{.Waiting}} waiting</button>
 {{- end}}{{end -}}
-</div>{{end}}
-
-{{define "pjwait"}}<div id="pjwait" class="pjobs" hx-get="/col/pjwait" hx-trigger="mig:queue from:body" hx-swap="outerHTML">
-{{- with .Queue}}{{range .Prompt}}{{if and (ne .Lane "chat") (ne .State "running")}}
-  <div class="pjob">
-    <div class="pjinfo"><span>{{with .Rev}}<b>rev{{.}}</b> - {{end}}{{if $.Queue.Paused}}paused{{else}}waiting{{end}}{{if eq .Lane "background"}} (bg){{end}}</span>
-      <small>{{.What}}</small></div>
-    {{if eq .State "queued"}}<button type="button" class="stopjob" hx-post="/jobs/{{.ID}}/cancel" hx-target="#toast" hx-swap="innerHTML" title="Cancel this waiting image" aria-label="Cancel">×</button>{{end}}
-  </div>{{end}}
-{{- end}}{{with .More}}<p class="hint">and {{.}} more waiting</p>{{end}}{{end -}}
 </div>{{end}}
 
 {{define "jobscancelled"}}{{with .Dialog}}Cancelled {{.N}} waiting image{{if ne .N 1}}s{{end}}.

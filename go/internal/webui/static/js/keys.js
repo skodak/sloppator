@@ -52,11 +52,11 @@ function stepRevision(delta) {
     row.scrollIntoView({ block: 'nearest' });
     return true;
   }
-  var groups = Array.prototype.slice.call(document.querySelectorAll('#strip .shots'));
+  var groups = Array.prototype.slice.call(document.querySelectorAll('#strip .shots:has(.thumb)')); // not those only waiting
   var g = groups.indexOf(on.parentNode), to = groups[g + delta];
   if (g < 0 || !to) return false;
   var thumbs = to.querySelectorAll('.thumb');
-  var next = thumbs[Math.min(thumbs.length - 1, Array.prototype.indexOf.call(on.parentNode.children, on))];
+  var next = thumbs[Math.min(thumbs.length - 1, Array.prototype.indexOf.call(on.parentNode.querySelectorAll('.thumb'), on))];
   if (!next) return false;
   next.click();
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#strip')) next.focus({ preventScroll: true });

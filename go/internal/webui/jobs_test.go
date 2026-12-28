@@ -121,7 +121,8 @@ func TestGenerateQueue(t *testing.T) {
 	}
 	// The status shows the queue; the strip shows the prompt's waiting jobs.
 	must(t, c.get("/col/status"), 200, "2 waiting")
-	must(t, c.get("/col/pjobs"+q), 200, "default 512x512 seed 7", "default 512x512 seed 8", "<b>rev1</b> - waiting")
+	must(t, c.get("/col/pjobs"+q), 200, "Cancel all 2 waiting")
+	must(t, c.get("/col/strip"+q), 200, "default 512x512 seed 7", "default 512x512 seed 8", `class="waitshot"`)
 
 	// Run one; look at it while it runs.
 	var during, preview string
@@ -198,7 +199,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("unknown preset: %d", rec.Code)
 	}
 	must(t, c.act("/images/"+itoa(src.ID)+"/again", url.Values{"size": {src.Size}, "preset": {"guided"}}), 204)
-	must(t, c.get("/col/pjobs"+q), 200, "redraw #"+itoa(src.ID)+" at 512x512 with guided", "<b>rev1</b> - ")
+	must(t, c.get("/col/strip"+q), 200, "redraw #"+itoa(src.ID)+" at 512x512 with guided", `class="waitshot"`)
 	drain(s)
 	up = fake.reqs[len(fake.reqs)-1]
 	if up.Model != "qwen-g" || up.GuidanceScale == nil || up.NegativePrompt != "blurry" || up.Image == "" || up.Size != "512x512" || up.Seed != 7 {
@@ -353,9 +354,8 @@ func TestGenerateQueue(t *testing.T) {
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox, new"}, "count": {"2"}}), 200)
 	must(t, c.get("/col/pjacts"+q), 200, "Cancel 3 of older revs", "Cancel all 5 waiting")
 	must(t, c.act("/prompts/"+pid+"/cancel-queued", url.Values{"older": {"1"}}), 200, "Cancelled 3 waiting images.")
-	must(t, c.get("/col/pjwait"+q), 200, "<b>rev3</b> - waiting")
-	if body := c.get("/col/pjwait" + q).Body.String(); strings.Contains(body, "<b>rev2</b>") {
-		t.Error("rev2 still waiting")
+	if n := strings.Count(c.get("/col/strip"+q).Body.String(), `class="waitshot"`); n != 2 {
+		t.Errorf("%d tiles, want the 2 of rev3", n)
 	}
 	st.CancelQueued("")
 
@@ -408,10 +408,10 @@ func TestManyWaiting(t *testing.T) {
 		t.Errorf("order %s", models)
 	}
 	enqueue(p1, v1, "default", 64)
-	// Many waiting images do not push the history away.
-	body := must(t, c.get("/col/pjobs?prompt="+itoa(p1.ID)), 200, "Cancel all 64 waiting", "and 58 more waiting")
-	if n := strings.Count(body, `class="pjob"`); n != 6 {
-		t.Errorf("%d cards", n)
+	// Every waiting image has its tile.
+	body := must(t, c.get("/col/strip?prompt="+itoa(p1.ID)), 200, "Cancel all 64 waiting")
+	if n := strings.Count(body, `class="waitshot"`); n != 64 {
+		t.Errorf("%d tiles", n)
 	}
 }
 
@@ -646,7 +646,7 @@ func TestRegenerate(t *testing.T) {
 	s.cfg().Presets = map[string]config.Preset{"default": {Model: "other"}}
 	fake.reqs = nil
 	must(t, c.act(to, form("lstrength", "1", "lspread", "0,05")), 204)
-	must(t, c.get("/col/pjobs?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", LoRA ×")
+	must(t, c.get("/col/strip?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", LoRA ×")
 	drain(s)
 	if len(fake.reqs) != 4 {
 		t.Fatalf("%d requests", len(fake.reqs))
@@ -685,7 +685,7 @@ func TestRegenerate(t *testing.T) {
 	// Other settings: from the image, not today's preset; new seeds, or the same one.
 	fake.reqs = nil
 	must(t, c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"1"}, "sameseed": {"1"}, "steps": {"30"}, "guidance": {"4"}, "negative": {"blurry\r\nugly"}}), 204)
-	must(t, c.get("/col/pjobs?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", 30 steps, guidance 4, negative prompt")
+	must(t, c.get("/col/strip?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "generate from #"+itoa(src.ID)+", 30 steps, guidance 4, negative prompt")
 	must(t, c.act(to, url.Values{"how": {"regenerate"}, "rcount": {"3"}, "steps": {"8"}}), 204)
 	must(t, c.act("/images/"+itoa(plain.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"2"}}), 204)
 	drain(s)
