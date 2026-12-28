@@ -58,7 +58,7 @@ func TestAlbum(t *testing.T) {
 	}
 	revs, _ := st.Revisions(ans.Prompt)
 	xs, _ := st.Sources(ans.Prompt)
-	if len(revs) != 8 || len(xs) != 1 || !xs[0].Use.First || len(fake.sounds) != 8 || len(fake.chats) != 8 {
+	if len(revs) != 8 || len(xs) != 1 || !xs[0].Used() || len(fake.sounds) != 8 || len(fake.chats) != 8 {
 		t.Fatalf("%d revisions, %d sources, %d songs, %d chats", len(revs), len(xs), len(fake.sounds), len(fake.chats))
 	}
 	if revs[7].Text != fake.answer || revs[7].Note != "song 1 of 8" || revs[7].Source != "ai" {
@@ -80,12 +80,16 @@ func TestAlbum(t *testing.T) {
 	}
 	must(t, c.get("/dlg/image/"+itoa(first.ID)+"/info"), 200, "Cover of", "90%")
 
-	// The prompt goes on so by hand; somebody else sings it without the old song, and a model that cannot do it leaves it out.
+	// The prompt goes on so by hand; somebody else sings it without the old song, and a model that cannot do it says so while the old song is marked.
 	aq := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(ans.Prompt)
-	must(t, c.get("/"+aq), 200, `id="sources"`, ">Cover</span>", `data-use="first"`)
+	must(t, c.get("/"+aq), 200, `id="sources"`, ">Cover</span>", `data-use="sound"`)
 	fake.sounds = nil
 	must(t, c.act("/radio/"+itoa(first.ID)+"/more", nil), 200)
 	must(t, c.act("/prompts/"+itoa(ans.Prompt)+"/generate"+aq, url.Values{"text": {"slow polka"}}), 200)
+	must(t, c.act("/prompts/"+itoa(ans.Prompt)+"/generate"+aq, url.Values{"text": {old}, "seconds": {"60"}, "preset": {"heart"}}), 400, "cannot make covers")
+	if err := st.SetUse(xs[0].ID, store.Use{}); err != nil {
+		t.Fatal(err)
+	}
 	must(t, c.act("/prompts/"+itoa(ans.Prompt)+"/generate"+aq, url.Values{"text": {old}, "seconds": {"60"}, "preset": {"heart"}}), 200)
 	drain(s)
 	var strengths []float64

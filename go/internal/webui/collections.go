@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -41,11 +40,7 @@ func (s *Server) folderItems(folder int64) ([]folderItem, error) {
 		out = append(out, folderItem{Archive: &arcs[i]})
 	}
 	for i := range prompts {
-		used, err := s.usedSources(prompts[i])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, folderItem{Prompt: &prompts[i], Used: used})
+		out = append(out, folderItem{Prompt: &prompts[i], Used: prompts[i].Sources.Used()})
 	}
 	for i := range colls {
 		out = append(out, folderItem{Collection: &colls[i]})
@@ -60,30 +55,6 @@ func (s *Server) folderItems(folder int64) ([]folderItem, error) {
 		return it.Collection.Position
 	}
 	slices.SortStableFunc(out, func(a, b folderItem) int { return cmp.Compare(at(a), at(b)) })
-	return out, nil
-}
-
-// usedSources are those that the next result of a prompt is made from, for its tile.
-func (s *Server) usedSources(p store.PromptSummary) (out []store.Source, err error) {
-	if len(p.Sources) == 0 {
-		return nil, nil
-	}
-	toSound := false
-	if p.Video() {
-		name, err := s.effectivePreset(p.Prompt)
-		if err != nil {
-			return nil, err
-		}
-		if gen.TakesPictures(s.cfg().Presets[name]) {
-			return p.Sources.On(), nil
-		}
-		toSound = gen.HasModes(s.cfg().Presets[name])
-	}
-	for _, x := range p.Sources {
-		if x.Use.First || x.Use.Last && p.Video() || x.Use.Sound && toSound {
-			out = append(out, x)
-		}
-	}
 	return out, nil
 }
 

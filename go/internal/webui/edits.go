@@ -109,8 +109,12 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	var p store.Prompt
 	var x store.Source
 	if r.PostFormValue("here") != "" {
+		var name string
 		if p, err = s.st.Prompt(img.PromptID); err == nil {
-			x, err = s.st.ContinueHere(p.ID, img)
+			name, err = s.effectivePreset(p)
+		}
+		if err == nil {
+			x, err = s.st.ContinueHere(p.ID, img, !gen.TakesPictures(s.cfg().Presets[name]))
 		}
 	} else {
 		preset := img.PresetName
@@ -213,7 +217,7 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if _, err = s.st.SourceFromImage(p.ID, id, true); err == nil && !toVideo(r) && from.PresetName.Valid {
+	if _, err = s.st.SourceFromImage(p.ID, id, 0); err == nil && !toVideo(r) && from.PresetName.Valid {
 		err = s.st.SetPromptPreset(p.ID, from.PresetName.String)
 	}
 	if err != nil {

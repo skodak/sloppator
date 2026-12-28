@@ -453,6 +453,7 @@ type view struct {
 	Src           *store.Source   // the one on the stage, instead of Image
 	Recent        []store.Picture // offered as a source
 	Heard         []store.Picture // sounds, the same for a video
+	Into          int64           // the empty place it goes to, 0 = a new one
 	ImageRev      int             // the number of its revision
 	Diff          *diffView
 
@@ -879,7 +880,7 @@ func (s *Server) promptView(v *view) error {
 		}
 		if p.Video() {
 			first := v.Sources.First()
-			if src, ok := s.goesOn(first); ok && !gen.SameShape(last, first.Size()) { // from a video: as big and as long
+			if src, ok := s.goesOn(v.Begins()); ok && !gen.SameShape(last, first.Size()) { // from a video: as big and as long
 				if last == "" {
 					v.setSeconds(int(src.Length.Round(time.Second).Seconds()))
 				}
@@ -931,11 +932,11 @@ func (v view) Voices() []gen.VoiceGroup {
 }
 
 // Copies tells whether the next recording has the voice of one of the sources.
-func (v view) Copies() bool { return v.CopiesVoices() && v.Sources.First() != nil }
+func (v view) Copies() bool { return v.CopiesVoices() && v.Sources.Sound() != nil }
 
 // Covers tells whether the next song is a cover of one of the sources.
 func (v view) Covers() bool {
-	return v.Prompt.Music() && v.Limits().Covers && v.Sources.First() != nil
+	return v.Prompt.Music() && v.Limits().Covers && v.Sources.Sound() != nil
 }
 
 // CopiesVoices tells whether the model of a speech prompt can do that.

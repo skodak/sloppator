@@ -96,7 +96,11 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.Begins = all.First() != nil
+		name, err := s.effectivePreset(p)
+		if err != nil {
+			return nil, err
+		}
+		a.Begins = all.First() != nil && !gen.TakesPictures(s.cfg().Presets[name])
 	}
 	if a.Answer, err = s.st.GetProposal(p.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err

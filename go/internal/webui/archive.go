@@ -411,7 +411,7 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if _, err = s.st.SourceFromItem(p.ID, id, true); err != nil {
+	if _, err = s.st.SourceFromItem(p.ID, id, 0); err != nil {
 		_ = s.st.DeletePrompt(p.ID) // just made, for nothing
 		fail(w, err)
 		return

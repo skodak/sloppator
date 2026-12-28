@@ -287,18 +287,18 @@ func TestUpgradeToSources(t *testing.T) {
 	}
 	defer st.Close()
 	all, err := st.Sources(8)
-	if err != nil || len(all) != 2 || all[0].ID != 31 || all[0].Name != "photo.png" || all[0].Size() != "64x32" || all[0].Use.First {
+	if err != nil || len(all) != 2 || all[0].ID != 31 || all[0].Name != "photo.png" || all[0].Size() != "64x32" || all[0].Used() {
 		t.Fatalf("%+v %v", all, err)
 	}
 	// The result that the edits went on from: a copy, under an id no drip had.
-	if x := all[1]; x.ID != 38 || !x.Use.First || x.Name != "Hat rev1" || x.Lineage.Origin == nil || x.Lineage.Origin.Drip != 32 || x.UUID == uuid(32) || !there(st, x.File) || !there(st, ThumbFile(x.File)) {
+	if x := all[1]; x.ID != 38 || !x.Used() || x.Name != "Hat rev1" || x.Lineage.Origin == nil || x.Lineage.Origin.Drip != 32 || x.UUID == uuid(32) || !there(st, x.File) || !there(st, ThumbFile(x.File)) {
 		t.Errorf("%+v", x)
 	}
 	if !there(st, all[0].File) || !there(st, "prompts/8/"+uuid(32)+".png") || there(st, "prompts/8/"+uuid(31)+".png") || there(st, "prompts/8/"+uuid(31)+".thumb.jpg") {
 		t.Error("wrong files")
 	}
 	all, _ = st.Sources(9)
-	if len(all) != 2 || all.First().ID != 34 || all.Last().ID != 35 || !all[1].Use.Off || all[0].Lineage.At != 40 {
+	if len(all) != 2 || all.First().ID != 34 || all.Last() != nil || all[1].Used() || all[0].Lineage.At != 40 {
 		t.Fatalf("%+v", all)
 	}
 	if id, at := all[0].OriginOf().Frame(); id != 33 || at != 40 {
@@ -328,7 +328,7 @@ func TestUpgradeToSources(t *testing.T) {
 	if ps, _ := st.PromptsBeginningWith(30); len(ps) != 1 || ps[0].ID != 10 {
 		t.Errorf("%+v", ps)
 	}
-	x, err := st.AddSource(9, grayPNG(t, 8, 8, 1), "", false, Lineage{})
+	x, err := st.AddSource(9, grayPNG(t, 8, 8, 1), "", 0, Lineage{})
 	if err != nil || x.ID != 39 {
 		t.Errorf("new one %d %v", x.ID, err)
 	}
@@ -369,5 +369,129 @@ func TestUpgradeSongs(t *testing.T) {
 	}
 	if res, _ := st.Search("verse", 9); len(res.Prompts) != 2 {
 		t.Errorf("search %+v", res)
+	}
+}
+
+// Version 10 had marks for each kind of model: begins, ends, sound, not off.
+func TestUpgradeMarks(t *testing.T) {
+	db, path := oldest(t)
+	if err := initSchema(db, path, schema, upgrades[:4]); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(path)
+	uuid := func(n int) string { return fmt.Sprintf("01a2a5c9-7581-7d9f-8a0c-%012d", n) }
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	exec(`INSERT INTO prompt_revisions (id, prompt_id, number, text, source, created_at) VALUES (50, 7, 2, 'x', 'edit', 'x')`)
+	exec(`INSERT INTO search (kind, ref_id, text) VALUES ('revision', 1, 'x'), ('revision', 50, 'x'), ('folder', 1, 'Comic')`)
+	id := 100
+	type old struct{ media, use string }
+	prompt := func(n int, media string, sources ...old) {
+		t.Helper()
+		exec(`INSERT INTO prompts (id, folder_id, position, media, created_at, updated_at) VALUES (?, 1, ?, ?, 'x', 'x')`, n, n, media)
+		for i, s := range sources {
+			id++
+			ext := map[string]string{"image": ".png", "video": ".mp4"}[s.media]
+			if ext == "" {
+				ext = ".flac"
+			}
+			file := fmt.Sprintf("sources/%d/%s%s", n, uuid(id), ext)
+			exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, name, width, height, created_at, usejson, lineagejson)
+				VALUES (?, ?, ?, ?, ?, ?, ?, 8, 8, 'x', ?, '{"origin":{"drip":3,"uuid":"o","media":"image"}}')`, id, n, i, s.media, uuid(id), file, fmt.Sprint("n", id), s.use)
+			exec(`INSERT INTO search (kind, ref_id, text) VALUES ('source', ?, ?)`, id, fmt.Sprint("n", id))
+			os.MkdirAll(filepath.Join(dir, "sources", fmt.Sprint(n)), 0o700)
+			var played []byte
+			if ext != ".png" {
+				played = []byte("played")
+			}
+			if err := writeFiles(filepath.Join(dir, file), grayPNG(t, 8, 8, 1), []byte("thumb"), played); err != nil {
+				t.Fatal(err)
+			}
+			if ext == ".mp4" {
+				os.WriteFile(FrameFile(filepath.Join(dir, file), 9), []byte("frame"), 0o600)
+			}
+		}
+	}
+	drip := func(n, prompt int, request string) {
+		t.Helper()
+		exec(`INSERT INTO drips (id, uuid, prompt_id, prompt_revision_id, origin, created_at, file, media, preset_name, endpoint, model, prompt, size, seed, request, lineagejson)
+			VALUES (?, ?, ?, 50, 'generate', 'x', '', 'video', '', '', '', '', '8x8', 5, ?, '{"with":[{"drip":1,"as":"audio"}]}')`, n, uuid(n), prompt, request)
+	}
+	const none, first, last = `{"first":false,"last":false}`, `{"first":true,"last":false}`, `{"first":false,"last":true}`
+	prompt(10, "image", old{"image", first}, old{"image", none}, old{"video", `{"first":true,"frame":9}`})
+	prompt(11, "video", old{"image", last}, old{"speech", `{"sound":true}`}, old{"image", first})                                // swapped
+	prompt(12, "video", old{"image", none}, old{"image", last})                                                                  // an end alone
+	prompt(13, "video", old{"video", `{"first":true,"last":true,"sound":true,"frame":9}`}, old{"image", none})                   // all three
+	prompt(14, "video", old{"image", `{"off":true,"first":true}`}, old{"video", last}, old{"video", `{"as":"frame","frame":9}`}, // 14: followed
+		old{"video", `{"as":"audio"}`}, old{"audio", none})
+	prompt(15, "video", old{"image", none}, old{"image", first}) // followed once, but the job that waits does not
+	prompt(16, "speech", old{"speech", first}, old{"video", none})
+	drip(1, 11, `{"first_frame_image":{"source_id":106},"last_frame_image":{"source_id":104}}`)
+	drip(2, 12, `{"last_frame_image":{"source_id":999}}`)
+	drip(3, 13, `{"first_frame_image":{"source_id":109,"frame":9},"last_frame_image":{"source_id":109,"frame":9}}`)
+	drip(4, 14, `{"ref_images":[{"source_id":113,"frame":9}]}`)
+	drip(5, 15, `{"ref_images":[{"source_id":116}]}`)
+	exec(`INSERT INTO jobs (group_id, lane, position, prompt_id, params, state, created_at) VALUES (1, 'background', 1, 15, '{"source_id":117}', 'queued', 'x')`)
+	db.Close()
+
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for n, want := range map[int64]string{
+		10: "101 picture, 102 , 103 picture 9",
+		11: "106 picture, 105 sound, 104 picture",
+		12: "107 , empty picture, 108 picture",
+		13: "109 picture 9, copy picture 9, copy sound 9, 110 ",
+		14: "111 , 112 video, 113 picture 9, 114 sound, 115 sound",
+		15: "116 , 117 picture",
+		16: "118 sound, 119 ",
+	} {
+		all, err := st.Sources(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for i, x := range all {
+			name := fmt.Sprint(x.ID)
+			if x.Empty() {
+				name = "empty"
+			} else if x.ID > 119 {
+				name = "copy"
+				if x.Name != all[0].Name || !there(st, x.File) || !there(st, FrameFile(x.File, 9)) || !there(st, ThumbFile(x.File)) || x.Lineage.Origin == nil {
+					t.Errorf("%+v", x)
+				}
+			}
+			if name += " " + x.Use.As; x.Use.Frame != 0 {
+				name += fmt.Sprint(" ", x.Use.Frame)
+			}
+			if x.Position != i {
+				t.Errorf("place %d of %d", x.Position, i)
+			}
+			got = append(got, name)
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("%d: %s\nwant %s", n, s, want)
+		}
+	}
+	// What a video ends with, where it is known.
+	for id, ends := range map[int64]bool{1: true, 2: false, 3: false, 4: false} {
+		img, err := st.Image(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l := img.Lineage; ends != (len(l.With) == 2) || len(l.With) == 0 {
+			t.Errorf("%d: %+v", id, l)
+		} else if ends && (!l.With[1].End || l.With[1].Drip != 104 || l.With[1].UUID != uuid(104) || l.With[1].From.Drip != 3 || l.Of(104) == nil) {
+			t.Errorf("%+v", l.With[1])
+		}
+	}
+	if r, err := Examine(dir, func(string) bool { return true }); err != nil || len(r.Problems) != 0 {
+		t.Errorf("%+v %v", r, err)
 	}
 }

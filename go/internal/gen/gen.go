@@ -131,20 +131,22 @@ func Prepare(cfg *config.Config, st *store.Store, sp Spec) (j *Job, err error) {
 			if err != nil {
 				return nil, err
 			}
-			x.Use.Frame = r.Frame
-			if x.Use.As = ""; slices.Contains(sp.Audios, x.ID) {
-				x.Use.As = store.AsAudio
+			x.Use = store.Use{As: store.AsPicture, Frame: r.Frame}
+			if slices.Contains(sp.Videos, x.ID) {
+				x.Use.As = store.AsVideo
+			} else if slices.Contains(sp.Audios, x.ID) {
+				x.Use.As = store.AsSound
 			}
 			all = append(all, x)
 		}
 		j.Image.Lineage = store.MadeFrom(all)
 	}
-	if err == nil && j.Video != nil && j.Video.Last != "" && j.last != sp.SourceID { // a loop has it already
+	if err == nil && j.Video != nil && j.Video.Last != "" && j.last != sp.SourceID { // the loop of an old job has it already
 		x, err := st.Source(j.last)
 		if err != nil {
 			return nil, err
 		}
-		x.Use.Frame, x.Use.As = sp.Frames[j.last], ""
+		x.Use = store.Use{As: store.AsPicture, Frame: sp.Frames[j.last]}
 		j.Image.Lineage.EndsWith(x)
 	}
 	return j, err

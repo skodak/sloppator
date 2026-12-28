@@ -45,7 +45,7 @@ func TestLastViewed(t *testing.T) {
 		ids = append(ids, img.ID)
 	}
 	e, _ := st.CreateEmptyPrompt(f.ID)
-	st.SourceFromImage(e.ID, ids[0], true)
+	st.SourceFromImage(e.ID, ids[0], 0)
 	before, _ := st.Stamp()
 	st.MarkViewed(ids[2])
 	st.MarkViewed(ids[0])

@@ -95,6 +95,7 @@ type likeItem struct {
 	Video  bool
 	Sound  bool
 	Ticked bool
+	end    bool // a video ended with it
 	take   store.Take
 }
 
@@ -119,21 +120,6 @@ type usedSource struct {
 	mark string
 }
 
-// videoMark says what a video that does not follow its sources does with one.
-func videoMark(u store.Use) string {
-	var marks []string
-	if u.First {
-		marks = append(marks, "Begin")
-	}
-	if u.Last {
-		marks = append(marks, "End")
-	}
-	if u.Sound {
-		marks = append(marks, "Sound")
-	}
-	return strings.Join(marks, ", ")
-}
-
 // listenMark says what a recording or a song does with its source.
 func listenMark(media string) string {
 	if media == store.MediaMusic {
@@ -146,7 +132,7 @@ func listenMark(media string) string {
 func sentSources(img store.Image) (out []usedSource) {
 	if img.Audio() {
 		if id := mlx.SoundSource(img.Request); id != 0 {
-			return []usedSource{{id, store.Use{First: true}, listenMark(img.Media)}}
+			return []usedSource{{id, store.Use{As: store.AsSound}, listenMark(img.Media)}}
 		}
 		return nil
 	}
@@ -156,33 +142,28 @@ func sentSources(img store.Image) (out []usedSource) {
 			return nil // drawn from the text, or from a result
 		}
 		for i, r := range append([]mlx.Ref{first}, more...) {
-			out = append(out, usedSource{r.ID(), store.Use{First: true, Frame: r.Frame}, fmt.Sprintf("<Picture %d>", i+1)})
+			out = append(out, usedSource{r.ID(), store.Use{As: store.AsPicture, Frame: r.Frame}, fmt.Sprintf("<Picture %d>", i+1)})
 		}
 		return out
 	}
 	frames := mlx.VideoFrames(img.Request)
 	first, last := mlx.VideoImages(img.Request)
 	sound := mlx.VideoSound(img.Request)
-	for _, id := range []int64{first, last, sound} { // one can be several of them
-		if id == 0 || slices.ContainsFunc(out, func(u usedSource) bool { return u.id == id }) {
-			continue
+	for _, u := range []usedSource{{first, store.Use{As: store.AsPicture, Frame: frames[first]}, "Start"}, {last, store.Use{As: store.AsPicture, Frame: frames[last]}, "End"},
+		{sound, store.Use{As: store.AsSound}, "Sound"}} { // an old one can be several of them
+		if u.id != 0 {
+			out = append(out, u)
 		}
-		use := store.Use{First: id == first, Last: id == last, Sound: id == sound, Frame: frames[id]}
-		out = append(out, usedSource{id, use, videoMark(use)})
 	}
 	pictures, videos, audios := mlx.VideoRefs(img.Request)
 	for i, id := range pictures {
-		u := usedSource{id, store.Use{Frame: frames[id]}, fmt.Sprintf("<Picture %d>", i+1)}
-		if u.use.Frame > 0 {
-			u.use.As = store.AsFrame
-		}
-		out = append(out, u)
+		out = append(out, usedSource{id, store.Use{As: store.AsPicture, Frame: frames[id]}, fmt.Sprintf("<Picture %d>", i+1)})
 	}
 	for i, id := range videos {
-		out = append(out, usedSource{id, store.Use{}, fmt.Sprintf("<Video %d>", i+1)})
+		out = append(out, usedSource{id, store.Use{As: store.AsVideo}, fmt.Sprintf("<Video %d>", i+1)})
 	}
 	for i, id := range audios {
-		out = append(out, usedSource{id, store.Use{As: store.AsAudio}, fmt.Sprintf("<Audio %d>", i+1)})
+		out = append(out, usedSource{id, store.Use{As: store.AsSound}, fmt.Sprintf("<Audio %d>", i+1)})
 	}
 	return out
 }
@@ -239,7 +220,7 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 				d.Gone++
 				continue
 			}
-			if u.use.Frame == 0 && it.Video && !img.Video() || u.use.Frame == 0 && u.use.As == store.AsFrame {
+			if u.use.Frame == 0 && it.Video && u.use.As == store.AsPicture {
 				u.use.Frame = it.take.Use.Frame
 			}
 		}
@@ -249,7 +230,10 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 		if u.use.Frame > 0 {
 			it.Note = fmt.Sprintf("Frame %d of a video", u.use.Frame)
 		}
-		it.Mark, it.Ticked, it.take.Use = u.mark, true, u.use
+		it.Mark, it.Ticked, it.end, it.take.Use = u.mark, true, u.mark == "End", u.use
+		if seen[it.Key] { // used in two ways
+			it.Key += "-" + strconv.Itoa(len(d.Used))
+		}
 		seen[it.Key] = true
 		d.Used = append(d.Used, it)
 	}
@@ -268,10 +252,13 @@ func (s *Server) addLike(d *likePanel, all store.Sources, seen map[string]bool) 
 	}
 	for _, x := range all {
 		it := sourceItem(x)
-		if seen[it.Key] {
+		if seen[it.Key] || x.Empty() {
 			continue
 		}
-		it.take.Use = store.Use{First: !img.Plays(), Frame: x.Use.Frame, As: x.Use.As}
+		it.take.Use.Frame = x.Use.Frame
+		if d.Names { // else what is there does it already
+			it.take.Use.As = cmp.Or(x.Use.As, x.FirstUse(img.Media))
+		}
 		d.Others = append(d.Others, it)
 	}
 	history, err := s.st.Images(img.PromptID)
@@ -287,7 +274,10 @@ func (s *Server) addLike(d *likePanel, all store.Sources, seen map[string]bool) 
 			continue
 		}
 		seen[it.Key] = true
-		it.take.Use = store.Use{First: true}
+		it.take.Use.As = store.AsPicture
+		if it.Sound {
+			it.take.Use.As = store.AsSound
+		}
 		d.History = append(d.History, it)
 	}
 	return nil
@@ -312,27 +302,13 @@ func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err er
 	}
 	d.Image, d.Rev, d.Action = store.Image{PromptID: p.ID, Media: p.Media}, rev.Number, "/revisions/"+strconv.FormatInt(id, 10)+"/like"
 	v := view{Prompt: &p, Sources: all, Preset: s.cfg().Presets[name]}
-	d.Begins, d.Names, d.Voice, d.Cover = p.Video() && !v.Numbered(), v.Numbered(), p.Speech(), p.Music()
+	d.Begins, d.Names, d.Voice, d.Cover = p.Video() && !v.Names(), v.Names(), p.Speech(), p.Music()
 	seen := map[string]bool{}
-	for _, x := range all {
-		var mark string
-		switch {
-		case v.Numbered():
-			mark = v.CallName(x)
-		case p.Listens():
-			if x.Use.First {
-				mark = listenMark(p.Media)
-			}
-		default:
-			u := x.Use
-			u.Sound = u.Sound && v.TakesSound()
-			mark = videoMark(u)
-		}
-		if mark == "" {
-			continue
-		}
+	names := gen.CallNames(v.Preset, p.Media, all)
+	for _, x := range all.Used() {
 		it := sourceItem(x)
-		it.Mark, it.Ticked, it.take.Use = mark, true, x.Use
+		it.Mark, it.Ticked, it.take.Use = names[x.ID], true, x.Use
+		it.end = it.Mark == "End"
 		seen[it.Key] = true
 		d.Used = append(d.Used, it)
 	}
@@ -373,23 +349,47 @@ func (s *Server) handleRevisionLike(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(likeImage{Prompt: p.ID, URL: sel{Folder: p.FolderID, Prompt: p.ID}.URL()})
 }
 
-// takes are the things ticked, as the new prompt is to use them: a video begins with the first one from the history.
+// takes are the things ticked, as the new prompt is to use them, in their order. A video begins with the first one from the history, which
+// goes before the others then; one that only ends with something gets an empty place to begin with.
 func (d likePanel) takes(keys []string) (out []store.Take) {
-	begins := false
-	for _, it := range d.History {
-		begins = begins || slices.Contains(keys, it.Key)
+	one := d.Begins || d.Voice || d.Cover
+	i := slices.IndexFunc(d.History, func(it likeItem) bool { return slices.Contains(keys, it.Key) })
+	starts, ends := one && i >= 0, false
+	if starts {
+		out = append(out, d.History[i].take)
 	}
-	for i, list := range [][]likeItem{d.Used, d.Others, d.History} {
-		for _, it := range list {
-			if !slices.Contains(keys, it.Key) {
+	for _, it := range d.Used {
+		if !slices.Contains(keys, it.Key) {
+			continue
+		}
+		t := it.take
+		if one && i >= 0 && !it.end && (t.Use.As == store.AsPicture || !d.Begins) { // that one is there instead
+			if t.Use.As = ""; it.Thumb == "" {
 				continue
 			}
-			t := it.take
-			if (d.Image.Video() || d.Voice || d.Cover) && begins {
-				t.Use.First = i == 2 && !slices.ContainsFunc(out, func(x store.Take) bool { return x.Use.First })
-			}
-			out = append(out, t)
 		}
+		if d.Begins && t.Use.As == store.AsPicture && !it.end {
+			starts = true
+		}
+		ends = ends || it.end
+		out = append(out, t)
+	}
+	for _, it := range d.Others {
+		if slices.Contains(keys, it.Key) {
+			out = append(out, it.take)
+		}
+	}
+	for n, it := range d.History {
+		if one && n == i || !slices.Contains(keys, it.Key) {
+			continue
+		}
+		if one {
+			it.take.Use.As = ""
+		}
+		out = append(out, it.take)
+	}
+	if ends && !starts {
+		out = append([]store.Take{{Use: store.Use{As: store.AsPicture}}}, out...)
 	}
 	return out
 }

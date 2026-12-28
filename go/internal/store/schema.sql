@@ -125,17 +125,18 @@ CREATE TABLE sources (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
     position    INTEGER NOT NULL,
-    media       TEXT    NOT NULL,           -- also of an empty place
-    uuid        TEXT    UNIQUE,             -- NULL = an empty place: what was there is missing
+    media       TEXT    NOT NULL,           -- 'image' for an empty place, until it is filled
+    uuid        TEXT    UNIQUE,             -- NULL = an empty place
     file        TEXT    NOT NULL DEFAULT '',  -- sources/<prompt_id>/<uuid>, with the endings of drips.file
-    name        TEXT    NOT NULL DEFAULT '',  -- a label: the uploaded file's name, or of a copy its prompt and revision
+    name        TEXT    NOT NULL DEFAULT '',  -- by itself: the uploaded file's name, or of a copy its prompt and revision
     width       INTEGER NOT NULL DEFAULT 0,
     height      INTEGER NOT NULL DEFAULT 0,
     length_ms   INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL,
     usejson     TEXT    NOT NULL DEFAULT '{}',  -- what the next results do with it (store.Use)
     lineagejson TEXT    NOT NULL DEFAULT '{}',  -- as that of drips
-    settingsjson TEXT   NOT NULL DEFAULT '{}'   -- as that of drips: frames of a video
+    settingsjson TEXT   NOT NULL DEFAULT '{}',  -- as that of drips: frames of a video
+    label       TEXT    NOT NULL DEFAULT ''     -- what the user calls it, "" = name
 );
 CREATE INDEX sources_prompt ON sources(prompt_id, position);
 

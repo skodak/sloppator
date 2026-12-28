@@ -3,6 +3,7 @@ package webui
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -86,13 +87,14 @@ func TestPromptLikeEdit(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	var ids []string
 	for i := range 3 {
-		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), i < 2, store.Lineage{})
+		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), 0, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, itoa(x.ID))
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	must(t, c.act("/sources/"+ids[2]+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204)
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"The hat from <Picture 2>."}, "seeds": {"5"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
@@ -123,14 +125,14 @@ func TestPromptLikeEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	np, all := like("s"+ids[1], "s"+ids[0], "i"+img)
-	if !np.Edits() || len(all) != 3 || all[0].Name != "file 0" || all[1].Name != "file 1" || all[2].Lineage.Origin.Drip != imgs[0].ID || len(all.Marked()) != 3 {
+	if !np.Edits() || len(all) != 3 || all[0].Name != "file 0" || all[1].Name != "file 1" || all[2].Lineage.Origin.Drip != imgs[0].ID || len(all.Pictures()) != 3 {
 		t.Errorf("%+v", all)
 	}
 	if np, all = like(); np.Edits() || len(all) != 0 {
 		t.Errorf("nothing ticked: %+v", all)
 	}
 	// A foreign or invented key is nothing.
-	if _, all = like("s999", "i999", "x", "s"+ids[2]); len(all) != 1 || !all[0].Use.First {
+	if _, all = like("s999", "i999", "x", "s"+ids[2]); len(all) != 1 || !all[0].Used() {
 		t.Errorf("%+v", all)
 	}
 	if _, err := st.DeleteSource(id); err != nil {
@@ -178,17 +180,21 @@ func TestPromptLikeRevision(t *testing.T) {
 	}
 	var keys []string
 	for i := range 3 {
-		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), false, store.Lineage{})
+		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), 0, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetUse(x.ID, store.Use{First: i == 0, Last: i == 1}); err != nil {
+		if err := st.SetUse(x.ID, store.Use{As: []string{store.AsPicture, store.AsPicture, ""}[i]}); err != nil {
 			t.Fatal(err)
 		}
 		keys = append(keys, "s"+itoa(x.ID))
 	}
-	must(t, c.get(path), 200, `value="`+keys[0]+`" checked`, `value="`+keys[1]+`" checked`, `value="`+keys[2]+`" auto`, "Begin", "End")
-	if _, all := like(keys...); len(all) != 3 || !all[0].Use.First || !all[1].Use.Last || all[2].Use.First || all[2].Use.Last {
+	must(t, c.get(path), 200, `value="`+keys[0]+`" checked`, `value="`+keys[1]+`" checked`, `value="`+keys[2]+`" auto`, ">Start<", ">End<")
+	if _, all := like(keys...); len(all) != 3 || all.First().Name != "file 0" || all.Last().Name != "file 1" || all[2].Used() {
+		t.Errorf("%+v", all)
+	}
+	// Without the start an empty place says that there is none.
+	if _, all := like(keys[1]); len(all) != 2 || !all[0].Empty() || !all[0].Used() || all.Last() == nil || all.Last().Name != "file 1" {
 		t.Errorf("%+v", all)
 	}
 	must(t, c.get("/revisions/999/like"), 404)
@@ -204,7 +210,7 @@ func TestPromptLikeVideo(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	pic, err := st.AddSource(p.ID, pngBytes(t), "a", true, store.Lineage{})
+	pic, err := st.AddSource(p.ID, pngBytes(t), "a", 0, store.Lineage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,21 +234,21 @@ func TestPromptLikeVideo(t *testing.T) {
 	}
 	film := generate(url.Values{"mode": {"two_stage"}})
 	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/like"`)
-	must(t, c.get("/images/"+itoa(film.ID)+"/like"), 200, `value="s`+itoa(pic.ID)+`" checked`, "Begin", "This one", "To go on from a video")
+	must(t, c.get("/images/"+itoa(film.ID)+"/like"), 200, `value="s`+itoa(pic.ID)+`" checked`, ">Start<", "This one", "To go on from a video")
 	l, all := like(film, "s"+itoa(pic.ID))
-	if l.Seconds != 3 || l.Advanced["mode"] != "two_stage" || l.Say != "" || len(all) != 1 || !all[0].Use.First {
+	if l.Seconds != 3 || l.Advanced["mode"] != "two_stage" || l.Say != "" || len(all) != 1 || !all[0].Used() {
 		t.Errorf("%+v %+v", l, all)
 	}
-	// Going on: the video takes Begin from the image.
+	// Going on: the video is there instead of the image.
 	_, all = like(film, "s"+itoa(pic.ID), "i"+itoa(film.ID))
-	if len(all) != 2 || all[0].Use.First || !all[1].Use.First || !all[1].Video() || all[1].Use.Frame != 73-store.Overlap {
+	if len(all) != 2 || !all[0].Used() || all[1].Used() || !all[0].Video() || all[0].Use.Frame != 73-store.Overlap {
 		t.Errorf("%+v", all)
 	}
 	// A deleted source is found again by what it was a copy of, with its frame.
 	if err := st.SetUse(pic.ID, store.Use{}); err != nil {
 		t.Fatal(err)
 	}
-	x, err := st.SourceFromImage(p.ID, film.ID, true)
+	x, err := st.SourceFromImage(p.ID, film.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,12 +263,12 @@ func TestPromptLikeVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(t, c.get("/images/"+itoa(next.ID)+"/like"), 200, `value="i`+itoa(film.ID)+`" checked`, "Frame 20 of a video")
-	if _, all = like(next, "i"+itoa(film.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !all[0].Use.First {
+	if _, all = like(next, "i"+itoa(film.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !all[0].Used() {
 		t.Errorf("%+v", all)
 	}
 	// The same with what a video only ends with, and its details tell it; it goes on from nothing.
-	if x, err = st.SourceFromImage(p.ID, film.ID, false); err == nil {
-		err = st.SetUse(x.ID, store.Use{Last: true, Frame: x.Use.Frame})
+	if _, err = st.AddEmpty(p.ID); err == nil {
+		x, err = st.SourceFromImage(p.ID, film.ID, 0)
 	}
 	if err == nil {
 		x, err = st.SetFrame(x.ID, 20, pngBytes(t))
@@ -274,7 +280,7 @@ func TestPromptLikeVideo(t *testing.T) {
 	if _, err := st.DeleteSource(x.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, all = like(end, "i"+itoa(film.ID)); len(all) != 1 || all[0].Use.Frame != 20 || !all[0].Use.Last || all[0].Use.First {
+	if _, all = like(end, "i"+itoa(film.ID)); len(all) != 2 || !all[0].Empty() || all[1].Use.Frame != 20 || all.Last() == nil {
 		t.Errorf("%+v", all)
 	}
 	if cut := cutFrom(end); cut != nil {
@@ -293,14 +299,23 @@ func TestPromptLikeVideo(t *testing.T) {
 	if err := st.SetPromptPreset(p.ID, "refs"); err != nil {
 		t.Fatal(err)
 	}
-	for _, as := range []string{store.AsAudio, ""} {
-		x, err := st.SourceFromImage(p.ID, film.ID, false)
+	for _, as := range []string{store.AsSound, store.AsVideo} {
+		x, err := st.SourceFromImage(p.ID, film.ID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := st.SetUse(x.ID, store.Use{As: as, Frame: 9}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := st.AddSource(p.ID, pngBytes(t), "b", 0, store.Lineage{}); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"text": {"x"}, "seconds": {"3"}}
+	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, form), 400, "<Picture 1> is still empty")
+	all, _ = st.Sources(p.ID)
+	if _, err := st.DeleteSource(all[slices.IndexFunc(all, store.Source.Empty)].ID); err != nil {
+		t.Fatal(err)
 	}
 	made := generate(url.Values{"detail": {"max"}})
 	must(t, c.get("/images/"+itoa(made.ID)+"/like"), 200, "&lt;Picture 1&gt;", "&lt;Video 1&gt;", "&lt;Audio 1&gt;")
@@ -313,7 +328,7 @@ func TestPromptLikeVideo(t *testing.T) {
 		keys = append(keys, it.Key)
 	}
 	l, all = like(made, keys...)
-	if len(all) != 3 || all[0].Video() || all[1].UsedAs() != store.MediaVideo || all[2].UsedAs() != store.MediaAudio || all[2].Use.Frame != 9 || l.Advanced["detail"] != "max" {
+	if len(all) != 3 || all[0].Video() || all[1].Use.As != store.AsVideo || all[2].Use.As != store.AsSound || all[2].Use.Frame != 9 || l.Advanced["detail"] != "max" {
 		t.Errorf("%+v %+v", l, all)
 	}
 }

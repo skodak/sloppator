@@ -367,8 +367,10 @@ func (s *Server) blankPrompt(p store.Prompt) (bool, error) {
 // editSource lets the AI see the images that the next edit is made from.
 func (s *Server) editSource(sp *ai.Spec, promptID int64) error {
 	all, err := s.st.Sources(promptID)
-	for _, x := range all.Marked() {
-		sp.Pictures = append(sp.Pictures, x.ID)
+	for _, x := range all.Pictures() {
+		if !x.Empty() {
+			sp.Pictures = append(sp.Pictures, x.ID)
+		}
 	}
 	return err
 }

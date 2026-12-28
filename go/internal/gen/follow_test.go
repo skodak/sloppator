@@ -55,7 +55,7 @@ func TestFollowedVideo(t *testing.T) {
 		if err := st.AddVideo(&img, mp4.Bytes(), still); err != nil {
 			t.Fatal(err)
 		}
-		x, err := st.SourceFromImage(p.ID, img.ID, true)
+		x, err := st.SourceFromImage(p.ID, img.ID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

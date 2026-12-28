@@ -54,7 +54,7 @@ func (s *Store) DeleteItems(it Items) error {
 // deleteItems takes what cte names from the search, has rows delete it, and then deletes its files.
 func (s *Store) deleteItems(cte string, arg any, rows ...string) error {
 	return s.deleteWithImages(cte+` SELECT file FROM drips WHERE prompt_id IN gonep
-		UNION ALL SELECT file FROM sources WHERE prompt_id IN gonep
+		UNION ALL SELECT file FROM sources WHERE prompt_id IN gonep AND file <> ''
 		UNION ALL SELECT file FROM archive_files WHERE archive_id IN gonea
 		UNION ALL SELECT 'prompts/' || id || '/' FROM gonep
 		UNION ALL SELECT 'sources/' || id || '/' FROM gonep

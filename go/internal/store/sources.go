@@ -32,11 +32,11 @@ type ClipInfo struct {
 // of a clip can be its worst.
 const Overlap = 5
 
-// Source is a picture that the results of a prompt are made from: the image an edit changes, those a video begins and
-// ends with, or follows. A file of its own, whatever happens to what it is a copy of. The results are not sources, but a
-// copy of one can be.
+// Source is a picture, video or sound that the results of a prompt are made from. A file of its own, whatever happens to
+// what it is a copy of. The results are not sources, but a copy of one can be. One without a file is an empty place (Empty):
+// it can be marked before there is anything in it.
 //
-// A video among them is used as one of three things (UsedAs): itself, a picture of one of its frames, the user's choice
+// A video among them is used as one of three things (Use.As): itself, a picture of one of its frames, the user's choice
 // (Use.Frame), or its sound. A sound is only a sound. The
 // browser makes the pictures (SetFrame); those that something was made from are kept.
 type Source struct {
@@ -59,18 +59,32 @@ func (s Source) Video() bool { return s.Media == MediaVideo }
 func (s Source) Audio() bool { return isAudio(s.Media) }
 func (s Source) Plays() bool { return plays(s.Media) }
 
-// UsedAs is what it is for a model that follows all kinds (gen.TakesPictures): MediaImage, also for a frame of a video,
-// MediaVideo or MediaAudio.
-func (s Source) UsedAs() string {
-	switch {
-	case s.Audio():
-		return MediaAudio
-	case !s.Video() || s.Use.As == AsFrame:
-		return MediaImage
-	case s.Use.As == AsAudio:
-		return MediaAudio
+// Empty tells that nothing is in this place yet.
+func (s Source) Empty() bool { return s.UUID == "" }
+
+// Used tells whether the next results are made from it.
+func (s Source) Used() bool { return s.Use.As != "" }
+
+// Can tells whether it can be used so in a prompt for media. Of an image only pictures are asked for, of a song or a voice only
+// sounds; what the model of a video takes is not known here.
+func (s Source) Can(as, media string) bool {
+	switch media {
+	case MediaImage:
+		return as == AsPicture && !s.Audio()
+	case MediaVideo:
+		return as == AsPicture && !s.Audio() || as == AsVideo && (s.Video() || s.Empty()) || as == AsSound && s.hasSound()
 	}
-	return MediaVideo
+	return as == AsSound && s.hasSound()
+}
+
+func (s Source) hasSound() bool { return s.Audio() || s.Video() && s.Clip.Sound || s.Empty() }
+
+// FirstUse is how it is used when it is new.
+func (s Source) FirstUse(media string) string {
+	if s.Can(AsPicture, media) {
+		return AsPicture
+	}
+	return AsSound
 }
 
 // PNG is its picture, that of the chosen frame of a video, relative to the stash.
@@ -83,6 +97,9 @@ func (s Source) PNG() string {
 
 // ThumbURL is where the web UI has the thumbnail: another address for each frame.
 func (s Source) ThumbURL() string {
+	if s.Empty() {
+		return ""
+	}
 	if s.Video() {
 		return "/img/" + s.UUID + ".thumb?frame=" + strconv.Itoa(s.Use.Frame)
 	}
@@ -91,23 +108,18 @@ func (s Source) ThumbURL() string {
 
 func (s Source) Size() string { return strconv.Itoa(s.Width) + "x" + strconv.Itoa(s.Height) }
 
-// Use is what the next results do with a source. It stays when the model preset changes, also what the new model
-// has no use for.
+// Use is what the next results do with a source. It is the same for all models, and stays when another one is chosen: whether
+// that takes it so is asked when something is to be made (gen.CheckSources).
 type Use struct {
-	First bool `json:"first"`           // a video begins with it; an edit is made from it, and can be from several
-	Last  bool `json:"last"`            // a video ends with it
-	Sound bool `json:"sound,omitempty"` // a video is made to its sound
-	// Off keeps it from the models that follow all sources (gen.TakesPictures).
-	Off bool `json:"off,omitempty"`
-	// As is what they get of a video: "" the video, AsFrame or AsAudio. The other models get its Frame anyway.
-	As string `json:"as,omitempty"`
+	As string `json:"as,omitempty"` // "" = nothing, else AsPicture, AsVideo or AsSound
 	// Frame of a video, counted from its first one, which is 1. 0 in what was made of it: all.
 	Frame int `json:"frame,omitempty"`
 }
 
 const (
-	AsFrame = "frame"
-	AsAudio = "audio"
+	AsPicture = "picture" // of a video its Frame
+	AsVideo   = "video"   // all of it
+	AsSound   = "sound"
 )
 
 func sourceDir(promptID int64) string { return "sources/" + strconv.FormatInt(promptID, 10) + "/" }
@@ -165,40 +177,43 @@ func sourcesOf(q querier, promptID int64) (Sources, error) {
 // Sources are those of one prompt.
 type Sources []Source
 
-// Marked are those with First. An image can be made from several: the first is <Picture 1>.
-func (l Sources) Marked() (out []Source) {
+// As are those used so, in their order: the first picture is <Picture 1>, which is what a video of most models begins with.
+func (l Sources) As(as string) (out Sources) {
 	for _, s := range l {
-		if s.Use.First {
+		if as != "" && s.Use.As == as {
 			out = append(out, s)
 		}
 	}
 	return out
 }
 
-// First is what the next video begins with, or the first image that the next edit is made from; nil = none.
-func (l Sources) First() *Source { return l.find(func(s Source) bool { return s.Use.First }) }
+// Used are all that are used, as whatever.
+func (l Sources) Used() (out Sources) {
+	for _, s := range l {
+		if s.Used() {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
-// Last is what the next video ends with.
-func (l Sources) Last() *Source { return l.find(func(s Source) bool { return s.Use.Last }) }
+// Pictures are those used as one.
+func (l Sources) Pictures() Sources { return l.As(AsPicture) }
 
-// Sound is what the next video is made to.
-func (l Sources) Sound() *Source { return l.find(func(s Source) bool { return s.Use.Sound }) }
+// First is the first picture: what a video begins with, or an edit gets its size from. nil = none, or an empty place.
+func (l Sources) First() *Source { return l.Pictures().at(0) }
 
-func (l Sources) find(is func(Source) bool) *Source {
-	if i := slices.IndexFunc(l, is); i >= 0 {
+// Last is the second picture: what a video of a model that does not follow them ends with.
+func (l Sources) Last() *Source { return l.Pictures().at(1) }
+
+// Sound is the first sound: what a video is made to, or whose voice a recording copies, or the song of a cover.
+func (l Sources) Sound() *Source { return l.As(AsSound).at(0) }
+
+func (l Sources) at(i int) *Source {
+	if i < len(l) && !l[i].Empty() {
 		return &l[i]
 	}
 	return nil
-}
-
-// On are the ones that are not switched off, for the models that get them all: the first is <Picture 1>.
-func (l Sources) On() (out []Source) {
-	for _, s := range l {
-		if !s.Use.Off {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // editSources runs fn on the sources of a prompt in a transaction and marks the prompt changed.
@@ -221,13 +236,18 @@ func (s *Store) editSources(promptID int64, fn func(tx querier, p Prompt) error)
 	return tx.Commit()
 }
 
-// AddSource adds a picture as the last source of a prompt. With use the next result is made from it, a video
-// instead of what was marked so, an image from it too; else only if there was none.
-func (s *Store) AddSource(promptID int64, pngData []byte, name string, use bool, made Lineage) (Source, error) {
+// AddSource adds a picture as the last source of a prompt, and the next results are made from it: into 0, or an empty place, which
+// it fills.
+func (s *Store) AddSource(promptID int64, pngData []byte, name string, into int64, made Lineage) (Source, error) {
+	return s.addNew(Source{ID: into, PromptID: promptID, Media: MediaImage, Name: name, Lineage: made}, pngData, nil)
+}
+
+// addNew adds one that is used at once, for a song or a recording instead of the others: that is made from one.
+func (s *Store) addNew(x Source, pngData, played []byte) (Source, error) {
 	var out Source
 	undo := func() {}
-	err := s.editSources(promptID, func(tx querier, _ Prompt) (err error) {
-		out, undo, err = s.addSource(tx, Source{PromptID: promptID, Media: MediaImage, Name: name, Lineage: made}, pngData, nil, use)
+	err := s.editSources(x.PromptID, func(tx querier, p Prompt) (err error) {
+		out, undo, err = s.addUsed(tx, x, p, pngData, played)
 		return err
 	})
 	if err != nil {
@@ -236,9 +256,40 @@ func (s *Store) AddSource(promptID int64, pngData []byte, name string, use bool,
 	return out, err
 }
 
+func (s *Store) addUsed(tx querier, x Source, p Prompt, pngData, played []byte) (out Source, undo func(), err error) {
+	x.Use.As = x.FirstUse(p.Media)
+	if p.Listens() {
+		if err := unuse(tx, p.ID, AsSound, 0); err != nil {
+			return x, func() {}, err
+		}
+	}
+	return s.addSource(tx, x, pngData, played)
+}
+
+// AddEmpty adds an empty place, last, for a picture first.
+func (s *Store) AddEmpty(promptID int64) (Source, error) {
+	x := Source{PromptID: promptID, Media: MediaImage, CreatedAt: time.Now(), Use: Use{As: AsPicture}}
+	err := s.editSources(promptID, func(tx querier, p Prompt) (err error) {
+		if p.Audio() {
+			return errors.New("only an image or a video can have an empty place")
+		}
+		if x.Position, err = nextSourcePlace(tx, promptID); err == nil {
+			x.ID, err = insertSource(tx, x)
+		}
+		return err
+	})
+	return x, err
+}
+
+func nextSourcePlace(tx querier, promptID int64) (n int, err error) {
+	err = tx.QueryRow(`SELECT ifnull(max(position) + 1, 0) FROM sources WHERE prompt_id = ?`, promptID).Scan(&n)
+	return n, err
+}
+
 // addSource does it in the caller's transaction; undo removes the files, for one that fails after all. x tells all but
-// where it goes. Of a video pngData is its first picture, of a sound its waveform.
-func (s *Store) addSource(tx querier, x Source, pngData, played []byte, use bool) (out Source, undo func(), err error) {
+// where it goes. Of a video pngData is its first picture, of a sound its waveform. With an ID it fills that empty place, which keeps
+// its mark if the new one can be used so.
+func (s *Store) addSource(tx querier, x Source, pngData, played []byte) (out Source, undo func(), err error) {
 	undo, out = func() {}, x
 	var media string
 	if err := tx.QueryRow(`SELECT media FROM prompts WHERE id = ?`, x.PromptID).Scan(&media); err != nil {
@@ -269,30 +320,16 @@ func (s *Store) addSource(tx querier, x Source, pngData, played []byte, use bool
 	if err != nil {
 		return out, undo, err
 	}
-	there, err := sourcesOf(tx, x.PromptID)
-	if err != nil {
-		return out, undo, err
-	}
-	if len(there) > 0 {
-		out.Position = there[len(there)-1].Position + 1
-	}
 	out.UUID, out.Name = id.String(), strings.TrimSpace(x.Name)
 	out.File, out.Width, out.Height = sourceDir(x.PromptID)+out.UUID+fileExt(x.Media), c.Width, c.Height
 	out.CreatedAt = time.Now()
-	if out.ID, err = insertSource(tx, out); err != nil {
+	if x.ID != 0 {
+		err = fillPlace(tx, &out, media)
+	} else if out.Position, err = nextSourcePlace(tx, x.PromptID); err == nil {
+		out.ID, err = insertSource(tx, out)
+	}
+	if err != nil {
 		return out, undo, err
-	}
-	if (voice || !x.Audio()) && (use || there.First() == nil && there.Last() == nil) { // a video cannot begin with a sound
-		out.Use.First = true
-		if err := setUse(tx, append(there, out), out.ID, out.Use); err != nil {
-			return out, undo, err
-		}
-	}
-	if media == MediaVideo && x.Audio() && (use || there.Sound() == nil) {
-		out.Use.Sound = true
-		if err := setUse(tx, append(there, out), out.ID, out.Use); err != nil {
-			return out, undo, err
-		}
 	}
 	abs := s.path(out.File)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
@@ -302,6 +339,25 @@ func (s *Store) addSource(tx querier, x Source, pngData, played []byte, use bool
 		return out, undo, err
 	}
 	return out, func() { removeFiles(abs) }, nil
+}
+
+// fillPlace puts a source into an empty place of its prompt.
+func fillPlace(tx querier, x *Source, media string) error {
+	was, err := sourceByID(tx, x.ID)
+	if err != nil {
+		return err
+	}
+	if was.PromptID != x.PromptID || !was.Empty() {
+		return errors.New("that place is not empty any more")
+	}
+	if x.Position = was.Position; !was.Used() || x.Can(was.Use.As, media) {
+		x.Use.As = was.Use.As
+	}
+	if _, err := tx.Exec(`DELETE FROM sources WHERE id = ?`, x.ID); err != nil {
+		return err
+	}
+	_, err = insertSource(tx, *x)
+	return err
 }
 
 // path is where a file of the stash is.
@@ -315,7 +371,7 @@ func insertSource(tx querier, x Source) (int64, error) {
 		settings, _ = json.Marshal(x.Clip)
 	}
 	res, err := tx.Exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullID(x.ID), x.PromptID, x.Position, x.Media, x.UUID, x.File, x.Name, x.Width, x.Height,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullID(x.ID), x.PromptID, x.Position, x.Media, nullString(x.UUID), x.File, x.Name, x.Width, x.Height,
 		x.CreatedAt.UTC().Format(time.RFC3339Nano), string(use), x.Lineage.json(), x.Length.Milliseconds(), string(settings))
 	if err != nil {
 		return 0, err
@@ -327,85 +383,68 @@ func insertSource(tx querier, x Source) (int64, error) {
 	return id, indexSearch(tx, "source", id, x.Name)
 }
 
-// setUse marks one of the sources, and for a video takes what is on now from the others.
-func setUse(tx querier, all Sources, id int64, use Use) error {
-	var many bool
-	if err := tx.QueryRow(`SELECT media = 'image' FROM prompts WHERE id = (SELECT prompt_id FROM sources WHERE id = ?)`, id).Scan(&many); err != nil {
-		return err
-	}
-	for _, x := range all {
-		if many && x.ID != id {
-			continue
-		}
-		u := use
-		if x.ID != id {
-			u = x.Use
-			u.First, u.Last, u.Sound = u.First && !use.First, u.Last && !use.Last, u.Sound && !use.Sound
-			if u == x.Use {
-				continue
-			}
-		}
-		b, _ := json.Marshal(u)
-		if _, err := tx.Exec(`UPDATE sources SET usejson = ? WHERE id = ?`, string(b), x.ID); err != nil {
-			return err
-		}
-	}
-	return nil
+// unuse takes the mark from those used so, but for one of them.
+func unuse(tx querier, promptID int64, as string, but int64) error {
+	_, err := tx.Exec(`UPDATE sources SET usejson = json_remove(usejson, '$.as') WHERE prompt_id = ? AND id <> ? AND json_extract(usejson, '$.as') = ?`, promptID, but, as)
+	return err
 }
 
-// SetUse changes what the next results do with a source.
+// SetUse changes what the next results do with a source. A song or a recording is made from one, so there the others lose
+// the mark.
 func (s *Store) SetUse(id int64, use Use) error {
 	x, err := s.Source(id)
 	if err != nil {
 		return err
 	}
-	if p, err := s.Prompt(x.PromptID); err != nil {
-		return err
-	} else if p.Listens() {
-		use = Use{First: use.First, Frame: use.Frame}
-	} else if x.Audio() { // no picture
-		use.First, use.Last, use.As = false, false, ""
-	}
-	if !x.Audio() && !(x.Video() && x.Clip.Sound) {
-		use.Sound = false
-	}
-	return s.editSources(x.PromptID, func(tx querier, _ Prompt) error {
-		all, err := sourcesOf(tx, x.PromptID)
-		if err != nil {
-			return err
+	return s.editSources(x.PromptID, func(tx querier, p Prompt) error {
+		if use.As != "" && !x.Can(use.As, p.Media) {
+			return errors.New("it cannot be used so")
 		}
-		return setUse(tx, all, id, use)
+		if p.Listens() && use.As != "" {
+			if err := unuse(tx, p.ID, AsSound, id); err != nil {
+				return err
+			}
+		}
+		return writeUse(tx, id, use)
 	})
 }
 
-// EditNext makes the next edits change an image of a prompt and nothing else, or rather a copy of it among the sources.
-func (s *Store) EditNext(promptID, imageID int64) (Source, error) {
-	x, err := s.SourceFromImage(promptID, imageID, true)
+// EditNext makes the next edits change an image of a prompt and nothing else, or rather a copy of it among the sources: the one
+// that is there, as this is asked for again and again.
+func (s *Store) EditNext(promptID, imageID int64) (x Source, err error) {
+	img, err := s.Image(imageID)
 	if err != nil {
 		return x, err
 	}
-	return x, s.editSources(promptID, func(tx querier, _ Prompt) error {
-		_, err := tx.Exec(`UPDATE sources SET usejson = json_set(usejson, '$.first', json('false')) WHERE prompt_id = ? AND id <> ?`, promptID, x.ID)
-		return err
+	all, err := s.Sources(promptID)
+	if err != nil {
+		return x, err
+	}
+	i := slices.IndexFunc(all, func(x Source) bool {
+		o := x.Lineage.Origin
+		return x.Media == img.Media && x.Lineage.ItemUUID == "" && o != nil && o.UUID == img.UUID
 	})
+	if i >= 0 {
+		if x = all[i]; !x.Used() {
+			x.Use.As = AsPicture
+			err = s.SetUse(x.ID, x.Use)
+		}
+	} else {
+		x, err = s.SourceFromImage(promptID, imageID, 0)
+	}
+	if err != nil {
+		return x, err
+	}
+	return x, s.useAlone(x)
 }
 
-// addCopy adds a copy of a picture or video, file, as AddSource does, or marks the one that is there already: made of the
-// same, and the same frame of it. A video comes again each time, for another of its frames. x is what addSource wants to know.
-func (s *Store) addCopy(x Source, file string, use bool) (Source, error) {
-	all, err := s.Sources(x.PromptID)
-	if err != nil {
-		return Source{}, err
-	}
-	for _, old := range all {
-		if !x.Video() && x.Media == old.Media && sameOrigin(old.Lineage, x.Lineage) {
-			if use && !old.Use.First {
-				old.Use.First, old.Use.Sound = true, x.Audio() // what of it can be
-				err = s.SetUse(old.ID, old.Use)
-			}
-			return old, err
-		}
-	}
+// useAlone takes the mark from the other pictures.
+func (s *Store) useAlone(x Source) error {
+	return s.editSources(x.PromptID, func(tx querier, _ Prompt) error { return unuse(tx, x.PromptID, AsPicture, x.ID) })
+}
+
+// addCopy adds a copy of a picture, video or sound, file, as AddSource does. x is what addSource wants to know.
+func (s *Store) addCopy(x Source, file string) (Source, error) {
 	pngData, err := os.ReadFile(s.path(StillFile(file)))
 	var played []byte
 	if err == nil && x.Plays() {
@@ -417,23 +456,7 @@ func (s *Store) addCopy(x Source, file string, use bool) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
-	var out Source
-	undo := func() {}
-	err = s.editSources(x.PromptID, func(tx querier, _ Prompt) (err error) {
-		out, undo, err = s.addSource(tx, x, pngData, played, use)
-		return err
-	})
-	if err != nil {
-		undo()
-	}
-	return out, err
-}
-
-func sameOrigin(a, b Lineage) bool {
-	if a.ItemUUID != "" || b.ItemUUID != "" {
-		return a.ItemUUID == b.ItemUUID
-	}
-	return a.Origin != nil && b.Origin != nil && a.Origin.UUID == b.Origin.UUID && a.At == b.At
+	return s.addNew(x, pngData, played)
 }
 
 // copyOfImage is what addSource wants to know of a copy of an image or video.
@@ -452,8 +475,8 @@ func copyOfImage(q querier, promptID int64, img Image) (x Source, err error) {
 	return x, err
 }
 
-// SourceFromImage adds a copy of an image or video, use as in AddSource.
-func (s *Store) SourceFromImage(promptID, imageID int64, use bool) (Source, error) {
+// SourceFromImage adds a copy of an image or video, into as in AddSource.
+func (s *Store) SourceFromImage(promptID, imageID, into int64) (Source, error) {
 	img, err := s.Image(imageID)
 	if err != nil {
 		return Source{}, err
@@ -462,16 +485,17 @@ func (s *Store) SourceFromImage(promptID, imageID int64, use bool) (Source, erro
 	if err != nil {
 		return Source{}, err
 	}
-	return s.addCopy(x, img.File, use)
+	x.ID = into
+	return s.addCopy(x, img.File)
 }
 
 // SourceFromItem adds a copy of an archive item.
-func (s *Store) SourceFromItem(promptID, fileID int64, use bool) (Source, error) {
+func (s *Store) SourceFromItem(promptID, fileID, into int64) (Source, error) {
 	f, err := s.ArchiveFile(fileID)
 	if err != nil {
 		return Source{}, err
 	}
-	x := Source{PromptID: promptID, Media: f.Media, Clip: ClipInfo{Sound: f.Audio()}, Name: f.Name, Length: f.Length, Lineage: Lineage{Origin: f.Origin(), Item: f.ID, ItemUUID: f.UUID}}
+	x := Source{ID: into, PromptID: promptID, Media: f.Media, Clip: ClipInfo{Sound: f.Audio()}, Name: f.Name, Length: f.Length, Lineage: Lineage{Origin: f.Origin(), Item: f.ID, ItemUUID: f.UUID}}
 	if f.Video() {
 		b, err := os.ReadFile(s.path(f.File))
 		if err != nil {
@@ -483,28 +507,36 @@ func (s *Store) SourceFromItem(promptID, fileID int64, use bool) (Source, error)
 		}
 		x.Clip = ClipInfo{FPS: c.FPS, Frames: len(c.Frames), Sound: len(c.Sound) > 0}
 	}
-	return s.addCopy(x, f.File, use)
+	return s.addCopy(x, f.File)
 }
 
-// ContinueHere makes the next videos of a prompt begin with a copy of a video, the one that is there or a new one.
-func (s *Store) ContinueHere(promptID int64, video Image) (Source, error) {
+// ContinueHere makes the next videos of a prompt go on from a copy of a video, the one that is there or a new one. With alone they begin
+// with it, so the other pictures lose the mark: for a model that does not follow all of them.
+func (s *Store) ContinueHere(promptID int64, video Image, alone bool) (x Source, err error) {
 	all, err := s.Sources(promptID)
 	if err != nil {
-		return Source{}, err
+		return x, err
 	}
-	for _, x := range append(all.Marked(), all...) {
-		if x.Video() && x.Lineage.Origin != nil && x.Lineage.Origin.UUID == video.UUID {
-			x.Use.First = true
-			return x, s.SetUse(x.ID, x.Use)
-		}
+	i := slices.IndexFunc(append(all.Pictures(), all...), func(x Source) bool {
+		return x.Video() && (!x.Used() || x.Use.As == AsPicture) && x.Lineage.Origin != nil && x.Lineage.Origin.UUID == video.UUID
+	})
+	if i >= 0 {
+		x = append(all.Pictures(), all...)[i]
+		x.Use.As = AsPicture
+		err = s.SetUse(x.ID, x.Use)
+	} else {
+		x, err = s.SourceFromImage(promptID, video.ID, 0)
 	}
-	return s.SourceFromImage(promptID, video.ID, true)
+	if err != nil || !alone {
+		return x, err
+	}
+	return x, s.useAlone(x)
 }
 
 // SourceFromFrame adds a copy of a video, for the next videos to begin with frame at of it. frame is its picture, nil if the
 // browser is to make it when it shows the source media.
 func (s *Store) SourceFromFrame(promptID int64, video Image, frame []byte, at int) (Source, error) {
-	x, err := s.SourceFromImage(promptID, video.ID, true)
+	x, err := s.SourceFromImage(promptID, video.ID, 0)
 	if err != nil || at == x.Use.Frame && frame == nil {
 		return x, err
 	}
@@ -593,6 +625,13 @@ func (s *Store) copySources(tx querier, from, to int64) (undo func(), err error)
 // copySource gives prompt to a copy of a source, last and used as use says; undo removes its files.
 func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func(), err error) {
 	undo = func() {}
+	if x.Empty() {
+		n := Source{PromptID: to, Media: x.Media, CreatedAt: time.Now(), Use: use}
+		if n.Position, err = nextSourcePlace(tx, to); err == nil {
+			_, err = insertSource(tx, n)
+		}
+		return undo, err
+	}
 	data, err := os.ReadFile(s.path(StillFile(x.File)))
 	var played, frame []byte
 	if err == nil && x.Plays() {
@@ -607,18 +646,15 @@ func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func()
 	if err != nil {
 		return undo, err
 	}
-	n, undo, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Length: x.Length, Clip: x.Clip, Use: Use{Frame: use.Frame},
-		Lineage: Lineage{Origin: x.OriginOf(), Item: x.Lineage.Item, ItemUUID: x.Lineage.ItemUUID}}, data, played, false)
+	n, undo, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Length: x.Length, Clip: x.Clip, Use: use,
+		Lineage: Lineage{Origin: x.OriginOf(), Item: x.Lineage.Item, ItemUUID: x.Lineage.ItemUUID}}, data, played)
 	if err == nil && frame != nil {
 		var thumb []byte
 		if thumb, err = makeThumb(frame); err == nil {
 			err = errors.Join(safefile.Write(s.path(n.PNG()), frame), safefile.Write(ThumbFile(s.path(n.File)), thumb))
 		}
 	}
-	if err != nil {
-		return undo, err
-	}
-	return undo, writeUse(tx, n.ID, use)
+	return undo, err
 }
 
 func writeUse(tx querier, id int64, use Use) error {
@@ -629,13 +665,16 @@ func writeUse(tx querier, id int64, use Use) error {
 
 // Take is something for the source media of a new prompt: a source of another prompt, or an image or video.
 type Take struct {
-	Source, Image int64 // one of them
+	Source, Image int64 // one of them, or none: an empty place
 	Use           Use   // Frame 0 = that of the source, or one near the end of the video
 }
 
 // take gives a prompt a copy of it.
 func (s *Store) take(tx querier, t Take, to int64) (undo func(), err error) {
 	undo = func() {}
+	if t.Source == 0 && t.Image == 0 {
+		return s.copySource(tx, Source{Media: MediaImage}, to, t.Use)
+	}
 	if t.Source != 0 {
 		x, err := sourceByID(tx, t.Source)
 		if err != nil {
@@ -657,17 +696,14 @@ func (s *Store) take(tx querier, t Take, to int64) (undo func(), err error) {
 		if x.Video() && (t.Use.Frame < 1 || t.Use.Frame > x.Clip.Frames) {
 			t.Use.Frame = max(1, x.Clip.Frames-Overlap)
 		}
-		x.Use.Frame = t.Use.Frame
 		played, err = os.ReadFile(s.path(img.File))
 	}
 	if err != nil {
 		return undo, err
 	}
-	n, undo, err := s.addSource(tx, x, still, played, false)
-	if err != nil {
-		return undo, err
-	}
-	return undo, writeUse(tx, n.ID, t.Use)
+	x.Use = t.Use
+	_, undo, err = s.addSource(tx, x, still, played)
+	return undo, err
 }
 
 // MoveSource puts a source at index in its prompt's order.
@@ -710,6 +746,12 @@ func (s *Store) DeleteSource(id int64) (*DeletedSource, error) {
 		return nil, err
 	}
 	d := &DeletedSource{Source: x}
+	if x.Empty() {
+		return d, s.editSources(x.PromptID, func(tx querier, _ Prompt) error {
+			_, err := tx.Exec(`DELETE FROM sources WHERE id = ?`, id)
+			return err
+		})
+	}
 	if err := os.MkdirAll(s.undoDir(), 0o700); err != nil {
 		return nil, err
 	}
@@ -748,11 +790,10 @@ func (s *Store) DeleteSource(id int64) (*DeletedSource, error) {
 	return d, nil
 }
 
-// UndoSource puts a deleted source back in its place, with its waiting jobs. What the next results are made from
-// stays if another one was chosen since for a video.
+// UndoSource puts a deleted source back in its place, with its waiting jobs. A song or a recording stays with the one chosen since.
 func (s *Store) UndoSource(d *DeletedSource) error {
 	abs, park := s.path(d.File), s.parked(d.File)
-	if _, err := os.Stat(park); err != nil {
+	if _, err := os.Stat(park); err != nil && !d.Empty() {
 		return errors.New("the deleted image's file is gone; it cannot be restored")
 	}
 	moved := false
@@ -765,9 +806,9 @@ func (s *Store) UndoSource(d *DeletedSource) error {
 			return err
 		}
 		x := d.Source
-		x.Use.First = x.Use.First && (p.Media == MediaImage || all.First() == nil)
-		x.Use.Last = x.Use.Last && all.Last() == nil
-		x.Use.Sound = x.Use.Sound && all.Sound() == nil
+		if p.Listens() && all.Sound() != nil {
+			x.Use.As = ""
+		}
 		if _, err := insertSource(tx, x); err != nil {
 			return err
 		}
@@ -776,7 +817,7 @@ func (s *Store) UndoSource(d *DeletedSource) error {
 				return err
 			}
 		}
-		if err := putJobsBack(tx, d.Waiting); err != nil {
+		if err := putJobsBack(tx, d.Waiting); err != nil || d.Empty() {
 			return err
 		}
 		if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
@@ -796,6 +837,9 @@ func (s *Store) UndoSource(d *DeletedSource) error {
 
 // ForgetSource removes a deleted source's parked files for good.
 func (s *Store) ForgetSource(d *DeletedSource) {
+	if d.Empty() {
+		return
+	}
 	removeFiles(s.parked(d.File))
 	os.Remove(filepath.Dir(s.path(d.File))) // only if empty
 }
@@ -858,7 +902,8 @@ func (s *Store) ContinueVideo(video Image, frame []byte, at int, preset string) 
 		return Prompt{}, err
 	}
 	x.Use.Frame = at
-	x, undo, err := s.addSource(tx, x, still, played, true)
+	x.Use.As = AsPicture
+	x, undo, err := s.addSource(tx, x, still, played)
 	var p Prompt
 	if err == nil {
 		p, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))

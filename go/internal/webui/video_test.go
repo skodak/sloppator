@@ -334,19 +334,21 @@ func TestStartImages(t *testing.T) {
 		}
 	}
 	all, first, last, err := mediaOf(st, p.ID)
-	if err != nil || len(all) != 3 || first == nil || first.ID != all[2].ID || last != nil { // the latest one is what the next begins with
+	if err != nil || len(all) != 3 || len(all.Used()) != 3 || first == nil || first.ID != all[0].ID || last == nil || last.ID != all[1].ID { // what is added is used
 		t.Fatalf("%d %v %v %v", len(all), first, last, err)
 	}
-	a, b := all[2].ID, all[1].ID
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}}), 400, "LTX takes only two pictures")
+	a, b := all[0].ID, all[1].ID
 	use := func(id int64, what, on string) {
 		t.Helper()
 		if rec := c.act("/sources/"+itoa(id)+"/use", url.Values{"use": {what}, "on": {on}}); rec.Code != 204 {
 			t.Fatalf("use: %d %s", rec.Code, rec.Body)
 		}
 	}
-	use(b, "last", "1")
-	page := must(t, c.get("/"+q), 200, "/vid/")
-	if n := strings.Count(page, `aria-checked="true" title="The next videos`); n != 2 || strings.Contains(page, `class="cnum"`) {
+	must(t, c.get("/"+q), 200, ">Start</span>", ">End</span>", ">&lt;Picture 3&gt;</span>")
+	use(all[2].ID, "picture", "0")
+	page := must(t, c.get("/"+q), 200, "/vid/", ">Start</span>", ">End</span>")
+	if n := strings.Count(page, `aria-checked="true" title="The next videos`); n != 2 || strings.Contains(page, "&lt;Picture") {
 		t.Errorf("%d marks", n)
 	}
 	if r := gen(); r.First == "" || r.Last == "" {
@@ -354,18 +356,44 @@ func TestStartImages(t *testing.T) {
 	}
 	imgs, _ := st.Images(p.ID)
 	must(t, c.get("/dlg/image/"+itoa(imgs[0].ID)+"/info"), 200, "Begins with", `data-toimage="s`+itoa(a), "Ends with", `data-toimage="s`+itoa(b))
-	use(b, "first", "1") // both: a loop
-	if _, first, last, _ := mediaOf(st, p.ID); first == nil || last == nil || first.ID != b || last.ID != b {
-		t.Errorf("loop: %v %v", first, last)
+	use(a, "picture", "0")
+	if _, first, last, _ := mediaOf(st, p.ID); first == nil || last != nil || first.ID != b { // the next one moves up
+		t.Errorf("%v %v", first, last)
 	}
-	use(b, "first", "0")
-	use(b, "last", "0")
+	use(b, "picture", "0")
 	if r := gen(); r.First != "" || r.Last != "" {
 		t.Error("sent an image without a mark")
 	}
+	if rec := c.act("/sources/"+itoa(a)+"/use", url.Values{"use": {"video"}, "on": {"1"}}); rec.Code != 400 {
+		t.Errorf("an image used as a video: %d", rec.Code)
+	}
+
+	// An end without a start: an empty place before it. It is deleted, brought back and filled like any.
+	use(b, "picture", "1")
+	must(t, c.get("/prompts/"+pid+"/sources"), 200, "An empty place")
+	must(t, c.act("/prompts/"+pid+"/sources", url.Values{"empty": {"1"}}), 204)
+	all, _ = st.Sources(p.ID)
+	empty := itoa(all[3].ID)
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}}), 400, "End is still empty")
+	must(t, c.act("/sources/"+empty+"/move", url.Values{"index": {"0"}}), 204)
+	must(t, c.get("/"+q+"&source="+empty), 200, ">No start</span>", ">End</span>", "data-empty", "Fill this place", `data-use="video"`, `data-use="sound"`)
+	if r := gen(); r.First != "" || r.Last == "" {
+		t.Error("not only an end")
+	}
+	undo := must(t, c.act("/sources/"+empty+"/delete"+q, nil), 200, "Source deleted.")
+	_, undo, _ = strings.Cut(undo, `hx-post="/sources-undo/`)
+	undo, _, _ = strings.Cut(undo, `"`)
+	must(t, c.act("/sources-undo/"+undo, nil), 200)
+	must(t, c.get("/prompts/"+pid+"/sources?into="+empty), 200, "Fill the empty place", `data-upload="/prompts/`+pid+`/sources?into=`+empty+`"`)
+	if rec := c.sendFile("/prompts/"+pid+"/sources?stay=1&into="+empty, "head.png", pngBytes(t)); rec.Code != 204 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if all, first, last, _ := mediaOf(st, p.ID); len(all) != 4 || first == nil || first.Name != "head.png" || itoa(first.ID) != empty || last == nil || last.ID != b {
+		t.Errorf("%+v", all)
+	}
+	must(t, c.act("/prompts/"+pid+"/sources", url.Values{"image": {itoa(imgs[0].ID)}, "into": {empty}}), 400, "not empty any more")
 
 	// Deleting one takes the waiting videos that need it, and Undo brings both back.
-	use(b, "last", "1")
 	c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"It waves."}, "seconds": {"2"}, "asap": {"1"}})
 	gone := must(t, c.act("/sources/"+itoa(b)+"/delete"+q, nil), 200, "Source deleted.")
 	if js, _ := st.QueuedJobs(); len(js) != 0 {
@@ -385,7 +413,7 @@ func TestStartImages(t *testing.T) {
 	}
 	if cp, err := st.CopyPrompt(p.ID); err != nil {
 		t.Error(err)
-	} else if all, _, last, _ := mediaOf(st, cp.ID); len(all) != 3 || last == nil || last.ID != all[1].ID {
+	} else if all, _, last, _ := mediaOf(st, cp.ID); len(all) != 4 || last == nil || last.ID != all[2].ID {
 		t.Errorf("the copy has %d, ends with %v", len(all), last)
 	}
 	// The tile and the stage show what was made, not what it started from.
@@ -418,7 +446,7 @@ func TestVideoFromChat(t *testing.T) {
 	ip, _ := st.CreatePromptFor(f.ID, store.MediaImage)
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ip.ID)), 200, `class="aiask"`, ">Ask for help<")
 	ep, _ := st.CreateEmptyPrompt(f.ID)
-	_, _ = st.AddSource(ep.ID, pngBytes(t), "a.png", false, store.Lineage{})
+	_, _ = st.AddSource(ep.ID, pngBytes(t), "a.png", 0, store.Lineage{})
 	if body := must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(ep.ID)), 200, `class="aiask"`); !strings.Contains(body, `id="helpbtn" hidden`) {
 		t.Error("the text of an edit does not describe a picture")
 	}
@@ -666,7 +694,7 @@ func TestContinueVideo(t *testing.T) {
 
 	// Dragged there it comes again, for another frame: one to begin and one to end with.
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/sources", url.Values{"image": {itoa(film.ID)}, "stay": {"1"}}), 204)
-	if all, x, _, _ := mediaOf(st, p.ID); len(all) != 3 || !all[1].Video() || x.ID != all[2].ID || all[1].UUID == all[2].UUID {
+	if all, x, _, _ := mediaOf(st, p.ID); len(all) != 3 || !all[2].Video() || x == nil || x.ID != all[1].ID || all[1].UUID == all[2].UUID {
 		t.Errorf("%+v", all)
 	}
 
@@ -696,7 +724,7 @@ func TestVideoFollowsPictures(t *testing.T) {
 		must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"<Picture 2> eats <Picture 1>."}, "seconds": {"5"}, "asap": {"1"}}), 200)
 	}
 	for range 3 {
-		if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{}); err != nil {
+		if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -717,7 +745,7 @@ func TestVideoFollowsPictures(t *testing.T) {
 	}
 	must(t, c.act("/sources/"+itoa(all[0].ID)+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204) // the others move up
 	page = must(t, c.get("/"+q+"&source="+itoa(all[1].ID)), 200, "<span>&lt;Picture 1&gt;</span>")
-	if n := strings.Count(page, `class="cnum"`); n != 2 || !strings.Contains(page, ">&lt;Picture 2&gt;</span>") || strings.Contains(page, `data-use="first"`) {
+	if n := strings.Count(page, `class="cnum"`); n != 2 || !strings.Contains(page, ">&lt;Picture 2&gt;</span>") || strings.Contains(page, ">Start<") {
 		t.Errorf("%d numbers", n)
 	}
 	make()
@@ -796,7 +824,7 @@ func TestVideoFromMany(t *testing.T) {
 	must(t, c.get("/start-video?file="+itoa(x.ID)+"&file="+itoa(y.ID)), 200, "add them to a video prompt", `name="prompt" value="`+itoa(film)+`"`)
 	must(t, c.act("/start-video", url.Values{"prompt": {itoa(film)}, "file": {itoa(y.ID), itoa(x.ID)}}), 204)
 	revs, _ := st.Prompts(f.ID)
-	if all, _, _, _ := mediaOf(st, film); len(all) != 4 || len(revs) != 2 {
+	if all, _, _, _ := mediaOf(st, film); len(all) != 4 || len(all.Used()) != 1 || len(revs) != 2 { // it begins with the first
 		t.Errorf("after adding %d images, %d prompts", len(all), len(revs))
 	}
 	// An image is made from them the same way, with all marked "Use".
@@ -804,16 +832,16 @@ func TestVideoFromMany(t *testing.T) {
 	must(t, c.act("/start-image", url.Values{"folder": {itoa(f.ID)}, "file": {itoa(y.ID), itoa(x.ID)}}), 204)
 	made, _ := st.Prompts(f.ID)
 	image := made[len(made)-1]
-	if srcs, _ := st.Sources(image.ID); image.Media != store.MediaImage || len(srcs) != 2 || srcs[0].Lineage.Item != y.ID || !srcs[0].Use.First || !srcs[1].Use.First {
+	if srcs, _ := st.Sources(image.ID); image.Media != store.MediaImage || len(srcs) != 2 || srcs[0].Lineage.Item != y.ID || !srcs[0].Used() || !srcs[1].Used() {
 		t.Errorf("%s %+v", image.Media, srcs)
 	}
 	for _, on := range []string{"0", "1"} {
 		must(t, c.act("/prompts/"+itoa(image.ID)+"/sources/use", url.Values{"on": {on}}), 204)
-		if srcs, _ := st.Sources(image.ID); srcs[0].Use.First != (on == "1") || srcs[1].Use.First != (on == "1") {
+		if srcs, _ := st.Sources(image.ID); srcs[0].Used() != (on == "1") || srcs[1].Used() != (on == "1") {
 			t.Errorf("all %s: %+v", on, srcs)
 		}
 	}
-	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(image.ID)), 200, `title="Mark all of them Use" disabled>All`, ">None</button>")
+	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(image.ID)), 200, `title="Use all of them" disabled>All`, ">None</button>")
 	if rec := c.act("/start-video", url.Values{"prompt": {itoa(p.ID)}, "id": {ids[0]}}); rec.Code < 400 {
 		t.Errorf("into an image prompt: %d", rec.Code)
 	}
@@ -832,7 +860,7 @@ func TestOpeningTellsOfStartImage(t *testing.T) {
 	if a, err := s.talkAbout(p.ID); err != nil || strings.Contains(a.opening("video"), hint) {
 		t.Errorf("without an image: %+v %v", a, err)
 	}
-	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := s.talkAbout(p.ID); err != nil || !strings.Contains(a.opening("video"), hint) {
@@ -1020,7 +1048,7 @@ func TestVideoDetail(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
 	ps, _ := st.Prompts(f.ID)
-	if _, err := st.AddSource(ps[0].ID, pngBytes(t), "a file", false, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(ps[0].ID, pngBytes(t), "a file", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	pid := itoa(ps[0].ID)
@@ -1101,7 +1129,7 @@ func TestFamily(t *testing.T) {
 	if err := st.SetPromptPreset(p.ID, "film"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
@@ -1150,23 +1178,27 @@ func TestVideoFollowsVideo(t *testing.T) {
 	}
 	var ids []string
 	for range 2 {
-		x, err := st.SourceFromImage(p.ID, film.ID, true)
+		x, err := st.SourceFromImage(p.ID, film.ID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, itoa(x.ID))
 	}
-	pic, err := st.AddSource(p.ID, pngBytes(t), "a.png", false, store.Lineage{})
+	pic, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page := must(t, c.get("/"+q+"&source="+ids[1]), 200, "Frame 44 of 49 of a video"); strings.Contains(page, "data-to=") {
-		t.Error("LTX offers to follow a video")
+	if page := must(t, c.get("/"+q+"&source="+ids[1]), 200, "Frame 44 of 49 of a video", ">Start<"); !strings.Contains(page, `data-use="video"`) {
+		t.Error("the marks depend on the model")
 	}
+	for _, id := range ids {
+		must(t, c.act("/sources/"+id+"/use", url.Values{"use": {"video"}, "on": {"1"}}), 204)
+	}
+	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 400, "LTX cannot follow a whole video: use it as Picture or Sound.")
 	if err := st.SetPromptPreset(p.ID, "refs"); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.get("/"+q+"&source="+ids[1]), 200, "&lt;Video 1&gt;", "&lt;Video 2&gt;", "&lt;Picture 1&gt;", `data-to="video" role="radio" aria-checked="true"`, `data-to="frame" role="radio" aria-checked="false"`, `data-to="audio" role="radio" aria-checked="false"`)
+	must(t, c.get("/"+q+"&source="+ids[1]), 200, "&lt;Video 1&gt;", "&lt;Video 2&gt;", "&lt;Picture 1&gt;", `data-use="video" data-id="`+ids[1]+`" role="checkbox" aria-checked="true"`, `data-use="picture" data-id="`+ids[1]+`" role="checkbox" aria-checked="false"`, `data-use="sound" data-id="`+ids[1]+`" role="checkbox" aria-checked="false"`)
 	gen("<Video 1> goes on.")
 	r := fake.films[len(fake.films)-1]
 	if len(r.RefVideos) != 2 || len(r.Refs) != 1 || r.First != "" || r.Frames != 56 || len(r.RefVideos[0].Frames) != 39 {
@@ -1183,7 +1215,7 @@ func TestVideoFollowsVideo(t *testing.T) {
 	must(t, c.get("/dlg/image/"+itoa(made.ID)+"/info"), 200, "Picture 1", "Video 1", "Video 2")
 
 	// As a picture of one frame.
-	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"as"}, "on": {"frame"}}), 204)
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
 	must(t, c.get("/"+q+"&source="+ids[0]), 200, "&lt;Video 1&gt;", "&lt;Picture 2&gt;", "Frame 44 of 49 of a video")
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 400, "still reading the frame")
 	id, _ := strconv.ParseInt(ids[0], 10, 64)
@@ -1205,9 +1237,8 @@ func TestVideoFollowsVideo(t *testing.T) {
 	}
 
 	// Only the sound of one: with a number of its own, and not alone.
-	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
-	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"as"}, "on": {"audio"}}), 204)
-	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"as"}, "on": {"smell"}}), 400)
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"sound"}, "on": {"1"}}), 204)
+	must(t, c.act("/sources/"+ids[0]+"/use", url.Values{"use": {"smell"}, "on": {"1"}}), 400)
 	must(t, c.get("/"+q+"&source="+ids[0]), 200, "&lt;Audio 1&gt;", "&lt;Video 1&gt;", "The sound of a video")
 	gen("<Video 1> with the noise of <Audio 1>.")
 	if r = fake.films[len(fake.films)-1]; len(r.RefVideos) != 1 || len(r.RefAudios) != 1 || len(r.Refs) != 0 {
@@ -1218,9 +1249,9 @@ func TestVideoFollowsVideo(t *testing.T) {
 		t.Errorf("%s %+v", made.Request, made.Lineage)
 	}
 	must(t, c.get("/dlg/image/"+itoa(made.ID)+"/info"), 200, "Video 1", "Audio 1")
-	must(t, c.act("/sources/"+ids[1]+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204)
+	must(t, c.act("/sources/"+ids[1]+"/use", url.Values{"use": {"video"}, "on": {"0"}}), 204)
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 400, "only from pictures and videos")
-	must(t, c.act("/sources/"+ids[1]+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
+	must(t, c.act("/sources/"+ids[1]+"/use", url.Values{"use": {"video"}, "on": {"1"}}), 204)
 
 	// A job that waits for a video or a sound goes with it.
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "seconds": {"2"}}), 200)

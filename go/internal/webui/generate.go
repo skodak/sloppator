@@ -212,6 +212,11 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := gen.Spec{PresetName: presetName, Override: over, Size: size}
+	all, err := s.st.Sources(id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	if p.Audio() {
 		spec.Size = ""
 		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
@@ -227,29 +232,15 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, capitalize(gen.ErrNoStyle.Error())+".", http.StatusBadRequest)
 				return
 			}
-			all, err := s.st.Sources(id)
-			if err != nil {
-				serverError(w, err)
-				return
-			}
-			if x := all.First(); x != nil && gen.Limits(preset).Covers {
+			if x := all.Sound(); x != nil && gen.Limits(preset).Covers {
 				if spec.Seconds = gen.CoverSeconds(x.Length); spec.Seconds == 0 {
 					http.Error(w, "A cover needs an old song of at least 10 seconds.", http.StatusBadRequest)
 					return
 				}
-				spec.SourceID, spec.Audios = x.ID, []int64{x.ID}
 			}
 		}
 		if p.Speech() {
 			spec.Voice = r.PostForm.Get("voice")
-			all, err := s.st.Sources(id)
-			if err != nil {
-				serverError(w, err)
-				return
-			}
-			if x := all.First(); x != nil && gen.Limits(preset).Copies {
-				spec.Voice, spec.SourceID, spec.Audios = "", x.ID, []int64{x.ID}
-			}
 		}
 		if err := gen.CheckSound(preset, spec.Seconds, lyrics); err != nil {
 			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
@@ -260,81 +251,30 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
 			spec.Seconds = gen.DefaultSeconds
 		}
-		all, err := s.st.Sources(id)
-		if err != nil {
-			serverError(w, err)
-			return
-		}
-		first, last := all.First(), all.Last()
-		if first != nil {
-			spec.SourceID = first.ID
-		}
-		if last != nil {
-			spec.LastSourceID = last.ID
-		}
 		if size == "" {
-			spec.Size = s.videoSize(first, last)
-		}
-		if x := all.Sound(); x != nil && gen.HasModes(preset) {
-			spec.Audios = []int64{x.ID}
-		}
-		if gen.TakesPictures(preset) {
-			spec.SourceID, spec.LastSourceID = 0, 0
-			for _, x := range all.On() {
-				switch x.UsedAs() {
-				case store.MediaVideo:
-					spec.Videos = append(spec.Videos, x.ID)
-				case store.MediaAudio:
-					spec.Audios = append(spec.Audios, x.ID)
-				default:
-					spec.Pictures = append(spec.Pictures, x.ID)
-				}
-			}
-			if err := gen.CheckFollowed(preset, len(spec.Pictures), len(spec.Videos), len(spec.Audios)); err != nil {
-				http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
-				return
-			}
-			if used := slices.Concat(spec.Pictures, spec.Videos); len(used) > 0 {
-				spec.SourceID = used[0]
-			}
-		}
-		if err := s.useFrames(&spec, all); err != nil {
-			fail(w, err)
-			return
+			spec.Size = s.videoSize(all.First(), all.Last())
 		}
 		if err := gen.CheckVideo(spec.Size, spec.Seconds); err != nil {
 			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
 			return
 		}
 	}
+	if err := spec.UseSources(preset, p.Media, all); err != nil {
+		http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
+		return
+	}
 	if p.Edits() {
-		all, err := s.st.Sources(id)
-		if err != nil {
-			serverError(w, err)
-			return
-		}
-		used := all.Marked()
-		if len(used) == 0 { // unmarked this moment
+		if spec.SourceID == 0 { // unmarked this moment
 			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
 			return
 		}
-		if err := gen.CheckEdit(preset, len(used)); err != nil {
-			http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
-			return
-		}
-		spec.Origin, spec.SourceID = gen.Edit, used[0].ID
-		if len(used) > 1 {
-			for _, x := range used {
-				spec.Pictures = append(spec.Pictures, x.ID)
-			}
-		}
-		if err := s.useFrames(&spec, all); err != nil {
-			fail(w, err)
-			return
-		}
 		if size == "" {
-			spec.Size = gen.SizeLike(used[0].Size())
+			spec.Size = gen.SizeLike(all.First().Size())
 		}
+	}
+	if err := s.useFrames(&spec, all); err != nil {
+		fail(w, err)
+		return
 	}
 	if v.ID == 0 {
 		if v, _, err = s.saveText(r, id); err != nil {

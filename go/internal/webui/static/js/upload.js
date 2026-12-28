@@ -34,8 +34,8 @@ function sendFiles(files, at) {
   if (!zone.hasAttribute('data-multi')) { sendFile(list[0], zone); return; }
   sendAll(list, zone.dataset.upload, zone);
 }
-// sendAll sends them to an address, one after another; the page notices by its events.
-function sendAll(list, to, zone) {
+// sendAll sends them to an address, the first with more behind it, one after another; the page notices by its events.
+function sendAll(list, to, zone, more) {
   var done = 0, failed = 0;
   uploading = true;
   zone.classList.add('sending');
@@ -52,7 +52,9 @@ function sendAll(list, to, zone) {
     (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
       var fd = new FormData();
       fd.append('file', f, f.name || 'pasted image');
-      return fetch(to, {
+      var url = to + (more || '');
+      more = '';
+      return fetch(url, {
         method: 'POST', body: fd, credentials: 'same-origin',
         headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
       }).then(function (r) {
@@ -77,7 +79,7 @@ function sendFile(file, zone) {
   (heic ? heicToPNG(file) : Promise.resolve(file)).then(function (f) {
     var fd = new FormData();
     fd.append('file', f, f.name || 'pasted image');
-    return fetch(to + location.search, {
+    return fetch(to + (to.indexOf('?') < 0 ? location.search : location.search.replace('?', '&')), {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
     }).then(function (r) {

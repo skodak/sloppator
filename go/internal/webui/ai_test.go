@@ -290,7 +290,7 @@ func TestReadyRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.AddSource(e.ID, pngBytes(t), "x.png", true, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(e.ID, pngBytes(t), "x.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Edits\n## Hat\nAdd a hat.\n# Prompts\n## Night\nAt night."}}), 200)

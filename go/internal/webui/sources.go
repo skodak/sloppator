@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/skodak/sloppator/go/internal/gen"
@@ -16,7 +15,7 @@ import (
 )
 
 // handleSourceAdd puts an image or video into the source media: a file (images only), one of the stash or an archive item; at
-// "index", else last. With "stay" the page stays as it is, else it shows it.
+// "index", else last, or into the empty place "into"; with "empty" only such a place. With "stay" the page stays as it is, else it shows it.
 func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -30,20 +29,23 @@ func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	data, name, err := uploaded(w, r)
 	var x store.Source
+	into := intoPlace(r)
 	switch {
 	case err != nil:
 	case data != nil:
 		if data, err = pic.PNG(data, maxStart); err == nil {
-			x, err = s.st.AddSource(id, data, name, true, store.Lineage{})
+			x, err = s.st.AddSource(id, data, name, into, store.Lineage{})
 		}
 	case formID(r, "image") != 0:
-		x, err = s.st.SourceFromImage(id, formID(r, "image"), true)
+		x, err = s.st.SourceFromImage(id, formID(r, "image"), into)
 	case formID(r, "file") != 0:
-		x, err = s.st.SourceFromItem(id, formID(r, "file"), true)
+		x, err = s.st.SourceFromItem(id, formID(r, "file"), into)
+	case r.FormValue("empty") != "":
+		x, err = s.st.AddEmpty(id)
 	default:
 		err = errors.New("choose an image")
 	}
-	if index, nerr := strconv.Atoi(r.FormValue("index")); err == nil && nerr == nil {
+	if index, nerr := strconv.Atoi(r.FormValue("index")); err == nil && nerr == nil && into == 0 {
 		err = s.st.MoveSource(x.ID, index)
 	}
 	if err != nil {
@@ -58,6 +60,12 @@ func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 	navigate(w, sel{Folder: p.FolderID, Prompt: id}.WithSource(x.ID))
 }
 
+// intoPlace is the empty place that something is to go to, of the address or the form; 0 = none.
+func intoPlace(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(r.FormValue("into"), 10, 64)
+	return id
+}
+
 func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	p, err := s.st.Prompt(id)
@@ -66,7 +74,7 @@ func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := s.baseView(r)
-	v.Prompt = &p
+	v.Prompt, v.Into = &p, intoPlace(r)
 	if p.Music() {
 		v.Recent, err = s.st.LastViewedSongs(recentImages)
 	} else if p.Speech() {
@@ -89,8 +97,7 @@ func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "srcpanel", v)
 }
 
-// handleSourceUse makes the next videos begin or end with a source, or follow it, or the next images change it,
-// or no more.
+// handleSourceUse marks a source as a picture, a video or a sound for the next results, or takes that mark away.
 func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	x, err := s.st.Source(id)
@@ -98,32 +105,13 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	use, on := x.Use, r.PostFormValue("on") == "1"
-	switch r.PostFormValue("use") {
-	case "first":
-		use.First = on
-	case "last":
-		use.Last = on
-	case "sound":
-		use.Sound = on
-	case "picture":
-		use.Off = !on
-	case "as":
-		switch as := r.PostFormValue("on"); {
-		case !x.Video():
-			http.Error(w, "That is not a video.", http.StatusBadRequest)
-			return
-		case as == store.MediaVideo:
-			use.As = ""
-		case as == store.AsFrame, as == store.AsAudio && x.Clip.Sound:
-			use.As = as
-		default:
-			http.Error(w, "This video has no sound.", http.StatusBadRequest)
-			return
-		}
-	default:
-		http.Error(w, "Begin or end?", http.StatusBadRequest)
+	use := x.Use
+	if use.As = r.PostFormValue("use"); use.As == "" {
+		http.Error(w, "As what?", http.StatusBadRequest)
 		return
+	}
+	if r.PostFormValue("on") != "1" {
+		use.As = ""
 	}
 	if err := s.st.SetUse(id, use); err != nil {
 		fail(w, err)
@@ -133,30 +121,13 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// MarksMany tells whether all sources can be marked "Use" at once: for an edit, and for a video model that follows
-// them. Elsewhere one is used, or one begins and one ends the video.
-func (v view) MarksMany() bool {
-	return v.Prompt != nil && (v.Prompt.Media == store.MediaImage || v.Prompt.Video() && v.TakesPictures())
-}
+// MarksMany tells whether many sources can be marked at once: a recording or a song is made from one.
+func (v view) MarksMany() bool { return v.Prompt != nil && !v.Prompt.Listens() }
 
-// MarkedSources counts those that are marked, where MarksMany.
-func (v view) MarkedSources() (n int) {
-	for _, x := range v.Sources {
-		if v.Prompt.Video() && !x.Use.Off || !v.Prompt.Video() && x.Use.First {
-			n++
-		}
-	}
-	return n
-}
-
-// handleSourcesUse marks all sources of a prompt "Use", or none.
+// handleSourcesUse marks all sources of a prompt, or none. One that is marked keeps that.
 func (s *Server) handleSourcesUse(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	p, err := s.st.Prompt(id)
-	var name string
-	if err == nil {
-		name, err = s.effectivePreset(p)
-	}
 	var all store.Sources
 	if err == nil {
 		all, err = s.st.Sources(id)
@@ -165,23 +136,19 @@ func (s *Server) handleSourcesUse(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	v := view{Prompt: &p, Preset: s.cfg().Presets[name]}
-	if !v.MarksMany() {
+	if v := (view{Prompt: &p}); !v.MarksMany() {
 		http.Error(w, "Here they are marked one by one.", http.StatusBadRequest)
 		return
 	}
 	on := r.PostFormValue("on") == "1"
 	for _, x := range all {
-		use := x.Use
-		if p.Video() {
-			use.Off = !on
-		} else {
-			use.First = on
-		}
-		if use == x.Use {
+		if x.Used() == on {
 			continue
 		}
-		if err := s.st.SetUse(x.ID, use); err != nil {
+		if x.Use.As = ""; on {
+			x.Use.As = x.FirstUse(p.Media)
+		}
+		if err := s.st.SetUse(x.ID, x.Use); err != nil {
 			fail(w, err)
 			return
 		}
@@ -214,7 +181,7 @@ func (s *Server) handleSourceFrame(w http.ResponseWriter, r *http.Request) {
 // useFrames puts into a job which frames of its sources it uses. The error is for the user: a picture can still be on the way.
 func (s *Server) useFrames(spec *gen.Spec, all store.Sources) error {
 	for _, x := range all {
-		if !x.Video() || slices.Contains(spec.Videos, x.ID) || x.ID != spec.SourceID && x.ID != spec.LastSourceID && !slices.Contains(spec.Pictures, x.ID) {
+		if !x.Video() || x.Use.As != store.AsPicture {
 			continue
 		}
 		if !s.st.HasFrame(x) {
@@ -342,12 +309,17 @@ func (v view) NoFrame(x store.Source) bool {
 	return x.Video() && !v.Prompt.Listens() && v.hasFrame != nil && !v.hasFrame(x)
 }
 
-// Begins is what the next video begins with, or the next image is a change of; nil = nothing.
-func (v view) Begins() *store.Source { return v.Sources.First() }
+// Begins is what the next video begins with; nil = nothing.
+func (v view) Begins() *store.Source {
+	if !v.Prompt.Video() || v.TakesPictures() {
+		return nil
+	}
+	return v.Sources.First()
+}
 
 // EditedNext tells whether the next edit changes a copy of the image on the stage, and nothing else.
 func (v view) EditedNext() bool {
-	used := v.Sources.Marked()
+	used := v.Sources.Pictures()
 	if len(used) != 1 {
 		return false
 	}
@@ -385,38 +357,16 @@ func (v view) FitSecs() int {
 	return 0
 }
 
-// Numbered tells whether the text calls the sources by their numbers: for such a model and in edits.
-func (v view) Numbered() bool { return !v.Prompt.Video() && !v.Prompt.Listens() || v.TakesPictures() }
-
-// UsedAs is what the model of the prompt gets of a source, as store.Source.UsedAs: most take only pictures.
-func (v view) UsedAs(x store.Source) string {
-	if v.Prompt.Listens() {
-		return store.MediaAudio
-	}
-	if !v.TakesPictures() && !x.Audio() {
-		return store.MediaImage
-	}
-	return x.UsedAs()
-}
-
-// CallName is the name of a source in the text, such as <Picture 1>, "" = it is not used. Pictures, videos and sounds are
-// counted each on their own, in the order of the list.
+// CallName is the name of a source in the text, such as <Picture 1>, or what the next video does with it (gen.CallNames), "" = it is not used.
 func (v view) CallName(x store.Source) string {
-	used, as := v.Sources.On(), v.UsedAs(x)
-	if !v.Prompt.Video() {
-		used = v.Sources.Marked()
+	if v.Prompt.Listens() { // the mark says it all
+		return ""
 	}
-	n := 0
-	for _, y := range used {
-		if v.UsedAs(y) == as {
-			n++
-		}
-		if x.ID == y.ID {
-			return fmt.Sprintf("<%s %d>", map[string]string{store.MediaImage: "Picture", store.MediaVideo: "Video", store.MediaAudio: "Audio"}[as], n)
-		}
-	}
-	return ""
+	return gen.CallNames(v.Preset, v.Prompt.Media, v.Sources)[x.ID]
 }
+
+// Names tells whether the text calls the sources by their numbers: for such a model and in edits.
+func (v view) Names() bool { return v.Prompt.Media == store.MediaImage || v.TakesPictures() }
 
 // cutOf is where a video goes on from another one, for a film of the whole history (slideshow.js).
 type cutOf struct {

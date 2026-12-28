@@ -80,7 +80,7 @@ func (x Source) OriginOf() *Origin {
 	o := &Origin{Drip: x.ID, UUID: x.UUID, Media: x.Media, Prompt: x.PromptID, Made: "start", At: x.Lineage.At, From: x.Lineage.Origin}
 	if x.Video() {
 		if o.At = x.Use.Frame; o.At == 0 {
-			o.As = x.UsedAs()
+			o.As = map[string]string{AsVideo: MediaVideo, AsSound: MediaAudio}[x.Use.As]
 		}
 	}
 	return o

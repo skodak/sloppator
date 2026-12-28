@@ -77,7 +77,7 @@ func TestEditAnImage(t *testing.T) {
 	}
 	all, _ := st.Sources(p.ID)
 	start := all[0]
-	if start.Size() != "2048x512" || !start.Use.First {
+	if start.Size() != "2048x512" || !start.Used() {
 		t.Errorf("stored %+v", start)
 	}
 	body = must(t, c.get("/"+q), 200, "Source image", "my photo.png", `data-go="Request edit"`, "No text yet", "Like the image", `aria-checked="true" title="The next image is made from this one as the text says`, "&lt;Picture 1&gt;</span>", "Edit:", `class="tsrc"><i><img src="/img/`+start.UUID+`.thumb"`, `0 <span class="w">edits</span>`)
@@ -94,7 +94,7 @@ func TestEditAnImage(t *testing.T) {
 
 	// Without its mark the text describes an image; what is around the text comes along only when that changed.
 	mark := func(on string) {
-		must(t, c.act("/sources/"+itoa(start.ID)+"/use", url.Values{"use": {"first"}, "on": {on}}), 204)
+		must(t, c.act("/sources/"+itoa(start.ID)+"/use", url.Values{"use": {"picture"}, "on": {on}}), 204)
 	}
 	mark("0")
 	rec = c.get("/col/sources" + q + "&was=edit")
@@ -171,7 +171,7 @@ func TestEditAnImage(t *testing.T) {
 	// Without the source it cannot be made again.
 	must(t, c.act("/sources/"+itoa(last.SourceID.Int64)+"/delete"+q, nil), 200, "Source deleted.")
 	must(t, c.act("/images/"+itoa(last.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"1"}}), 400, "is deleted")
-	must(t, c.act("/sources/"+itoa(start.ID)+"/use", url.Values{"use": {"first"}, "on": {"1"}}), 204)
+	must(t, c.act("/sources/"+itoa(start.ID)+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Add a hat."}}), 200)
 }
 
@@ -187,12 +187,12 @@ func TestEditFromSeveral(t *testing.T) {
 		must(t, c.sendFile("/prompts/"+pid+"/sources", "p.png", sized(t, 64+32*i, 64)), 204)
 	}
 	all, _ := st.Sources(p.ID)
-	if len(all.Marked()) != 5 {
+	if len(all.Pictures()) != 5 {
 		t.Fatalf("%+v", all)
 	}
 	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "preset": {"flux"}}), 400, "4 images at most")
 	use := func(i int, on string) {
-		must(t, c.act("/sources/"+itoa(all[i].ID)+"/use", url.Values{"use": {"first"}, "on": {on}}), 204)
+		must(t, c.act("/sources/"+itoa(all[i].ID)+"/use", url.Values{"use": {"picture"}, "on": {on}}), 204)
 	}
 	use(0, "0")
 	use(2, "0")
@@ -312,7 +312,7 @@ func TestAIForEdits(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
-	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", true, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	pid := itoa(p.ID)
@@ -362,7 +362,7 @@ func TestModelThatCannotEdit(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
-	st.AddSource(p.ID, pngBytes(t), "", true, store.Lineage{})
+	st.AddSource(p.ID, pngBytes(t), "", 0, store.Lineage{})
 	fake.fail = mlx.ErrNoEdit
 	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"x"}}), 200)
 	drain(s)
@@ -423,7 +423,7 @@ func TestAwaitedImage(t *testing.T) {
 	s, st, c, _ := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
-	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", true, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	pid := itoa(p.ID)

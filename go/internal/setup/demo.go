@@ -453,7 +453,7 @@ func (d *DemoRun) edit(img store.Image) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	start, err := d.st.SourceFromImage(p.ID, img.ID, true)
+	start, err := d.st.SourceFromImage(p.ID, img.ID, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -540,7 +540,7 @@ func (d *DemoRun) video(title, text string, img store.Image, n int) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	start, err := d.st.SourceFromImage(id, img.ID, true)
+	start, err := d.st.SourceFromImage(id, img.ID, 0)
 	if err != nil {
 		return 0, err
 	}

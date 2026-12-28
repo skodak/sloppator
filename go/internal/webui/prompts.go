@@ -110,7 +110,7 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 	if err == nil {
 		err = s.promptPreset(&p, preset)
 		if start := formID(r, "start"); err == nil && start != 0 && media == config.Video {
-			_, err = s.st.SourceFromImage(p.ID, start, true)
+			_, err = s.st.SourceFromImage(p.ID, start, 0)
 		}
 		if err == nil && before.ID != 0 {
 			_, err = s.st.SourceFromFrame(p.ID, before, frame, at)

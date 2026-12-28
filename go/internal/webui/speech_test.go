@@ -65,12 +65,12 @@ func TestSpeech(t *testing.T) {
 	}
 	must(t, c.act(path+"/sources", url.Values{"image": {itoa(george.ID)}, "stay": {"1"}}), 204)
 	xs, _ := st.Sources(ps[0].ID)
-	if len(xs) != 1 || !xs[0].Use.First || !xs[0].Audio() {
+	if len(xs) != 1 || !xs[0].Used() || !xs[0].Audio() {
 		t.Fatalf("%+v", xs)
 	}
-	must(t, c.get("/"+q), 200, "not used", `name="voice"`)
+	must(t, c.get("/"+q), 200, `name="voice"`, `data-use="sound"`)
 	must(t, c.act(path+"/preset"+q, url.Values{"preset": {"clone"}}), 200, "Copied voice")
-	page = must(t, c.get("/"+q), 200, `data-use="first"`, `"was":"copyvoice"`)
+	page = must(t, c.get("/"+q), 200, `data-use="sound"`, `"was":"copyvoice"`)
 	if strings.Contains(page, `name="voice"`) {
 		t.Error("a voice to choose beside a copied one")
 	}
@@ -80,11 +80,13 @@ func TestSpeech(t *testing.T) {
 		t.Fatalf("%+v", fake.sounds)
 	}
 	fake.speech = 3
+	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"koko"}, "voice": {"af_sky"}})), 400, "cannot copy a voice")
+	must(t, c.act("/sources/"+itoa(xs[0].ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"0"}}), 204)
 	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"koko"}, "voice": {"af_sky"}})), 200)
 	drain(s)
 	imgs, _ = st.Images(ps[0].ID)
 	must(t, c.act(path+"/sources", url.Values{"image": {itoa(imgs[0].ID)}, "stay": {"1"}}), 204)
-	if xs, _ = st.Sources(ps[0].ID); len(xs) != 2 || xs[0].Use.First || !xs[1].Use.First {
+	if xs, _ = st.Sources(ps[0].ID); len(xs) != 2 || xs[0].Used() || !xs[1].Used() {
 		t.Fatalf("one voice at a time: %+v", xs)
 	}
 	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"clone"}})), 200)
@@ -106,18 +108,18 @@ func TestSpeech(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &like); err != nil || like.Seed != "7" {
 		t.Fatal(err, rec.Body)
 	}
-	if fs, _ := st.Sources(like.Prompt); len(fs) != 1 || !fs[0].Use.First {
+	if fs, _ := st.Sources(like.Prompt); len(fs) != 1 || !fs[0].Used() {
 		t.Errorf("fork %+v", fs)
 	}
 
 	// Without one marked: its own voice. Images are no voices.
-	must(t, c.act("/sources/"+itoa(xs[1].ID)+"/use"+q, url.Values{"use": {"first"}, "on": {"0"}}), 204)
+	must(t, c.act("/sources/"+itoa(xs[1].ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"0"}}), 204)
 	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"clone"}})), 200)
 	drain(s)
 	if r := fake.sounds[len(fake.sounds)-1]; r.RefAudio != "" || r.Voice != "" {
 		t.Errorf("%+v", r.Voice)
 	}
-	if _, err := st.AddSource(ps[0].ID, pngBytes(t), "possum", true, store.Lineage{}); err == nil {
+	if _, err := st.AddSource(ps[0].ID, pngBytes(t), "possum", 0, store.Lineage{}); err == nil {
 		t.Error("the voice of a picture")
 	}
 	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"ming"}, "voice": {"UK_George"}})), 200)

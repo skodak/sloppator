@@ -43,7 +43,7 @@ func TestVideoToSound(t *testing.T) {
 	must(t, c.get(path+"/sources"), 200, "to speak, sing or move to", `"image":"`+itoa(said[0].ID)+`"`)
 	must(t, c.act(path+"/sources", url.Values{"image": {itoa(said[0].ID)}, "stay": {"1"}}), 204)
 	xs, _ := st.Sources(id)
-	if len(xs) != 1 || !xs[0].Use.Sound || xs[0].Use.First {
+	if len(xs) != 1 || xs[0].Use.As != store.AsSound {
 		t.Fatalf("%+v", xs)
 	}
 	page := must(t, c.get("/"+q), 200, `<option value="3" selected>`, `<option value="two_stage" selected>`, `data-own="two_stage"`, `"was":"tosound3"`, `data-fitsecs="3"`, "What is seen while the sound plays:", `calmly: &#34;The biscuits are gone.&#34;"`, `data-use="sound"`)
@@ -84,50 +84,48 @@ func TestVideoToSound(t *testing.T) {
 	must(t, c.get("/dlg/image/"+itoa(film.ID)+"/info"), 200, "Made to the sound of", "2-stage")
 	must(t, c.get("/?queue=1"), 200, "to a sound")
 	must(t, c.act(path+"/preset"+q, url.Values{"preset": {"other"}}), 200)
-	must(t, c.get("/"+q), 200, "Sloppator does not send sounds to this model", `"was":"generate"`)
-	if r := gen(url.Values{"seconds": {"2"}, "preset": {"other"}}); r.Audio != "" || len(r.RefAudios) != 0 {
-		t.Error("a sound for a model that takes none")
-	}
+	must(t, c.get("/"+q), 200, `"was":"generate"`)
+	must(t, c.act(path+"/generate"+q, url.Values{"text": {"He talks."}, "seconds": {"2"}, "preset": {"other"}}), 400, "cannot make a video to a sound")
 	must(t, c.act(path+"/preset"+q, url.Values{"preset": {""}}), 200)
 
-	// A video for its frame and its sound at once: one sound at a time.
-	must(t, c.act(path+"/sources", url.Values{"image": {itoa(film.ID)}, "stay": {"1"}}), 204)
+	// A video for its frame and its sound: it is there twice, and only one sound is taken.
+	for range 2 {
+		must(t, c.act(path+"/sources", url.Values{"image": {itoa(film.ID)}, "stay": {"1"}}), 204)
+	}
 	xs, _ = st.Sources(id)
-	v := xs[1]
-	if v.Use.Sound || !v.Use.First || !xs[0].Use.Sound {
+	v, heard := xs[1], xs[2]
+	if v.Use.As != store.AsPicture || xs[0].Use.As != store.AsSound || heard.Use.As != store.AsPicture {
 		t.Fatalf("%+v", xs)
 	}
 	if _, err := st.SetFrame(v.ID, 3, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/sources/"+itoa(v.ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"1"}}), 204)
-	if xs, _ = st.Sources(id); xs[0].Use.Sound || !xs[1].Use.Sound || !xs[1].Use.First {
-		t.Fatalf("%+v", xs)
-	}
+	must(t, c.act("/sources/"+itoa(heard.ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"1"}}), 204)
+	must(t, c.act(path+"/generate"+q, url.Values{"text": {"He talks."}, "seconds": {"2"}}), 400, "LTX makes a video to one sound")
+	must(t, c.act("/sources/"+itoa(xs[0].ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"0"}}), 204)
 	if r = gen(url.Values{"seconds": {"2"}}); r.First == "" || r.Audio == "" {
 		t.Error("not both")
 	}
 	films, _ = st.Images(id)
 	both := films[0]
-	if cut := cutFrom(both); cut == nil || cut.Video != film.ID || cut.At != 3 || len(both.Lineage.With) != 1 || both.Lineage.With[0].As != store.AsAudio {
+	if cut := cutFrom(both); cut == nil || cut.Video != film.ID || cut.At != 3 || len(both.Lineage.With) != 1 || both.Lineage.With[0].As != store.MediaAudio {
 		t.Errorf("%+v %+v", cut, both.Lineage)
 	}
-	must(t, c.get("/images/"+itoa(both.ID)+"/like"), 200, "Begin, Sound", "Frame 3 of a video")
-	rec := c.act("/images/"+itoa(both.ID)+"/like", url.Values{"take": {"s" + itoa(v.ID)}})
+	must(t, c.get("/images/"+itoa(both.ID)+"/like"), 200, ">Start<", ">Sound<", "Frame 3 of a video")
+	rec := c.act("/images/"+itoa(both.ID)+"/like", url.Values{"take": {"s" + itoa(v.ID), "s" + itoa(heard.ID)}})
 	var like likeImage
 	if err := json.Unmarshal(rec.Body.Bytes(), &like); err != nil || like.Advanced["mode"] != "two_stage" {
 		t.Error(err, rec.Body)
 	}
-	if fs, _ := st.Sources(like.Prompt); len(fs) != 1 || !fs[0].Use.Sound || !fs[0].Use.First || fs[0].Use.Frame != 3 {
+	if fs, _ := st.Sources(like.Prompt); len(fs) != 2 || fs[0].Use != (store.Use{As: store.AsPicture, Frame: 3}) || fs[1].Use.As != store.AsSound {
 		t.Errorf("fork %+v", fs)
 	}
-	must(t, c.act("/sources/"+itoa(xs[0].ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"0"}}), 204)
 	// Deleting it and Undo.
-	d, err := st.DeleteSource(v.ID)
+	d, err := st.DeleteSource(heard.ID)
 	if err == nil {
 		err = st.UndoSource(d)
 	}
-	if xs, _ = st.Sources(id); err != nil || !xs[1].Use.Sound {
+	if xs, _ = st.Sources(id); err != nil || xs[2].Use.As != store.AsSound {
 		t.Errorf("%v %+v", err, xs)
 	}
 	if r, err := store.Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) > 0 {

@@ -4,7 +4,7 @@
 // folder to move it there. The images of a collection (cimage): on each other;
 // those of the prompt beside it (simage): among them. The pictures of an archive
 // (aimage), at the right: on each other. The source media of a prompt (source): on each other, and the images of
-// its history and of the slop pit (himage) among them, as copies.
+// its history and of the slop pit (himage) among them, as copies, or on an empty place, to fill it.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -33,6 +33,7 @@ function isItem(kind) { return kind === 'prompt' || kind === 'collection' || kin
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
   if (target.id === 'collection' || target.id === 'sources') return 'into'; // the first one
+  if (kind === 'himage' && target.hasAttribute('data-empty') && Math.abs(e.clientX - r.left - r.width / 2) < r.width * 0.35) return 'into'; // fills the place
   if (isPage(kind) && oneColumn()) return y < 0.5 ? 'before' : 'after';
   if (isPage(kind)) return e.clientX < r.left + r.width / 2 || e.clientY < r.top ? 'before' : 'after';
   if (target.dataset.drop === 'top') return 'into';
@@ -134,9 +135,9 @@ document.addEventListener('drop', function (e) {
   } else if (d.kind === 'aimage') {
     post('/archive-files/' + d.id + '/move', { index: siblingIndex('#strip .thumb', t) + (z === 'after' ? 1 : 0) });
   } else if (toSources(d.kind)) {
-    var n = z === 'into' ? 0 : siblingIndex('#sources .thumb', t) + (z === 'after' ? 1 : 0);
+    var n = z === 'into' ? 0 : siblingIndex('#sources .thumb', t) + (z === 'after' ? 1 : 0), fill = z === 'into' && t.hasAttribute('data-empty');
     if (d.kind === 'source') post('/sources/' + d.id + '/move', { index: n });
-    else post('/prompts/' + document.getElementById('sources').dataset.sources + '/sources', { image: d.id, index: n, stay: 1 });
+    else post('/prompts/' + document.getElementById('sources').dataset.sources + '/sources', fill ? { image: d.id, into: t.dataset.id, stay: 1 } : { image: d.id, index: n, stay: 1 });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
       { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });

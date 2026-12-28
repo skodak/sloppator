@@ -107,11 +107,11 @@ func TestSound(t *testing.T) {
 	must(t, c.get("/dlg/image/"+itoa(img.ID)+"/redraw"), 400)
 	must(t, c.act("/images/"+itoa(img.ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 400)
 	must(t, c.get("/collect"+at+"&id="+itoa(img.ID)), 400)
-	if _, err := st.SourceFromImage(ps[0].ID, img.ID, true); err == nil {
+	if _, err := st.SourceFromImage(ps[0].ID, img.ID, 0); err == nil {
 		t.Error("a sound was made from something")
 	}
 	pic, _ := st.CreatePromptFor(f.ID, store.MediaImage)
-	if _, err := st.SourceFromImage(pic.ID, img.ID, true); err == nil {
+	if _, err := st.SourceFromImage(pic.ID, img.ID, 0); err == nil {
 		t.Error("a sound went into the source media of an image")
 	}
 
@@ -144,18 +144,18 @@ func TestSound(t *testing.T) {
 		t.Fatal(err)
 	}
 	film, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	x, err := st.SourceFromItem(film.ID, files[0].ID, true)
-	if err != nil || !x.Audio() || x.Use.First || x.UsedAs() != store.MediaAudio || !there(x.File) {
+	x, err := st.SourceFromItem(film.ID, files[0].ID, 0)
+	if err != nil || !x.Audio() || x.Use.As != store.AsSound || !there(x.File) {
 		t.Fatalf("%v %+v", err, x)
 	}
-	if _, err := st.SourceFromImage(film.ID, img.ID, true); err != nil {
+	if _, err := st.SourceFromImage(film.ID, img.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	fq := folder + "&prompt=" + itoa(film.ID)
 	must(t, c.get("/"+fq+"&source="+itoa(x.ID)), 200, `src="/aud/`+x.UUID, "&lt;Audio 1&gt;", "&lt;Audio 2&gt;")
 	fv := url.Values{"text": {"It hisses as in <Audio 1>."}, "seconds": {"2"}, "seeds": {"1"}}
 	must(t, c.act("/prompts/"+itoa(film.ID)+"/generate"+fq, fv), 400) // a sound alone is not enough
-	if _, err := st.AddSource(film.ID, pngBytes(t), "possum", true, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(film.ID, pngBytes(t), "possum", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	must(t, c.act("/prompts/"+itoa(film.ID)+"/generate"+fq, fv), 200)
@@ -163,8 +163,8 @@ func TestSound(t *testing.T) {
 	if len(fake.films) != 1 || len(fake.films[0].RefAudios) != 2 || len(fake.films[0].Refs) != 1 || fake.films[0].First != "" {
 		t.Fatalf("%+v", fake.films)
 	}
-	must(t, c.act("/sources/"+itoa(x.ID)+"/use"+fq, url.Values{"use": {"picture"}, "on": {"0"}}), 204)
-	if x, _ = st.Source(x.ID); !x.Use.Off {
+	must(t, c.act("/sources/"+itoa(x.ID)+"/use"+fq, url.Values{"use": {"sound"}, "on": {"0"}}), 204)
+	if x, _ = st.Source(x.ID); x.Used() {
 		t.Error("still used")
 	}
 

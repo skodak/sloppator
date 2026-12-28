@@ -42,7 +42,7 @@ func (p Prompt) Listens() bool { return p.Speech() || p.Music() }
 // Dirty tells that something is not saved as a revision yet.
 func (p Prompt) Dirty() bool { return p.DraftText.Valid }
 
-// Edits tells that the next image is made by changing one of its sources, the marked one: then the text says
+// Edits tells that the next image is made by changing its sources, those that are used: then the text says
 // what to change. It is so when the prompt was read; the mark can change at any time.
 func (p Prompt) Edits() bool { return p.edits }
 
@@ -79,10 +79,10 @@ type PromptSummary struct {
 }
 
 const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, media,
-	media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = prompts.id AND json_extract(x.usejson, '$.first'))`
+	media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = prompts.id AND json_extract(x.usejson, '$.as') = 'picture')`
 
 // promptEdits is the last of promptCols for prompt p.
-const promptEdits = `p.media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = p.id AND json_extract(x.usejson, '$.first'))`
+const promptEdits = `p.media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = p.id AND json_extract(x.usejson, '$.as') = 'picture')`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt

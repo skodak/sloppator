@@ -43,7 +43,7 @@ func TestVideoPictures(t *testing.T) {
 		if err := png.Encode(&b, m); err != nil {
 			t.Fatal(err)
 		}
-		img, err := st.AddSource(p.ID, b.Bytes(), "a file", false, store.Lineage{})
+		img, err := st.AddSource(p.ID, b.Bytes(), "a file", 0, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}

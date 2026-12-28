@@ -1,17 +1,18 @@
 // The source media below the history (templates/sources.html). Dragging is in drag.js, choosing with "Add…" in upload.js.
 
-// A mark: what the next results do with a source.
+// A mark: what the next results use a source as; a click on the one that is on takes it away.
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('[data-use]');
   if (!b) return;
   e.preventDefault();
   e.stopImmediatePropagation(); // nor a click on the tile it is in, below
-  post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.dataset.to || (b.getAttribute('aria-checked') === 'true' ? '0' : '1') }).then(function () { fire('images'); });
+  post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
 }, true);
 // A click shows it on the stage, a click on the one that is there makes it big, as in the history.
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('#sources .thumb');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || soundClick(e, a)) return;
+  if (a.hasAttribute('data-empty') && a.classList.contains('on')) { e.preventDefault(); e.stopPropagation(); return; }
   if (a.classList.contains('on') && (big() || !covered())) {
     e.preventDefault();
     e.stopPropagation();
@@ -94,25 +95,28 @@ function syncFit() {
 document.addEventListener('htmx:beforeSwap', function () { var l = document.querySelector('#sources .srctiles'); srcTop = l ? l.scrollTop : 0; });
 document.addEventListener('htmx:afterSwap', function () { var l = document.querySelector('#sources .srctiles'); if (l) l.scrollTop = srcTop; seeSource(); });
 
-// Files dropped from the computer: all of them, one after another.
+// Files dropped from the computer: all of them, one after another, the first into the empty place it is dropped on.
 function filesOver(e) {
   var s = !drag && e.target.closest && e.target.closest('#sources[data-sources]');
   return s && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0 ? s : null;
 }
+function placeUnder(e) { return e.target.closest('#sources .thumb[data-empty]'); }
 document.addEventListener('dragover', function (e) {
   var s = filesOver(e);
   if (!s) return;
   e.preventDefault(); // else the browser would leave the page for the file
-  s.classList.add('drop-into');
+  clearDrop();
+  (placeUnder(e) || s).classList.add('drop-into');
 });
 document.addEventListener('dragleave', function (e) {
   var s = filesOver(e);
-  if (s && !s.contains(e.relatedTarget)) s.classList.remove('drop-into');
+  if (s && !s.contains(e.relatedTarget)) clearDrop();
 });
 document.addEventListener('drop', function (e) {
   var s = filesOver(e);
   if (!s) return;
   e.preventDefault();
-  s.classList.remove('drop-into');
-  if (!uploading) sendAll(Array.prototype.slice.call(e.dataTransfer.files), '/prompts/' + s.dataset.sources + '/sources?stay=1', s);
+  clearDrop();
+  var place = placeUnder(e);
+  if (!uploading) sendAll(Array.prototype.slice.call(e.dataTransfer.files), '/prompts/' + s.dataset.sources + '/sources?stay=1', s, place && '&into=' + place.dataset.id);
 });

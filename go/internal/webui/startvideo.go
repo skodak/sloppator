@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
@@ -74,8 +75,8 @@ func (s *Server) handleStartVideoPanel(w http.ResponseWriter, r *http.Request) {
 	s.movePanel(w, r, moveTo{Video: !toImage(r), Picture: toImage(r), Images: pics, Action: r.URL.Path}, pics[0].folder)
 }
 
-// handleStartVideo puts them into a new prompt of a folder, or into one that is there (prompt). For an image all
-// are marked "Use"; a video prompt marks its own.
+// handleStartVideo puts them into a new prompt of a folder, or into one that is there (prompt). For an image all are used, and for
+// a video with a model that follows them; else the first is what the next video begins with, if there is no picture for that yet.
 func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 	pics, err := s.startPictures(r)
 	if err != nil {
@@ -100,16 +101,34 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	most := len(pics)
+	if !toImage(r) {
+		name, err := s.effectivePreset(p)
+		var all store.Sources
+		if err == nil {
+			all, err = s.st.Sources(p.ID)
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if !gen.TakesPictures(s.cfg().Presets[name]) {
+			most = max(0, 1-len(all.Pictures()))
+		}
+	}
 	var first store.Source
-	for i, x := range pics { // the first is what the next video begins with, if nothing is marked yet
+	for i, x := range pics {
 		var one store.Source
 		if x.Field == "file" {
-			one, err = s.st.SourceFromItem(p.ID, x.ID, toImage(r))
+			one, err = s.st.SourceFromItem(p.ID, x.ID, 0)
 		} else {
-			one, err = s.st.SourceFromImage(p.ID, x.ID, toImage(r))
+			one, err = s.st.SourceFromImage(p.ID, x.ID, 0)
 		}
 		if i == 0 {
 			first = one
+		}
+		if err == nil && i >= most {
+			err = s.st.SetUse(one.ID, store.Use{Frame: one.Use.Frame})
 		}
 		if err != nil {
 			if old == 0 {

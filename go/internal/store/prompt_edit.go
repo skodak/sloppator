@@ -277,7 +277,7 @@ func (s *Store) NewAlbum(img Image, title, preset string) (Prompt, Source, error
 		err = s.placeAfter(from, p.ID)
 	}
 	if err == nil {
-		x, err = s.SourceFromImage(p.ID, img.ID, true)
+		x, err = s.SourceFromImage(p.ID, img.ID, 0)
 	}
 	if err == nil {
 		p, err = s.Prompt(p.ID)
@@ -373,7 +373,7 @@ func (s *Store) DeletePrompt(id int64) error {
 	if _, err := s.Prompt(id); err != nil {
 		return err
 	}
-	return s.deleteWithImages(`SELECT file FROM drips WHERE prompt_id = ?1 UNION ALL SELECT file FROM sources WHERE prompt_id = ?1
+	return s.deleteWithImages(`SELECT file FROM drips WHERE prompt_id = ?1 UNION ALL SELECT file FROM sources WHERE prompt_id = ?1 AND file <> ''
 		UNION ALL SELECT 'prompts/' || ?1 || '/' UNION ALL SELECT 'sources/' || ?1 || '/'`, id, func(tx querier) error {
 		for _, q := range []string{
 			`DELETE FROM search WHERE kind = 'drip' AND ref_id IN (SELECT id FROM drips WHERE prompt_id = ?1)`,

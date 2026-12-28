@@ -28,7 +28,7 @@ const (
 	followedFPS  = 24
 )
 
-// TakesPictures tells whether a video model follows all sources that are not switched off, <Picture 1>, <Video 1> and so on in the
+// TakesPictures tells whether a video model follows all sources that are marked, <Picture 1>, <Video 1> and so on in the
 // text, and has not one to begin and one to end with.
 func TakesPictures(p config.Preset) bool {
 	return p.WorksLike() == config.MiniMaxRefs || p.WorksLike() == config.FastH3
@@ -38,15 +38,15 @@ func TakesPictures(p config.Preset) bool {
 func CheckFollowed(p config.Preset, pictures, videos, audios int) error {
 	switch {
 	case pictures+videos == 0 && (audios > 0 || p.WorksLike() == config.FastH3):
-		return errors.New("this model makes videos only from pictures and videos: add one to the source media, or mark one with Use; it is <Picture 1> or <Video 1> in the text")
+		return errors.New("this model makes videos only from pictures and videos: add one to the source media, or mark one there; it is <Picture 1> or <Video 1> in the text")
 	case pictures > maxPictures:
-		return fmt.Errorf("this model takes %d pictures at most: take Use from the others", maxPictures)
+		return fmt.Errorf("this model takes %d pictures at most: take the mark from the others", maxPictures)
 	case videos > maxVideos:
-		return fmt.Errorf("this model takes %d videos at most: take Use from the others, or use one frame of them", maxVideos)
+		return fmt.Errorf("this model takes %d videos at most: take the mark from the others, or use one as a picture", maxVideos)
 	case audios > maxAudios:
-		return fmt.Errorf("this model takes %d sounds at most: take Use from the others", maxAudios)
+		return fmt.Errorf("this model takes %d sounds at most: take the mark from the others", maxAudios)
 	case pictures+videos+audios > maxFollowed:
-		return fmt.Errorf("this model takes %d pictures, videos and sounds at most: take Use from the others", maxFollowed)
+		return fmt.Errorf("this model takes %d pictures, videos and sounds at most: take the mark from the others", maxFollowed)
 	}
 	return nil
 }

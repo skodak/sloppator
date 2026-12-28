@@ -39,11 +39,11 @@ func TestEditPrompt(t *testing.T) {
 	if err != nil || p.Edits() || p.Position != 2 {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if _, err := st.AddSource(p.ID, []byte("no png"), "", true, Lineage{}); err == nil {
+	if _, err := st.AddSource(p.ID, []byte("no png"), "", 0, Lineage{}); err == nil {
 		t.Fatal("a source that is no PNG")
 	}
-	x, err := st.SourceFromImage(p.ID, src.ID, true)
-	if err != nil || x.Size() != "64x32" || !x.Use.First || x.Lineage.Origin.Drip != src.ID || x.Name != "A cook. rev1" {
+	x, err := st.SourceFromImage(p.ID, src.ID, 0)
+	if err != nil || x.Size() != "64x32" || !x.Used() || x.Lineage.Origin.Drip != src.ID || x.Name != "A cook. rev1" {
 		t.Fatalf("%+v %v", x, err)
 	}
 	if res, err := st.Search("cook", 10); err != nil || len(res.Prompts) != 2 || !slices.ContainsFunc(res.Prompts, func(h SearchHit) bool { return h.ID == p.ID && h.Thumb == x.UUID }) {
@@ -72,7 +72,7 @@ func TestEditPrompt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if all, _ := st.Sources(p.ID); len(all) != 2 || all.First().ID != y.ID || all[0].Use.First {
+		if all, _ := st.Sources(p.ID); len(all) != 2 || all.First().ID != y.ID || all[0].Used() {
 			t.Fatalf("%+v", all)
 		}
 	}
@@ -85,7 +85,7 @@ func TestEditPrompt(t *testing.T) {
 			t.Fatalf("%v %+v %v", p.Edits(), ps, err)
 		}
 		for i, m := range marks {
-			if x := ps[0].Sources[i]; x.Use.First != m || x.UUID == "" {
+			if x := ps[0].Sources[i]; x.Used() != m || x.UUID == "" {
 				t.Errorf("source %d: %+v", i, x)
 			}
 		}
@@ -97,16 +97,16 @@ func TestEditPrompt(t *testing.T) {
 	}
 	edits(false, false, false)
 	// And the first one again.
-	if err := st.SetUse(x.ID, Use{First: true}); err != nil {
+	if err := st.SetUse(x.ID, Use{As: AsPicture}); err != nil {
 		t.Fatal(err)
 	}
 
 	// An edit can be made from both, in their order; Undo of a delete below leaves only the first.
-	if err := st.SetUse(last[1].ID, Use{First: true}); err != nil {
+	if err := st.SetUse(last[1].ID, Use{As: AsPicture}); err != nil {
 		t.Fatal(err)
 	}
 	edits(true, true, true)
-	if all, _ := st.Sources(p.ID); len(all.Marked()) != 2 || all.Marked()[0].ID != x.ID {
+	if all, _ := st.Sources(p.ID); len(all.Pictures()) != 2 || all.Pictures()[0].ID != x.ID {
 		t.Errorf("%+v", all)
 	}
 	if err := st.SetUse(last[1].ID, Use{}); err != nil {
@@ -167,15 +167,15 @@ func TestSourceOrder(t *testing.T) {
 	p, _ := st.CreatePromptFor(f.ID, MediaVideo)
 	var ids []int64
 	for _, n := range []string{"a", "b", "c"} {
-		x, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), n, false, Lineage{})
+		x, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), n, 0, Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, x.ID)
 	}
 	all, _ := st.Sources(p.ID)
-	if all.First() == nil || all.First().Name != "a" || all.Last() != nil {
-		t.Errorf("only the first is marked by itself: %+v", all)
+	if len(all.Used()) != 3 || all.First().Name != "a" || all.Last().Name != "b" {
+		t.Errorf("what is added is used: %+v", all)
 	}
 	order := func(want ...string) {
 		t.Helper()
@@ -206,9 +206,9 @@ func TestSourceOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	order("c", "b", "a")
-	st.SetUse(ids[1], Use{Off: true})
-	if all, _ := st.Sources(p.ID); !slices.Equal(srcNames(all.On()), []string{"c", "a"}) {
-		t.Errorf("%v", srcNames(all.On()))
+	st.SetUse(ids[1], Use{})
+	if all, _ := st.Sources(p.ID); !slices.Equal(srcNames(all.Used()), []string{"c", "a"}) {
+		t.Errorf("%v", srcNames(all.Used()))
 	}
 }
 
@@ -228,5 +228,94 @@ func TestOriginFrame(t *testing.T) {
 	}
 	if _, err := openTest(t).SourceOrigin(1); !errors.Is(err, ErrNotFound) {
 		t.Error(err)
+	}
+}
+
+// Two copies of one image are two sources, and only "Edit this one next" takes the one that is there.
+func TestSameSourceTwice(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, v, _ := newPrompt(st, f.ID, "A possum.")
+	img := drawn(t, st, p.ID, v.ID, "generate")
+	for n := range 3 {
+		if x, err := st.SourceFromImage(p.ID, img.ID, 0); err != nil || x.Position != n {
+			t.Fatalf("%+v %v", x, err)
+		}
+	}
+	y, err := st.EditNext(p.ID, img.ID)
+	all, _ := st.Sources(p.ID)
+	if err != nil || len(all) != 3 || y.ID != all[0].ID || len(all.Used()) != 1 {
+		t.Errorf("%+v %+v %v", y, all, err)
+	}
+}
+
+func TestEmptyPlace(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreatePromptFor(f.ID, MediaVideo)
+	add := func(name string, into int64) Source {
+		t.Helper()
+		x, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), name, into, Lineage{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	empty, err := st.AddEmpty(p.ID)
+	if err != nil || !empty.Empty() || empty.Use.As != AsPicture {
+		t.Fatalf("%+v %v", empty, err)
+	}
+	add("tail", 0)
+	all, _ := st.Sources(p.ID)
+	if len(all) != 2 || all.First() != nil || all.Last() == nil || all.Last().Name != "tail" || all[0].ThumbURL() != "" {
+		t.Fatalf("%+v", all)
+	}
+
+	// Deleted and back, and copied with its prompt.
+	d, err := st.DeleteSource(empty.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UndoSource(d); err != nil {
+		t.Fatal(err)
+	}
+	st.ForgetSource(d)
+	cp, err := st.CopyPrompt(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{p.ID, cp.ID} {
+		if all, _ = st.Sources(id); len(all) != 2 || !all[0].Empty() || all[0].Use.As != AsPicture || all[1].Empty() {
+			t.Fatalf("%+v", all)
+		}
+	}
+	if r, err := Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) != 0 {
+		t.Errorf("%+v %v", r, err)
+	}
+
+	// Filled it keeps place, id and mark; one that can only be a picture loses another mark.
+	if x := add("head", empty.ID); x.ID != empty.ID || x.Position != 0 || x.Use.As != AsPicture || !there(st, x.File) {
+		t.Errorf("%+v", x)
+	}
+	if _, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "again", empty.ID, Lineage{}); err == nil {
+		t.Error("filled twice")
+	}
+	for as, want := range map[string]string{"": "", AsVideo: AsPicture} {
+		e, _ := st.AddEmpty(p.ID)
+		if err := st.SetUse(e.ID, Use{As: as}); err != nil {
+			t.Fatal(err)
+		}
+		if x := add("x", e.ID); x.Use.As != want {
+			t.Errorf("%q became %q", as, x.Use.As)
+		}
+	}
+	if err := st.SetUse(empty.ID, Use{As: AsSound}); err == nil {
+		t.Error("an image used as a sound")
+	}
+	if err := st.DeletePrompt(p.ID); err != nil || there(st, "sources/"+itoa(p.ID)) {
+		t.Error(err)
+	}
+	if !there(st, all[1].File) {
+		t.Error("the files of the copy are gone")
 	}
 }

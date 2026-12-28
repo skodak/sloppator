@@ -54,10 +54,14 @@ var upgrades = []string{
 		WHERE kind = 'revision' AND ref_id IN (SELECT id FROM prompt_revisions WHERE lyrics <> '');
 	ALTER TABLE prompts DROP COLUMN draft_lyrics;
 	ALTER TABLE prompt_revisions DROP COLUMN lyrics`,
+	marksStep,
 }
 
 //go:embed upgrades/v7-sources.sql
 var sourcesStep string
+
+//go:embed upgrades/v11-marks.sql
+var marksStep string
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.
 var SchemaVersion = firstVersion + len(upgrades)
@@ -153,8 +157,11 @@ func copyFiles(ctx context.Context, c *sql.Conn, dir string) (gone []string, err
 		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 			return nil, err
 		}
-		to := allFiles(dst)
-		for i, f := range allFiles(src) {
+		from, to := allFiles(src), allFiles(dst)
+		for _, f := range frameFiles(src) { // of a video
+			from, to = append(from, f), append(to, strings.TrimSuffix(dst, filepath.Ext(dst))+strings.TrimPrefix(f, strings.TrimSuffix(src, filepath.Ext(src))))
+		}
+		for i, f := range from {
 			data, err := os.ReadFile(f)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
