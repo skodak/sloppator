@@ -35,7 +35,7 @@
   {{else}}<div class="stage"><a href="/arc/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/arc/{{.UUID}}" alt="{{or .Name "Picture"}}"></a></div>{{end}}
   </div>
   <div class="meta" data-infobar title="Details of this {{$media}} (I)">
-    <input class="title itemname" id="itemname-{{.ID}}" data-item="{{.ID}}" name="name" value="{{.Name}}" hx-preserve="true" hx-post="/archive-files/{{.ID}}/rename" hx-trigger="change" hx-swap="none"
+    <input class="title itemname" id="itemname-{{.ID}}" data-item="a{{.ID}}" name="name" value="{{.Name}}" hx-preserve="true" hx-post="/archive-files/{{.ID}}/rename" hx-trigger="change" hx-swap="none"
       placeholder="no name" maxlength="200" autocomplete="off" aria-label="Name" title="Its name: click to change it. Enter saves, Tab goes on to the next one. Only a label: the file keeps using its internal name.">
     {{if not .Audio}}<span>{{.Size}}</span>{{end}}{{if .Plays}}<span>{{plays .Length}}</span>{{end}}{{with .Stitch}}<span>{{if eq (len .) 1}}cut{{else}}stitched{{end}}</span>{{end}}{{with $.From}}<a class="info" href="{{.URL}}" title="{{if .Thumb}}Go to the original in its prompt, to make it again{{else}}The original is deleted: go to its prompt{{end}}">{{if .Thumb}}from {{.Name}}{{else}}original deleted, {{.Name}}{{end}}</a>{{end}}
   </div>

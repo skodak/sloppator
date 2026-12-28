@@ -87,6 +87,9 @@ func TestEditAnImage(t *testing.T) {
 		}
 	}
 	must(t, c.get("/sources/"+itoa(start.ID)+"/info"), 200, "my photo.png", "2048x512")
+	must(t, c.act("/sources/"+itoa(start.ID)+"/rename", url.Values{"name": {"the hero"}}), 204)
+	must(t, c.get("/"+q+"&source="+itoa(start.ID)), 200, `data-info="s`+itoa(start.ID)+`"`, ">the hero</span>", `value="the hero"`, `placeholder="my photo.png"`)
+	must(t, c.get("/sources/"+itoa(start.ID)+"/info"), 200, "the hero", "Added as", "my photo.png")
 
 	if tiles := must(t, c.get("/col/prompts"+q), 200, `<div class="noimg">`); strings.Count(tiles, start.UUID) != 1 {
 		t.Error("the source is not only little on the tile")

@@ -6,13 +6,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -46,7 +49,8 @@ type Source struct {
 	Media         string
 	UUID          string
 	File          string // relative to the stash, slash-separated
-	Name          string // the uploaded file's name, or of a copy its prompt and revision: a label only
+	Name          string // the uploaded file's name, or of a copy its prompt and revision
+	Label         string // what the user calls it, "" = Name (Title); never sent to a model
 	Width, Height int
 	CreatedAt     time.Time
 	Use           Use
@@ -58,6 +62,17 @@ type Source struct {
 func (s Source) Video() bool { return s.Media == MediaVideo }
 func (s Source) Audio() bool { return isAudio(s.Media) }
 func (s Source) Plays() bool { return plays(s.Media) }
+
+// Title is what it is called on the page: "" for an empty place without a label.
+func (s Source) Title() string { return cmp.Or(s.Label, s.Name) }
+
+// searched is what search finds it by.
+func (s Source) searched() string {
+	if s.Label == "" || s.Name == "" || s.Label == s.Name {
+		return s.Title()
+	}
+	return s.Label + " · " + s.Name
+}
 
 // Empty tells that nothing is in this place yet.
 func (s Source) Empty() bool { return s.UUID == "" }
@@ -124,13 +139,13 @@ const (
 
 func sourceDir(promptID int64) string { return "sources/" + strconv.FormatInt(promptID, 10) + "/" }
 
-const sourceCols = `id, prompt_id, position, media, ifnull(uuid, ''), file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson`
+const sourceCols = `id, prompt_id, position, media, ifnull(uuid, ''), file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson, label`
 
 func scanSource(r interface{ Scan(...any) error }) (Source, error) {
 	var s Source
 	var created, use, lineage, settings string
 	var ms int64
-	err := r.Scan(&s.ID, &s.PromptID, &s.Position, &s.Media, &s.UUID, &s.File, &s.Name, &s.Width, &s.Height, &created, &use, &lineage, &ms, &settings)
+	err := r.Scan(&s.ID, &s.PromptID, &s.Position, &s.Media, &s.UUID, &s.File, &s.Name, &s.Width, &s.Height, &created, &use, &lineage, &ms, &settings, &s.Label)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, ErrNotFound
 	} else if err != nil {
@@ -353,12 +368,52 @@ func fillPlace(tx querier, x *Source, media string) error {
 	if x.Position = was.Position; !was.Used() || x.Can(was.Use.As, media) {
 		x.Use.As = was.Use.As
 	}
-	if _, err := tx.Exec(`DELETE FROM sources WHERE id = ?`, x.ID); err != nil {
+	x.Label = cmp.Or(was.Label, x.Label)
+	if err := deleteSourceRow(tx, x.ID); err != nil {
 		return err
 	}
 	_, err = insertSource(tx, *x)
 	return err
 }
+
+func deleteSourceRow(tx querier, id int64) error {
+	if _, err := tx.Exec(`DELETE FROM search WHERE kind = 'source' AND ref_id = ?`, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM sources WHERE id = ?`, id)
+	return err
+}
+
+// LabelSource changes what the user calls a source, "" for the name it has by itself.
+func (s *Store) LabelSource(id int64, label string) error {
+	label = strings.TrimSpace(label)
+	if utf8.RuneCountInString(label) > maxFileName {
+		return fmt.Errorf("a name has %d characters at most", maxFileName)
+	}
+	x, err := s.Source(id)
+	if err != nil {
+		return err
+	}
+	if x.Label = label; label == x.Name {
+		x.Label = ""
+	}
+	return s.editSources(x.PromptID, func(tx querier, _ Prompt) error {
+		if _, err := tx.Exec(`UPDATE sources SET label = ? WHERE id = ?`, x.Label, id); err != nil {
+			return err
+		}
+		return reindexSearch(tx, "source", id, x.searched())
+	})
+}
+
+// ownName is the name of an archive item if the user gave it, not one from imageLabel.
+func ownName(name string) string {
+	if autoName.MatchString(name) {
+		return ""
+	}
+	return name
+}
+
+var autoName = regexp.MustCompile(` rev\d+$`)
 
 // path is where a file of the stash is.
 func (s *Store) path(file string) string { return filepath.Join(s.Dir, filepath.FromSlash(file)) }
@@ -370,17 +425,17 @@ func insertSource(tx querier, x Source) (int64, error) {
 	if x.Plays() {
 		settings, _ = json.Marshal(x.Clip)
 	}
-	res, err := tx.Exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullID(x.ID), x.PromptID, x.Position, x.Media, nullString(x.UUID), x.File, x.Name, x.Width, x.Height,
-		x.CreatedAt.UTC().Format(time.RFC3339Nano), string(use), x.Lineage.json(), x.Length.Milliseconds(), string(settings))
+	res, err := tx.Exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson, label)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullID(x.ID), x.PromptID, x.Position, x.Media, nullString(x.UUID), x.File, x.Name, x.Width, x.Height,
+		x.CreatedAt.UTC().Format(time.RFC3339Nano), string(use), x.Lineage.json(), x.Length.Milliseconds(), string(settings), x.Label)
 	if err != nil {
 		return 0, err
 	}
 	id, err := res.LastInsertId()
-	if err != nil || x.Name == "" {
+	if err != nil || x.Title() == "" {
 		return id, err
 	}
-	return id, indexSearch(tx, "source", id, x.Name)
+	return id, indexSearch(tx, "source", id, x.searched())
 }
 
 // unuse takes the mark from those used so, but for one of them.
@@ -495,7 +550,7 @@ func (s *Store) SourceFromItem(promptID, fileID, into int64) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
-	x := Source{ID: into, PromptID: promptID, Media: f.Media, Clip: ClipInfo{Sound: f.Audio()}, Name: f.Name, Length: f.Length, Lineage: Lineage{Origin: f.Origin(), Item: f.ID, ItemUUID: f.UUID}}
+	x := Source{ID: into, PromptID: promptID, Media: f.Media, Clip: ClipInfo{Sound: f.Audio()}, Name: f.Name, Label: ownName(f.Name), Length: f.Length, Lineage: Lineage{Origin: f.Origin(), Item: f.ID, ItemUUID: f.UUID}}
 	if f.Video() {
 		b, err := os.ReadFile(s.path(f.File))
 		if err != nil {
@@ -626,7 +681,7 @@ func (s *Store) copySources(tx querier, from, to int64) (undo func(), err error)
 func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func(), err error) {
 	undo = func() {}
 	if x.Empty() {
-		n := Source{PromptID: to, Media: x.Media, CreatedAt: time.Now(), Use: use}
+		n := Source{PromptID: to, Media: x.Media, CreatedAt: time.Now(), Use: use, Label: x.Label}
 		if n.Position, err = nextSourcePlace(tx, to); err == nil {
 			_, err = insertSource(tx, n)
 		}
@@ -646,7 +701,7 @@ func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func()
 	if err != nil {
 		return undo, err
 	}
-	n, undo, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Length: x.Length, Clip: x.Clip, Use: use,
+	n, undo, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Label: x.Label, Length: x.Length, Clip: x.Clip, Use: use,
 		Lineage: Lineage{Origin: x.OriginOf(), Item: x.Lineage.Item, ItemUUID: x.Lineage.ItemUUID}}, data, played)
 	if err == nil && frame != nil {
 		var thumb []byte
@@ -748,8 +803,7 @@ func (s *Store) DeleteSource(id int64) (*DeletedSource, error) {
 	d := &DeletedSource{Source: x}
 	if x.Empty() {
 		return d, s.editSources(x.PromptID, func(tx querier, _ Prompt) error {
-			_, err := tx.Exec(`DELETE FROM sources WHERE id = ?`, id)
-			return err
+			return deleteSourceRow(tx, id)
 		})
 	}
 	if err := os.MkdirAll(s.undoDir(), 0o700); err != nil {

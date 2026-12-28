@@ -8,6 +8,14 @@ document.addEventListener('click', function (e) {
   e.stopImmediatePropagation(); // nor a click on the tile it is in, below
   post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
 }, true);
+// The bar of an empty place has no details to show: it goes to the field with its name.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-nameit]'), t = b && b.closest('.thumb');
+  if (!t || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (!t.classList.contains('on')) { nameNext = { item: t.dataset.image }; return; } // archive.js does it when it is there
+  var f = document.querySelector('#stage .itemname');
+  if (f) { f.focus({ preventScroll: true }); f.select(); }
+}, true);
 // A click shows it on the stage, a click on the one that is there makes it big, as in the history.
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('#sources .thumb');
@@ -32,7 +40,7 @@ document.addEventListener('keydown', function (e) {
 });
 
 // The divider sets the height of the tiles (--srch on <html>, kept per browser), at least one whole row (.srctiles).
-var srcRow = 128;
+var srcRow = 144;
 function setSrch(px) {
   var root = document.documentElement;
   if (px === null) root.style.removeProperty('--srch');

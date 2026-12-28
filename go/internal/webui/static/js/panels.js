@@ -1,13 +1,14 @@
 // What opens over the page: image details, the page of a revision, making an image again.
 
-// The details of an image slide out of the bar under it: in the history (a click on the
-// bar), and on the stage out of the line below the picture (that line, the ⓘ or I), where
+// The details of an image slide out of the bar under it: in the history, an archive and the source media (a
+// click on the bar), and on the stage out of the line below the picture (that line, the ⓘ or I), where
 // they follow the image shown, also while it is big. One sheet for all, outside the
 // regions; it stays with its image when they are replaced, and marks what differs from
 // the image shown.
 var info = null; // {id, on: 'strip' or 'stage', for: the image it was compared with}
 function infoSheet() { return document.getElementById('imginfo'); }
 function shownId() { var a = document.querySelector(':is(#strip, #sources) .thumb.on'); return a ? a.dataset.image : ''; }
+function infoBar() { return document.querySelector(':is(#strip, #sources) [data-info="' + info.id + '"]'); }
 function openInfo(id, on) {
   if (!id || !infoSheet()) return;
   info = { id: id, on: on, for: null };
@@ -46,13 +47,13 @@ function placeInfo() {
   if (!info || !el || el.hidden) return;
   var left, width, top, floor, ceil, strip = document.getElementById('strip'), away = false;
   if (info.on === 'strip') {
-    var bar = strip.querySelector('[data-info="' + info.id + '"]'), s = strip.getBoundingClientRect();
-    var b = bar.getBoundingClientRect(), room = strip.clientWidth - 12;
     ceil = strip.querySelector('.striphead').getBoundingClientRect().bottom + 4;
+    var bar = infoBar(), box = bar.closest('#strip, .srctiles'), s = box.getBoundingClientRect();
+    var b = bar.getBoundingClientRect(), room = box.clientWidth - 12, seen = box === strip ? ceil : s.top;
     width = Math.min(room, Math.max(b.width, 300));
     left = Math.max(s.left + 6, Math.min(b.left, s.left + 6 + room - width));
     top = b.top; floor = b.bottom;
-    away = b.bottom < ceil || b.top > window.innerHeight;
+    away = b.bottom < seen || b.top > (box === strip ? window.innerHeight : s.bottom);
   } else {
     var a = document.querySelector('#stage .stagearea');
     var r = (big() ? a.querySelector('.stage') : a).getBoundingClientRect();
@@ -83,7 +84,7 @@ function syncInfo() {
     if (!id || !document.querySelector('#stage .stagearea')) { closeInfo(); return; }
     if (id !== info.id) { openInfo(id, 'stage'); return; }
   } else {
-    if (!document.querySelector('#strip [data-info="' + info.id + '"]')) { closeInfo(); return; }
+    if (!infoBar()) { closeInfo(); return; }
     if (info.for !== shownId()) { openInfo(info.id, 'strip'); return; }
   }
   placeInfo();

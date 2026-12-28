@@ -309,7 +309,7 @@ func (s *Store) CopySourceToArchive(archiveID, sourceID int64) (ArchiveFile, err
 	if err != nil {
 		return ArchiveFile{}, err
 	}
-	return s.addArchiveFile(archiveID, ArchiveFile{Media: x.Media, Length: x.Length, Lineage: Lineage{Origin: from}}, pngData, played, x.Name, 0)
+	return s.addArchiveFile(archiveID, ArchiveFile{Media: x.Media, Length: x.Length, Lineage: Lineage{Origin: from}}, pngData, played, x.Title(), 0)
 }
 
 // CopyArchiveFile stores a copy of an item as the archive's last one, with what is known about it.

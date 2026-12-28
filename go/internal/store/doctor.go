@@ -157,7 +157,7 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			UNION ALL SELECT count(*), 'folder names' FROM folders WHERE id NOT IN (SELECT ref_id FROM search WHERE kind = 'folder')
 			UNION ALL SELECT count(*), 'names of archive items' FROM archive_files WHERE name <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'archivefile')
-			UNION ALL SELECT count(*), 'names of source media' FROM sources WHERE name <> ''
+			UNION ALL SELECT count(*), 'names of source media' FROM sources WHERE name || label <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'source')
 			UNION ALL SELECT count(*), 'chat messages' FROM chat_messages WHERE text <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'chat'))

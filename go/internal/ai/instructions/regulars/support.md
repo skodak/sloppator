@@ -82,7 +82,7 @@ between columns can be dragged; a double click puts them back.
 - **Source media** below the History: the images the next videos are made from. Drag them there from the History, from the slop pit or from
   a folder on your computer, or click **Add…**. What is added is used at once; **Use** under it switches that off and on. A video there has three little icons instead: **Picture** (one frame of it), **Video** (all of it), **Sound**.
   The first picture in use is the **Start** of the next video and the second its **End**: the word is in the corner (so it is with FLV models, which take a first and a last picture, such as LTX and FL2VA; REF models, REF2VA and FastH3, follow pictures instead, see below). Drag them into order to change that. For a loop put the same picture there twice.
-  A click shows one big, with a bin beside it. They are copies: they stay when the original is deleted.
+  A click shows one big, with a bin beside it; the name under it can be changed there, also of an empty place. A click on the name under the little picture shows its details. They are copies: they stay when the original is deleted.
 - Only an end, no start: **Add…**, **An empty place**, drag it to the front, with **Picture** on: it says **No start**, and the next picture is the **End**. An empty place also keeps a place for something not made yet: drop it on the middle of the place later.
 - **Generate** refuses when the model cannot do what is marked, and says what to change. The marks stay the same when you choose another model.
 - ▶ at the top of the History plays all videos one after another, oldest first: delete the bad tries, and it is a film.

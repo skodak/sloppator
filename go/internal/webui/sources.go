@@ -195,6 +195,11 @@ func (s *Server) useFrames(spec *gen.Spec, all store.Sources) error {
 	return nil
 }
 
+func (s *Server) handleSourceRename(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	s.collectionDone(w, s.st.LabelSource(id, r.PostFormValue("name")))
+}
+
 func (s *Server) handleSourceMove(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
 	index, err := strconv.Atoi(r.PostFormValue("index"))
@@ -297,7 +302,11 @@ func (s *Server) sourceInfo(x store.Source) (d infoDialog, err error) {
 	if x.Audio() {
 		size = infoRow{Label: "Length", Value: fmt.Sprintf("%.1f s", x.Length.Seconds())}
 	}
-	d.Rows = append(append(d.Rows, rows...), infoRow{Label: "Name", Value: orNone(x.Name)}, size,
+	d.Rows = append(append(d.Rows, rows...), infoRow{Label: "Name", Value: orNone(x.Title())})
+	if x.Label != "" && x.Name != "" {
+		d.Rows = append(d.Rows, infoRow{Label: "Added as", Value: x.Name})
+	}
+	d.Rows = append(d.Rows, size,
 		infoRow{Label: "Added", Value: x.CreatedAt.Local().Format("2 Jan 2006 15:04")}, infoRow{Label: "File", Value: x.File})
 	return d, nil
 }

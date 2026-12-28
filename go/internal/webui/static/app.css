@@ -283,7 +283,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .cpanes{flex:1;min-height:0;display:flex}.cpanes>.cpage{flex:1 1 0;min-width:0}
 #collhead:not(:empty)+.cpanes:has(#source){border-top:1px solid var(--sep)}
 #source{border-left:1px solid var(--sep);background:var(--side)}
-.srcname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srclabel{white-space:nowrap;color:var(--ink2)}
+.srclabel{white-space:nowrap;color:var(--ink2)}
 .chead .srcpick{display:flex;gap:6px;max-width:22em;min-width:0}.cpanes:has(#source) .ctiles{padding-top:14px}
 .stile{border-radius:6px;background:var(--win);cursor:grab}
 .stile>img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0;background:var(--ctl)}
@@ -355,7 +355,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .suse [aria-checked=true]::before,.stuse [aria-checked=true]::before{content:"✓ "}
 /* Several, for a video or an empty place: icons. */
 .suse [aria-label][aria-checked=true]::before{content:"✓"}.suse .ico{display:inline-block;width:14px;height:14px;vertical-align:-3px}
-.srctile .noplace,.liketile .noplace{display:grid;place-items:center;height:88px;border:2px dashed var(--ink3);border-radius:5px 5px 0 0;color:var(--ink2)}.srctile.drop-into .noplace{border-color:var(--acc);background:var(--sel)}
+.srctile .noplace,.liketile .noplace{display:grid;place-items:center;height:104px;border:2px dashed var(--ink3);border-radius:5px 5px 0 0;color:var(--ink2)}.srctile.drop-into .noplace{border-color:var(--acc);background:var(--sel)}
 .srctile .noplace .ico,.liketile .noplace .ico{width:22px;height:22px}.liketile .noplace{height:auto;aspect-ratio:1;border-radius:5px}
 .stage .noplace{align-self:center;justify-self:center;margin:auto;padding:28px;border:2px dashed var(--ink3);border-radius:10px;color:var(--ink2);text-align:center}.stage .noplace b{display:block;margin:8px 0;color:var(--ink)}.stage .noplace .ico{display:inline-block;width:34px;height:34px}
 .startpick .addplace{display:flex;align-items:center;gap:14px;padding:10px 18px;border:2px dashed var(--sep);border-radius:10px;font-weight:400;line-height:1.5;color:var(--ink2)}.addplace b{color:var(--ink)}.addplace .ico{flex:none}.addplace:hover{background:var(--hov)}
@@ -613,13 +613,15 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .srcbox{min-width:0;border-top:1px solid var(--sep);border-left:1px solid var(--sep);background:var(--side)}
 .srcbox .split{height:9px;margin-bottom:-4px}.srcbox:not(:has(.srctile)) .split{display:none}
 .srchead{display:flex;align-items:center;gap:6px;padding:5px 14px}.srchead .v{font-weight:600}
-.srctiles{grid-template-columns:repeat(auto-fill,92px);align-content:start;height:min(var(--srch),60vh);max-height:min(var(--srch,142px),60vh);overflow-y:auto;padding-bottom:8px}
+.srctiles{grid-template-columns:repeat(auto-fill,92px);align-content:start;height:min(var(--srch),60vh);max-height:min(var(--srch,158px),60vh);overflow-y:auto;padding-bottom:8px}
 /* A video there: which frame it stands for, and the slider for it under the stage. */
-.srctile .clipmark{bottom:28px;pointer-events:auto}
+.srctile.thumb:has(.mseed) .clipmark{bottom:54px;pointer-events:auto}
 .srcpick{flex:none;justify-content:center;margin:6px 20px 0}.srcpick output{min-width:15em}.srcpick svg{width:16px;height:16px;fill:currentColor}
-.srctile{overflow:visible}.srctile img{height:88px;aspect-ratio:auto;border-radius:5px 5px 0 0;background:var(--ctl)}.srctile .suse{background:var(--ctl);border-radius:0 0 5px 5px}
+.srctile{overflow:visible}.srctile img{height:104px;aspect-ratio:auto;border-radius:5px 5px 0 0;background:var(--ctl)}
+/* The marks lie over the bottom of the picture, the bar with the name is under it. */
+.srctile .suse{position:absolute;left:0;right:0;bottom:28px;padding:1px;background:rgb(16 20 10/.72)}.srctile .suse i:not([aria-checked=true]){color:#fff}.srctile .suse i:not([aria-checked=true]):hover{background:rgb(255 255 255/.25)}
+.srctile .mseed{background:var(--ctl);border-radius:0 0 5px 5px}.srctile .mseed[data-nameit]{padding-right:5px}.srctile .mseed[data-nameit]::after{display:none}
 #sources.drop-into{outline:3px solid var(--acc);outline-offset:-3px}
-.meta .srcname{max-width:24em}
 /* The slop pit, the new images under the history: one row that fades out before their number; .newopen
    on <html> shows more rows. */
 .sloppit{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 6px 8px 14px;border-top:1px solid var(--sep);border-left:1px solid var(--sep);background:var(--slopins)}

@@ -169,7 +169,7 @@ func sentSources(img store.Image) (out []usedSource) {
 }
 
 func sourceItem(x store.Source) likeItem {
-	return likeItem{Key: "s" + strconv.FormatInt(x.ID, 10), Thumb: x.ThumbURL(), Video: x.Video(), Sound: x.Audio(), Note: x.Name, take: store.Take{Source: x.ID}}
+	return likeItem{Key: "s" + strconv.FormatInt(x.ID, 10), Thumb: x.ThumbURL(), Video: x.Video(), Sound: x.Audio(), Note: x.Title(), take: store.Take{Source: x.ID}}
 }
 
 func imageItem(img store.Image) likeItem {

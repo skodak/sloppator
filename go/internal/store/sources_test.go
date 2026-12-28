@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -317,5 +318,85 @@ func TestEmptyPlace(t *testing.T) {
 	}
 	if !there(st, all[1].File) {
 		t.Error("the files of the copy are gone")
+	}
+}
+
+// What the user calls a source: it outlives filling a place, copying, deleting and Undo, and search finds it.
+func TestSourceLabels(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreatePromptFor(f.ID, MediaImage)
+	check := func(id int64, label, title string) Source {
+		t.Helper()
+		x, err := st.Source(id)
+		if err != nil || x.Label != label || x.Title() != title {
+			t.Errorf("%+v %v, want %q %q", x, err, label, title)
+		}
+		return x
+	}
+	finds := func(q string, want int) {
+		t.Helper()
+		if r, err := st.Search(q, 10); err != nil || len(r.Prompts) != want {
+			t.Errorf("%q: %+v %v", q, r.Prompts, err)
+		}
+	}
+	e, _ := st.AddEmpty(p.ID)
+	if err := st.LabelSource(e.ID, "  possum, side view "); err != nil {
+		t.Fatal(err)
+	}
+	check(e.ID, "possum, side view", "possum, side view")
+	finds("side view", 1)
+	d, err := st.DeleteSource(e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finds("side view", 0)
+	if err := st.UndoSource(d); err != nil {
+		t.Fatal(err)
+	}
+	finds("side view", 1)
+	if _, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "kawasaki.png", e.ID, Lineage{}); err != nil {
+		t.Fatal(err)
+	}
+	check(e.ID, "possum, side view", "possum, side view")
+	finds("side view", 1)
+	finds("kawasaki", 1)
+	cp, err := st.CopyPrompt(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, _ := st.Sources(cp.ID)
+	check(all[0].ID, "possum, side view", "possum, side view")
+	if r, err := Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) != 0 {
+		t.Errorf("%+v %v", r, err)
+	}
+
+	// Without one it has its first name again.
+	for _, s := range []string{"", "kawasaki.png"} {
+		if err := st.LabelSource(e.ID, s); err != nil {
+			t.Fatal(err)
+		}
+		check(e.ID, "", "kawasaki.png")
+	}
+	if err := st.LabelSource(e.ID, strings.Repeat("x", 201)); err == nil {
+		t.Error("too long")
+	}
+
+	// To an archive and back: a name that was given there is one, not one it has by itself.
+	a, _ := st.CreateArchive(f.ID, "a")
+	for name, label := range map[string]string{"the hero": "the hero", "Possum rev12": "", "": ""} {
+		it, err := st.AddArchiveFile(a.ID, grayPNG(t, 8, 8, 1), name, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, err := st.SourceFromItem(p.ID, it.ID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(x.ID, label, name)
+	}
+	_ = st.LabelSource(e.ID, "bike")
+	if it, err := st.CopySourceToArchive(a.ID, e.ID); err != nil || it.Name != "bike" {
+		t.Errorf("%+v %v", it, err)
 	}
 }

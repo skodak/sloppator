@@ -286,7 +286,7 @@ CREATE TABLE sessions (
 -- titles and names are replaced on rename. An image uuid is looked up
 -- directly in drips.uuid, not here.
 CREATE VIRTUAL TABLE search USING fts5(
-    kind   UNINDEXED,   -- 'revision' | 'note' (of a revision) | 'drip' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'source' (its name) | 'chat' (a message) | 'chattitle'
+    kind   UNINDEXED,   -- 'revision' | 'note' (of a revision) | 'drip' | 'title' | 'folder' | 'collection' | 'archive' | 'archivefile' (its name) | 'source' (its label and name) | 'chat' (a message) | 'chattitle'
     ref_id UNINDEXED,   -- id in that table
     text,
     tokenize = 'unicode61 remove_diacritics 2'
