@@ -9,8 +9,10 @@ function syncGenRev() {
   if (!s || s.selectedIndex < 0) { genRev = ''; if (s) s.value = ''; } // deleted, or of another prompt
   if (!b) return;
   // Beside an answer the big button is "Accept and generate"; this one takes the own text.
-  b.textContent = genRev ? b.dataset.go + ' ' + s.selectedOptions[0].textContent :
+  var label = genRev ? b.dataset.go + ' ' + s.selectedOptions[0].textContent :
     !reviewing() ? b.dataset.go : b.hasAttribute('data-needtext') ? 'Generate my text' : 'Request my edit';
+  // Only when it differs: this runs after every swap, and a new text node under a press can lose the click.
+  if (b.textContent !== label) b.textContent = label;
   b.classList.toggle('go', !reviewing());
   syncProposal();
 }
