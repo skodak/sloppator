@@ -529,39 +529,11 @@ Instructions for small chat models:
   time), counts, checks each answer, asks again when it is wrong and remembers what is done. Each result goes where a person can see, change or delete it.
 - What must not come back in the answer is not shown at all, not even one line as an example of something else.
 
-## Parts: what is left
-
-Built: parts with their tables, see How it works. Still to come, when the user says so: **the reorder mode** of the source media. Reordering the
-pool gets a mode of its own, which warns, naming the parts, only where the numbers of used pictures change.
-
-Ideas, not agreed: join prompts as parts, move a part to a prompt of its own, parts for speech and music.
-
 ## Plan
 
-1. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
-   image, several times; what makes them stop and think gets fixed. Videos in Safari.
-2. The settings of the next images as a draft in the database instead of the browser.
-3. Sounds from files as source media, which need the same warning about permission as "Add…" of images, more so for a voice. Making a finished edit bigger.
-4. Archives: moving many items at once, trimming images.
-5. Video: a storyboard, what is still refused there.
-6. The reorder mode of parts, see above; parts may be the storyboard.
+1. Reordering the source media as a mode of its own, which warns, naming the parts, only where the numbers of used pictures change.
+2. Sounds from files as source media, with the same warning about permission as "Add…" of images, more so for a voice.
+3. Archives: moving many items at once, trimming images.
 
-Maybe later: mixing sounds in archives, a tool beside Stitch: speech, music and effects on top of each other, how loud each is and when it begins, also under
-a video; captions in collections, two pages of them at once, dragging images onto a collection; filter and
-compare as modes of the history. "Ask for help" at a failed job, with the Support guy marked.
-
-Experts: mates that know one thing, such as painting or manga, set on a folder and inherited like its model
-preset, to be the one marked "Best for this" there.
-
-Chats with hands, done safely: the model only proposes, with markers in its answer, which Sloppator shows as chips
-in the sentence; Sloppator acts, and only after a click. First looking (search the prompts, chips that open them),
-then changing (make a folder, move, rename, flag, add to a collection), with a preview before and Undo after.
-Markers are easier for a small model than tool calls: test that first.
-
-- A short, fixed list of actions, each checked. A broken or unknown marker stays plain text.
-- Never deleting. Flagging is the most it can do; the user deletes.
-- Sloppator writes the chip and the preview, from the action itself, never the model: it could say one thing and
-  do another.
-- Only markers in the model's answers count, not in questions or pasted text.
-- Off until switched on for a chat, so that a mate from a stranger cannot begin to ask for things.
-- No shell, no files, no internet, whatever is asked.
+Maybe later: mixing sounds in archives, a tool beside Stitch, also under a video; experts, mates that know one thing, set on a folder;
+chats with hands: the model only proposes, with markers in its answer, Sloppator shows them as chips and acts after a click, never deletes.
