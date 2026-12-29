@@ -24,14 +24,14 @@ func TestSelections(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
 	from, _ := st.CreatePromptFor(f.ID, MediaImage)
-	v0, _ := st.AddRevision(from.ID, "possums", "edit", "")
+	v0, _ := st.AddRevision(from.Part, "possums", "edit", "")
 	img := drawn(t, st, from.ID, v0.ID, "generate")
 	p, _ := st.CreatePromptFor(f.ID, MediaImage)
-	a, err := st.SourceFromImage(p.ID, img.ID, 0)
+	a, err := st.SourceFromImage(p.Part, img.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "b", 0, Lineage{})
+	b, _ := st.AddSource(p.Part, grayPNG(t, 8, 8, 1), "b", 0, Lineage{})
 	dirty := func(want bool) {
 		t.Helper()
 		got, err := st.Prompt(p.ID)
@@ -45,7 +45,7 @@ func TestSelections(t *testing.T) {
 	}
 	save := func(text string, made bool) Revision {
 		t.Helper()
-		v, created, err := st.SaveText(p.ID, text, "edit", "")
+		v, created, err := st.SaveText(p.Part, text, "edit", "")
 		if err != nil || created != made {
 			t.Errorf("%q: made %v, want %v (%v)", text, created, made, err)
 		}
@@ -54,7 +54,7 @@ func TestSelections(t *testing.T) {
 	}
 	now := func(want string) Sources {
 		t.Helper()
-		all, _ := st.Sources(p.ID)
+		all, _ := st.Sources(p.Part)
 		if s := uses(all.Selection(), all); s != want {
 			t.Errorf("marks %q, want %q", s, want)
 		}
@@ -63,7 +63,7 @@ func TestSelections(t *testing.T) {
 	saved := func(id int64, want string) {
 		t.Helper()
 		v, _ := st.Revision(id)
-		all, _ := st.Sources(p.ID)
+		all, _ := st.Sources(p.Part)
 		if s := uses(v.Uses, all); s != want || !v.Known {
 			t.Errorf("rev%d %q, want %q", v.Number, s, want)
 		}
@@ -73,22 +73,22 @@ func TestSelections(t *testing.T) {
 	dirty(false) // no text yet: marks alone are nothing to save
 	one := save("hat", true)
 	saved(one.ID, A+":picture "+B+":picture")
-	_ = st.SetUse(b.ID, Use{})
+	_ = st.SetUse(p.Part, b.ID, Use{})
 	dirty(true)
-	_ = st.SetUse(b.ID, Use{As: AsPicture})
+	_ = st.SetUse(p.Part, b.ID, Use{As: AsPicture})
 	dirty(false)
 	save("hat", false)
 
 	// Another mark is another revision of the same text.
-	_ = st.SetUse(a.ID, Use{})
+	_ = st.SetUse(p.Part, a.ID, Use{})
 	two := save("hat", true)
 	saved(two.ID, B+":picture")
 	saved(one.ID, A+":picture "+B+":picture")
 
 	// Revert, and Undo.
-	_ = st.SetUse(a.ID, Use{As: AsPicture})
-	_, _ = st.SaveDraft(p.ID, "cap")
-	v, before, err := st.Revert(p.ID)
+	_ = st.SetUse(p.Part, a.ID, Use{As: AsPicture})
+	_, _ = st.SaveDraft(p.Part, "cap")
+	v, before, err := st.Revert(p.Part)
 	if err != nil || v.ID != two.ID {
 		t.Fatal(v, err)
 	}
@@ -101,10 +101,10 @@ func TestSelections(t *testing.T) {
 	if p, _ := st.Prompt(p.ID); p.DraftText.String != "cap" {
 		t.Errorf("draft %q", p.DraftText.String)
 	}
-	_, _, _ = st.Revert(p.ID)
+	_, _, _ = st.Revert(p.Part)
 
 	// The current revision follows what replaces a source, older ones do not.
-	c, gone, err := st.ReplaceSource(b.ID, func(id int64) (Source, error) {
+	c, gone, err := st.ReplaceSource(p.Part, b.ID, func(id PartID) (Source, error) {
 		return st.AddSource(id, grayPNG(t, 8, 8, 2), "c", 0, Lineage{})
 	})
 	if err != nil || c.Slot != b.ID {
@@ -158,24 +158,24 @@ func TestSelections(t *testing.T) {
 
 	// Beside what is in its place now.
 	_, _, _ = st.Restore(rev1, true)
-	all, _ := st.Sources(p.ID)
-	_, _, err = st.ReplaceSource(all[0].ID, func(id int64) (Source, error) {
+	all, _ := st.Sources(p.Part)
+	_, _, err = st.ReplaceSource(p.Part, all[0].ID, func(id PartID) (Source, error) {
 		return st.AddSource(id, grayPNG(t, 8, 8, 3), "d", 0, Lineage{})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = st.AddEmpty(p.ID)
+	_, _ = st.AddEmpty(p.Part)
 	if _, _, err = st.Restore(rev1, true); err != nil {
 		t.Fatal(err)
 	}
-	if all, _ = st.Sources(p.ID); len(all) != 3 || all[0].Used() || !all[1].Used() || all[1].Lineage.Origin.UUID != img.UUID || all[2].Used() {
+	if all, _ = st.Sources(p.Part); len(all) != 3 || all[0].Used() || !all[1].Used() || all[1].Lineage.Origin.UUID != img.UUID || all[2].Used() {
 		t.Errorf("%+v", all)
 	}
 
 	// Without the current revision the one before is current, with its marks.
-	_, _, _ = st.Revert(p.ID)
-	_ = st.SetUse(all[1].ID, Use{As: AsPicture})
+	_, _, _ = st.Revert(p.Part)
+	_ = st.SetUse(p.Part, all[1].ID, Use{As: AsPicture})
 	four := save("scarf", true)
 	if _, err := st.DeleteRevision(four.ID); err != nil {
 		t.Fatal(err)
@@ -188,25 +188,25 @@ func TestSelectionOfCopies(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreatePromptFor(f.ID, MediaVideo)
-	a, _ := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "a", 0, Lineage{})
-	e, _ := st.AddEmpty(p.ID)
-	v, _, _ := st.SaveText(p.ID, "waves", "edit", "")
+	a, _ := st.AddSource(p.Part, grayPNG(t, 8, 8, 1), "a", 0, Lineage{})
+	e, _ := st.AddEmpty(p.Part)
+	v, _, _ := st.SaveText(p.Part, "waves", "edit", "")
 	// The current one follows what fills a place.
-	x, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 2), "x", e.ID, Lineage{})
+	x, err := st.AddSource(p.Part, grayPNG(t, 8, 8, 2), "x", e.ID, Lineage{})
 	v, _ = st.Revision(v.ID)
 	if err != nil || x.Slot != e.ID || v.Uses[1].UUID != x.UUID {
 		t.Errorf("%+v %+v %v", x, v.Uses, err)
 	}
 	// Unsaved marks stay unsaved in a copy.
-	_ = st.SetUse(a.ID, Use{})
+	_ = st.SetUse(p.Part, a.ID, Use{})
 	np, err := st.CopyPrompt(p.ID)
 	if err != nil || !np.Dirty() {
 		t.Fatal(np, err)
 	}
-	if _, _, err := st.Revert(np.ID); err != nil {
+	if _, _, err := st.Revert(np.Part); err != nil {
 		t.Fatal(err)
 	}
-	if all, _ := st.Sources(np.ID); len(all.Pictures()) != 2 {
+	if all, _ := st.Sources(np.Part); len(all.Pictures()) != 2 {
 		t.Errorf("%+v", all)
 	}
 	// A fork uses what it takes.
@@ -214,7 +214,7 @@ func TestSelectionOfCopies(t *testing.T) {
 	if err != nil || np.Dirty() {
 		t.Error(np, err)
 	}
-	if v, _ := st.LatestRevision(np.ID); len(v.Uses) != 1 || !v.Known {
+	if v, _ := st.LatestRevision(np.Part); len(v.Uses) != 1 || !v.Known {
 		t.Errorf("%+v", v)
 	}
 	// One that is not known has the marks of now, once something is made of it.
@@ -224,7 +224,7 @@ func TestSelectionOfCopies(t *testing.T) {
 	if p, _ := st.Prompt(p.ID); p.Dirty() {
 		t.Error("unknown is no change")
 	}
-	if v, made, err := st.SaveText(p.ID, "waves", "edit", ""); err != nil || made || !v.Known || len(v.Uses) != 1 {
+	if v, made, err := st.SaveText(p.Part, "waves", "edit", ""); err != nil || made || !v.Known || len(v.Uses) != 1 {
 		t.Errorf("%+v %v %v", v, made, err)
 	}
 }

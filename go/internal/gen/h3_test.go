@@ -31,7 +31,7 @@ func TestVideoPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rev, _, err := st.SaveText(p.ID, "<Picture 1> eats chips", "edit", "")
+	rev, _, err := st.SaveText(p.Part, "<Picture 1> eats chips", "edit", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestVideoPictures(t *testing.T) {
 		if err := png.Encode(&b, m); err != nil {
 			t.Fatal(err)
 		}
-		img, err := st.AddSource(p.ID, b.Bytes(), "a file", 0, store.Lineage{})
+		img, err := st.AddSource(p.Part, b.Bytes(), "a file", 0, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}

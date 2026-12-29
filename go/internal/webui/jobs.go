@@ -3,6 +3,7 @@ package webui
 // The queue: what waits and runs, as the pages show it, and what is done with it.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +24,9 @@ type jobItem struct {
 	AI       ai.Spec // chat jobs
 	Label    string  // the prompt's title or first words
 	FolderID int64
-	Rev      int // number of the revision it draws; only in queueView.Prompt, 0 if gone
+	Rev      store.Revision // the one it draws; only in queueView.Prompt and of a prompt with parts, empty if gone
+	Part     store.PartID   // of a prompt with several
+	Which    string         // that part, or the revision
 	// Running job only:
 	Stage      string
 	Step       int
@@ -39,9 +42,17 @@ func (j jobItem) Href() string {
 	case j.Lane == store.LaneChat && j.AI.ChatID != 0:
 		return "/?chat=" + strconv.FormatInt(j.AI.ChatID, 10)
 	case j.PromptID.Valid:
-		return fmt.Sprintf("/?folder=%d&prompt=%d", j.FolderID, j.PromptID.Int64)
+		return sel{Folder: j.FolderID, Prompt: j.PromptID.Int64, Part: j.Part}.URL()
 	}
 	return "/?queue"
+}
+
+// RevLabel names the revision it draws, "" = none.
+func (j jobItem) RevLabel() string {
+	if j.Rev.ID == 0 {
+		return ""
+	}
+	return j.Rev.Label()
 }
 
 // What describes the job: "generate 512x512 seed 7", "redraw #3 at 2048x2048".
@@ -141,7 +152,7 @@ type queueView struct {
 
 // jobItems labels jobs with their prompts (one lookup per prompt).
 func (s *Server) jobItems(jobs []store.Job) []jobItem {
-	labels := map[int64]store.Prompt{}
+	labels, revs := map[int64]store.Prompt{}, map[int64]store.Revision{}
 	out := make([]jobItem, 0, len(jobs))
 	for _, j := range jobs {
 		it := jobItem{Job: j}
@@ -165,12 +176,22 @@ func (s *Server) jobItems(jobs []store.Job) []jobItem {
 			it.FolderID = p.FolderID
 			it.Label = p.Title
 			if it.Label == "" {
-				if v, err := s.st.LatestRevision(p.ID); err == nil {
+				if v, err := s.st.LatestRevision(p.Part); err == nil {
 					it.Label = firstWords(v.Text, 60)
 				}
 			}
 			if it.Label == "" {
 				it.Label = "#" + strconv.FormatInt(p.ID, 10)
+			}
+			if p.Parts > 1 { // which one
+				if j.Lane != store.LaneChat {
+					it.Rev = s.jobRev(it.Spec, revs)
+				}
+				if it.Part = cmp.Or(it.Rev.PartID, store.PartID(it.AI.PartID)); it.Rev.ID != 0 {
+					it.Which = it.Rev.Label()
+				} else if q, err := s.st.PromptOfPart(it.Part); err == nil {
+					it.Which = "part " + strconv.Itoa(q.PartNumber)
+				}
 			}
 		}
 		out = append(out, it)
@@ -238,8 +259,7 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 		if err != nil {
 			return nil, err
 		}
-		revs := map[int64]int{}
-		latest := s.latestNumber(promptID)
+		revs, latest := map[int64]store.Revision{}, map[store.PartID]int{}
 		for _, it := range s.jobItems(jobs) {
 			for _, run := range q.Running {
 				if it.ID == run.ID {
@@ -248,7 +268,7 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 			}
 			it.Rev = s.jobRev(it.Spec, revs)
 			if it.State == store.JobQueued {
-				if it.Rev != 0 && it.Rev < latest {
+				if s.outdated(it.Rev, latest) {
 					q.Older++
 				}
 				q.Waiting++
@@ -276,9 +296,8 @@ func (s *Server) queue(full bool, promptID int64) (*queueView, error) {
 	return q, nil
 }
 
-// jobRev is the number of the revision an image job draws: its own, or that of
-// the image it starts from. seen keeps the numbers by revision id.
-func (s *Server) jobRev(sp gen.Spec, seen map[int64]int) int {
+// jobRev is the revision an image job draws: its own, or that of the image it starts from. seen keeps them by id.
+func (s *Server) jobRev(sp gen.Spec, seen map[int64]store.Revision) store.Revision {
 	id := sp.RevisionID
 	if id == 0 && sp.SourceImageID != 0 {
 		if img, err := s.st.Image(sp.SourceImageID); err == nil {
@@ -286,16 +305,29 @@ func (s *Server) jobRev(sp gen.Spec, seen map[int64]int) int {
 		}
 	}
 	if id == 0 {
-		return 0
+		return store.Revision{}
 	}
-	n, ok := seen[id]
+	v, ok := seen[id]
 	if !ok {
-		if v, err := s.st.Revision(id); err == nil {
-			n = v.Number
-		}
-		seen[id] = n
+		v, _ = s.st.Revision(id)
+		seen[id] = v
 	}
-	return n
+	return v
+}
+
+// outdated tells whether a revision is older than the latest of its part. latest keeps the numbers of these.
+func (s *Server) outdated(v store.Revision, latest map[store.PartID]int) bool {
+	if v.ID == 0 {
+		return false
+	}
+	n, ok := latest[v.PartID]
+	if !ok {
+		if cur, err := s.st.LatestRevision(v.PartID); err == nil {
+			n = cur.Number
+		}
+		latest[v.PartID] = n
+	}
+	return v.Number < n
 }
 
 // handleJobPreview serves the running job's latest preview JPEG.
@@ -432,17 +464,8 @@ func (s *Server) handleQueueHistoryClear(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// latestNumber is the number of a prompt's latest revision, 0 if none.
-func (s *Server) latestNumber(promptID int64) int {
-	v, err := s.st.LatestRevision(promptID)
-	if err != nil {
-		return 0
-	}
-	return v.Number
-}
-
 // handlePromptCancelQueued cancels the open prompt's waiting jobs, with older=1
-// only those of older revisions than the latest. The running one goes on.
+// only those of older revisions than the latest of their part. The running one goes on.
 func (s *Server) handlePromptCancelQueued(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -455,7 +478,7 @@ func (s *Server) handlePromptCancelQueued(w http.ResponseWriter, r *http.Request
 		return
 	}
 	older := r.PostFormValue("older") == "1"
-	latest, revs := s.latestNumber(id), map[int64]int{}
+	revs, latest := map[int64]store.Revision{}, map[store.PartID]int{}
 	var ids []int64
 	for _, j := range jobs {
 		if j.State != store.JobQueued || j.Lane == store.LaneChat {
@@ -464,7 +487,7 @@ func (s *Server) handlePromptCancelQueued(w http.ResponseWriter, r *http.Request
 		if older {
 			var sp gen.Spec
 			_ = json.Unmarshal(j.Params, &sp)
-			if n := s.jobRev(sp, revs); n == 0 || n >= latest {
+			if !s.outdated(s.jobRev(sp, revs), latest) {
 				continue
 			}
 		}

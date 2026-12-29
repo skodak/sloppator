@@ -31,7 +31,7 @@ func TestPromptLikeImage(t *testing.T) {
 		t.Helper()
 		form.Set("text", text)
 		form.Set("asap", "1")
-		must(t, c.act("/prompts/"+itoa(id)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(id), form), 200)
+		must(t, c.act("/parts/"+partOf(itoa(id))+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(id), form), 200)
 		drain(s)
 	}
 	generate(p.ID, url.Values{"preset": {"styled"}, "seeds": {"7"}, "size": {"512x640"}, "steps": {"9"}, "guidance": {"3.5"}, "negative": {"ugly"},
@@ -51,12 +51,12 @@ func TestPromptLikeImage(t *testing.T) {
 		t.Errorf("settings: %+v", l)
 	}
 	ps, _ := st.Prompts(f.ID)
-	if len(ps) != 3 || ps[1].ID != l.Prompt || ps[2].ID != last.ID || ps[1].Latest.Text != text || ps[1].PresetName.String != "styled" {
+	if len(ps) != 3 || ps[1].ID != promptOf(l.Part) || ps[2].ID != last.ID || ps[1].Latest.Text != text || ps[1].PresetName.String != "styled" {
 		t.Fatalf("prompts: %+v", ps)
 	}
-	generate(l.Prompt, url.Values{"preset": {"styled"}, "seeds": {l.Seed}, "size": {l.Size}, "steps": {l.Advanced["steps"]}, "guidance": {l.Advanced["guidance"]},
+	generate(promptOf(l.Part), url.Values{"preset": {"styled"}, "seeds": {l.Seed}, "size": {l.Size}, "steps": {l.Advanced["steps"]}, "guidance": {l.Advanced["guidance"]},
 		"negative": {l.Advanced["negative"]}, "lora": {"/l/a", "/l/b"}, "scale": {l.Scales["/l/a"], l.Scales["/l/b"]}})
-	again, _ := st.Images(l.Prompt)
+	again, _ := st.Images(promptOf(l.Part))
 	if len(again) != 1 || string(again[0].Request) != string(imgs[0].Request) {
 		t.Errorf("another request:\n%s\n%s", again[0].Request, imgs[0].Request)
 	}
@@ -68,7 +68,7 @@ func TestPromptLikeImage(t *testing.T) {
 	}
 	delete(s.cfg().Presets, "styled")
 	l = like(imgs[0].ID)
-	if np, _ := st.Prompt(l.Prompt); np.PresetName.Valid || !strings.Contains(l.Say, "styled is not in Settings") {
+	if np, _ := st.Prompt(promptOf(l.Part)); np.PresetName.Valid || !strings.Contains(l.Say, "styled is not in Settings") {
 		t.Errorf("model %v, says %q", np.PresetName, l.Say)
 	}
 
@@ -87,7 +87,7 @@ func TestPromptLikeEdit(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	var ids []string
 	for i := range 3 {
-		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), 0, store.Lineage{})
+		x, err := st.AddSource(p.Part, pngBytes(t), "file "+itoa(int64(i)), 0, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func TestPromptLikeEdit(t *testing.T) {
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	must(t, c.act("/sources/"+ids[2]+"/use", url.Values{"use": {"picture"}, "on": {"0"}}), 204)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"The hat from <Picture 2>."}, "seeds": {"5"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"The hat from <Picture 2>."}, "seeds": {"5"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	img := itoa(imgs[0].ID)
@@ -112,11 +112,11 @@ func TestPromptLikeEdit(t *testing.T) {
 		if l.Seed != "5" {
 			t.Errorf("%+v", l)
 		}
-		np, err := st.Prompt(l.Prompt)
+		np, err := st.Prompt(promptOf(l.Part))
 		if err != nil {
 			t.Fatal(err)
 		}
-		all, _ := st.Sources(np.ID)
+		all, _ := st.Sources(np.Part)
 		return np, all
 	}
 	// The order of the names stays, whatever the order now.
@@ -150,11 +150,11 @@ func TestPromptLikeRevision(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	old, _, err := st.SaveText(p.ID, " A possum\n climbs. ", "edit", "")
+	old, _, err := st.SaveText(p.Part, " A possum\n climbs. ", "edit", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.SaveText(p.ID, "Something else", "edit", ""); err != nil {
+	if _, _, err := st.SaveText(p.Part, "Something else", "edit", ""); err != nil {
 		t.Fatal(err)
 	}
 	path := "/revisions/" + itoa(old.ID) + "/like"
@@ -165,10 +165,10 @@ func TestPromptLikeRevision(t *testing.T) {
 			t.Fatal(err)
 		}
 		ps, _ := st.Prompts(f.ID)
-		if ps[1].ID != l.Prompt || l.Seed != "" {
+		if ps[1].ID != promptOf(l.Part) || l.Seed != "" {
 			t.Fatalf("%+v", l)
 		}
-		all, _ := st.Sources(l.Prompt)
+		all, _ := st.Sources(l.Part)
 		return ps[1], all
 	}
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&diff="+itoa(old.ID)), 200, `hx-get="`+path+`"`)
@@ -180,11 +180,11 @@ func TestPromptLikeRevision(t *testing.T) {
 	}
 	var keys []string
 	for i := range 3 {
-		x, err := st.AddSource(p.ID, pngBytes(t), "file "+itoa(int64(i)), 0, store.Lineage{})
+		x, err := st.AddSource(p.Part, pngBytes(t), "file "+itoa(int64(i)), 0, store.Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetUse(x.ID, store.Use{As: []string{store.AsPicture, store.AsPicture, ""}[i]}); err != nil {
+		if err := st.SetUse(x.Part, x.ID, store.Use{As: []string{store.AsPicture, store.AsPicture, ""}[i]}); err != nil {
 			t.Fatal(err)
 		}
 		keys = append(keys, "s"+itoa(x.ID))
@@ -216,7 +216,7 @@ func TestPromptLikeVideo(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	pic, err := st.AddSource(p.ID, pngBytes(t), "a", 0, store.Lineage{})
+	pic, err := st.AddSource(p.Part, pngBytes(t), "a", 0, store.Lineage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestPromptLikeVideo(t *testing.T) {
 		t.Helper()
 		form.Set("text", "A possum climbs.")
 		form.Set("seconds", "3")
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, form), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, form), 200)
 		drain(s)
 		imgs, _ := st.Images(p.ID)
 		return imgs[0]
@@ -235,7 +235,7 @@ func TestPromptLikeVideo(t *testing.T) {
 		if err := json.Unmarshal([]byte(must(t, c.act("/images/"+itoa(img.ID)+"/like", url.Values{"take": takes}), 200)), &l); err != nil {
 			t.Fatal(err)
 		}
-		all, _ = st.Sources(l.Prompt)
+		all, _ = st.Sources(l.Part)
 		return l, all
 	}
 	film := generate(url.Values{"mode": {"two_stage"}})
@@ -251,14 +251,14 @@ func TestPromptLikeVideo(t *testing.T) {
 		t.Errorf("%+v", all)
 	}
 	// A deleted source is found again by what it was a copy of, with its frame.
-	if err := st.SetUse(pic.ID, store.Use{}); err != nil {
+	if err := st.SetUse(pic.Part, pic.ID, store.Use{}); err != nil {
 		t.Fatal(err)
 	}
-	x, err := st.SourceFromImage(p.ID, film.ID, 0)
+	x, err := st.SourceFromImage(p.Part, film.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x, err = st.SetFrame(x.ID, 20, pngBytes(t)); err != nil {
+	if x, err = st.SetFrame(x.Part, x.ID, 20, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
 	next := generate(url.Values{})
@@ -273,11 +273,11 @@ func TestPromptLikeVideo(t *testing.T) {
 		t.Errorf("%+v", all)
 	}
 	// The same with what a video only ends with, and its details tell it; it goes on from nothing.
-	if _, err = st.AddEmpty(p.ID); err == nil {
-		x, err = st.SourceFromImage(p.ID, film.ID, 0)
+	if _, err = st.AddEmpty(p.Part); err == nil {
+		x, err = st.SourceFromImage(p.Part, film.ID, 0)
 	}
 	if err == nil {
-		x, err = st.SetFrame(x.ID, 20, pngBytes(t))
+		x, err = st.SetFrame(x.Part, x.ID, 20, pngBytes(t))
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -306,20 +306,20 @@ func TestPromptLikeVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, as := range []string{store.AsSound, store.AsVideo} {
-		x, err := st.SourceFromImage(p.ID, film.ID, 0)
+		x, err := st.SourceFromImage(p.Part, film.ID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetUse(x.ID, store.Use{As: as, Frame: 9}); err != nil {
+		if err := st.SetUse(x.Part, x.ID, store.Use{As: as, Frame: 9}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.AddSource(p.ID, pngBytes(t), "b", 0, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.Part, pngBytes(t), "b", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"text": {"x"}, "seconds": {"3"}}
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, form), 400, "<Picture 1> is still empty")
-	all, _ = st.Sources(p.ID)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, form), 400, "<Picture 1> is still empty")
+	all, _ = st.Sources(p.Part)
 	if _, err := st.DeleteSource(all[slices.IndexFunc(all, store.Source.Empty)].ID); err != nil {
 		t.Fatal(err)
 	}

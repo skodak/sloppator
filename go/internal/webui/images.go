@@ -125,7 +125,7 @@ func (s *Server) imageAfter(id int64, ids []int64) (int64, error) {
 	} else if err != nil {
 		return 0, err
 	}
-	revisions, err := s.st.Revisions(img.PromptID)
+	revisions, err := s.partRevisions(img)
 	if err != nil {
 		return 0, err
 	}
@@ -165,7 +165,7 @@ type imagesDialog struct {
 // screenshot of the dialog can.
 type deleteImage struct {
 	store.Image
-	Rev   int    // number of its revision
+	Rev   string // the label of its revision
 	Title string // of its prompt
 }
 
@@ -179,7 +179,7 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var d imagesDialog
-	revs, titles := map[int64]int{}, map[int64]string{}
+	revs, titles := map[int64]string{}, map[int64]string{}
 	for _, id := range ids {
 		img, err := s.st.Image(id)
 		if errors.Is(err, store.ErrNotFound) {
@@ -199,7 +199,7 @@ func (s *Server) handleImagesDeleteDialog(w http.ResponseWriter, r *http.Request
 				fail(w, err)
 				return
 			}
-			revs[img.RevisionID], titles[img.PromptID] = rev.Number, p.Title
+			revs[img.RevisionID], titles[img.PromptID] = rev.Label(), p.Title
 		}
 		n, err := s.st.InCollections(store.ByImage, id)
 		if err != nil {

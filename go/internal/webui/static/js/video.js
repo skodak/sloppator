@@ -134,15 +134,16 @@ document.addEventListener('htmx:afterSwap', function (e) {
 
 // A video among the source media is used as a picture of one of its frames (store.Source). The browser makes that
 // picture, with a player of its own: for one just copied (data-needframe), and when another one is chosen.
-var frameJobs = {}; // by source: what is wanted; working
+var frameJobs = {}; // by source and part: what is wanted; working
 function saveFrame(id, src, fps, n) {
-  var j = frameJobs[id] || (frameJobs[id] = {});
+  var part = pageQuery(), key = id + ' ' + partNow(); // another part can be opened meanwhile
+  var j = frameJobs[key] || (frameJobs[key] = {});
   j.want = n;
   if (j.busy) return;
   j.busy = true;
   var v = document.createElement('video'), late = setTimeout(function () { failed(); }, 20000);
-  function end() { clearTimeout(late); v.removeAttribute('src'); v.load(); delete frameJobs[id]; }
-  function failed() { if (frameJobs[id] !== j) return; end(); toast('This browser could not read the frame of the video.'); }
+  function end() { clearTimeout(late); v.removeAttribute('src'); v.load(); delete frameJobs[key]; }
+  function failed() { if (frameJobs[key] !== j) return; end(); toast('This browser could not read the frame of the video.'); }
   function next() {
     var n = j.want;
     seekFrame(v, n, fps, function () {
@@ -154,7 +155,7 @@ function saveFrame(id, src, fps, n) {
         if (!b) { failed(); return; }
         fd.append('file', new File([b], 'frame.png', { type: 'image/png' }));
         fd.append('frame', n);
-        fetch('/sources/' + id + '/frame', {
+        fetch('/sources/' + id + '/frame' + part, {
           method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' }
         }).then(function (r) {
           if (j.want !== n) { next(); return; }

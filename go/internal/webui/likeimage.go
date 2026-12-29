@@ -19,7 +19,7 @@ import (
 // likeImage is what the browser fills into the bar of a new prompt that starts from an
 // image: the settings of the image where they are not those of its model preset.
 type likeImage struct {
-	Prompt   int64             `json:"prompt"`
+	Part     store.PartID      `json:"part"` // the only one of the new prompt
 	URL      string            `json:"url"`
 	Seed     string            `json:"seed"`
 	Size     string            `json:"size,omitempty"`
@@ -102,7 +102,7 @@ type likeItem struct {
 // likePanel is what the panel "Fork prompt" shows.
 type likePanel struct {
 	Image         store.Image
-	Rev           int // or a revision, with nothing but its text: then Image has only the media
+	Rev           string // or a revision, with nothing but its text: then Image has only the media
 	Action        string
 	Used, Others  []likeItem // the source media that it was made from (of a revision: marked now), and those that it was not
 	History       []likeItem // the image itself first
@@ -201,7 +201,7 @@ func (s *Server) stillThere(o *store.Origin) (it likeItem, size string, ok bool)
 
 func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 	d.Image, d.Action = img, "/images/"+strconv.FormatInt(img.ID, 10)+"/like"
-	all, err := s.st.Sources(img.PromptID)
+	all, err := s.sourcesFor(img)
 	if err != nil {
 		return d, err
 	}
@@ -214,6 +214,7 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 		size := ""
 		if i := slices.IndexFunc(all, func(x store.Source) bool { return x.ID == u.id }); i >= 0 {
 			it, size = sourceItem(all[i]), all[i].Size()
+			it.take.Use.Frame = all[i].Use.Frame
 		} else {
 			var ok bool
 			if it, size, ok = s.stillThere(img.Lineage.Of(u.id)); !ok {
@@ -230,6 +231,9 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 		if u.use.Frame > 0 {
 			it.Note = fmt.Sprintf("Frame %d of a video", u.use.Frame)
 		}
+		if u.use.Frame == 0 { // not needed for it, but what the thumbnail shows
+			u.use.Frame = it.take.Use.Frame
+		}
 		it.Mark, it.Ticked, it.end, it.take.Use = u.mark, true, u.mark == "End", u.use
 		if seen[it.Key] { // used in two ways
 			it.Key += "-" + strconv.Itoa(len(d.Used))
@@ -242,6 +246,15 @@ func (s *Server) likeOf(img store.Image) (d likePanel, err error) {
 		d.History[0].Mark = "This one"
 	}
 	return d, err
+}
+
+// sourcesFor are the source media of the prompt of an image, with the marks of its part.
+func (s *Server) sourcesFor(img store.Image) (store.Sources, error) {
+	rev, err := s.st.Revision(img.RevisionID)
+	if err != nil {
+		return nil, err
+	}
+	return s.st.Sources(rev.PartID)
 }
 
 // addLike adds what was not used: the rest of the source media, and the history, the image itself first.
@@ -288,11 +301,11 @@ func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err er
 	if rev, err = s.st.Revision(id); err != nil {
 		return d, rev, err
 	}
-	p, err := s.st.Prompt(rev.PromptID)
+	p, err := s.st.PromptOfPart(rev.PartID)
 	if err != nil {
 		return d, rev, err
 	}
-	all, err := s.st.Sources(p.ID)
+	all, err := s.st.Sources(p.Part)
 	if err != nil {
 		return d, rev, err
 	}
@@ -300,7 +313,7 @@ func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err er
 	if err != nil {
 		return d, rev, err
 	}
-	d.Image, d.Rev, d.Action = store.Image{PromptID: p.ID, Media: p.Media}, rev.Number, "/revisions/"+strconv.FormatInt(id, 10)+"/like"
+	d.Image, d.Rev, d.Action = store.Image{PromptID: p.ID, Media: p.Media}, rev.Label(), "/revisions/"+strconv.FormatInt(id, 10)+"/like"
 	v := view{Prompt: &p, Sources: all, Preset: s.cfg().Presets[name]}
 	d.Begins, d.Names, d.Voice, d.Cover = p.Video() && !v.Names(), v.Names(), p.Speech(), p.Music()
 	seen := map[string]bool{}
@@ -362,7 +375,7 @@ func (s *Server) handleRevisionLike(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(likeImage{Prompt: p.ID, URL: sel{Folder: p.FolderID, Prompt: p.ID}.URL()})
+	_ = json.NewEncoder(w).Encode(likeImage{Part: p.Part, URL: sel{Folder: p.FolderID, Prompt: p.ID}.URL()})
 }
 
 // takes are the things ticked, as the new prompt is to use them, in their order. A video begins with the first one from the history, which
@@ -487,7 +500,7 @@ func (s *Server) handleImageLike(w http.ResponseWriter, r *http.Request) {
 	} else if d.from != "" && img.Size == gen.SizeLike(d.from) {
 		out.Size = "" // like the image
 	}
-	out.Prompt, out.URL = p.ID, sel{Folder: p.FolderID, Prompt: p.ID}.URL()
+	out.Part, out.URL = p.Part, sel{Folder: p.FolderID, Prompt: p.ID}.URL()
 	s.settle()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)

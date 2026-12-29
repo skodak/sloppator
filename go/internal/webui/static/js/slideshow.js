@@ -8,10 +8,17 @@
 // when the pointer nears the bottom.
 // The history of a video prompt plays as a film: its videos, from old to new.
 var show = { id: null, timer: null, hide: null, dir: 1, film: null, next: null }; // dir: 1 right, -1 left; film, next: players
-function showList() { return thumbs().filter(function (t) { return !('start' in t.dataset || 'sound' in t.dataset); }); }
+// Of a prompt with parts only the one that the image shown is in, or the stars of all.
+function showList() {
+  var on = starsOnly() ? null : document.querySelector('#strip .histpart .thumb.on'), part = starsOnly() ? null : on ? on.closest('.histpart') : document.querySelector('#strip .histpart.on');
+  return thumbs().filter(function (t) { return !('start' in t.dataset || 'sound' in t.dataset) && (!part || part.contains(t)); });
+}
 function inArchive() { return !!document.querySelector('#strip[data-archive]'); }
-function filmHistory() { return !inArchive() && !!document.querySelector('#strip .thumb[data-film]'); }
-function inHistory() { return !inArchive() && !!document.querySelector('#strip .thumb'); }
+function starsOnly() { return !!document.querySelector('#strip[data-stars]'); } // the starred ones of all parts, in their order
+function forward() { return inArchive() || starsOnly(); } // else the newest is the first
+// The way in which the videos there are one film: from old to new, or from part to part. 0: they are none.
+function filmDir() { return inArchive() || !document.querySelector('#strip .thumb[data-film]') ? 0 : starsOnly() ? 1 : -1; }
+function inHistory() { return !forward() && !!document.querySelector('#strip .thumb'); }
 function showOn() { var d = document.getElementById('show'); return !!(d && d.open); }
 function showEl(sel) { return document.querySelector('#show ' + sel); }
 function showAt() { return showList().findIndex(function (t) { return t.dataset.image === show.id; }); }
@@ -62,7 +69,7 @@ function showImage(t) {
   load.src = src;
 }
 var TRIM = 3, LEAD = 2, FPS = 24; // frames left out at each side of a joint: models can begin and end a clip badly. LEAD: the next clip takes that long to show. All are made with 24 a second
-function asFilm() { return filmHistory() && show.dir < 0 && showEl('#showauto').checked; }
+function asFilm() { return !!filmDir() && show.dir === filmDir() && showEl('#showauto').checked; }
 function newFilm(src, skip) { // skip: frames at its start
   var v = showEl('video').cloneNode(false);
   v.removeAttribute('poster');
@@ -80,7 +87,7 @@ function newFilm(src, skip) { // skip: frames at its start
 function showFilm(t) {
   var old = showEl('video'), src = t.dataset.film, v = show.next && show.next.getAttribute('src') === src ? show.next : null;
   if (!v && old.getAttribute('src') === src && !old.hidden) { show.film = old; return; }
-  v = show.film = v || newFilm(src, asFilm() && showList()[showAt() + 1] ? TRIM : 0);
+  v = show.film = v || newFilm(src, asFilm() && showList()[showAt() - filmDir()] ? TRIM : 0);
   show.next = null;
   function go() {
     if (!showOn() || show.film !== v || v.isConnected) return;
@@ -124,12 +131,12 @@ function fadeOut(v) {
 // Before the next video this one ends a little earlier, and where that goes on from an earlier frame of it
 // ("Continue this video"), there.
 function watchCut(v, t) {
-  var next = showList()[showAt() - 1];
-  if (!filmHistory() || !next) return;
+  var next = showList()[showAt() + filmDir()];
+  if (!filmDir() || !next) return;
   var at = next.dataset.of === t.dataset.image && +next.dataset.at, end = (at || Math.round(v.duration * FPS)) - TRIM;
   (function look() {
     if (!v.isConnected || show.film !== v) return;
-    if (v.currentTime >= (end - LEAD) / FPS && !v.paused && !v.seeking && asFilm()) { showStep(-1); return; }
+    if (v.currentTime >= (end - LEAD) / FPS && !v.paused && !v.seeking && asFilm()) { showStep(filmDir()); return; }
     requestAnimationFrame(look);
   })();
 }
@@ -153,7 +160,7 @@ function stopFilm() {
 }
 document.addEventListener('ended', function (e) {
   if (e.target !== showEl('video') || !showOn() || !showEl('#showauto').checked || showList().length < 2) return;
-  if ((filmHistory() || inArchive()) && !repeats() && !showList()[showAt() + show.dir]) { filmControls(true); showBar(null); return; } // the end of the film
+  if ((filmDir() || forward()) && !repeats() && !showList()[showAt() + show.dir]) { filmControls(true); showBar(null); return; } // the end of the film
   showStep(show.dir);
 }, true);
 // At the ends there is no further step, except where auto-advance starts over.
@@ -180,7 +187,7 @@ function showArm() {
   if (!showOn() || !auto || !v.hidden) return; // a video: when it ends
   show.timer = setTimeout(function () {
     if (document.hidden) { showArm(); return; } // nobody is looking
-    if (inArchive() && !repeats() && !showList()[showAt() + 1]) { showBar(null); return; } // the end
+    if (forward() && !repeats() && !showList()[showAt() + 1]) { showBar(null); return; } // the end
     showStep(show.dir);
   }, showSecs() * 1000);
 }

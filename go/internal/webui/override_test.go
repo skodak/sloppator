@@ -29,7 +29,7 @@ func TestAdvanced(t *testing.T) {
 		for k, v := range more {
 			form[k] = v
 		}
-		return c.act("/prompts/"+itoa(p.ID)+"/generate"+q, form).Code
+		return c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, form).Code
 	}
 	all := url.Values{"steps": {" 20 "}, "guidance": {"3,5"}, "negative": {"ugly"}, "scale": {"", "0"}}
 	if code := generate(all); code != 200 {
@@ -101,7 +101,7 @@ func TestOptionalLoRAs(t *testing.T) {
 	all := []string{"/l/a.safetensors", "/l/b.safetensors", "/l/c.safetensors"}
 	generate := func(scales []string, on ...string) {
 		t.Helper()
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a fox"}, "seeds": {"7"}, "lora": all, "scale": scales, "lonset": {"1"}, "lon": on}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a fox"}, "seeds": {"7"}, "lora": all, "scale": scales, "lonset": {"1"}, "lon": on}), 200)
 	}
 	none := []string{"", "", ""}
 	generate(none, all[0], all[2])

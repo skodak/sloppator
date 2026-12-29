@@ -413,7 +413,7 @@ document.addEventListener('click', function (e) {
 // "Open prompt": the prompt begins with the size and length chosen here.
 document.addEventListener('htmx:beforeOnLoad', function (e) {
   var to = e.detail.elt === newFrom() && e.detail.xhr.getResponseHeader('HX-Redirect'), id = to && new URL(to, location.href).searchParams.get('prompt');
-  if (id) keepSize(id, nf.size, nf.seconds);
+  if (id) keepSize('p' + id, nf.size, nf.seconds); // its part is not known here
 });
 
 // The picture of a prompt made from an answer opens big; the browser's Back leads to the chat.

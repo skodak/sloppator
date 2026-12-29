@@ -37,7 +37,7 @@ func TestFolderFirstNew(t *testing.T) {
 	sub, _ := st.CreateFolder(top.ID, "Sub")
 	add := func(folder int64) store.Image {
 		p, _ := st.CreateEmptyPrompt(folder)
-		v, _ := st.AddRevision(p.ID, "a possum", "edit", "")
+		v, _ := st.AddRevision(p.Part, "a possum", "edit", "")
 		img := store.Image{PromptID: p.ID, RevisionID: v.ID, Prompt: "a possum", Request: []byte(`{}`), Size: "16x16"}
 		if err := st.AddImage(&img, pngBytes(t)); err != nil {
 			t.Fatal(err)

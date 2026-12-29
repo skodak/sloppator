@@ -58,6 +58,7 @@ func settingsServer(t *testing.T) (*Server, *store.Store, *client) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherParts(t, st)
 	t.Cleanup(func() { st.Close() })
 	cfg, _, err := config.Load(dir)
 	if err != nil {

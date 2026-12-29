@@ -6,7 +6,7 @@ document.addEventListener('click', function (e) {
   if (!b) return;
   e.preventDefault();
   e.stopImmediatePropagation(); // nor a click on the tile it is in, below
-  post('/sources/' + b.dataset.id + '/use', { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
+  post('/sources/' + b.dataset.id + '/use' + pageQuery(), { use: b.dataset.use, on: b.getAttribute('aria-checked') === 'true' ? '0' : '1' }).then(function () { fire('images'); });
 }, true);
 // The bar of an empty place has no details to show: it goes to the field with its name.
 document.addEventListener('click', function (e) {
@@ -88,9 +88,9 @@ function syncFit() {
   var s = document.querySelector('#sources[data-sources]'), ed = s && document.getElementById('editor-' + s.dataset.sources);
   if (!ed) return;
   ed.placeholder = s.dataset.hint;
-  var fit = s.dataset.fit, was = srcFit.prompt === s.dataset.sources ? srcFit.size : '', size = document.querySelector('#runcfg .gsize');
-  var secs = document.querySelector('#runcfg .gsecs'), long = s.dataset.fitsecs || '', other = srcFit.prompt === s.dataset.sources && srcFit.secs !== long;
-  srcFit = { prompt: s.dataset.sources, size: fit, secs: long };
+  var fit = s.dataset.fit, was = srcFit.part === s.dataset.sources ? srcFit.size : '', size = document.querySelector('#runcfg .gsize');
+  var secs = document.querySelector('#runcfg .gsecs'), long = s.dataset.fitsecs || '', other = srcFit.part === s.dataset.sources && srcFit.secs !== long;
+  srcFit = { part: s.dataset.sources, size: fit, secs: long };
   if (other && long && secs) {
     secs.value = long;
     secs.dispatchEvent(new Event('input', { bubbles: true })); // kept, as if chosen
@@ -126,7 +126,7 @@ document.addEventListener('drop', function (e) {
   e.preventDefault();
   clearDrop();
   var place = placeUnder(e);
-  var to = '/prompts/' + s.dataset.sources + '/sources?stay=1', first = to;
-  if (place) first = place.hasAttribute('data-empty') ? to + '&into=' + place.dataset.id : '/sources/' + place.dataset.id + '/replace' + location.search;
+  var to = '/parts/' + s.dataset.sources + '/sources?stay=1', first = to;
+  if (place) first = place.hasAttribute('data-empty') ? to + '&into=' + place.dataset.id : '/sources/' + place.dataset.id + '/replace' + pageQuery();
   if (!uploading) sendAll(Array.prototype.slice.call(e.dataTransfer.files), to, s, first);
 });

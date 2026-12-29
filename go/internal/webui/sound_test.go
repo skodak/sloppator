@@ -65,9 +65,9 @@ func TestSound(t *testing.T) {
 
 	const text = "A possum hisses.\n It climbs."
 	v := url.Values{"text": {text}, "seconds": {"121"}, "asap": {"1"}, "seeds": {"7, 8"}, "steps": {"12"}}
-	must(t, c.act("/prompts/"+pid+"/generate"+q, v), 400)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, v), 400)
 	v.Set("seconds", "2")
-	if rec := c.act("/prompts/"+pid+"/generate"+q, v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 sounds") {
+	if rec := c.act("/parts/"+partOf(pid)+"/generate"+q, v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 sounds") {
 		t.Fatalf("%d %s %v", rec.Code, rec.Body, rec.Header())
 	}
 	drain(s)
@@ -107,11 +107,11 @@ func TestSound(t *testing.T) {
 	must(t, c.get("/dlg/image/"+itoa(img.ID)+"/redraw"), 400)
 	must(t, c.act("/images/"+itoa(img.ID)+"/edit", url.Values{"folder": {itoa(f.ID)}}), 400)
 	must(t, c.get("/collect"+at+"&id="+itoa(img.ID)), 400)
-	if _, err := st.SourceFromImage(ps[0].ID, img.ID, 0); err == nil {
+	if _, err := st.SourceFromImage(ps[0].Part, img.ID, 0); err == nil {
 		t.Error("a sound was made from something")
 	}
 	pic, _ := st.CreatePromptFor(f.ID, store.MediaImage)
-	if _, err := st.SourceFromImage(pic.ID, img.ID, 0); err == nil {
+	if _, err := st.SourceFromImage(pic.Part, img.ID, 0); err == nil {
 		t.Error("a sound went into the source media of an image")
 	}
 
@@ -122,7 +122,7 @@ func TestSound(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &like); err != nil || like.Seed != "7" || like.Seconds != 2 || like.Size != "" || like.Advanced["steps"] != "12" || like.Say != "" {
 		t.Errorf("%v %+v %s", err, like, rec.Body)
 	}
-	if p, _ := st.Prompt(like.Prompt); !p.Audio() {
+	if p, _ := st.Prompt(promptOf(like.Part)); !p.Audio() {
 		t.Errorf("fork %+v", p)
 	}
 
@@ -144,21 +144,21 @@ func TestSound(t *testing.T) {
 		t.Fatal(err)
 	}
 	film, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	x, err := st.SourceFromItem(film.ID, files[0].ID, 0)
+	x, err := st.SourceFromItem(film.Part, files[0].ID, 0)
 	if err != nil || !x.Audio() || x.Use.As != store.AsSound || !there(x.File) {
 		t.Fatalf("%v %+v", err, x)
 	}
-	if _, err := st.SourceFromImage(film.ID, img.ID, 0); err != nil {
+	if _, err := st.SourceFromImage(film.Part, img.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	fq := folder + "&prompt=" + itoa(film.ID)
 	must(t, c.get("/"+fq+"&source="+itoa(x.ID)), 200, `src="/aud/`+x.UUID, "&lt;Audio 1&gt;", "&lt;Audio 2&gt;")
 	fv := url.Values{"text": {"It hisses as in <Audio 1>."}, "seconds": {"2"}, "seeds": {"1"}}
-	must(t, c.act("/prompts/"+itoa(film.ID)+"/generate"+fq, fv), 400) // a sound alone is not enough
-	if _, err := st.AddSource(film.ID, pngBytes(t), "possum", 0, store.Lineage{}); err != nil {
+	must(t, c.act("/parts/"+partOf(itoa(film.ID))+"/generate"+fq, fv), 400) // a sound alone is not enough
+	if _, err := st.AddSource(film.Part, pngBytes(t), "possum", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/prompts/"+itoa(film.ID)+"/generate"+fq, fv), 200)
+	must(t, c.act("/parts/"+partOf(itoa(film.ID))+"/generate"+fq, fv), 200)
 	drain(s)
 	if len(fake.films) != 1 || len(fake.films[0].RefAudios) != 2 || len(fake.films[0].Refs) != 1 || fake.films[0].First != "" {
 		t.Fatalf("%+v", fake.films)

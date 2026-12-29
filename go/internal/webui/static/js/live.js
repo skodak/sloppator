@@ -90,15 +90,22 @@ document.addEventListener('visibilitychange', function () {
   if (document.hidden) disconnectEvents(); else connectEvents();
 });
 
+// The selection of the page, always with the part of the prompt that the editor shows: the address may not name it, and in another tab
+// another one may be worked on since.
+function pageQuery() {
+  var q = new URLSearchParams(location.search), ed = document.querySelector('textarea.ed');
+  if (!q.get('prompt') || q.get('part') || !ed) return location.search;
+  return location.search + '&part=' + ed.id.replace('editor-', '');
+}
 // Column refreshes (hx-get="/col/<name>" with no query) ask for the
 // selection the page is showing now, which is the URL: a strip click or a
 // diff toggle pushes a new one without re-rendering every column.
 document.addEventListener('htmx:configRequest', function (e) {
   var p = e.detail.path;
-  if (p.indexOf('/col/') === 0 && p.indexOf('?') < 0) e.detail.path = p + location.search;
+  if (p.indexOf('/col/') === 0 && p.indexOf('?') < 0) e.detail.path = p + pageQuery();
   // data-withsel: the request is about what the page shows now (the image
   // a strip click put on the stage), which only the URL knows.
-  else if (e.detail.elt && e.detail.elt.hasAttribute && e.detail.elt.hasAttribute('data-withsel')) e.detail.path = p.split('?')[0] + location.search;
+  else if (e.detail.elt && e.detail.elt.hasAttribute && e.detail.elt.hasAttribute('data-withsel')) e.detail.path = p.split('?')[0] + pageQuery();
 });
 
 // The tab title shows the number of new images: (4) sloppator.

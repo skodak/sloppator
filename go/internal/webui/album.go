@@ -164,7 +164,11 @@ func (s *Server) songName(img store.Image) (string, error) {
 
 // albumSongs are the first lines of the songs an album has, for the next one to be about something else.
 func (s *Server) albumSongs(promptID int64) (out []string) {
-	revs, _ := s.st.Revisions(promptID)
+	p, err := s.st.Prompt(promptID)
+	if err != nil {
+		return nil
+	}
+	revs, _ := s.st.Revisions(p.Part)
 	for _, v := range slices.Backward(revs) {
 		_, lyrics := gen.SplitSong(v.Text)
 		var lines []string
@@ -217,7 +221,11 @@ func (s *Server) deliverSong(job store.Job, sp ai.Spec, text string) error {
 		return errors.New("there is no model preset with " + setup.MusicModel + " any more")
 	}
 	_, lyrics := gen.SplitSong(text)
-	v, err := s.st.AddRevision(job.PromptID.Int64, text, "ai", fmt.Sprintf("song %d of %d", sp.Track, sp.Tracks))
+	p, err := s.st.Prompt(job.PromptID.Int64)
+	if err != nil {
+		return err
+	}
+	v, err := s.st.AddRevision(p.Part, text, "ai", fmt.Sprintf("song %d of %d", sp.Track, sp.Tracks))
 	if err != nil {
 		return err
 	}

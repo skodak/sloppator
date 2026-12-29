@@ -62,7 +62,7 @@ func (u askUse) What() string {
 		return "waiting for you"
 	case store.AskAccepted:
 		if u.Rev != 0 {
-			return fmt.Sprintf("accepted as rev%d", u.Rev)
+			return "accepted as " + store.RevLabel(u.InPart, u.Rev)
 		}
 		return "accepted"
 	case store.AskRetried:
@@ -171,8 +171,8 @@ type suggestion struct {
 // the Ask field: in an edit those asked in edits, in a music prompt those about songs, else those about prompts. Ready-made
 // requests are not among them, they have their menu: all together were chaos.
 func (s *Server) handleAskSuggest(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	p, err := s.st.Prompt(id)
+	id, _ := pathPart(r)
+	p, err := s.st.PromptOfPart(id)
 	if err != nil {
 		fail(w, err)
 		return

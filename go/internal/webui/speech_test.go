@@ -31,7 +31,7 @@ func TestSpeech(t *testing.T) {
 		t.Fatalf("%+v", ps)
 	}
 	pid := itoa(ps[0].ID)
-	q, path := folder+"&prompt="+pid, "/prompts/"+pid
+	q, path := folder+"&prompt="+pid, "/parts/"+partOf(pid)
 	page := must(t, c.get("/"+q), 200, "Speech:", `<option value="af_heart" selected>Heart, woman`, "British English", `id="sources"`, "No recordings yet.")
 	for _, no := range []string{`name="seconds"`, `name="steps"`, `name="language"`, `id="lyrics-`, `id="aibar"`} {
 		if strings.Contains(page, no) {
@@ -64,12 +64,12 @@ func TestSpeech(t *testing.T) {
 		t.Error("a file from outside is offered")
 	}
 	must(t, c.act(path+"/sources", url.Values{"image": {itoa(george.ID)}, "stay": {"1"}}), 204)
-	xs, _ := st.Sources(ps[0].ID)
+	xs, _ := st.Sources(ps[0].Part)
 	if len(xs) != 1 || !xs[0].Used() || !xs[0].Audio() {
 		t.Fatalf("%+v", xs)
 	}
 	must(t, c.get("/"+q), 200, `name="voice"`, `data-use="sound"`)
-	must(t, c.act(path+"/preset"+q, url.Values{"preset": {"clone"}}), 200, "Copied voice")
+	must(t, c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"clone"}}), 200, "Copied voice")
 	page = must(t, c.get("/"+q), 200, `data-use="sound"`, `"was":"copyvoice"`)
 	if strings.Contains(page, `name="voice"`) {
 		t.Error("a voice to choose beside a copied one")
@@ -86,7 +86,7 @@ func TestSpeech(t *testing.T) {
 	drain(s)
 	imgs, _ = st.Images(ps[0].ID)
 	must(t, c.act(path+"/sources", url.Values{"image": {itoa(imgs[0].ID)}, "stay": {"1"}}), 204)
-	if xs, _ = st.Sources(ps[0].ID); len(xs) != 2 || xs[0].Used() || !xs[1].Used() {
+	if xs, _ = st.Sources(ps[0].Part); len(xs) != 2 || xs[0].Used() || !xs[1].Used() {
 		t.Fatalf("one voice at a time: %+v", xs)
 	}
 	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"clone"}})), 200)
@@ -108,7 +108,7 @@ func TestSpeech(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &like); err != nil || like.Seed != "7" {
 		t.Fatal(err, rec.Body)
 	}
-	if fs, _ := st.Sources(like.Prompt); len(fs) != 1 || !fs[0].Used() {
+	if fs, _ := st.Sources(like.Part); len(fs) != 1 || !fs[0].Used() {
 		t.Errorf("fork %+v", fs)
 	}
 
@@ -119,7 +119,7 @@ func TestSpeech(t *testing.T) {
 	if r := fake.sounds[len(fake.sounds)-1]; r.RefAudio != "" || r.Voice != "" {
 		t.Errorf("%+v", r.Voice)
 	}
-	if _, err := st.AddSource(ps[0].ID, pngBytes(t), "possum", 0, store.Lineage{}); err == nil {
+	if _, err := st.AddSource(ps[0].Part, pngBytes(t), "possum", 0, store.Lineage{}); err == nil {
 		t.Error("the voice of a picture")
 	}
 	must(t, c.act(path+"/generate"+q, gen(url.Values{"preset": {"ming"}, "voice": {"UK_George"}})), 200)
@@ -128,15 +128,15 @@ func TestSpeech(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 	// Each model goes on with its own last voice.
-	must(t, c.act(path+"/preset"+q, url.Values{"preset": {"koko"}, "voice": {"UK_George"}}), 200, `<option value="af_sky" selected>`)
-	must(t, c.act(path+"/preset"+q, url.Values{"preset": {"ming"}, "voice": {"af_sky"}}), 200, `<option value="UK_George" selected>`)
+	must(t, c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"koko"}, "voice": {"UK_George"}}), 200, `<option value="af_sky" selected>`)
+	must(t, c.act("/prompts/"+pid+"/preset"+q, url.Values{"preset": {"ming"}, "voice": {"af_sky"}}), 200, `<option value="UK_George" selected>`)
 	// The voice of somebody in a video.
 	s.cfg().Presets["film"] = config.Preset{Media: config.Video, Model: "x/LTX-2.5"}
 	s.cfg().Defaults[config.Video] = "film"
 	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
 	ps, _ = st.Prompts(f.ID)
 	film := ps[slices.IndexFunc(ps, func(p store.PromptSummary) bool { return p.Video() })]
-	must(t, c.act("/prompts/"+itoa(film.ID)+"/generate"+folder+"&prompt="+itoa(film.ID), url.Values{"text": {"A possum talks."}, "seeds": {"1"}, "size": {"768x448"}, "seconds": {"2"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(film.ID))+"/generate"+folder+"&prompt="+itoa(film.ID), url.Values{"text": {"A possum talks."}, "seeds": {"1"}, "size": {"768x448"}, "seconds": {"2"}}), 200)
 	drain(s)
 	films, _ := st.Images(film.ID)
 	if len(films) != 1 {
@@ -149,7 +149,7 @@ func TestSpeech(t *testing.T) {
 	if pcm, rate, ch, err := clip.ReadWAV(wav); err != nil || rate != 24000 || ch != 1 || len(pcm) < 24000*2 {
 		t.Fatalf("%v %d %d %d", err, rate, ch, len(pcm))
 	}
-	xs, _ = st.Sources(xs[0].PromptID)
+	xs, _ = st.Sources(partID(xs[0].PromptID))
 	must(t, c.get("/"+q+"&image="+itoa(xs[len(xs)-1].ID)), 200)
 	if r, err := store.Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) > 0 {
 		t.Errorf("doctor: %v %+v", err, r)

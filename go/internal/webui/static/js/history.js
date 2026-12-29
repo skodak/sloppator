@@ -19,8 +19,9 @@ function setSelecting(on) {
 // The images that All, Invert and a revision's heading pick, oldest first, as a story
 // is made, or all items of an archive in their order.
 function pickable(within) {
-  if (inArchive()) return thumbs().map(function (t) { return t.dataset.image; });
-  return Array.prototype.slice.call((within || document.getElementById('strip')).querySelectorAll('.thumb')).map(function (t) { return t.dataset.image; }).reverse();
+  if (forward()) return thumbs().map(function (t) { return t.dataset.image; });
+  // Of a prompt with parts only the active one: nothing of the others goes by accident.
+  return Array.prototype.slice.call((within || document.querySelector('#strip .histpart.on') || document.getElementById('strip')).querySelectorAll('.thumb')).map(function (t) { return t.dataset.image; }).reverse();
 }
 function syncPicking() {
   var strip = document.getElementById('strip');

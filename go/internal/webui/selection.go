@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/store"
@@ -165,7 +164,7 @@ func sourcesOf(v store.Revision, all store.Sources) (store.Sources, error) {
 	}
 	all, missing := v.Uses.In(all)
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("rev%d was made from source media that are not there any more: open it and choose Restore revision", v.Number)
+		return nil, fmt.Errorf("%s was made from source media that are not there any more: open it and choose Restore revision", v.Label())
 	}
 	return all, nil
 }
@@ -183,10 +182,10 @@ func (s *Server) handleRevisionRestore(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	say := fmt.Sprintf("rev%d is in the editor again.", rev.Number)
+	say := fmt.Sprintf("%s is in the editor again.", rev.Label())
 	switch {
 	case !rev.Known:
-		say = fmt.Sprintf("The text of rev%d is in the editor again. What it used is not known: the marks stay.", rev.Number)
+		say = fmt.Sprintf("The text of %s is in the editor again. What it used is not known: the marks stay.", rev.Label())
 	case lost == 1:
 		say += " One of its sources is gone."
 	case lost > 1:
@@ -197,7 +196,7 @@ func (s *Server) handleRevisionRestore(w http.ResponseWriter, r *http.Request) {
 	to := parseSel(r.URL.Query()).WithDiff(0)
 	w.Header().Set("HX-Push-Url", to.URL())
 	// The editor takes text only when it is seen again.
-	w.Header().Set("HX-Trigger-After-Swap", headerJSON(map[string]any{"mig:settext": map[string]any{"text": rev.Text, "prompt": rev.PromptID}}))
+	w.Header().Set("HX-Trigger-After-Swap", headerJSON(map[string]any{"mig:settext": map[string]any{"text": rev.Text, "part": rev.PartID.String()}}))
 	r.URL.RawQuery = string(to.Query())
 	s.section("diff")(w, r)
 }
@@ -220,5 +219,5 @@ func (s *Server) handleDraftUndo(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settle()
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"text": ds[0].Text, "prompt": strconv.FormatInt(ds[0].PromptID, 10)})
+	_ = json.NewEncoder(w).Encode(map[string]string{"text": ds[0].Text, "part": ds[0].Part.String()})
 }

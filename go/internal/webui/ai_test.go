@@ -40,9 +40,9 @@ func TestAIImprove(t *testing.T) {
 	if body := must(t, c.get("/"+q), 200, `id="aibar"`, `name="request"`); strings.Contains(body, "data-first") {
 		t.Error("a prompt with text asks to go wild")
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {""}}), 200, "Type what the AI should change.")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {""}}), 200, "Type what the AI should change.")
 	// Asked: the bar shows the job until it runs.
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200, "Waiting in the queue", `class="q" title="at night">at night<`, "data-stopjob")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200, "Waiting in the queue", `class="q" title="at night">at night<`, "data-stopjob")
 	fake.answer = "A cat at night."
 	fake.during = func() {
 		must(t, c.get("/col/aibar"+q), 200, "</span> Slop")
@@ -59,18 +59,18 @@ func TestAIImprove(t *testing.T) {
 	}
 	must(t, c.get("/col/prompts?folder="+itoa(f.ID)), 200, `title="An AI answer waits for Accept or Discard">?<`)
 	// The text changed meanwhile: the answer says so, against the text of now.
-	must(t, c.act("/prompts/"+pid+"/draft"+q, url.Values{"text": {"A dog."}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/draft"+q, url.Values{"text": {"A dog."}}), 200)
 	must(t, c.get("/col/aibar"+q), 200, `class="aiwarn">Your text changed`, "<del>dog</del>")
-	rec := c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A dog."}})
+	rec := c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {"A dog."}})
 	must(t, rec, 200, `name="request"`)
 	if !strings.Contains(rec.Header().Get("HX-Trigger-After-Swap"), "A cat at night.") || !strings.Contains(rec.Body.String(), "rev3 saved") {
 		t.Errorf("settext: %v", rec.Header())
 	}
-	if _, err := st.GetProposal(p.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.GetProposal(p.Part); !errors.Is(err, store.ErrNotFound) {
 		t.Error("proposal kept after accept")
 	}
 	// The unsaved edit became a revision, then the answer.
-	vs, _ := st.Revisions(p.ID)
+	vs, _ := st.Revisions(p.Part)
 	var got []string
 	for _, v := range vs {
 		got = append(got, v.Source+": "+v.Text+" ("+v.Note+")")
@@ -79,13 +79,13 @@ func TestAIImprove(t *testing.T) {
 		t.Errorf("revisions after accept: %s", s)
 	}
 	// Try again and Discard.
-	st.SetProposal(p.ID, "x", store.ProposalMeta{Task: "improve", Request: "at night", BaseText: "A cat."})
-	must(t, c.act("/prompts/"+pid+"/ai/retry"+q, nil), 200, "Waiting in the queue")
+	st.SetProposal(p.Part, "x", store.ProposalMeta{Task: "improve", Request: "at night", BaseText: "A cat."})
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/retry"+q, nil), 200, "Waiting in the queue")
 	drain(s)
 	if len(fake.chats) != 2 {
 		t.Errorf("retry: %d chats", len(fake.chats))
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/discard"+q, nil), 200, `name="request"`)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/discard"+q, nil), 200, `name="request"`)
 	if pr, _ := st.Prompt(p.ID); pr.Proposal.Valid {
 		t.Error("discard")
 	}
@@ -97,14 +97,14 @@ func TestAIWriteEmptyPrompt(t *testing.T) {
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {""}, "request": {"lighthouse at night"}}), 200, "lighthouse at night</span>")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {""}, "request": {"lighthouse at night"}}), 200, "lighthouse at night</span>")
 	fake.answer = "A lighthouse at night."
 	drain(s)
 	if u := fake.chats[0].Messages[1].Content.(string); !strings.Contains(u, "lighthouse at night") || !strings.Contains(fake.chats[0].Messages[0].Content.(string), "turn it into one detailed image description") {
 		t.Errorf("write request: %+v", fake.chats[0].Messages)
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {""}}), 200)
-	v, err := st.LatestRevision(p.ID)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {""}}), 200)
+	v, err := st.LatestRevision(p.Part)
 	if err != nil || v.Number != 1 || v.Source != "ai" || v.Text != "A lighthouse at night." || v.Note != "lighthouse at night" {
 		t.Errorf("v1 from AI: %+v %v", v, err)
 	}
@@ -123,7 +123,7 @@ func TestAIDescribe(t *testing.T) {
 	if body := must(t, c.get("/"+q), 200, "Describe image"); strings.Contains(body, "data-aifile") {
 		t.Error("📎 offered on a prompt with text")
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/describe"+q+"&image="+itoa(img.ID), url.Values{"text": {"A cat."}}), 200, "AI describe image")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/describe"+q+"&image="+itoa(img.ID), url.Values{"text": {"A cat."}}), 200, "AI describe image")
 	fake.answer = "A small grey square."
 	var notes []string
 	sub, _ := s.hub.subscribe()
@@ -147,14 +147,14 @@ func TestAIDescribe(t *testing.T) {
 	}
 	must(t, c.get("/col/aibar"+q), 200, "Description of image", "grey")
 	// Accept makes it the next revision and puts it into the editor, undoably.
-	rec := c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}})
+	rec := c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {"A cat."}})
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger-After-Swap"), "A small grey square.") {
 		t.Errorf("accept: %d %q", rec.Code, rec.Header().Get("HX-Trigger-After-Swap"))
 	}
 	if pr, _ := st.Prompt(p.ID); pr.Proposal.Valid {
 		t.Error("proposal kept after accept")
 	}
-	if lv, _ := st.LatestRevision(p.ID); lv.Number != 2 || lv.Source != "describe" || lv.Text != "A small grey square." {
+	if lv, _ := st.LatestRevision(p.Part); lv.Number != 2 || lv.Source != "describe" || lv.Text != "A small grey square." {
 		t.Errorf("revision after accept: %+v", lv)
 	}
 
@@ -169,7 +169,7 @@ func TestAIDescribe(t *testing.T) {
 	fw, _ := mw.CreateFormFile("file", "holiday.png")
 	png.Encode(fw, image.NewGray(image.Rect(0, 0, 40, 30)))
 	mw.Close()
-	req := httptest.NewRequest("POST", "/prompts/"+eid+"/ai/describe?folder="+itoa(f.ID)+"&prompt="+eid, &b)
+	req := httptest.NewRequest("POST", "/parts/"+partOf(eid)+"/ai/describe?folder="+itoa(f.ID)+"&prompt="+eid, &b)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	must(t, c.upload(req), 200, "AI describe holiday.png")
 	ups, _ := os.ReadDir(s.uploadsDir())
@@ -182,8 +182,8 @@ func TestAIDescribe(t *testing.T) {
 		t.Errorf("upload kept after its job: %d", len(ups))
 	}
 	must(t, c.get("/col/aibar?folder="+itoa(f.ID)+"&prompt="+eid), 200, "Description of upload holiday.png")
-	must(t, c.act("/prompts/"+eid+"/ai/accept?folder="+itoa(f.ID)+"&prompt="+eid, url.Values{"text": {""}}), 200)
-	if v, _ := st.LatestRevision(empty.ID); v.Source != "describe" || v.Text != "A dark rectangle." {
+	must(t, c.act("/parts/"+partOf(eid)+"/ai/accept?folder="+itoa(f.ID)+"&prompt="+eid, url.Values{"text": {""}}), 200)
+	if v, _ := st.LatestRevision(empty.Part); v.Source != "describe" || v.Text != "A dark rectangle." {
 		t.Errorf("v1 from describe: %+v", v)
 	}
 	// Once it has text, it takes no more files.
@@ -192,7 +192,7 @@ func TestAIDescribe(t *testing.T) {
 	fw, _ = mw.CreateFormFile("file", "again.png")
 	png.Encode(fw, image.NewGray(image.Rect(0, 0, 4, 3)))
 	mw.Close()
-	req = httptest.NewRequest("POST", "/prompts/"+eid+"/ai/describe", &b)
+	req = httptest.NewRequest("POST", "/parts/"+partOf(eid)+"/ai/describe", &b)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	if rec := c.upload(req); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "new, empty prompt") {
 		t.Errorf("upload to a prompt with text: %d %s", rec.Code, rec.Body)
@@ -205,7 +205,7 @@ func TestAIDescribe(t *testing.T) {
 	fw, _ = mw.CreateFormFile("file", "notes.txt")
 	fw.Write([]byte("hello"))
 	mw.Close()
-	req = httptest.NewRequest("POST", "/prompts/"+eid+"/ai/describe", &b)
+	req = httptest.NewRequest("POST", "/parts/"+partOf(eid)+"/ai/describe", &b)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	if rec := c.upload(req); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "not an image") {
 		t.Errorf("text file: %d %s", rec.Code, rec.Body)
@@ -220,7 +220,7 @@ func TestAIFailureAndStop(t *testing.T) {
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	sub, _ := s.hub.subscribe()
 	defer s.hub.unsubscribe(sub)
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
 	fake.fail = errors.New("503 Service Unavailable: Not enough free memory")
 	drain(s)
 	var note string
@@ -240,7 +240,7 @@ func TestAIFailureAndStop(t *testing.T) {
 	// Stop while it writes: no proposal.
 	fake.fail = nil
 	fake.answer = "A cat at night."
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
 	js, _ := st.QueuedJobs()
 	fake.during = func() { must(t, c.act("/jobs/"+itoa(js[0].ID)+"/cancel", nil), 204) }
 	drain(s)
@@ -290,7 +290,7 @@ func TestReadyRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.AddSource(e.ID, pngBytes(t), "x.png", 0, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(e.Part, pngBytes(t), "x.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	must(t, c.act("/requests?settings=requests", url.Values{"text": {"# Edits\n## Hat\nAdd a hat.\n# Prompts\n## Night\nAt night."}}), 200)
@@ -302,15 +302,15 @@ func TestReadyRequests(t *testing.T) {
 		t.Error("requests for edits beside a prompt")
 	}
 	// The whole request goes to the model, its first line into titles.
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"Make it night.\r\nKeep the rest."}}), 200, ">Make it night<")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"Make it night.\r\nKeep the rest."}}), 200, ">Make it night<")
 	fake.answer = "A cat at night."
 	drain(s)
 	if u := fake.chats[0].Messages[1].Content.(string); !strings.Contains(u, "Make it night.\nKeep the rest.") || strings.Contains(u, "\r") {
 		t.Errorf("asked: %q", u)
 	}
 	must(t, c.get("/col/aibar"+q), 200, "Make it night</span>", "Answer ready")
-	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
-	if v, _ := st.LatestRevision(p.ID); v.Note != "Make it night" {
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
+	if v, _ := st.LatestRevision(p.Part); v.Note != "Make it night" {
 		t.Errorf("note %q", v.Note)
 	}
 }
@@ -321,13 +321,13 @@ func TestAINoChange(t *testing.T) {
 	p, _, _ := newPrompt(st, f.ID, "A cat.\nA dog.\n")
 	url := "/col/aibar?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	meta := store.ProposalMeta{Task: "improve", Request: "Fix contradictions.\nGo through", BaseText: "A cat.\nA dog.\n"}
-	st.SetProposal(p.ID, "A cat.\nA dog.", meta)
+	st.SetProposal(p.Part, "A cat.\nA dog.", meta)
 	body := must(t, c.get(url), 200, "Fix contradictions</span>", "No changes", "left your prompt exactly as it is", "Retry", "Close</button>")
 	if strings.Contains(body, "/ai/accept") || strings.Contains(body, "<del>") {
 		t.Errorf("nothing to accept: %s", body)
 	}
 	// A moved line break is a change, and has to be seen.
-	st.SetProposal(p.ID, "A cat. A dog.\n", meta)
+	st.SetProposal(p.Part, "A cat. A dog.\n", meta)
 	must(t, c.get(url), 200, "Answer ready", "/ai/accept", "↵")
 }
 
@@ -341,15 +341,15 @@ func TestAIUndo(t *testing.T) {
 	meta := store.ProposalMeta{Task: "improve", Request: "at night", BaseText: "A cat."}
 	restore := func(want int) {
 		t.Helper()
-		if rec := c.act("/prompts/"+pid+"/ai/restore", nil); rec.Code != want {
+		if rec := c.act("/parts/"+partOf(pid)+"/ai/restore", nil); rec.Code != want {
 			t.Fatalf("restore: %d %s", rec.Code, rec.Body)
 		}
 	}
 	restore(404)
-	st.SetProposal(p.ID, "A cat at night.", meta)
+	st.SetProposal(p.Part, "A cat at night.", meta)
 	gen := func(more url.Values) *httptest.ResponseRecorder {
 		more.Set("text", "A cat.")
-		return c.act("/prompts/"+pid+"/generate"+q, more)
+		return c.act("/parts/"+partOf(pid)+"/generate"+q, more)
 	}
 	// Generate leaves an answer alone that is not beside the text.
 	if rec := gen(url.Values{}); rec.Code != 200 || strings.Contains(rec.Header().Get("HX-Trigger"), "aidropped") {
@@ -358,19 +358,19 @@ func TestAIUndo(t *testing.T) {
 	restore(409)
 	for name, act := range map[string]func() *httptest.ResponseRecorder{
 		"generate": func() *httptest.ResponseRecorder { return gen(url.Values{"dropai": {"1"}}) },
-		"discard":  func() *httptest.ResponseRecorder { return c.act("/prompts/"+pid+"/ai/discard"+q, nil) },
+		"discard":  func() *httptest.ResponseRecorder { return c.act("/parts/"+partOf(pid)+"/ai/discard"+q, nil) },
 		"accept": func() *httptest.ResponseRecorder {
-			return c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}})
+			return c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {"A cat."}})
 		},
 	} {
 		if rec := act(); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:aidropped") {
 			t.Fatalf("%s: %d %v", name, rec.Code, rec.Header())
 		}
-		if _, err := st.GetProposal(p.ID); !errors.Is(err, store.ErrNotFound) {
+		if _, err := st.GetProposal(p.Part); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("%s kept it", name)
 		}
 		restore(204)
-		if got, err := st.GetProposal(p.ID); err != nil || got.Text != "A cat at night." || got.Meta != meta {
+		if got, err := st.GetProposal(p.Part); err != nil || got.Text != "A cat at night." || got.Meta != meta {
 			t.Errorf("%s: back is %+v %v", name, got, err)
 		}
 	}

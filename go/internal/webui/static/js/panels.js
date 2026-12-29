@@ -24,7 +24,7 @@ function loadInfo() {
   var now = info, el = infoSheet();
   now.for = shownId();
   var of = { a: '/archive-files/', s: '/sources/' }[now.id.charAt(0)]; // an item of an archive, or a source
-  fetch((of ? of + now.id.slice(1) : '/dlg/image/' + now.id) + '/info?with=' + now.for.replace(/^(a|s.*)/, ''), { credentials: 'same-origin' }).then(function (r) {
+  fetch((of ? of + now.id.slice(1) : '/dlg/image/' + now.id) + '/info?with=' + now.for.replace(/^(a|s.*)/, '') + (now.id.charAt(0) === 's' ? pageQuery().replace('?', '&') : ''), { credentials: 'same-origin' }).then(function (r) {
     return r.text().then(function (t) {
       if (info !== now || el !== infoSheet()) return;
       if (!r.ok) { closeInfo(); if (r.status !== 404) toast(t.trim() || 'Request failed'); return; }

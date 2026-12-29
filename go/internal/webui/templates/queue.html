@@ -8,7 +8,7 @@
   {{- if .Running}}{{$run := index .Running 0}}
     <a class="qgo" href="{{$run.Href}}" hx-boost="true" title="Open {{$run.Label}}">
     {{- with $run.PreviewURL}}<img src="{{.}}" alt="">{{else}}<span class="noprev"></span>{{end}}
-    <span class="st"><b>{{$run.Label}}</b><small>{{if .Pausing}}pausing…{{else}}{{$run.Stage}}{{end}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}</small></span></a>
+    <span class="st"><b>{{$run.Label}}</b><small>{{with $run.Which}}{{.}} · {{end}}{{if .Pausing}}pausing…{{else}}{{$run.Stage}}{{end}}{{if $run.Total}} {{$run.Step}}/{{$run.Total}}{{end}}{{if gt (len .Running) 1}} · ✨{{end}}</small></span></a>
   {{- else}}<a class="qgo" href="/?queue" hx-boost="true" title="Queue"><span class="st"><b>{{if .Total}}{{.Total}} waiting{{else}}Queue{{end}}</b><small>{{if .Paused}}paused{{else}}starting…{{end}}</small></span></a>
   {{- end}}{{if or .Paused .Left}}<button type="button" id="qpause" class="qpause" data-qpause="{{if .Paused}}0{{else}}1{{end}}" {{if .Paused}}title="Go on making images" aria-label="Resume images">{{template "ico-play"}}{{else}}title="Make no more images after this one; Ask AI and Chats go on" aria-label="Pause images">{{template "ico-pause"}}{{end}}</button>{{end}}
   <a class="qleft" href="/?queue" hx-boost="true" title="Queue{{with .Left}}: {{.}} image{{if ne . 1}}s{{end}} to make, with the running one{{end}}"><span id="slopglass" hx-preserve="true">{{template "ico-slopglass"}}</span>{{with .Left}}{{.}}{{end}}</a>
@@ -29,7 +29,7 @@
     <div class="pprev">{{with .PreviewURL}}<img src="{{.}}" alt="preview">{{else}}<div class="noprev"></div>{{end}}</div>
     <button type="button" class="stopjob" data-stopjob="{{.ID}}" title="Stop this image now (no image is saved)" aria-label="Stop">×</button>
     <div class="pjinfo"><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
-      <small>{{with .Rev}}<b>rev{{.}}</b> {{end}}{{.What}}</small>
+      <small>{{with .RevLabel}}<b>{{.}}</b> {{end}}{{.What}}</small>
       {{if ge .LoadPct 0}}<progress max="100" value="{{.LoadPct}}" title="Loading the model"></progress>{{else if .Total}}<progress max="{{.Total}}" value="{{.Step}}"></progress>{{end}}</div>
   </div>{{end}}{{end}}{{end -}}
 </div>{{end}}
@@ -49,13 +49,13 @@
 {{- with .Queue}}
   {{if .Running}}<h3>Running</h3>{{end}}
   {{range .Running}}<div class="qrow run">{{with .PreviewURL}}<img src="{{.}}" alt="">{{end}}
-    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
+    <a href="{{.Href}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{with .Which}}<b>{{.}}</b> {{end}}{{.What}}</small>
     <span class="sp"></span><span>{{.Stage}}{{if .Total}} {{.Step}}/{{.Total}}{{end}}</span>
     <button type="button" data-stopjob="{{.ID}}" title="Stop this job now (nothing is saved)">Stop</button></div>{{end}}
   <h3>Waiting{{if .Total}} ({{.Total}}){{end}}{{if .Paused}}, images {{if .Pausing}}pause after the running one{{else}}are paused{{end}}{{end}}</h3>
   {{range .Queued}}<div class="qrow">
     <span class="lane {{.Lane}}">{{.Lane}}</span>
-    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
+    <a href="{{.Href}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{with .Which}}<b>{{.}}</b> {{end}}{{.What}}</small>
     <span class="sp"></span>
     <button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"{{.Lane}}","first":"1"}' hx-swap="none" title="To the front of its lane">↑</button>
     {{if eq .Lane "priority"}}<button type="button" hx-post="/jobs/{{.ID}}/move" hx-vals='{"lane":"background"}' hx-swap="none" title="Move to background">bg</button>
@@ -66,7 +66,7 @@
   {{if .Recent}}<h3>Recent</h3>
   {{range .Recent}}<div class="qrow {{.State}}">
     <span class="lane">{{.State}}</span>
-    <a href="/?folder={{.FolderID}}&amp;prompt={{.PromptID.Int64}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{.What}}</small>
+    <a href="{{.Href}}" title="{{.Label}}">{{.Label}}</a><small title="{{.What}}">{{with .Which}}<b>{{.}}</b> {{end}}{{.What}}</small>
     <span class="sp"></span>
     {{if ne .State "done"}}<button type="button" hx-post="/jobs/{{.ID}}/retry" hx-swap="none">Retry</button>{{end}}
   </div>{{with .Error}}<div class="qerr">{{.}}</div>{{end}}{{end}}{{end}}

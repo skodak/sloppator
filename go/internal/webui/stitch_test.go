@@ -20,7 +20,7 @@ func TestStitch(t *testing.T) {
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
 	arc, _ := st.CreateArchive(f.ID, "Films")
 	for range 2 {
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
 	}
 	drain(s)
 	imgs, _ := st.Images(p.ID)
@@ -100,7 +100,7 @@ func TestStitchTransition(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
 	arc, _ := st.CreateArchive(f.ID, "Films")
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	one, err := st.CopyToArchive(arc.ID, imgs[0])
@@ -150,7 +150,7 @@ func TestSplit(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
 	arc, _ := st.CreateArchive(f.ID, "Films")
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	one, err := st.CopyToArchive(arc.ID, imgs[0])
@@ -209,7 +209,7 @@ func TestTrace(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
 	arc, _ := st.CreateArchive(f.ID, "Films")
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}, "seeds": {"77, 88"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"It waves."}, "seconds": {"2"}, "seeds": {"77, 88"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	var two []store.ArchiveFile
@@ -254,8 +254,8 @@ func TestTrace(t *testing.T) {
 	// An edit that starts from an archive item knows it, and the item knows the edit.
 	pic, _ := st.AddArchiveFile(arc.ID, pngBytes(t), "Hat", 0)
 	e, _ := st.CreateEmptyPrompt(f.ID)
-	must(t, c.act("/prompts/"+itoa(e.ID)+"/sources", url.Values{"file": {itoa(pic.ID)}}), 204)
-	all, err := st.Sources(e.ID)
+	must(t, c.act("/parts/"+partOf(itoa(e.ID))+"/sources", url.Values{"file": {itoa(pic.ID)}}), 204)
+	all, err := st.Sources(e.Part)
 	if err != nil || len(all) != 1 {
 		t.Fatal(all, err)
 	}
@@ -330,7 +330,7 @@ func TestLineage(t *testing.T) {
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
 	make := func(p int64, seed string) store.Image {
 		t.Helper()
-		must(t, c.act("/prompts/"+itoa(p)+"/generate?prompt="+itoa(p), url.Values{"text": {"It waves."}, "seconds": {"2"}, "seeds": {seed}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p))+"/generate?prompt="+itoa(p), url.Values{"text": {"It waves."}, "seconds": {"2"}, "seeds": {seed}}), 200)
 		drain(s)
 		imgs, _ := st.Images(p)
 		return imgs[0]
@@ -351,7 +351,7 @@ func TestLineage(t *testing.T) {
 	if err := st.DeletePrompt(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	begin, err := st.Sources(next.ID)
+	begin, err := st.Sources(next.Part)
 	if err != nil || len(begin) != 1 {
 		t.Fatal(begin, err)
 	}

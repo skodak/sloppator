@@ -411,7 +411,7 @@ func (s *Server) handleArchiveFileEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if _, err = s.st.SourceFromItem(p.ID, id, 0); err != nil {
+	if _, err = s.st.SourceFromItem(p.Part, id, 0); err != nil {
 		_ = s.st.DeletePrompt(p.ID) // just made, for nothing
 		fail(w, err)
 		return
@@ -562,6 +562,14 @@ func (s *Server) originRow(label string, o store.Origin) (infoRow, error) {
 		return infoRow{}, err
 	}
 	in := fmt.Sprintf("rev%d of %s", o.Rev, promptName(p))
+	if v, err := s.st.Revision(o.Revision); err == nil { // its part can have another number by now
+		in = v.Label() + " of " + promptName(p)
+	} else if p.Parts > 1 {
+		in = fmt.Sprintf("rev%d of a deleted part of %s", o.Rev, promptName(p))
+		if q, err := s.st.PromptOfPart(cmp.Or(o.Part, store.PartID(p.ID))); err == nil && q.ID == p.ID {
+			in = store.RevLabel(q.InPart(), o.Rev) + " of " + promptName(p)
+		}
+	}
 	if o.Made == "start" {
 		in = "in the source media of " + promptName(p)
 		x, err := s.st.Source(o.Drip)

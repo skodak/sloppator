@@ -69,8 +69,8 @@ type chatAbout struct {
 // Empty tells that there is nothing to show: it only says who is the best for it.
 func (a chatAbout) Empty() bool { return a.Text == "" && a.Answer.Text == "" }
 
-func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
-	p, err := s.st.Prompt(promptID)
+func (s *Server) talkAbout(part store.PartID) (*chatAbout, error) {
+	p, err := s.st.PromptOfPart(part)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 	}
 	a := &chatAbout{Prompt: p, Text: p.DraftText.String}
 	if !p.DraftText.Valid {
-		if rev, err := s.st.LatestRevision(p.ID); err == nil {
+		if rev, err := s.st.LatestRevision(p.Part); err == nil {
 			a.Text = rev.Text
 		} else if !errors.Is(err, store.ErrNotFound) {
 			return nil, err
@@ -92,7 +92,7 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 		a.Text = ""
 	}
 	if p.Video() {
-		all, err := s.st.Sources(p.ID)
+		all, err := s.st.Sources(p.Part)
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +102,7 @@ func (s *Server) talkAbout(promptID int64) (*chatAbout, error) {
 		}
 		a.Begins = all.First() != nil && !gen.TakesPictures(s.cfg().Presets[name])
 	}
-	if a.Answer, err = s.st.GetProposal(p.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if a.Answer, err = s.st.GetProposal(p.Part); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
 	return a, nil
@@ -514,7 +514,7 @@ func (s *Server) askChat(chatID int64) error {
 // handleChatNew starts a chat with its first question; the title is its first line. Or with "about" one about a prompt.
 func (s *Server) handleChatNew(w http.ResponseWriter, r *http.Request) {
 	if id := formID(r, "about"); id != 0 {
-		s.chatAboutPrompt(w, r, id)
+		s.chatAboutPrompt(w, r, store.PartID(id))
 		return
 	}
 	text, err := chatText(r)
@@ -730,7 +730,7 @@ func (a chatAbout) opening(voice string) string {
 
 // handleAIDiscuss goes from a prompt to the cards of a new chat, which is to be about it. An answer that waits stays.
 func (s *Server) handleAIDiscuss(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -749,7 +749,7 @@ func (s *Server) handleAIDiscuss(w http.ResponseWriter, r *http.Request) {
 }
 
 // chatAboutPrompt begins a chat about a prompt with the mate chosen.
-func (s *Server) chatAboutPrompt(w http.ResponseWriter, r *http.Request, id int64) {
+func (s *Server) chatAboutPrompt(w http.ResponseWriter, r *http.Request, id store.PartID) {
 	about, err := s.talkAbout(id)
 	if err != nil {
 		fail(w, err)
@@ -767,7 +767,7 @@ func (s *Server) chatAboutPrompt(w http.ResponseWriter, r *http.Request, id int6
 	}
 	m, err := s.st.AddChatMessage(c.ID, store.RoleAssistant, about.opening(voice))
 	if err == nil && about.Text != "" {
-		err = s.st.ShowPrompt(m.ID, 0, id)
+		err = s.st.ShowPrompt(m.ID, 0, about.Prompt.ID)
 	}
 	if err != nil {
 		serverError(w, err)

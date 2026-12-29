@@ -95,16 +95,16 @@ func TestBrowseAndEdit(t *testing.T) {
 	ps, _ := st.Prompts(ch1.ID)
 	pid := itoa(ps[0].ID)
 	q := "?folder=" + itoa(ch1.ID) + "&prompt=" + pid
-	body := must(t, c.get("/"+q), 200, "No text yet", `id="editor-`+pid+`"`, "fast (inherited)")
+	body := must(t, c.get("/"+q), 200, "No text yet", `id="editor-`+partOf(pid)+`"`, "fast (inherited)")
 	if !strings.Contains(body, "<textarea") || !strings.Contains(body, "\n</textarea>") {
 		t.Error("textarea must start with a newline")
 	}
-	must(t, c.act("/prompts/"+pid+"/draft"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "Unsaved changes")
-	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "rev1 saved")
-	if v, _ := st.LatestRevision(ps[0].ID); v.Text != "\nA cat\n on a roof" {
+	must(t, c.act("/parts/"+partOf(pid)+"/draft"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "Unsaved changes")
+	must(t, c.act("/parts/"+partOf(pid)+"/save"+q, url.Values{"text": {"\nA cat\r\n on a roof"}}), 200, "rev1 saved")
+	if v, _ := st.LatestRevision(ps[0].Part); v.Text != "\nA cat\n on a roof" {
 		t.Errorf("stored %q", v.Text)
 	}
-	must(t, c.act("/prompts/"+pid+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
+	must(t, c.act("/parts/"+partOf(pid)+"/save"+q, url.Values{"text": {"\nA black cat\n on a roof"}}), 200, "rev2 saved")
 	body = must(t, c.get("/"+q), 200, "\n\nA black cat\n on a roof</textarea>", ">rev2<", ">rev1<", `2 <span class="w">revisions</span>`)
 	_ = body
 	must(t, c.act("/prompts/"+pid+q, url.Values{"title": {" Cat "}}), 200, `value="Cat"`)
@@ -115,7 +115,7 @@ func TestBrowseAndEdit(t *testing.T) {
 
 	// The page of a revision: an old one begins with its changes up to the current
 	// one, the current one with its text. Nothing of that is remembered.
-	v1, _ := st.Revisions(ps[0].ID)
+	v1, _ := st.Revisions(ps[0].Part)
 	v1id, v2id := itoa(v1[1].ID), itoa(v1[0].ID)
 	old, raw := "/col/diff"+q+"&diff="+v1id, "\nA cat\n on a roof</div>"
 	must(t, c.get(old), 200, "<h2>rev1</h2>", "selected>rev2 (current)", "<ins>black </ins>", `value="changes" checked`, "data-copytext", `<div class="copytext" hidden>`+raw)
@@ -133,7 +133,7 @@ func TestBrowseAndEdit(t *testing.T) {
 	must(t, c.get("/col/diff"+q+"&diff="+v2id+"&view=changes"), 200, "since <select", "<ins>black </ins>")
 
 	// Images: listed new once, then seen; favorite; delete + undo; files.
-	vs, _ := st.Revisions(ps[0].ID)
+	vs, _ := st.Revisions(ps[0].Part)
 	img := &store.Image{PromptID: ps[0].ID, RevisionID: vs[0].ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 77}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestSelectionURLsNotEscaped(t *testing.T) {
 	s, st := newTestServer(t)
 	f, _ := st.CreateFolder(0, "A")
 	p, _, _ := newPrompt(st, f.ID, "one")
-	st.SaveText(p.ID, "two", "edit", "")
+	st.SaveText(p.Part, "two", "edit", "")
 	c := newClient(t, s.Handler())
 	c.login(t)
 	body := c.get("/?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)).Body.String()
@@ -262,11 +262,11 @@ func TestDeleteRevision(t *testing.T) {
 		t.Errorf("deleting the only revision: %d", rec.Code)
 	}
 	must(t, c.get("/?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)), 200, "No revisions yet")
-	v1, _, _ = st.SaveText(p.ID, "one", "edit", "")
-	_, _ = st.SaveDraft(p.ID, "unsaved")
+	v1, _, _ = st.SaveText(p.Part, "one", "edit", "")
+	_, _ = st.SaveDraft(p.Part, "unsaved")
 	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "with your unsaved text in the editor")
-	_, _, _ = st.Revert(p.ID)
-	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
+	_, _, _ = st.Revert(p.Part)
+	v2, _, _ := st.SaveText(p.Part, "two", "edit", "")
 	img := &store.Image{PromptID: p.ID, RevisionID: v2.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
 		t.Fatal(err)
@@ -278,7 +278,7 @@ func TestDeleteRevision(t *testing.T) {
 	if rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/"+q {
 		t.Fatalf("delete: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
-	if cur, _ := st.LatestRevision(p.ID); cur.ID != v1.ID {
+	if cur, _ := st.LatestRevision(p.Part); cur.ID != v1.ID {
 		t.Errorf("current is v%d", cur.Number)
 	}
 	if _, err := st.Image(img.ID); !errors.Is(err, store.ErrNotFound) {
@@ -355,18 +355,18 @@ func TestDiscardDraft(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "saved text")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/draft"+q, url.Values{"text": {"edited"}}), 200, `class="edstatus dirty"`, "Unsaved changes")
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/draft"+q, url.Values{"text": {"edited"}}), 200, `class="edstatus dirty"`, "Unsaved changes")
 	// The panel compares the editor's text, not the draft; whitespace counts.
-	show := "/prompts/" + itoa(p.ID) + "/changes" + q
+	show := "/parts/" + partOf(itoa(p.ID)) + "/changes" + q
 	must(t, c.act(show, url.Values{"text": {"saved text\n"}}), 200, "since rev1</small>", `<ins><span class="ws">↵</span>`, "Revert changes")
 	if b := must(t, c.act(show, url.Values{"text": {"saved text"}}), 200, "No changes."); strings.Contains(b, "Revert changes") {
 		t.Error("revert offered without changes")
 	}
 	empty, _ := st.CreateEmptyPrompt(f.ID)
-	if rec := c.act("/prompts/"+itoa(empty.ID)+"/changes"+q, url.Values{"text": {"x"}}); rec.Code != 404 {
+	if rec := c.act("/parts/"+partOf(itoa(empty.ID))+"/changes"+q, url.Values{"text": {"x"}}); rec.Code != 404 {
 		t.Errorf("changes of a prompt without revisions: %d", rec.Code)
 	}
-	rec := c.act("/prompts/"+itoa(p.ID)+"/discard"+q, nil)
+	rec := c.act("/parts/"+partOf(itoa(p.ID))+"/discard"+q, nil)
 	body := must(t, rec, 200, `class="edstatus"`, "rev1 saved")
 	if strings.Contains(body, "dirty") || !strings.Contains(rec.Header().Get("HX-Trigger"), `"text":"saved text"`) {
 		t.Errorf("discard: %s %v", body, rec.Header())
@@ -382,7 +382,7 @@ func TestDeleteMovesToNextImage(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v1, _ := newPrompt(st, f.ID, "one")
-	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
+	v2, _, _ := st.SaveText(p.Part, "two", "edit", "")
 	add := func(v int64) string {
 		img := &store.Image{PromptID: p.ID, RevisionID: v, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16"}
 		if err := st.AddImage(img, pngBytes(t)); err != nil {
@@ -446,8 +446,8 @@ func TestDiffAny(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v1, _ := newPrompt(st, f.ID, "one")
-	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
-	v3, _, _ := st.SaveText(p.ID, "three", "edit", "")
+	v2, _, _ := st.SaveText(p.Part, "two", "edit", "")
+	v3, _, _ := st.SaveText(p.Part, "three", "edit", "")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	get := func(from, to int64) string {
 		return must(t, c.get("/col/diff"+q+"&diff="+itoa(from)+"&to="+itoa(to)), 200)

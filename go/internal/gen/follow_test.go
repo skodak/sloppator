@@ -21,7 +21,7 @@ func TestFollowedVideo(t *testing.T) {
 	defer st.Close()
 	f, _ := st.CreateFolder(0, "x")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaVideo)
-	rev, _, _ := st.SaveText(p.ID, "x", "edit", "")
+	rev, _, _ := st.SaveText(p.Part, "x", "edit", "")
 	for _, c := range []struct {
 		fps, frames, most int
 		sent              int
@@ -55,7 +55,7 @@ func TestFollowedVideo(t *testing.T) {
 		if err := st.AddVideo(&img, mp4.Bytes(), still); err != nil {
 			t.Fatal(err)
 		}
-		x, err := st.SourceFromImage(p.ID, img.ID, 0)
+		x, err := st.SourceFromImage(p.Part, img.ID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -117,43 +117,53 @@ func setSelection(tx querier, revisionID int64, l Selection) error {
 }
 
 // NoteSelection gives the current revision, just made, the marks as they are now.
-func (s *Store) NoteSelection(promptID int64) error {
-	v, err := s.LatestRevision(promptID)
+func (s *Store) NoteSelection(part PartID) error {
+	v, err := s.LatestRevision(part)
 	if err != nil {
 		return err
 	}
-	all, err := s.Sources(promptID)
+	all, err := s.Sources(part)
 	if err != nil {
 		return err
 	}
 	return setSelection(s.DB, v.ID, all.Selection())
 }
 
-// followSlot has the current revision use x, which came into the place of what it used; frame is that of x if it is a video. was is the
-// frame of the other one. Older revisions keep what they had.
-func followSlot(tx querier, x Source, frame int) (was int, err error) {
-	v, err := latestRevision(tx, x.PromptID)
-	if errors.Is(err, ErrNotFound) {
-		return 0, nil
-	} else if err != nil {
-		return 0, err
+// followSlot has the current revisions of all parts use x, which came into the place of what they used. frames are those of x, if it is a video: 0 =
+// the one it has. was are the frames of the other one. Older revisions keep what they had.
+func followSlot(tx querier, x Source, frames map[PartID]int) (was map[PartID]int, err error) {
+	was = map[PartID]int{}
+	parts, err := partsOf(tx, x.PromptID)
+	if err != nil {
+		return nil, err
 	}
-	e := v.Uses.at(x.Slot)
-	if e == nil {
-		return 0, nil
+	for _, p := range parts {
+		v, err := latestRevision(tx, p.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		e := v.Uses.at(x.Slot)
+		if e == nil {
+			continue
+		}
+		was[p.ID] = e.Frame
+		*e = Selected{Slot: x.Slot, Source: x.ID, UUID: x.UUID, Media: x.Media, As: e.As, Lineage: x.Lineage}
+		if x.Video() && e.As == AsPicture {
+			e.Frame = cmp.Or(frames[p.ID], x.Use.Frame)
+		}
+		if err := setSelection(tx, v.ID, v.Uses); err != nil {
+			return nil, err
+		}
 	}
-	was = e.Frame
-	*e = Selected{Slot: x.Slot, Source: x.ID, UUID: x.UUID, Media: x.Media, As: e.As, Lineage: x.Lineage}
-	if x.Video() && e.As == AsPicture {
-		e.Frame = cmp.Or(frame, x.Use.Frame)
-	}
-	return was, setSelection(tx, v.ID, v.Uses)
+	return was, nil
 }
 
 // mark changes the marks to a selection: whatever is in its places now is used so. It returns the videos that use another frame than
 // before, and how many of the selection cannot be.
 func mark(tx querier, p Prompt, l Selection) (framed Sources, lost int, err error) {
-	all, err := sourcesOf(tx, p.ID)
+	all, err := sourcesOf(tx, p.Part)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -167,7 +177,7 @@ func mark(tx querier, p Prompt, l Selection) (framed Sources, lost int, err erro
 		if use == x.Use {
 			continue
 		}
-		if err := writeUse(tx, x.ID, use); err != nil {
+		if err := writeUse(tx, p.Part, x.Slot, use); err != nil {
 			return nil, 0, err
 		}
 		if x.Video() && use.Frame != x.Use.Frame {
@@ -187,6 +197,9 @@ func (s *Store) showFrames(l Sources) error {
 		} else if err != nil {
 			return err
 		}
+		if _, err := s.DB.Exec(`UPDATE sources SET frame = ? WHERE id = ?`, x.Use.Frame, x.ID); err != nil {
+			return err
+		}
 		thumb, err := makeThumb(data)
 		if err != nil {
 			return err
@@ -200,50 +213,46 @@ func (s *Store) showFrames(l Sources) error {
 
 // Before is the draft that Revert or Restore replaced, for Undo.
 type Before struct {
-	PromptID int64
-	Text     string // what the editor had
-	uses     map[int64]Use
-	added    []int64
+	Part  PartID
+	Text  string // what the editor had
+	uses  marks
+	added []int64
 }
 
-func (s *Store) before(promptID int64) (*Before, error) {
-	p, err := s.Prompt(promptID)
+func (s *Store) before(part PartID) (*Before, error) {
+	p, err := s.PromptOfPart(part)
 	if err != nil {
 		return nil, err
 	}
 	text := p.DraftText.String
 	if !p.DraftText.Valid {
-		v, err := s.LatestRevision(promptID)
+		v, err := s.LatestRevision(part)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
 		}
 		text = v.Text
 	}
-	all, err := s.Sources(promptID)
-	b := &Before{PromptID: promptID, Text: text, uses: map[int64]Use{}}
-	for _, x := range all {
-		b.uses[x.ID] = x.Use
-	}
-	return b, err
+	m, err := marksOf(s.DB, part)
+	return &Before{Part: part, Text: text, uses: m}, err
 }
 
 // Revert drops what is not saved, text and marks, and returns the current revision, whose text the editor goes back to; empty when there
 // is none.
-func (s *Store) Revert(promptID int64) (v Revision, b *Before, err error) {
-	if v, err = s.LatestRevision(promptID); err != nil && !errors.Is(err, ErrNotFound) {
+func (s *Store) Revert(part PartID) (v Revision, b *Before, err error) {
+	if v, err = s.LatestRevision(part); err != nil && !errors.Is(err, ErrNotFound) {
 		return v, nil, err
 	}
-	if b, err = s.before(promptID); err != nil {
+	if b, err = s.before(part); err != nil {
 		return v, nil, err
 	}
-	return v, b, s.draft(promptID, sql.NullString{}, v.Uses, v.Known, nil)
+	return v, b, s.draft(part, sql.NullString{}, v.Uses, v.Known, nil)
 }
 
 // draft makes a text and a selection what is not saved yet.
-func (s *Store) draft(promptID int64, text sql.NullString, l Selection, known bool, lost *int) error {
+func (s *Store) draft(part PartID, text sql.NullString, l Selection, known bool, lost *int) error {
 	var framed Sources
-	err := s.editSources(promptID, func(tx querier, p Prompt) error {
-		if _, err := tx.Exec(`UPDATE prompts SET draft_text = ? WHERE id = ?`, text, promptID); err != nil || !known {
+	err := s.editPart(part, func(tx querier, p Prompt) error {
+		if _, err := tx.Exec(`UPDATE prompt_parts SET draft_text = ? WHERE id = ?`, text, part); err != nil || !known {
 			return err
 		}
 		f, n, err := mark(tx, p, l)
@@ -261,7 +270,7 @@ func (s *Store) draft(promptID int64, text sql.NullString, l Selection, known bo
 // Restore makes the text and the selection of a revision the draft again. What is in its places by now is used, or with files what was
 // used then: copied again from what that was a copy of, beside what is there now. lost is how many are used no more, as they are gone.
 func (s *Store) Restore(v Revision, files bool) (b *Before, lost int, err error) {
-	if b, err = s.before(v.PromptID); err != nil {
+	if b, err = s.before(v.PartID); err != nil {
 		return nil, 0, err
 	}
 	l := slices.Clone(v.Uses)
@@ -270,10 +279,10 @@ func (s *Store) Restore(v Revision, files bool) (b *Before, lost int, err error)
 			return nil, 0, errors.Join(err, s.UndoDraft(b))
 		}
 	}
-	cur, err := s.LatestRevision(v.PromptID)
+	cur, err := s.LatestRevision(v.PartID)
 	n := 0
 	if err == nil {
-		err = s.draft(v.PromptID, sql.NullString{String: v.Text, Valid: v.Text != cur.Text}, l, v.Known, &n)
+		err = s.draft(v.PartID, sql.NullString{String: v.Text, Valid: v.Text != cur.Text}, l, v.Known, &n)
 	}
 	if err != nil {
 		return nil, 0, errors.Join(err, s.UndoDraft(b))
@@ -285,7 +294,7 @@ func (s *Store) Restore(v Revision, files bool) (b *Before, lost int, err error)
 func (s *Store) bringBack(b *Before, l Selection) (out Selection, lost int, err error) {
 	after := int64(0) // the source that the next one comes behind
 	for i, e := range l {
-		all, err := s.Sources(b.PromptID)
+		all, err := s.Sources(b.Part)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -304,7 +313,7 @@ func (s *Store) bringBack(b *Before, l Selection) (out Selection, lost int, err 
 		if here >= 0 {
 			after = all[here].ID
 		}
-		x, err := s.copyAgain(b.PromptID, e)
+		x, err := s.copyAgain(b.Part, e)
 		if errors.Is(err, ErrNotFound) {
 			lost++
 			continue
@@ -316,7 +325,7 @@ func (s *Store) bringBack(b *Before, l Selection) (out Selection, lost int, err 
 			return nil, 0, err
 		}
 		if here < 0 { // its place is free
-			if _, err := s.DB.Exec(`UPDATE sources SET slot = ? WHERE id = ?`, e.Slot, x.ID); err != nil {
+			if _, err := s.DB.Exec(`UPDATE sources SET slot = ? WHERE id = ?`, e.Slot, x.ID); err != nil { // its marks are set after
 				return nil, 0, err
 			}
 			x.Slot = e.Slot
@@ -370,24 +379,24 @@ func (s *Store) OriginalOf(e Selected) (Original, error) {
 }
 
 // copyAgain gives a prompt another copy of what a source was a copy of.
-func (s *Store) copyAgain(promptID int64, e Selected) (x Source, err error) {
+func (s *Store) copyAgain(part PartID, e Selected) (x Source, err error) {
 	o, err := s.OriginalOf(e)
 	if err != nil {
 		return x, err
 	}
 	switch {
 	case o.Item != 0:
-		x, err = s.SourceFromItem(promptID, o.Item, 0)
+		x, err = s.SourceFromItem(part, o.Item, 0)
 	case o.Image != 0:
-		x, err = s.SourceFromImage(promptID, o.Image, 0)
+		x, err = s.SourceFromImage(part, o.Image, 0)
 	default:
 		var from Source
 		if from, err = s.Source(o.Source); err != nil {
 			return x, err
 		}
 		undo := func() {}
-		err = s.editSources(promptID, func(tx querier, _ Prompt) (err error) {
-			x, undo, err = s.copySource(tx, from, promptID, Use{As: e.As, Frame: e.Frame})
+		err = s.editPart(part, func(tx querier, p Prompt) (err error) {
+			x, undo, err = s.copySource(tx, from, p.ID, part, Use{As: e.As, Frame: e.Frame})
 			return err
 		})
 		if err != nil {
@@ -396,7 +405,7 @@ func (s *Store) copyAgain(promptID int64, e Selected) (x Source, err error) {
 	}
 	if err == nil && x.Video() && e.Media == MediaImage && o.at > 0 && o.at <= x.Clip.Frames { // it was a picture of that frame
 		x.Use.Frame = o.at
-		err = s.SetUse(x.ID, x.Use)
+		err = s.SetUse(part, x.ID, x.Use)
 	}
 	return x, err
 }
@@ -404,32 +413,35 @@ func (s *Store) copyAgain(promptID int64, e Selected) (x Source, err error) {
 // UndoDraft puts back what Revert or Restore replaced. What was added and used meanwhile stays, unused.
 func (s *Store) UndoDraft(b *Before) error {
 	for _, id := range b.added {
-		if err := s.takeBack(id); err != nil {
+		if err := s.takeBack(b.Part, id); err != nil {
 			return err
 		}
 	}
 	var framed Sources
-	err := s.editSources(b.PromptID, func(tx querier, p Prompt) error {
-		cur, err := latestRevision(tx, p.ID)
+	err := s.editPart(b.Part, func(tx querier, p Prompt) error {
+		cur, err := latestRevision(tx, p.Part)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE prompts SET draft_text = ? WHERE id = ?`, nullStringIf(b.Text, b.Text != cur.Text), p.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE prompt_parts SET draft_text = ? WHERE id = ?`, nullStringIf(b.Text, b.Text != cur.Text), p.Part); err != nil {
 			return err
 		}
-		all, err := sourcesOf(tx, p.ID)
+		all, err := sourcesOf(tx, p.Part)
 		if err != nil {
 			return err
 		}
 		for _, x := range all {
-			use, ok := b.uses[x.ID]
-			if !ok || use == x.Use {
+			use, ok := b.uses[x.Slot]
+			if !ok { // it was not used
+				use = Use{Frame: x.Use.Frame}
+			}
+			if use == x.Use {
 				continue
 			}
-			if err := writeUse(tx, x.ID, use); err != nil {
+			if err := writeUse(tx, p.Part, x.Slot, use); err != nil {
 				return err
 			}
-			if x.Video() && use.Frame != x.Use.Frame {
+			if x.Video() && use.Frame != x.Use.Frame && use.Frame != 0 {
 				x.Use = use
 				framed = append(framed, x)
 			}

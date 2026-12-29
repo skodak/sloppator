@@ -22,7 +22,7 @@ func TestAsked(t *testing.T) {
 	fake.answer = "A <cat> at night."
 	ask := func() {
 		t.Helper()
-		must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at <night>"}}), 200)
+		must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at <night>"}}), 200)
 		if drain(s) == 0 { // an image may be in the queue too
 			t.Fatal("not run")
 		}
@@ -43,17 +43,17 @@ func TestAsked(t *testing.T) {
 	if a := outcome(store.AskWaiting); a.Answer != fake.answer || a.BaseText != "A cat." || a.Model != "chat-model" || a.Asked == "" {
 		t.Errorf("%+v", a)
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/retry"+q, nil), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/retry"+q, nil), 200)
 	outcome(store.AskRetried)
 	drain(s)
-	must(t, c.act("/prompts/"+pid+"/ai/discard"+q, nil), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/discard"+q, nil), 200)
 	outcome(store.AskDiscarded)
-	must(t, c.act("/prompts/"+pid+"/ai/restore", nil), 204)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/restore", nil), 204)
 	outcome(store.AskWaiting)
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A cat."}, "dropai": {"1"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"A cat."}, "dropai": {"1"}}), 200)
 	outcome(store.AskOwn)
 	ask()
-	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
 	id := itoa(outcome(store.AskAccepted).ID)
 
 	must(t, c.get("/?settings=requests"), 200, "at &lt;night&gt;", "asked 3×, accepted 1×", `hx-get="/asked/`+id+`"`)
@@ -68,10 +68,10 @@ func TestAsked(t *testing.T) {
 	must(t, c.act("/asked/"+id+"/save?settings=requests", url.Values{"text": {own}}), 400, "among your requests already")
 
 	// Suggested while typing: only what was asked, not the ready-made requests.
-	must(t, c.get("/prompts/"+pid+"/ai/suggest?q=AT"), 200, `data-fillask="at &lt;night&gt;"`)
-	must(t, c.get("/prompts/"+pid+"/ai/suggest"), 200, `data-fillask="at &lt;night&gt;"`)
+	must(t, c.get("/parts/"+partOf(pid)+"/ai/suggest?q=AT"), 200, `data-fillask="at &lt;night&gt;"`)
+	must(t, c.get("/parts/"+partOf(pid)+"/ai/suggest"), 200, `data-fillask="at &lt;night&gt;"`)
 	for _, none := range []string{"zebra", "make", "fix+typ", "ight", "at+%3Cnight%3E"} { // the last is there already
-		if b := must(t, c.get("/prompts/"+pid+"/ai/suggest?q="+none), 200); strings.Contains(b, "button") {
+		if b := must(t, c.get("/parts/"+partOf(pid)+"/ai/suggest?q="+none), 200); strings.Contains(b, "button") {
 			t.Errorf("%s: %s", none, b)
 		}
 	}
@@ -87,7 +87,7 @@ func TestAsked(t *testing.T) {
 		t.Errorf("%d after the purge", n)
 	}
 	// The answer still waits with its prompt, and can be accepted.
-	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {"A cat."}}), 200)
 	if b, _ := os.ReadFile(s.instrDir + "/requests.md"); !strings.Contains(string(b), "at <night>") {
 		t.Error("the purge took the own requests")
 	}

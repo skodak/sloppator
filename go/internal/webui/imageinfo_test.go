@@ -20,7 +20,7 @@ func TestImageInfo(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "preset": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"7"}, "size": {"512x512"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"asap": {"1"}, "preset": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"7"}, "size": {"512x512"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	path := "/dlg/image/" + itoa(imgs[0].ID) + "/info"
@@ -36,7 +36,7 @@ func TestImageInfo(t *testing.T) {
 	}
 
 	// Compared with the image shown.
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"asap": {"1"}, "preset": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"8"}, "size": {"512x512"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"asap": {"1"}, "preset": {"styled"}, "text": {"a fox\n\n in snow "}, "seeds": {"8"}, "size": {"512x512"}}), 200)
 	drain(s)
 	two, _ := st.Images(p.ID)
 	if body := must(t, c.get(path+"?with="+itoa(two[0].ID)), 200, `<dt>Seed</dt><dd class="differs">7 <span class="infoshown">shown: 8</span></dd>`); strings.Count(body, "infoshown") != 1 {
@@ -60,7 +60,7 @@ func TestImageInfo(t *testing.T) {
 	// An edit of a copy: the link leads to the other prompt, until that image is gone.
 	must(t, c.act("/images/"+itoa(imgs[0].ID)+"/edit"+q, url.Values{"folder": {itoa(f.ID)}}), 204)
 	ps, _ := st.Prompts(f.ID)
-	starts, _ := st.Sources(ps[len(ps)-1].ID)
+	starts, _ := st.Sources(ps[len(ps)-1].Part)
 	copied := "/sources/" + itoa(starts[0].ID) + "/info"
 	must(t, c.get(copied), 200, "<dt>Copy of</dt>", `image=`+itoa(imgs[0].ID)+`&amp;prompt=`+itoa(p.ID)+`"`)
 	if _, err := st.DeleteImage(imgs[0].ID); err != nil {

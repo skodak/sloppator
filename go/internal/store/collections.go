@@ -28,6 +28,7 @@ type CollectionImage struct {
 	Image
 	Cover       bool
 	Rev         int // number of its revision
+	InPart      int // and of its part, 0 = the only one
 	FolderID    int64
 	PromptTitle string
 }
@@ -233,7 +234,7 @@ func (s *Store) CollectionImages(id int64) ([]CollectionImage, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.Query(`SELECT ci.drip_id, ci.cover, v.number, p.folder_id, p.title
+	rows, err := s.DB.Query(`SELECT ci.drip_id, ci.cover, v.number, `+revisionPart+`, p.folder_id, p.title
 		FROM collection_drips ci JOIN drips i ON i.id = ci.drip_id
 		JOIN prompts p ON p.id = i.prompt_id JOIN prompt_revisions v ON v.id = i.prompt_revision_id
 		WHERE ci.collection_id = ?`, id)
@@ -245,7 +246,7 @@ func (s *Store) CollectionImages(id int64) ([]CollectionImage, error) {
 	for rows.Next() {
 		var img int64
 		var c CollectionImage
-		if err := rows.Scan(&img, &c.Cover, &c.Rev, &c.FolderID, &c.PromptTitle); err != nil {
+		if err := rows.Scan(&img, &c.Cover, &c.Rev, &c.InPart, &c.FolderID, &c.PromptTitle); err != nil {
 			return nil, err
 		}
 		more[img] = c
@@ -409,9 +410,10 @@ const (
 	ByImage    = "id"
 	ByRevision = "prompt_revision_id"
 	ByPrompt   = "prompt_id"
+	ByPart     = "(SELECT v.part_id FROM prompt_revisions v WHERE v.id = drips.prompt_revision_id)"
 )
 
-// InCollections counts the images of a prompt or revision (or the one image)
+// InCollections counts the images of a prompt, part or revision (or the one image)
 // that are in any collection.
 func (s *Store) InCollections(by string, id int64) (n int, err error) {
 	err = s.DB.QueryRow(`SELECT count(*) FROM drips WHERE `+by+` = ? AND id IN (SELECT drip_id FROM collection_drips)`, id).Scan(&n)

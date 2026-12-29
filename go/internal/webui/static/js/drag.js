@@ -151,8 +151,8 @@ document.addEventListener('drop', function (e) {
     var n = z === 'into' ? 0 : siblingIndex('#sources .thumb', t) + (z === 'after' ? 1 : 0), fill = z === 'into' && t.hasAttribute('data-empty');
     var over = z === 'into' && !fill && t.matches('.thumb');
     if (d.kind === 'source') post('/sources/' + d.id + '/move', { index: n });
-    else if (over) htmx.ajax('POST', '/sources/' + t.dataset.id + '/replace' + location.search, { target: '#toast', swap: 'innerHTML', values: { image: d.id } });
-    else post('/prompts/' + document.getElementById('sources').dataset.sources + '/sources', fill ? { image: d.id, into: t.dataset.id, stay: 1 } : { image: d.id, index: n, stay: 1 });
+    else if (over) htmx.ajax('POST', '/sources/' + t.dataset.id + '/replace' + pageQuery(), { target: '#toast', swap: 'innerHTML', values: { image: d.id } });
+    else post('/parts/' + document.getElementById('sources').dataset.sources + '/sources', fill ? { image: d.id, into: t.dataset.id, stay: 1 } : { image: d.id, index: n, stay: 1 });
   } else if (isPage(d.kind)) {
     post('/collections/' + document.getElementById('collection').dataset.collection + (d.kind === 'simage' ? '/images/put' : '/images/move'),
       { image: d.id, index: z === 'into' ? 0 : siblingIndex('#collection .ctile', t) + (z === 'after' ? 1 : 0) });

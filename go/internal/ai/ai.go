@@ -56,13 +56,15 @@ type Spec struct {
 	BaseText string `json:"base,omitempty"` // write/improve: the editor text asked about
 	// Edit: the text is an instruction to change an image, and SourceID is that image,
 	// to look at if the model can; Pictures are all, if there are several.
-	Edit     bool    `json:"edit,omitempty"`
-	SourceID int64   `json:"source_id,omitempty"`
-	Pictures []int64 `json:"picture_source_ids,omitempty"`
-	Song     bool    `json:"song,omitempty"`   // the text is a song: style and lyrics
-	Family   string  `json:"family,omitempty"` // of the music model selected, see songFiles
-	ImageID  int64   `json:"drip_id,omitempty"`
-	Upload   string  `json:"upload,omitempty"` // file name in <data>/uploads
+	Edit     bool          `json:"edit,omitempty"`
+	PartID   int64         `json:"part_id,omitempty"` // of the prompt of the job (store.PartID); old jobs have none, from when there was only one
+	SourceID int64         `json:"source_id,omitempty"`
+	Pictures []int64       `json:"picture_source_ids,omitempty"`
+	Frames   map[int64]int `json:"frames,omitempty"` // of the videos among them
+	Song     bool          `json:"song,omitempty"`   // the text is a song: style and lyrics
+	Family   string        `json:"family,omitempty"` // of the music model selected, see songFiles
+	ImageID  int64         `json:"drip_id,omitempty"`
+	Upload   string        `json:"upload,omitempty"` // file name in <data>/uploads
 	// UploadName is the uploaded file's own name, for the revision note.
 	UploadName string `json:"upload_name,omitempty"`
 	ChatID     int64  `json:"chat_id,omitempty"` // Chat: the chat to answer

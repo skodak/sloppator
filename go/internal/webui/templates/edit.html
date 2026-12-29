@@ -5,8 +5,8 @@
     <p>The next video is a follow-up scene: it begins with a frame near the end of this one. The few frames after it overlap with the next video: room to find the best cut when you stitch them.</p>
     <div class="nfcard">
       {{if .URL}}<a class="nfrow" href="{{.URL}}" hx-boost="true"><span><b>Open its new prompt</b><br>There is one already that goes on from this video.</span></a>{{end}}
-      <button type="button" class="nfrow" hx-post="/images/{{.Video.ID}}/continue" hx-swap="none" hx-disabled-elt="#side button"{{if not .URL}} autofocus{{end}}><span><b>New prompt</b><br>After this one, with the same text, size and length. Best for a story: each part keeps its own tries.</span></button>
-      <button type="button" class="nfrow" hx-post="/images/{{.Video.ID}}/continue" hx-vals='{"here":"1"}' hx-swap="none" hx-disabled-elt="#side button"><span><b>This prompt</b><br>The video goes to the source media here, as its Start. The next part is just another revision, with all parts in one history.</span></button>
+      <button type="button" class="nfrow" hx-post="/images/{{.Video.ID}}/continue?{{$.Sel.Query}}" hx-swap="none" hx-disabled-elt="#side button"{{if not .URL}} autofocus{{end}}><span><b>New prompt</b><br>After this one, with the same text, size and length. Best for a story: each part keeps its own tries.</span></button>
+      <button type="button" class="nfrow" hx-post="/images/{{.Video.ID}}/continue?{{$.Sel.Query}}" hx-vals='{"here":"1"}' hx-swap="none" hx-disabled-elt="#side button"><span><b>This prompt</b><br>The video goes to the source media here, as its Start. The next part is just another revision, with all parts in one history.</span></button>
     </div>
     <p>The source media then have a copy of this video, with a slider for the frame. Closed eyes, a turned face or a broken hand go on into the next video: choose an earlier frame, or continue another try.</p>
     <p>Then change the moves in the text to what happens next, and press Generate. Later you can stitch the videos together: copy them to an archive, and there click the stitch icon {{template "ico-stitch"}} beside the first one.</p>
@@ -19,17 +19,17 @@
 <label class="framepick"><input type="range" step="any" min="1" max="{{.Info.Frames}}" value="{{.Begin}}" data-fps="{{.Info.FPS}}" autocomplete="off" disabled aria-label="Frame"> <output></output></label>{{end}}
 
 {{/* An image to choose, in the panel "Add…". upload.js sends a file, data-upload says where. */}}
-{{define "startpick"}}<div id="startpick" class="startpick" data-upload="/prompts/{{.Prompt.ID}}/sources{{with .Into}}?into={{.}}{{end}}">
+{{define "startpick"}}<div id="startpick" class="startpick" data-upload="/parts/{{.Prompt.Part}}/sources{{with .Into}}?into={{.}}{{end}}">
   <p class="consent">Upload images of real people only with their permission!!!</p>
   <label class="aifile"><span class="big">🖼️</span>
     <span><b>Drop an image here</b><br>
     <small>Or click to choose a file, or paste an image. You get a copy, the original stays as it is.</small></span>
     <input type="file" accept="image/*" data-aifile hidden></label>
-  {{if not .Into}}<button type="button" class="nfrow addplace" hx-post="/prompts/{{.Prompt.ID}}/sources" hx-vals='{"empty":"1"}' hx-swap="none" hx-disabled-elt="#startpick button">{{template "ico-plus"}}<span><b>An empty place</b><br>For something you have not made yet: it is marked and has its number already, and is filled later by dropping something on it.{{if and .Prompt.Video (not .TakesPictures)}} As the first picture it means: no start, only an end.{{end}}</span></button>{{end}}
+  {{if not .Into}}<button type="button" class="nfrow addplace" hx-post="/parts/{{.Prompt.Part}}/sources" hx-vals='{"empty":"1"}' hx-swap="none" hx-disabled-elt="#startpick button">{{template "ico-plus"}}<span><b>An empty place</b><br>For something you have not made yet: it is marked and has its number already, and is filled later by dropping something on it.{{if and .Prompt.Video (not .TakesPictures)}} As the first picture it means: no start, only an end.{{end}}</span></button>{{end}}
   {{if .Heard}}<h3>Sounds, for who is seen to speak, sing or move to</h3>
-  {{template "heard" (args .Prompt.ID .Heard .Into)}}{{end}}
+  {{template "heard" (args .Prompt.Part .Heard .Into)}}{{end}}
   {{if .Recent}}<h3>{{if .Heard}}Images{{else}}Last viewed{{end}}</h3>
-  <div class="recent">{{range .Recent}}{{if .Archive}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/sources{{with $.Into}}?into={{.}}{{end}}" hx-vals='{"file":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of {{or .Name "this archive picture"}} ({{.Size}})"><img src="/arc/{{.UUID}}.thumb" alt="archive picture" loading="lazy"><span class="pname fcut"><span class="head">{{or .Stem "no name"}}</span>{{with .Rev}}<span class="tail">{{.}}</span>{{end}}</span></button>{{else}}<button type="button" hx-post="/prompts/{{$.Prompt.ID}}/sources{{with $.Into}}?into={{.}}{{end}}" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of {{.Name}}, image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"><span class="pname fcut"><span class="head">{{.Stem}}</span>{{with .Rev}}<span class="tail">{{.}}</span>{{end}}</span></button>{{end}}{{end}}</div>{{end}}
+  <div class="recent">{{range .Recent}}{{if .Archive}}<button type="button" hx-post="/parts/{{$.Prompt.Part}}/sources{{with $.Into}}?into={{.}}{{end}}" hx-vals='{"file":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of {{or .Name "this archive picture"}} ({{.Size}})"><img src="/arc/{{.UUID}}.thumb" alt="archive picture" loading="lazy"><span class="pname fcut"><span class="head">{{or .Stem "no name"}}</span>{{with .Rev}}<span class="tail">{{.}}</span>{{end}}</span></button>{{else}}<button type="button" hx-post="/parts/{{$.Prompt.Part}}/sources{{with $.Into}}?into={{.}}{{end}}" hx-vals='{"image":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of {{.Name}}, image #{{.ID}} ({{.Size}})"><img src="/img/{{.UUID}}.thumb" alt="image #{{.ID}}" loading="lazy"><span class="pname fcut"><span class="head">{{.Stem}}</span>{{with .Rev}}<span class="tail">{{.}}</span>{{end}}</span></button>{{end}}{{end}}</div>{{end}}
 </div>{{end}}
 
 {{/* "Fork prompt": what it takes along into its source media. Sent by generate.js, which fills in the settings. */}}
@@ -38,7 +38,7 @@
     <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
   <form data-likeform="{{.Action}}">
     <div class="sidemain likemain">
-      <p>It comes right after this prompt, with {{if .Rev}}the text of rev{{.Rev}} and the same model and settings{{else}}the same text, model, settings and seed{{end}}. {{if or .Used .Others .History .Gone}}Tick what goes along into its source media.{{end}}</p>
+      <p>It comes right after this prompt, with {{if .Rev}}the text of {{.Rev}} and the same model and settings{{else}}the same text, model, settings and seed{{end}}. {{if or .Used .Others .History .Gone}}Tick what goes along into its source media.{{end}}</p>
       {{if or .Used .Gone}}<h3>{{if .Rev}}Source media in use{{else}}This {{mediaword .Image.Media}} was made from{{end}}</h3>
       {{with .Used}}<div class="liketiles">{{range .}}{{template "liketile" .}}{{end}}</div>{{end}}
       {{if .Gone}}<p class="err">{{if eq .Gone 1}}One of them is{{else}}{{.Gone}} of them are{{end}} deleted.{{if .Names}} Check the names in the text, such as &lt;Picture 1&gt;.{{end}}</p>{{end}}{{end}}

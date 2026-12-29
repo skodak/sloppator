@@ -41,10 +41,10 @@ func TestEditPrompt(t *testing.T) {
 	if err != nil || p.Edits() || p.Position != 2 {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if _, err := st.AddSource(p.ID, []byte("no png"), "", 0, Lineage{}); err == nil {
+	if _, err := st.AddSource(p.Part, []byte("no png"), "", 0, Lineage{}); err == nil {
 		t.Fatal("a source that is no PNG")
 	}
-	x, err := st.SourceFromImage(p.ID, src.ID, 0)
+	x, err := st.SourceFromImage(p.Part, src.ID, 0)
 	if err != nil || x.Size() != "64x32" || !x.Used() || x.Lineage.Origin.Drip != src.ID || x.Name != "A cook. rev1" {
 		t.Fatalf("%+v %v", x, err)
 	}
@@ -55,7 +55,7 @@ func TestEditPrompt(t *testing.T) {
 	if _, err := st.DeleteImage(src.ID); err != nil || !there(st, x.File) {
 		t.Fatal(err)
 	}
-	v, _, err := st.SaveText(p.ID, "Remove the spoon.", "edit", "")
+	v, _, err := st.SaveText(p.Part, "Remove the spoon.", "edit", "")
 	if err != nil || v.Number != 1 {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -70,11 +70,11 @@ func TestEditPrompt(t *testing.T) {
 
 	// The next edit changes the result: a copy of it, one however often.
 	for range 2 {
-		y, err := st.EditNext(p.ID, res.ID)
+		y, err := st.EditNext(p.Part, res.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if all, _ := st.Sources(p.ID); len(all) != 2 || all.First().ID != y.ID || all[0].Used() {
+		if all, _ := st.Sources(p.Part); len(all) != 2 || all.First().ID != y.ID || all[0].Used() {
 			t.Fatalf("%+v", all)
 		}
 	}
@@ -93,25 +93,25 @@ func TestEditPrompt(t *testing.T) {
 		}
 	}
 	edits(true, false, true)
-	last, _ := st.Sources(p.ID)
-	if err := st.SetUse(last[1].ID, Use{}); err != nil {
+	last, _ := st.Sources(p.Part)
+	if err := st.SetUse(p.Part, last[1].ID, Use{}); err != nil {
 		t.Fatal(err)
 	}
 	edits(false, false, false)
 	// And the first one again.
-	if err := st.SetUse(x.ID, Use{As: AsPicture}); err != nil {
+	if err := st.SetUse(p.Part, x.ID, Use{As: AsPicture}); err != nil {
 		t.Fatal(err)
 	}
 
 	// An edit can be made from both, in their order; Undo of a delete below leaves only the first.
-	if err := st.SetUse(last[1].ID, Use{As: AsPicture}); err != nil {
+	if err := st.SetUse(p.Part, last[1].ID, Use{As: AsPicture}); err != nil {
 		t.Fatal(err)
 	}
 	edits(true, true, true)
-	if all, _ := st.Sources(p.ID); len(all.Pictures()) != 2 || all.Pictures()[0].ID != x.ID {
+	if all, _ := st.Sources(p.Part); len(all.Pictures()) != 2 || all.Pictures()[0].ID != x.ID {
 		t.Errorf("%+v", all)
 	}
-	if err := st.SetUse(last[1].ID, Use{}); err != nil {
+	if err := st.SetUse(p.Part, last[1].ID, Use{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -123,13 +123,13 @@ func TestEditPrompt(t *testing.T) {
 	if img, _ := st.Image(res.ID); img.SourceID.Valid || img.Lineage.Origin.UUID != x.UUID {
 		t.Errorf("%+v", img)
 	}
-	if all, _ := st.Sources(p.ID); all.First() != nil {
+	if all, _ := st.Sources(p.Part); all.First() != nil {
 		t.Error("another one is marked by itself")
 	}
 	if err := st.UndoSource(d); err != nil {
 		t.Fatal(err)
 	}
-	all, _ := st.Sources(p.ID)
+	all, _ := st.Sources(p.Part)
 	if img, _ := st.Image(res.ID); img.SourceID.Int64 != x.ID || !there(st, x.File) || len(all) != 2 || all[0].ID != x.ID || all.First().ID != x.ID {
 		t.Errorf("%+v %+v", img, all)
 	}
@@ -139,10 +139,10 @@ func TestEditPrompt(t *testing.T) {
 	if err != nil || !cp.Edits() {
 		t.Fatal(cp, err)
 	}
-	if v, _ := st.LatestRevision(cp.ID); v.Number != 1 || v.Text != "Remove the spoon." {
+	if v, _ := st.LatestRevision(cp.Part); v.Number != 1 || v.Text != "Remove the spoon." {
 		t.Fatalf("%+v", v)
 	}
-	ca, err := st.Sources(cp.ID)
+	ca, err := st.Sources(cp.Part)
 	if err != nil || len(ca) != 2 || ca.First() == nil || ca.First().ID != ca[0].ID || ca[0].File == x.File || ca[0].Lineage.Origin.From.Drip != src.ID {
 		t.Fatalf("%+v %v", ca, err)
 	}
@@ -169,19 +169,19 @@ func TestSourceOrder(t *testing.T) {
 	p, _ := st.CreatePromptFor(f.ID, MediaVideo)
 	var ids []int64
 	for _, n := range []string{"a", "b", "c"} {
-		x, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), n, 0, Lineage{})
+		x, err := st.AddSource(p.Part, grayPNG(t, 8, 8, 1), n, 0, Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, x.ID)
 	}
-	all, _ := st.Sources(p.ID)
+	all, _ := st.Sources(p.Part)
 	if len(all.Used()) != 3 || all.First().Name != "a" || all.Last().Name != "b" {
 		t.Errorf("what is added is used: %+v", all)
 	}
 	order := func(want ...string) {
 		t.Helper()
-		if all, _ := st.Sources(p.ID); !slices.Equal(srcNames(all), want) {
+		if all, _ := st.Sources(p.Part); !slices.Equal(srcNames(all), want) {
 			t.Errorf("%v, want %v", srcNames(all), want)
 		}
 	}
@@ -208,8 +208,8 @@ func TestSourceOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	order("c", "b", "a")
-	st.SetUse(ids[1], Use{})
-	if all, _ := st.Sources(p.ID); !slices.Equal(srcNames(all.Used()), []string{"c", "a"}) {
+	st.SetUse(p.Part, ids[1], Use{})
+	if all, _ := st.Sources(p.Part); !slices.Equal(srcNames(all.Used()), []string{"c", "a"}) {
 		t.Errorf("%v", srcNames(all.Used()))
 	}
 }
@@ -240,12 +240,12 @@ func TestSameSourceTwice(t *testing.T) {
 	p, v, _ := newPrompt(st, f.ID, "A possum.")
 	img := drawn(t, st, p.ID, v.ID, "generate")
 	for n := range 3 {
-		if x, err := st.SourceFromImage(p.ID, img.ID, 0); err != nil || x.Position != n {
+		if x, err := st.SourceFromImage(p.Part, img.ID, 0); err != nil || x.Position != n {
 			t.Fatalf("%+v %v", x, err)
 		}
 	}
-	y, err := st.EditNext(p.ID, img.ID)
-	all, _ := st.Sources(p.ID)
+	y, err := st.EditNext(p.Part, img.ID)
+	all, _ := st.Sources(p.Part)
 	if err != nil || len(all) != 3 || y.ID != all[0].ID || len(all.Used()) != 1 {
 		t.Errorf("%+v %+v %v", y, all, err)
 	}
@@ -257,18 +257,18 @@ func TestEmptyPlace(t *testing.T) {
 	p, _ := st.CreatePromptFor(f.ID, MediaVideo)
 	add := func(name string, into int64) Source {
 		t.Helper()
-		x, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), name, into, Lineage{})
+		x, err := st.AddSource(p.Part, grayPNG(t, 8, 8, 1), name, into, Lineage{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return x
 	}
-	empty, err := st.AddEmpty(p.ID)
+	empty, err := st.AddEmpty(p.Part)
 	if err != nil || !empty.Empty() || empty.Use.As != AsPicture {
 		t.Fatalf("%+v %v", empty, err)
 	}
 	add("tail", 0)
-	all, _ := st.Sources(p.ID)
+	all, _ := st.Sources(p.Part)
 	if len(all) != 2 || all.First() != nil || all.Last() == nil || all.Last().Name != "tail" || all[0].ThumbURL() != "" {
 		t.Fatalf("%+v", all)
 	}
@@ -286,7 +286,7 @@ func TestEmptyPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []int64{p.ID, cp.ID} {
+	for _, id := range []PartID{p.Part, cp.Part} {
 		if all, _ = st.Sources(id); len(all) != 2 || !all[0].Empty() || all[0].Use.As != AsPicture || all[1].Empty() {
 			t.Fatalf("%+v", all)
 		}
@@ -299,19 +299,19 @@ func TestEmptyPlace(t *testing.T) {
 	if x := add("head", empty.ID); x.ID != empty.ID || x.Position != 0 || x.Use.As != AsPicture || !there(st, x.File) {
 		t.Errorf("%+v", x)
 	}
-	if _, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "again", empty.ID, Lineage{}); err == nil {
+	if _, err := st.AddSource(p.Part, grayPNG(t, 8, 8, 1), "again", empty.ID, Lineage{}); err == nil {
 		t.Error("filled twice")
 	}
 	for as, want := range map[string]string{"": "", AsVideo: AsPicture} {
-		e, _ := st.AddEmpty(p.ID)
-		if err := st.SetUse(e.ID, Use{As: as}); err != nil {
+		e, _ := st.AddEmpty(p.Part)
+		if err := st.SetUse(p.Part, e.ID, Use{As: as}); err != nil {
 			t.Fatal(err)
 		}
 		if x := add("x", e.ID); x.Use.As != want {
 			t.Errorf("%q became %q", as, x.Use.As)
 		}
 	}
-	if err := st.SetUse(empty.ID, Use{As: AsSound}); err == nil {
+	if err := st.SetUse(p.Part, empty.ID, Use{As: AsSound}); err == nil {
 		t.Error("an image used as a sound")
 	}
 	if err := st.DeletePrompt(p.ID); err != nil || there(st, "sources/"+itoa(p.ID)) {
@@ -341,7 +341,7 @@ func TestSourceLabels(t *testing.T) {
 			t.Errorf("%q: %+v %v", q, r.Prompts, err)
 		}
 	}
-	e, _ := st.AddEmpty(p.ID)
+	e, _ := st.AddEmpty(p.Part)
 	if err := st.LabelSource(e.ID, "  possum, side view "); err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +356,7 @@ func TestSourceLabels(t *testing.T) {
 		t.Fatal(err)
 	}
 	finds("side view", 1)
-	if _, err := st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "kawasaki.png", e.ID, Lineage{}); err != nil {
+	if _, err := st.AddSource(p.Part, grayPNG(t, 8, 8, 1), "kawasaki.png", e.ID, Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	check(e.ID, "possum, side view", "possum, side view")
@@ -366,7 +366,7 @@ func TestSourceLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, _ := st.Sources(cp.ID)
+	all, _ := st.Sources(cp.Part)
 	check(all[0].ID, "possum, side view", "possum, side view")
 	if r, err := Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) != 0 {
 		t.Errorf("%+v %v", r, err)
@@ -390,7 +390,7 @@ func TestSourceLabels(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		x, err := st.SourceFromItem(p.ID, it.ID, 0)
+		x, err := st.SourceFromItem(p.Part, it.ID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -407,12 +407,12 @@ func TestReplaceSource(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreatePromptFor(f.ID, MediaImage)
-	add := func(name string) func(int64) (Source, error) {
-		return func(id int64) (Source, error) { return st.AddSource(id, grayPNG(t, 8, 8, 1), name, 0, Lineage{}) }
+	add := func(name string) func(PartID) (Source, error) {
+		return func(id PartID) (Source, error) { return st.AddSource(id, grayPNG(t, 8, 8, 1), name, 0, Lineage{}) }
 	}
 	names := func(want string) Sources {
 		t.Helper()
-		all, _ := st.Sources(p.ID)
+		all, _ := st.Sources(p.Part)
 		var got []string
 		for _, x := range all {
 			n := x.Title()
@@ -429,22 +429,22 @@ func TestReplaceSource(t *testing.T) {
 		}
 		return all
 	}
-	a, _ := add("a")(p.ID)
-	add("b")(p.ID)
-	add("c")(p.ID)
+	a, _ := add("a")(p.Part)
+	add("b")(p.Part)
+	add("c")(p.Part)
 	_ = st.LabelSource(a.ID, "hero")
 	b := names("hero+ b+ c+")[1]
-	_ = st.SetUse(b.ID, Use{})
+	_ = st.SetUse(p.Part, b.ID, Use{})
 
-	_, d1, err := st.ReplaceSource(a.ID, add("x"))
+	_, d1, err := st.ReplaceSource(p.Part, a.ID, add("x"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	y, d2, err := st.ReplaceSource(b.ID, add("y"))
+	y, d2, err := st.ReplaceSource(p.Part, b.ID, add("y"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	z, d3, err := st.ReplaceSource(y.ID, add("z"))
+	z, d3, err := st.ReplaceSource(p.Part, y.ID, add("z"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,11 +462,11 @@ func TestReplaceSource(t *testing.T) {
 	}
 
 	// What something was made from meanwhile stays, unused.
-	x, d, err := st.ReplaceSource(a.ID, add("x"))
+	x, d, err := st.ReplaceSource(p.Part, a.ID, add("x"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, _ := st.AddRevision(p.ID, "a hat", "edit", "")
+	r, _ := st.AddRevision(p.Part, "a hat", "edit", "")
 	if _, err := st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"revision_id": r.ID, "source_id": x.ID}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +475,7 @@ func TestReplaceSource(t *testing.T) {
 	}
 	names("hero+ hero b c+")
 
-	if _, _, err := st.ReplaceSource(a.ID, func(int64) (Source, error) { return Source{}, ErrNotFound }); err == nil {
+	if _, _, err := st.ReplaceSource(p.Part, a.ID, func(PartID) (Source, error) { return Source{}, ErrNotFound }); err == nil {
 		t.Error("replaced by nothing")
 	}
 	names("hero+ hero b c+")
@@ -489,16 +489,16 @@ func TestStarredSources(t *testing.T) {
 	st := openTest(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreatePromptFor(f.ID, MediaImage)
-	r, _ := st.AddRevision(p.ID, "a possum", "edit", "")
+	r, _ := st.AddRevision(p.Part, "a possum", "edit", "")
 	img := Image{PromptID: p.ID, RevisionID: r.ID, Media: MediaImage, Request: json.RawMessage(`{}`)}
 	if err := st.AddImage(&img, grayPNG(t, 8, 8, 1)); err != nil {
 		t.Fatal(err)
 	}
-	x, err := st.SourceFromImage(p.ID, img.ID, 0)
+	x, err := st.SourceFromImage(p.Part, img.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.AddSource(p.ID, grayPNG(t, 8, 8, 1), "a file", 0, Lineage{})
+	st.AddSource(p.Part, grayPNG(t, 8, 8, 1), "a file", 0, Lineage{})
 	for _, on := range []bool{true, false} {
 		if err := st.SetFavorite(img.ID, on); err != nil {
 			t.Fatal(err)

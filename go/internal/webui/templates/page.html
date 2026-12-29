@@ -44,10 +44,10 @@
       <div class="edrow">
       {{template "edstatus" .}}
       {{/* The newline after <textarea> protects a leading newline of the
-           text (the HTML parser drops one). hx-preserve plus the per-prompt
-           id keep the field and its undo stack through every swap. */}}
-      <textarea id="editor-{{.Prompt.ID}}" class="ed" name="text" hx-preserve="true"
-        hx-post="/prompts/{{.Prompt.ID}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
+           text (the HTML parser drops one). hx-preserve plus the id of the part
+           keep the field and its undo stack through every swap. */}}
+      <textarea id="editor-{{.Prompt.Part}}" class="ed" name="text" hx-preserve="true"
+        hx-post="/parts/{{.Prompt.Part}}/draft?{{.Sel.Query}}" hx-trigger="input changed delay:700ms"
         hx-target="#edstatus" hx-swap="outerHTML" hx-sync="this:queue last"
         spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
         placeholder="{{template "edhint" .}}">
@@ -56,9 +56,9 @@
            with unsaved changes (app.css), each in its own place. Outside the status line,
            so that an autosave cannot swap them away under a click. */}}
       <div class="edtools actcol">
-        <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text and what is used of the source media as a new revision (Ctrl/Cmd+S). {{if or .Prompt.Video .Prompt.Audio}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
-        <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
+        <button type="button" id="savebtn" hx-post="/parts/{{.Prompt.Part}}/save?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.Part}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text and what is used of the source media as a new revision (Ctrl/Cmd+S). {{if or .Prompt.Video .Prompt.Audio}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
+        <button type="button" id="showbtn" hx-post="/parts/{{.Prompt.Part}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.Part}}"
           hx-target="#again" hx-swap="innerHTML" title="Compare with the current revision, or go back to it">Show changes</button>
         <span class="sp"></span>
         {{template "helpbtn" .}}
@@ -138,8 +138,8 @@
 
 {{/* These depend on whether the next image is a change of another one. When a mark changes that, they come again
      with the source media (sourcesdoes). */}}
-{{define "genbtn"}}<button type="button" class="go" id="genbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}} data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/prompts/{{.Prompt.ID}}/generate?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}</button>{{end}}
+{{define "genbtn"}}<button type="button" class="go" id="genbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}} data-go="{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}"{{with .PartLabel}} data-part="{{.}}"{{end}}{{if not .Prompt.Edits}} data-needtext{{end}} hx-post="/parts/{{.Prompt.Part}}/generate?{{.Sel.Query}}"
+          hx-include="#editor-{{.Prompt.Part}}, #genctl" hx-target="#edstatus" hx-swap="outerHTML" title="Save the text if changed and queue (Ctrl/Cmd+Enter)">{{if .Prompt.Edits}}Request edit{{else}}Generate{{end}}{{with .PartLabel}} {{.}}{{end}}</button>{{end}}
 
 {{/* Not for an edit: its text does not describe a picture, and a chat sees none. */}}
-{{define "helpbtn"}}<button type="button" id="helpbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}}{{if or .Prompt.Edits (and .Prompt.Audio (not .Prompt.Music))}} hidden{{end}} hx-post="/prompts/{{.Prompt.ID}}/ai/discuss" hx-include="#editor-{{.Prompt.ID}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}
+{{define "helpbtn"}}<button type="button" id="helpbtn"{{if .RunOOB}} hx-swap-oob="true"{{end}}{{if or .Prompt.Edits (and .Prompt.Audio (not .Prompt.Music))}} hidden{{end}} hx-post="/parts/{{.Prompt.Part}}/ai/discuss" hx-include="#editor-{{.Prompt.Part}}" hx-swap="none" title="A new chat about this text: choose who to talk to">Ask for help</button>{{end}}

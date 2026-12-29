@@ -105,7 +105,7 @@ var words = []struct{ table, column, known string }{
 	{"asks", "outcome", strings.Join([]string{AskWaiting, AskAccepted, AskDiscarded, AskRetried, AskOwn, AskFailed}, " ")},
 	{"prompt_revisions", "source", "edit ai describe copy"},
 	{"drips", "origin", "generate regenerate redraw edit"},
-	{"search", "kind", "revision note drip title folder collection archive archivefile source chat chattitle"},
+	{"search", "kind", "revision note drip title folder collection archive archivefile source chat chattitle part"},
 	{"folder_presets", "media", mediaWords},
 	{"prompts", "media", mediaWords},
 	{"drips", "media", mediaWords},
@@ -146,6 +146,7 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 				WHEN 'archive' THEN ref_id NOT IN (SELECT id FROM archives)
 				WHEN 'source' THEN ref_id NOT IN (SELECT id FROM sources)
 				WHEN 'archivefile' THEN ref_id NOT IN (SELECT id FROM archive_files)
+				WHEN 'part' THEN ref_id NOT IN (SELECT id FROM prompt_parts)
 				WHEN 'chat' THEN ref_id NOT IN (SELECT id FROM chat_messages)
 				WHEN 'chattitle' THEN ref_id NOT IN (SELECT id FROM chats) END
 			GROUP BY kind`},
@@ -162,6 +163,8 @@ func (r *Report) rows(db *sql.DB, hasPreset func(string) bool) error {
 			UNION ALL SELECT count(*), 'chat messages' FROM chat_messages WHERE text <> ''
 				AND id NOT IN (SELECT ref_id FROM search WHERE kind = 'chat'))
 			WHERE n > 0`},
+		{"prompt %s has no part, so it cannot be opened", `SELECT '#' || id FROM prompts WHERE id NOT IN (SELECT prompt_id FROM prompt_parts)`},
+		{"revision %s belongs to the part of another prompt", `SELECT '#' || v.id FROM prompt_revisions v JOIN prompt_parts t ON t.id = v.part_id WHERE t.prompt_id <> v.prompt_id`},
 		{"waiting job %s: its revision is gone; cancel it", `SELECT '#' || id FROM jobs WHERE state = 'queued'
 			AND json_extract(params, '$.revision_id') NOT IN (SELECT id FROM prompt_revisions)`},
 	} {

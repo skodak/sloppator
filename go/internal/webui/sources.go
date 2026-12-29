@@ -4,11 +4,13 @@ package webui
 // ways to get something there.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/skodak/sloppator/go/internal/gen"
 	"github.com/skodak/sloppator/go/internal/pic"
@@ -23,12 +25,18 @@ func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := s.st.Prompt(id)
+	var p store.Prompt
+	var err error
+	if strings.HasPrefix(r.URL.Path, "/prompts/") { // chosen from a list of prompts: the part worked on last
+		p, err = s.st.Prompt(id)
+	} else {
+		p, err = s.st.PromptOfPart(store.PartID(id))
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	x, err := s.addSource(w, r, id)
+	x, err := s.addSource(w, r, p.Part)
 	into := intoPlace(r)
 	if index, nerr := strconv.Atoi(r.FormValue("index")); err == nil && nerr == nil && into == 0 {
 		err = s.st.MoveSource(x.ID, index)
@@ -42,25 +50,25 @@ func (s *Server) handleSourceAdd(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	navigate(w, sel{Folder: p.FolderID, Prompt: id}.WithSource(x.ID))
+	navigate(w, selOf(p).WithSource(x.ID))
 }
 
 // addSource adds what a request brings: a file, an image or video of the stash, an archive item or an empty place.
-func (s *Server) addSource(w http.ResponseWriter, r *http.Request, promptID int64) (x store.Source, err error) {
+func (s *Server) addSource(w http.ResponseWriter, r *http.Request, part store.PartID) (x store.Source, err error) {
 	data, name, err := uploaded(w, r)
 	into := intoPlace(r)
 	switch {
 	case err != nil:
 	case data != nil:
 		if data, err = pic.PNG(data, maxStart); err == nil {
-			x, err = s.st.AddSource(promptID, data, name, into, store.Lineage{})
+			x, err = s.st.AddSource(part, data, name, into, store.Lineage{})
 		}
 	case formID(r, "image") != 0:
-		x, err = s.st.SourceFromImage(promptID, formID(r, "image"), into)
+		x, err = s.st.SourceFromImage(part, formID(r, "image"), into)
 	case formID(r, "file") != 0:
-		x, err = s.st.SourceFromItem(promptID, formID(r, "file"), into)
+		x, err = s.st.SourceFromItem(part, formID(r, "file"), into)
 	case r.FormValue("empty") != "":
-		x, err = s.st.AddEmpty(promptID)
+		x, err = s.st.AddEmpty(part)
 	default:
 		err = errors.New("choose an image")
 	}
@@ -74,8 +82,8 @@ func intoPlace(r *http.Request) int64 {
 }
 
 func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	p, err := s.st.Prompt(id)
+	id, _ := pathPart(r)
+	p, err := s.st.PromptOfPart(id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -107,7 +115,7 @@ func (s *Server) handleSourcePick(w http.ResponseWriter, r *http.Request) {
 // handleSourceUse marks a source as a picture, a video or a sound for the next results, or takes that mark away.
 func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
-	x, err := s.st.Source(id)
+	x, err := s.sourceIn(r, id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -120,7 +128,7 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("on") != "1" {
 		use.As = ""
 	}
-	if err := s.st.SetUse(id, use); err != nil {
+	if err := s.st.SetUse(x.Part, id, use); err != nil {
 		fail(w, err)
 		return
 	}
@@ -128,13 +136,39 @@ func (s *Server) handleSourceUse(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// sourceIn is a source with the marks of the part that the page shows, "part" in the address. It has to be there when the prompt has
+// more than one: a guess could change the wrong one.
+func (s *Server) sourceIn(r *http.Request, id int64) (store.Source, error) {
+	x, err := s.st.Source(id)
+	if err != nil {
+		return x, err
+	}
+	parts, err := s.st.Parts(x.PromptID)
+	if err != nil {
+		return x, err
+	}
+	n, _ := strconv.ParseInt(r.URL.Query().Get("part"), 10, 64)
+	part := store.PartID(n)
+	if part == 0 && len(parts) == 1 {
+		part = parts[0].ID
+	}
+	if !slices.ContainsFunc(parts, func(p store.Part) bool { return p.ID == part }) {
+		return x, errors.New("this part of the prompt is gone: reload the page")
+	}
+	all, err := s.st.Sources(part)
+	if i := slices.IndexFunc(all, func(x store.Source) bool { return x.ID == id }); err == nil && i >= 0 {
+		return all[i], nil
+	}
+	return x, cmp.Or(err, store.ErrNotFound)
+}
+
 // MarksMany tells whether many sources can be marked at once: a recording or a song is made from one.
 func (v view) MarksMany() bool { return v.Prompt != nil && !v.Prompt.Listens() }
 
 // handleSourcesUse marks all sources of a prompt, or none. One that is marked keeps that.
 func (s *Server) handleSourcesUse(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathID(r)
-	p, err := s.st.Prompt(id)
+	id, _ := pathPart(r)
+	p, err := s.st.PromptOfPart(id)
 	var all store.Sources
 	if err == nil {
 		all, err = s.st.Sources(id)
@@ -155,7 +189,7 @@ func (s *Server) handleSourcesUse(w http.ResponseWriter, r *http.Request) {
 		if x.Use.As = ""; on {
 			x.Use.As = x.FirstUse(p.Media)
 		}
-		if err := s.st.SetUse(x.ID, x.Use); err != nil {
+		if err := s.st.SetUse(id, x.ID, x.Use); err != nil {
 			fail(w, err)
 			return
 		}
@@ -174,8 +208,12 @@ func (s *Server) handleSourceFrame(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		data, err = pic.PNG(data, maxStart)
 	}
+	var x store.Source
 	if err == nil {
-		_, err = s.st.SetFrame(id, int(formID(r, "frame")), data)
+		x, err = s.sourceIn(r, id)
+	}
+	if err == nil {
+		_, err = s.st.SetFrame(x.Part, id, int(formID(r, "frame")), data)
 	}
 	if err != nil {
 		fail(w, err)
@@ -236,7 +274,11 @@ func (s *Server) handleSourceDelete(w http.ResponseWriter, r *http.Request) {
 // handleSourceReplace puts something else into the place of a source; the notice has Undo.
 func (s *Server) handleSourceReplace(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
-	_, d, err := s.st.ReplaceSource(id, func(promptID int64) (store.Source, error) { return s.addSource(w, r, promptID) })
+	x, err := s.sourceIn(r, id)
+	var d *store.DeletedSource
+	if err == nil {
+		_, d, err = s.st.ReplaceSource(x.Part, id, func(part store.PartID) (store.Source, error) { return s.addSource(w, r, part) })
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -286,7 +328,7 @@ func (s *Server) handleSourceUndo(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSourceInfo(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
-	x, err := s.st.Source(id)
+	x, err := s.sourceIn(r, id)
 	if err != nil {
 		fail(w, err)
 		return

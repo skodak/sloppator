@@ -121,9 +121,9 @@ func TestArchivePages(t *testing.T) {
 
 	// Last viewed offers it to a new edit, which starts from a copy.
 	e, _ := st.CreateEmptyPrompt(f.ID)
-	must(t, c.get("/prompts/"+itoa(e.ID)+"/sources"), 200, `{"file":"`+itoa(files[1].ID)+`"}`, "/arc/"+files[1].UUID+".thumb")
-	must(t, c.act("/prompts/"+itoa(e.ID)+"/sources", url.Values{"file": {itoa(files[1].ID)}}), 204)
-	if all, err := st.Sources(e.ID); err != nil || len(all) != 1 || all[0].Size() != "2048x682" || all[0].Name != "Frying <pan>" || !all[0].Used() {
+	must(t, c.get("/parts/"+partOf(itoa(e.ID))+"/sources"), 200, `{"file":"`+itoa(files[1].ID)+`"}`, "/arc/"+files[1].UUID+".thumb")
+	must(t, c.act("/parts/"+partOf(itoa(e.ID))+"/sources", url.Values{"file": {itoa(files[1].ID)}}), 204)
+	if all, err := st.Sources(e.Part); err != nil || len(all) != 1 || all[0].Size() != "2048x682" || all[0].Name != "Frying <pan>" || !all[0].Used() {
 		t.Errorf("source %+v %v", all, err)
 	}
 

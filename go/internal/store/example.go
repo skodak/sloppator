@@ -25,7 +25,7 @@ func (s *Store) AddExample() error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.AddRevision(p.ID, ExampleText, "edit", ""); err != nil {
+	if _, err := s.AddRevision(p.Part, ExampleText, "edit", ""); err != nil {
 		return err
 	}
 	return s.UpdatePrompt(p.ID, "Sloppator bathing")

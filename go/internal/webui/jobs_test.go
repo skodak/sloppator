@@ -111,10 +111,10 @@ func TestGenerateQueue(t *testing.T) {
 	_ = body
 
 	// Empty text is refused; typed seeds win over the count.
-	if rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"  "}}); rec.Code != 400 {
+	if rec := c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"  "}}); rec.Code != 400 {
 		t.Errorf("empty: %d", rec.Code)
 	}
-	rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a fox"}, "size": {"512x512"}, "count": {"8"}, "seeds": {"7, 8"}})
+	rec := c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a fox"}, "size": {"512x512"}, "count": {"8"}, "seeds": {"7, 8"}})
 	must(t, rec, 200, "rev1 saved")
 	if !strings.Contains(rec.Header().Get("HX-Trigger"), "Queued 2 images.") {
 		t.Errorf("toast: %v", rec.Header())
@@ -152,7 +152,7 @@ func TestGenerateQueue(t *testing.T) {
 
 	// Generate with changed text makes v2 first; a prompt preset wins.
 	st.SetPromptPreset(p.ID, "guided")
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"1"}}), 200, "rev2 saved")
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"1"}}), 200, "rev2 saved")
 	drain(s)
 	last := fake.reqs[len(fake.reqs)-1]
 	if last.Model != "qwen-g" || last.NegativePrompt != "blurry" || last.Size != "512x512" || last.Prompt != "a red fox" {
@@ -292,7 +292,7 @@ func TestGenerateQueue(t *testing.T) {
 
 	// Failures are kept with their error and can be retried.
 	fake.fail = errors.New("503 Service Unavailable: Not enough memory to load model")
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"1"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"1"}}), 200)
 	drain(s)
 	dlg := must(t, c.get("/?queue"), 200, "Not enough memory", "Retry")
 	_ = dlg
@@ -304,7 +304,7 @@ func TestGenerateQueue(t *testing.T) {
 	}
 
 	// Queue actions: move to priority, cancel, clear.
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"2"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"2"}}), 200)
 	queued, _ := st.QueuedJobs()
 	must(t, c.act("/jobs/"+itoa(queued[1].ID)+"/move", url.Values{"lane": {"priority"}}), 204)
 	queued, _ = st.QueuedJobs()
@@ -333,8 +333,8 @@ func TestGenerateQueue(t *testing.T) {
 	}
 	// Cancel this prompt's waiting jobs only.
 	other, _, _ := newPrompt(st, f.ID, "other")
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"3"}}), 200)
-	must(t, c.act("/prompts/"+itoa(other.ID)+"/generate?prompt="+itoa(other.ID), url.Values{"asap": {"1"}, "text": {"other"}, "count": {"1"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"3"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(other.ID))+"/generate?prompt="+itoa(other.ID), url.Values{"asap": {"1"}, "text": {"other"}, "count": {"1"}}), 200)
 	before, _ := st.QueuedJobs()
 	body = must(t, c.get("/col/pjacts"+q), 200, "Cancel all 3 waiting")
 	if strings.Contains(body, "older revs") {
@@ -351,7 +351,7 @@ func TestGenerateQueue(t *testing.T) {
 		t.Errorf("undo: %+v, want %+v", after, before)
 	}
 	// Only those of older revisions.
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox, new"}, "count": {"2"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox, new"}, "count": {"2"}}), 200)
 	must(t, c.get("/col/pjacts"+q), 200, "Cancel 3 of older revs", "Cancel all 5 waiting")
 	must(t, c.act("/prompts/"+pid+"/cancel-queued", url.Values{"older": {"1"}}), 200, "Cancelled 3 waiting images.")
 	if n := strings.Count(c.get("/col/strip"+q).Body.String(), `class="waitshot"`); n != 2 {
@@ -360,8 +360,8 @@ func TestGenerateQueue(t *testing.T) {
 	st.CancelQueued("")
 
 	// Cancel all waiting, every lane.
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"2"}}), 200)
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"3"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"asap": {"1"}, "text": {"a red fox"}, "count": {"2"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"a red fox"}, "count": {"3"}}), 200)
 	must(t, c.get("/?queue"), 200, "Cancel all waiting")
 	must(t, c.get("/col/queuelist"), 200, `id="queuelist"`, "Waiting (") // how the page refreshes itself
 	rec = c.act("/queue/clear", nil)
@@ -424,8 +424,8 @@ func TestGenerateLane(t *testing.T) {
 	p, _, _ := newPrompt(st, f.ID, "x")
 	q := "?prompt=" + itoa(p.ID)
 	must(t, c.get("/"+q), 200, `name="asap" value="1" checked`)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"x"}}), 200)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"x"}, "asap": {"1"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"x"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"x"}, "asap": {"1"}}), 200)
 	jobs, _ := st.QueuedJobs()
 	if len(jobs) != 2 || jobs[0].Lane != store.LanePriority || jobs[1].Lane != store.LaneBackground {
 		t.Errorf("lanes %+v", jobs)
@@ -444,11 +444,11 @@ func TestGenerateOldRevision(t *testing.T) {
 	if strings.Contains(c.get("/"+q).Body.String(), `id="grev"`) {
 		t.Error("a choice of one revision")
 	}
-	st.SaveText(p.ID, "two", "edit", "")
-	st.SaveDraft(p.ID, "three")
+	st.SaveText(p.Part, "two", "edit", "")
+	st.SaveDraft(p.Part, "three")
 	must(t, c.get("/col/genrev"+q), 200, `<option value="">latest</option>`, `<option value="`+itoa(v1.ID)+`">rev1</option>`, "rev2")
 	gen := func(revision int64) int {
-		return c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"three"}, "revision": {itoa(revision)}}).Code
+		return c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"three"}, "revision": {itoa(revision)}}).Code
 	}
 	if code := gen(v1.ID); code != 200 {
 		t.Fatalf("old revision: %d", code)
@@ -460,7 +460,7 @@ func TestGenerateOldRevision(t *testing.T) {
 	if len(jobs) != 1 || !strings.Contains(string(jobs[0].Params), `"revision_id":`+itoa(v1.ID)+`,`) {
 		t.Errorf("queued %+v", jobs)
 	}
-	vs, _ := st.Revisions(p.ID)
+	vs, _ := st.Revisions(p.Part)
 	if pr, _ := st.Prompt(p.ID); len(vs) != 2 || pr.DraftText.String != "three" {
 		t.Errorf("the editor's text was touched: %d revisions, draft %+v", len(vs), pr.DraftText)
 	}
@@ -478,7 +478,7 @@ func TestStopRunningJob(t *testing.T) {
 		f, _ := st.CreateFolder(0, "F")
 		p, _, _ := newPrompt(st, f.ID, "a cat")
 		q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cat"}, "size": {"512x512"}, "count": {"1"}, "asap": {"1"}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"a cat"}, "size": {"512x512"}, "count": {"1"}, "asap": {"1"}}), 200)
 		js, _ := st.QueuedJobs()
 		if len(js) != 1 {
 			t.Fatalf("queued %d", len(js))
@@ -547,7 +547,7 @@ func TestDeleteWhileRunning(t *testing.T) {
 					t.Errorf("%s late=%v: not stopped", what, late)
 				}
 				if strings.HasPrefix(url, "/revisions/") {
-					if next, _, err := st.SaveText(p.ID, "a dog", "edit", ""); err != nil || next.ID == v.ID {
+					if next, _, err := st.SaveText(p.Part, "a dog", "edit", ""); err != nil || next.ID == v.ID {
 						t.Errorf("%s: next revision has id %d, that of the deleted %d: %v", what, next.ID, v.ID, err)
 					}
 				}
@@ -601,7 +601,7 @@ func TestRegenerate(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "a cook")
 	gen := func(cfg string) store.Image {
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"a cook"}, "preset": {cfg}, "seeds": {"7"}, "size": {"512x512"}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"a cook"}, "preset": {cfg}, "seeds": {"7"}, "size": {"512x512"}}), 200)
 		drain(s)
 		imgs, _ := st.Images(p.ID)
 		return imgs[0]

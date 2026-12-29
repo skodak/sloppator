@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"slices"
 	"strconv"
@@ -17,7 +18,16 @@ func (s *Store) CreatePromptFor(folderID int64, media string) (Prompt, error) {
 	if _, err := s.Folder(folderID); err != nil {
 		return Prompt{}, err
 	}
-	return createEmptyPrompt(s.DB, folderID, media)
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return Prompt{}, err
+	}
+	defer tx.Rollback()
+	p, err := createEmptyPrompt(tx, folderID, media)
+	if err != nil {
+		return p, err
+	}
+	return p, tx.Commit()
 }
 
 func createEmptyPrompt(q querier, folderID int64, media string) (Prompt, error) {
@@ -32,7 +42,11 @@ func createEmptyPrompt(q querier, folderID int64, media string) (Prompt, error) 
 		return Prompt{}, err
 	}
 	id, err := res.LastInsertId()
-	return Prompt{ID: id, FolderID: folderID, Position: pos, Media: media}, err
+	if err != nil {
+		return Prompt{}, err
+	}
+	part, err := insertPart(q, id, 0, "", sql.NullString{}, nil)
+	return Prompt{ID: id, FolderID: folderID, Position: pos, Media: media, Part: part, PartNumber: 1, Parts: 1}, err
 }
 
 // CreatePromptFromChat appends a prompt for media whose first revision is text, exactly as it is: a code
@@ -50,7 +64,7 @@ func (s *Store) CreatePromptFromChat(folderID int64, media, text string, message
 	if err != nil {
 		return Prompt{}, err
 	}
-	if _, err := addRevision(tx, p.ID, text, "ai", "from a chat"); err != nil {
+	if _, err := addRevision(tx, p.Part, text, "ai", "from a chat"); err != nil {
 		return Prompt{}, err
 	}
 	if _, err := tx.Exec(`INSERT INTO chat_prompts (prompt_id, message_id, block) SELECT ?, id, ? FROM chat_messages WHERE id = ?`,
@@ -60,15 +74,15 @@ func (s *Store) CreatePromptFromChat(folderID int64, media, text string, message
 	return p, tx.Commit()
 }
 
-// SaveDraft stores the editor text as the prompt's draft; text equal to the
+// SaveDraft stores the editor text as the part's draft; text equal to the
 // current revision clears the draft. dirty reports whether a draft remains.
-func (s *Store) SaveDraft(promptID int64, text string) (dirty bool, err error) {
-	latest, err := latestRevision(s.DB, promptID)
+func (s *Store) SaveDraft(part PartID, text string) (dirty bool, err error) {
+	latest, err := latestRevision(s.DB, part)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return false, err
 	}
 	dirty = text != latest.Text
-	res, err := s.DB.Exec(`UPDATE prompts SET draft_text = ? WHERE id = ?`, nullStringIf(text, dirty), promptID)
+	res, err := s.DB.Exec(`UPDATE prompt_parts SET draft_text = ?, updated_at = ? WHERE id = ?`, nullStringIf(text, dirty), now(), part)
 	if err != nil {
 		return false, err
 	}
@@ -85,26 +99,23 @@ func nullStringIf(s string, valid bool) any {
 	return s
 }
 
-// SaveText makes text and marks the prompt's new revision (unless they are those of the current one
+// SaveText makes text and marks the part's new revision (unless they are those of the current one
 // already) and clears the draft. created reports whether a revision was added.
-func (s *Store) SaveText(promptID int64, text, source, note string) (v Revision, created bool, err error) {
+func (s *Store) SaveText(part PartID, text, source, note string) (v Revision, created bool, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Revision{}, false, err
 	}
 	defer tx.Rollback()
-	if v, created, err = saveText(tx, promptID, text, source, note); err != nil {
+	if v, created, err = saveText(tx, part, text, source, note); err != nil {
 		return Revision{}, false, err
 	}
 	return v, created, tx.Commit()
 }
 
-func saveText(tx querier, promptID int64, text, source, note string) (v Revision, created bool, err error) {
-	if _, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID)); err != nil {
-		return Revision{}, false, err
-	}
-	cur, err := latestRevision(tx, promptID)
-	all, serr := sourcesOf(tx, promptID)
+func saveText(tx querier, part PartID, text, source, note string) (v Revision, created bool, err error) {
+	cur, err := latestRevision(tx, part)
+	all, serr := sourcesOf(tx, part)
 	if serr != nil {
 		return Revision{}, false, serr
 	}
@@ -118,14 +129,14 @@ func saveText(tx querier, promptID int64, text, source, note string) (v Revision
 	case err == nil && cur.Text == text && cur.Uses.Same(all.Selection()):
 		v = cur
 	case err == nil || errors.Is(err, ErrNotFound):
-		if v, err = addRevision(tx, promptID, text, source, note); err != nil {
+		if v, err = addRevision(tx, part, text, source, note); err != nil {
 			return Revision{}, false, err
 		}
 		created = true
 	default:
 		return Revision{}, false, err
 	}
-	if _, err := tx.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?`, promptID); err != nil {
+	if _, err := tx.Exec(`UPDATE prompt_parts SET draft_text = NULL, updated_at = ? WHERE id = ?`, now(), part); err != nil {
 		return Revision{}, false, err
 	}
 	return v, created, nil
@@ -172,7 +183,7 @@ func (s *Store) MovePrompt(id, folderID int64, index int) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id)); err != nil {
+	if _, err := promptByID(tx, id); err != nil {
 		return err
 	}
 	if err := moveItem(tx, item{"prompts", id}, folderID, index); err != nil {
@@ -181,22 +192,21 @@ func (s *Store) MovePrompt(id, folderID int64, index int) error {
 	return tx.Commit()
 }
 
-// CopyPrompt forks a prompt right after itself: the current text as v1
-// (source copy), its draft, title and settings; its sources, but no
-// images.
+// CopyPrompt makes the same prompt right after itself: of each part the current text as v1 (source copy), its draft, marks and name; the
+// title, the settings and the sources, but no images.
 func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Prompt{}, err
 	}
 	defer tx.Rollback()
-	p, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
+	p, err := promptByID(tx, id)
 	if err != nil {
 		return Prompt{}, err
 	}
 	t := now()
-	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, draft_text, preset_name, media, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.DraftText, p.PresetName, p.Media, t, t)
+	res, err := tx.Exec(`INSERT INTO prompts (folder_id, position, title, preset_name, media, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, p.FolderID, p.Position, p.Title, p.PresetName, p.Media, t, t)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -209,7 +219,7 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 			return Prompt{}, err
 		}
 	}
-	copies, undo, err := s.copySources(tx, id, nid)
+	copies, undo, err := s.copySources(tx, p, nid)
 	defer func() {
 		if err != nil || np.ID == 0 {
 			undo()
@@ -218,32 +228,65 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	if err != nil {
 		return Prompt{}, err
 	}
-	cur, err := latestRevision(tx, id)
-	if err == nil {
-		v, err := addRevision(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number)))
-		if err == nil && p.Remarked() { // unsaved marks stay unsaved
-			var l Selection
-			for _, e := range cur.Uses {
-				if x, ok := copies[e.Slot]; ok {
-					l = append(l, Selected{Slot: x.Slot, Source: x.ID, UUID: x.UUID, Media: x.Media, As: e.As, Frame: e.Frame, Lineage: x.Lineage})
-				}
-			}
-			err = setSelection(tx, v.ID, l)
-		}
-		if err != nil {
+	parts, err := partsOf(tx, id)
+	if err != nil {
+		return Prompt{}, err
+	}
+	for _, part := range parts {
+		if err := copyPart(tx, part, nid, copies); err != nil {
 			return Prompt{}, err
 		}
-	} else if !errors.Is(err, ErrNotFound) {
-		return Prompt{}, err
 	}
 	if err := placeAfter(tx, p.FolderID, nid, id); err != nil {
 		return Prompt{}, err
 	}
-	if np, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, nid)); err != nil {
+	if _, err := tx.Exec(`UPDATE prompt_parts SET updated_at = ? WHERE prompt_id = ? AND position = ?`, now(), nid, p.PartNumber-1); err != nil {
+		return Prompt{}, err // the same one is shown
+	}
+	if np, err = promptByID(tx, nid); err != nil {
 		return Prompt{}, err
 	}
 	err = tx.Commit()
 	return np, err
+}
+
+// copyPart gives prompt to a copy of a part; copies are the sources there, by the places of what they are copies of.
+func copyPart(tx querier, part Part, to int64, copies map[int64]Source) error {
+	p, err := promptByPart(tx, part.ID)
+	if err != nil {
+		return err
+	}
+	was, err := marksOf(tx, part.ID)
+	if err != nil {
+		return err
+	}
+	m := marks{}
+	for slot, use := range was {
+		if x, ok := copies[slot]; ok {
+			m[x.Slot] = use
+		}
+	}
+	id, err := insertPart(tx, to, part.Number-1, part.Name, p.DraftText, m)
+	if err != nil {
+		return err
+	}
+	cur, err := latestRevision(tx, part.ID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	v, err := addRevision(tx, id, cur.Text, "copy", "copy of #"+itoa(p.ID)+" "+cur.Label())
+	if err != nil || !p.Remarked() {
+		return err
+	}
+	var l Selection // unsaved marks stay unsaved
+	for _, e := range cur.Uses {
+		if x, ok := copies[e.Slot]; ok {
+			l = append(l, Selected{Slot: x.Slot, Source: x.ID, UUID: x.UUID, Media: x.Media, As: e.As, Frame: e.Frame, Lineage: x.Lineage})
+		}
+	}
+	return setSelection(tx, v.ID, l)
 }
 
 // placeAfter puts a new prompt right after another one of the folder.
@@ -280,7 +323,7 @@ func (s *Store) NewAlbum(img Image, title, preset string) (Prompt, Source, error
 		err = s.placeAfter(from, p.ID)
 	}
 	if err == nil {
-		x, err = s.SourceFromImage(p.ID, img.ID, 0)
+		x, err = s.SourceFromImage(p.Part, img.ID, 0)
 	}
 	if err == nil {
 		p, err = s.Prompt(p.ID)
@@ -326,12 +369,12 @@ func (s *Store) promptLike(promptID, revisionID int64, text, how, preset string,
 			}
 		}
 	}()
-	from, err := scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, promptID))
+	from, err := promptByID(tx, promptID)
 	if err != nil {
 		return Prompt{}, err
 	}
-	var number int64
-	if err := tx.QueryRow(`SELECT number FROM prompt_revisions WHERE id = ?`, revisionID).Scan(&number); err != nil {
+	rev, err := revisionByID(tx, revisionID)
+	if err != nil {
 		return Prompt{}, err
 	}
 	t := now()
@@ -344,20 +387,24 @@ func (s *Store) promptLike(promptID, revisionID int64, text, how, preset string,
 	if err != nil {
 		return Prompt{}, err
 	}
+	part, err := insertPart(tx, id, 0, "", sql.NullString{}, nil)
+	if err != nil {
+		return Prompt{}, err
+	}
 	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
 		return Prompt{}, err
 	}
 	for _, t := range takes {
-		undo, err := s.take(tx, t, id)
+		undo, err := s.take(tx, t, id, part)
 		undos = append(undos, undo)
 		if err != nil {
 			return Prompt{}, err
 		}
 	}
-	if _, err := addRevision(tx, id, text, "copy", how+" #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
+	if _, err := addRevision(tx, part, text, "copy", how+" #"+itoa(from.ID)+" "+rev.Label()); err != nil {
 		return Prompt{}, err
 	}
-	p, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
+	p, err = promptByPart(tx, part)
 	if err != nil {
 		return Prompt{}, err
 	}
@@ -383,6 +430,7 @@ func (s *Store) DeletePrompt(id int64) error {
 			`DELETE FROM search WHERE kind IN ('revision', 'note') AND ref_id IN (SELECT id FROM prompt_revisions WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind = 'source' AND ref_id IN (SELECT id FROM sources WHERE prompt_id = ?1)`,
 			`DELETE FROM search WHERE kind = 'title' AND ref_id = ?1`,
+			`DELETE FROM search WHERE kind = 'part' AND ref_id IN (SELECT id FROM prompt_parts WHERE prompt_id = ?1)`,
 			`DELETE FROM prompts WHERE id = ?1`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {
@@ -393,9 +441,9 @@ func (s *Store) DeletePrompt(id int64) error {
 	})
 }
 
-// Revisions lists a prompt's revisions, newest first.
-func (s *Store) Revisions(promptID int64) ([]Revision, error) {
-	rows, err := s.DB.Query(`SELECT `+revisionCols+` FROM prompt_revisions WHERE prompt_id = ? ORDER BY number DESC`, promptID)
+// Revisions lists a part's revisions, newest first.
+func (s *Store) Revisions(part PartID) ([]Revision, error) {
+	rows, err := s.DB.Query(`SELECT `+revisionCols+` FROM prompt_revisions WHERE part_id = ? ORDER BY number DESC`, part)
 	if err != nil {
 		return nil, err
 	}
@@ -411,21 +459,24 @@ func (s *Store) Revisions(promptID int64) ([]Revision, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) Revision(id int64) (Revision, error) {
-	return scanRevision(s.DB.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions WHERE id = ?`, id))
+func (s *Store) Revision(id int64) (Revision, error) { return revisionByID(s.DB, id) }
+
+func revisionByID(q querier, id int64) (Revision, error) {
+	return scanRevision(q.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions WHERE id = ?`, id))
 }
 
 // SameText is a revision with exactly the text of another one.
 type SameText struct {
 	Prompt
 	RevisionID int64
+	InPart     int // as those of Revision
 	Number     int
 	Thumb      string // uuid of its starred image, else its newest ("" = none)
 }
 
 // SameTexts are the other revisions with exactly the text of this one, in all prompts, the newest first, at most limit.
 func (s *Store) SameTexts(rev Revision, limit int) ([]SameText, error) {
-	rows, err := s.DB.Query(`SELECT v.id, v.number, v.prompt_id,
+	rows, err := s.DB.Query(`SELECT v.id, v.number, v.prompt_id, `+revisionPart+`,
 			ifnull((SELECT uuid FROM drips i WHERE i.prompt_revision_id = v.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1), '')
 		FROM prompt_revisions v WHERE v.text = ? AND v.id <> ? ORDER BY v.id DESC LIMIT ?`, rev.Text, rev.ID, limit)
 	if err != nil {
@@ -435,7 +486,7 @@ func (s *Store) SameTexts(rev Revision, limit int) ([]SameText, error) {
 	var out []SameText
 	for rows.Next() {
 		var t SameText
-		if err := rows.Scan(&t.RevisionID, &t.Number, &t.Prompt.ID, &t.Thumb); err != nil {
+		if err := rows.Scan(&t.RevisionID, &t.Number, &t.Prompt.ID, &t.InPart, &t.Thumb); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -483,21 +534,21 @@ func (s *Store) RevisionContents(id int64) (images, jobs int, err error) {
 	return
 }
 
-// DeleteRevision deletes one revision of a prompt's text with its images
+// DeleteRevision deletes one revision of a part's text with its images
 // (the files too) and its jobs, so waiting ones never run. The
 // other revisions keep their numbers; the newest left becomes the current
-// one, with its marks if none were changed. Without its only revision a prompt is empty, like a new one. Unsaved text
+// one, with its marks if none were changed. Without its only revision a part is empty, like a new one. Unsaved text
 // stays a draft.
 func (s *Store) DeleteRevision(id int64) (Revision, error) {
 	v, err := s.Revision(id)
 	if err != nil {
 		return Revision{}, err
 	}
-	p, err := s.Prompt(v.PromptID)
+	p, err := s.PromptOfPart(v.PartID)
 	if err != nil {
 		return v, err
 	}
-	was, err := s.LatestRevision(v.PromptID)
+	was, err := s.LatestRevision(v.PartID)
 	if err != nil {
 		return v, err
 	}
@@ -519,12 +570,12 @@ func (s *Store) DeleteRevision(id int64) (Revision, error) {
 			}
 		}
 		// A draft that matches the new current revision is no draft.
-		_, err := tx.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?1 AND draft_text =
-			ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = ?1 ORDER BY number DESC LIMIT 1), '')`, v.PromptID)
+		_, err := tx.Exec(`UPDATE prompt_parts SET draft_text = NULL WHERE id = ?1 AND draft_text =
+			ifnull((SELECT text FROM prompt_revisions WHERE part_id = ?1 ORDER BY number DESC LIMIT 1), '')`, v.PartID)
 		if err != nil || was.ID != id || p.Dirty() {
 			return err
 		}
-		now, err := latestRevision(tx, p.ID)
+		now, err := latestRevision(tx, p.Part)
 		if err != nil || !now.Known {
 			if errors.Is(err, ErrNotFound) {
 				err = nil

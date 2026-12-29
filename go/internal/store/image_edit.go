@@ -83,7 +83,7 @@ func (s *Store) ImageByUUID(uuid string) (Image, error) {
 }
 
 // SetFavorite stars an image, making it its prompt's tile, or takes the star
-// off (the tile is then the newest image). A prompt has at most one starred
+// off (the tile is then the newest image). A part has at most one starred
 // image: starring one unstars the rest.
 func (s *Store) SetFavorite(id int64, on bool) error {
 	tx, err := s.DB.Begin()
@@ -100,12 +100,15 @@ func (s *Store) SetFavorite(id int64, on bool) error {
 	}
 	if on {
 		if _, err := tx.Exec(`UPDATE drips SET favorite = 0
-			WHERE favorite = 1 AND id <> ?1 AND prompt_id = (SELECT prompt_id FROM drips WHERE id = ?1)`, id); err != nil {
+			WHERE favorite = 1 AND id <> ?1 AND `+samePart+`(SELECT prompt_revision_id FROM drips WHERE id = ?1)))`, id); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
+
+// samePart matches the images of the same part as a revision, which follows with a bracket.
+const samePart = `prompt_revision_id IN (SELECT id FROM prompt_revisions WHERE part_id = (SELECT part_id FROM prompt_revisions WHERE id = `
 
 // DeletedImage is what Undo needs to put a deleted image back: the row, the
 // links that pointed at it, and its files parked under <data>/undo/.
@@ -216,7 +219,7 @@ func (s *Store) UndoDelete(d *DeletedImage) error {
 	}
 	// Another image may have been starred since: that newer choice stays.
 	if _, err := tx.Exec(`UPDATE drips SET favorite = 0 WHERE id = ?1 AND EXISTS
-		(SELECT 1 FROM drips o WHERE o.prompt_id = drips.prompt_id AND o.id <> ?1 AND o.favorite = 1)`, img.ID); err != nil {
+		(SELECT 1 FROM drips WHERE id <> ?1 AND favorite = 1 AND `+samePart+`?2)))`, img.ID, img.RevisionID); err != nil {
 		return err
 	}
 	if err := putBack(tx, img.ID, d.Places); err != nil {

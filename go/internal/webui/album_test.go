@@ -30,7 +30,7 @@ func TestAlbum(t *testing.T) {
 	after, _ := st.CreatePromptFor(f.ID, store.MediaMusic)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	const old = "sad polka, male voice\n\n[verse]\nThe lid came off\nThe secret biscuits\n\n[chorus]\nOh"
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {old}, "seconds": {"30"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {old}, "seconds": {"30"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	if len(imgs) != 1 {
@@ -56,8 +56,8 @@ func TestAlbum(t *testing.T) {
 	for range 3 { // the chats bring the songs
 		drain(s)
 	}
-	revs, _ := st.Revisions(ans.Prompt)
-	xs, _ := st.Sources(ans.Prompt)
+	revs, _ := st.Revisions(partID(ans.Prompt))
+	xs, _ := st.Sources(partID(ans.Prompt))
 	if len(revs) != 8 || len(xs) != 1 || !xs[0].Used() || len(fake.sounds) != 8 || len(fake.chats) != 8 {
 		t.Fatalf("%d revisions, %d sources, %d songs, %d chats", len(revs), len(xs), len(fake.sounds), len(fake.chats))
 	}
@@ -85,12 +85,12 @@ func TestAlbum(t *testing.T) {
 	must(t, c.get("/"+aq), 200, `id="sources"`, ">Cover</span>", `data-use="sound"`)
 	fake.sounds = nil
 	must(t, c.act("/radio/"+itoa(first.ID)+"/more", nil), 200)
-	must(t, c.act("/prompts/"+itoa(ans.Prompt)+"/generate"+aq, url.Values{"text": {"slow polka"}}), 200)
-	must(t, c.act("/prompts/"+itoa(ans.Prompt)+"/generate"+aq, url.Values{"text": {old}, "seconds": {"60"}, "preset": {"heart"}}), 400, "cannot make covers")
-	if err := st.SetUse(xs[0].ID, store.Use{}); err != nil {
+	must(t, c.act("/parts/"+partOf(itoa(ans.Prompt))+"/generate"+aq, url.Values{"text": {"slow polka"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(ans.Prompt))+"/generate"+aq, url.Values{"text": {old}, "seconds": {"60"}, "preset": {"heart"}}), 400, "cannot make covers")
+	if err := st.SetUse(xs[0].Part, xs[0].ID, store.Use{}); err != nil {
 		t.Fatal(err)
 	}
-	must(t, c.act("/prompts/"+itoa(ans.Prompt)+"/generate"+aq, url.Values{"text": {old}, "seconds": {"60"}, "preset": {"heart"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(ans.Prompt))+"/generate"+aq, url.Values{"text": {old}, "seconds": {"60"}, "preset": {"heart"}}), 200)
 	drain(s)
 	var strengths []float64
 	for _, r := range fake.sounds {
@@ -122,7 +122,7 @@ func TestAlbumFails(t *testing.T) {
 	s.SetClient(fake)
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreatePromptFor(f.ID, store.MediaMusic)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"polka\n\n[verse]\nThe lid"}, "seconds": {"30"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID), url.Values{"text": {"polka\n\n[verse]\nThe lid"}, "seconds": {"30"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	var a struct{ Prompt int64 }

@@ -56,10 +56,17 @@ func (s *Server) Handler() http.Handler {
 	p("POST /prompts", s.handlePromptNew)
 	p("GET /images/{id}/edit", s.handleImageEditPanel)
 	p("POST /images/{id}/edit", s.handleImageEdit)
-	p("GET /prompts/{id}/sources", s.handleSourcePick)
+	p("GET /parts/{id}/sources", s.handleSourcePick)
 	p("POST /prompts/{id}/sources", s.handleSourceAdd)
+	p("POST /parts/{id}/sources", s.handleSourceAdd)
+	p("POST /parts/{id}/add", s.handlePartAdd)
+	p("POST /parts/{id}/rename", s.handlePartRename)
+	p("POST /parts/{id}/move", s.handlePartMove)
+	p("GET /dlg/part/{id}/rename", s.handlePartRenameDialog)
+	p("GET /dlg/part/{id}/delete", s.handlePartDeleteDialog)
+	p("POST /parts/{id}/delete", s.handlePartDelete)
 	p("POST /sources/{id}/use", s.handleSourceUse)
-	p("POST /prompts/{id}/sources/use", s.handleSourcesUse)
+	p("POST /parts/{id}/sources/use", s.handleSourcesUse)
 	p("POST /sources/{id}/rename", s.handleSourceRename)
 	p("POST /sources/{id}/move", s.handleSourceMove)
 	p("POST /sources/{id}/replace", s.handleSourceReplace)
@@ -85,10 +92,10 @@ func (s *Server) Handler() http.Handler {
 	p("POST /images/{id}/base", s.handleImageBase)
 	p("POST /prompts/{id}", s.handlePromptUpdate)
 	p("POST /prompts/{id}/preset", s.handlePromptPreset)
-	p("POST /prompts/{id}/draft", s.handlePromptDraft)
-	p("POST /prompts/{id}/save", s.handlePromptSave)
-	p("POST /prompts/{id}/changes", s.handlePromptChanges)
-	p("POST /prompts/{id}/discard", s.handlePromptDiscard)
+	p("POST /parts/{id}/draft", s.handlePromptDraft)
+	p("POST /parts/{id}/save", s.handlePromptSave)
+	p("POST /parts/{id}/changes", s.handlePromptChanges)
+	p("POST /parts/{id}/discard", s.handlePromptDiscard)
 	p("GET /col/aibar", s.aiSection)
 	p("POST /settings/check", s.handleSettingsCheck)
 	p("GET /dlg/models-raw", s.handleModelsRaw)
@@ -110,14 +117,14 @@ func (s *Server) Handler() http.Handler {
 	p("POST /asked/{id}/save", s.handleAskSave)
 	p("GET /dlg/asked/{id}/delete", s.handleAskDeleteDialog)
 	p("POST /asked/{id}/delete", s.handleAskDelete)
-	p("POST /prompts/{id}/ai/ask", s.handleAIAsk)
-	p("GET /prompts/{id}/ai/suggest", s.handleAskSuggest)
-	p("POST /prompts/{id}/ai/describe", s.handleAIDescribe)
-	p("POST /prompts/{id}/ai/accept", s.handleAIAccept)
-	p("POST /prompts/{id}/ai/discard", s.handleAIDiscard)
-	p("POST /prompts/{id}/ai/retry", s.handleAIRetry)
-	p("POST /prompts/{id}/ai/discuss", s.handleAIDiscuss)
-	p("POST /prompts/{id}/ai/restore", s.handleAIRestore)
+	p("POST /parts/{id}/ai/ask", s.handleAIAsk)
+	p("GET /parts/{id}/ai/suggest", s.handleAskSuggest)
+	p("POST /parts/{id}/ai/describe", s.handleAIDescribe)
+	p("POST /parts/{id}/ai/accept", s.handleAIAccept)
+	p("POST /parts/{id}/ai/discard", s.handleAIDiscard)
+	p("POST /parts/{id}/ai/retry", s.handleAIRetry)
+	p("POST /parts/{id}/ai/discuss", s.handleAIDiscuss)
+	p("POST /parts/{id}/ai/restore", s.handleAIRestore)
 	p("GET /prompts/{id}/move", s.handlePromptMovePanel)
 	p("POST /prompts/{id}/move", s.handlePromptMove)
 	p("POST /prompts/{id}/copy", s.handlePromptCopy)
@@ -185,7 +192,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /col/pjacts", s.queueSection("pjacts"))
 	p("GET /jobs/{id}/preview", s.handleJobPreview)
 	p("GET /jobs/{id}/result", s.handleJobResult)
-	p("POST /prompts/{id}/generate", s.handlePromptGenerate)
+	p("POST /parts/{id}/generate", s.handlePromptGenerate)
 	p("GET /dlg/image/{id}/info", s.handleImageInfo)
 	p("GET /dlg/image/{id}/redraw", s.handleRedrawDialog)
 	p("GET /dlg/image/{id}/estimate", s.handleRedrawEstimate)
@@ -259,25 +266,27 @@ func staticCache(next http.Handler) http.Handler {
 // sel is the selection read from the URL.
 type sel struct {
 	Folder, Prompt, Image int64
-	Overview              bool   // all of the folder as a page of tiles, instead of its column and all to the right
-	Tree                  bool   // the page of all folders, instead of their column and all to the right
-	Collection            int64  // shown instead of a prompt
-	Archive               int64  // the same
-	Item                  int64  // of the archive, on the stage
-	From                  int64  // the prompt beside a collection, to take images from
-	Source                int64  // one of the source media of the prompt, on the stage instead of an image
-	Diff, To              int64  // the revision whose page is open, and the one it is compared with (0: see revisionPage)
-	View                  string // what that page shows: a view… below, "" = what it begins with
-	Spaces                bool   // its changes also show spaces and line breaks
-	Settings              string // a page of Settings (settings.go), shown instead of all that
-	Preset                string // the one of setPreset
-	Queue, Flagged        bool   // the queue page or the Flagged one (flags.go), shown instead of all that
-	Searching             bool   // the search page (search.go), the same
-	Search                string // what is searched for
-	Chats                 bool   // the chat page (chats.go), the same
-	Chat                  int64  // the chat open on it, 0 = a new one
-	Voice                 string // who answers in a new one (ai.Mate.ID), "" = to be chosen from the cards
-	About                 int64  // the prompt a new one is to be about
+	Part                  store.PartID // the active one of the prompt, 0 when it has only one
+	Parts                 string       // how the history shows its parts: partsOpen, partsFold, partsStars, partsAll
+	Overview              bool         // all of the folder as a page of tiles, instead of its column and all to the right
+	Tree                  bool         // the page of all folders, instead of their column and all to the right
+	Collection            int64        // shown instead of a prompt
+	Archive               int64        // the same
+	Item                  int64        // of the archive, on the stage
+	From                  int64        // the prompt beside a collection, to take images from
+	Source                int64        // one of the source media of the prompt, on the stage instead of an image
+	Diff, To              int64        // the revision whose page is open, and the one it is compared with (0: see revisionPage)
+	View                  string       // what that page shows: a view… below, "" = what it begins with
+	Spaces                bool         // its changes also show spaces and line breaks
+	Settings              string       // a page of Settings (settings.go), shown instead of all that
+	Preset                string       // the one of setPreset
+	Queue, Flagged        bool         // the queue page or the Flagged one (flags.go), shown instead of all that
+	Searching             bool         // the search page (search.go), the same
+	Search                string       // what is searched for
+	Chats                 bool         // the chat page (chats.go), the same
+	Chat                  int64        // the chat open on it, 0 = a new one
+	Voice                 string       // who answers in a new one (ai.Mate.ID), "" = to be chosen from the cards
+	About                 store.PartID // what a new one is to be about
 }
 
 const (
@@ -307,9 +316,9 @@ func parseSel(q url.Values) sel {
 		return sel{Searching: true, Search: q.Get("search")}
 	}
 	if q.Has("chats") || q.Has("chat") {
-		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality"), About: id("about")}
+		return sel{Chats: true, Chat: id("chat"), Voice: q.Get("personality"), About: store.PartID(id("about"))}
 	}
-	s := sel{Folder: id("folder"), Prompt: id("prompt"), Image: id("image"), Source: id("source"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
+	s := sel{Folder: id("folder"), Prompt: id("prompt"), Part: store.PartID(id("part")), Parts: partsMode(q.Get("parts")), Image: id("image"), Source: id("source"), Collection: id("collection"), Archive: id("archive"), Item: id("item"), From: id("from"), Diff: id("diff")}
 	s.Overview = q.Has("all") && s.Folder != 0 && s.Prompt == 0 && s.Collection == 0 && s.Archive == 0
 	s.Tree = q.Has("tree")
 	if s.Tree {
@@ -337,6 +346,7 @@ func (s sel) Query() template.URL {
 	}
 	set("folder", s.Folder)
 	set("prompt", s.Prompt)
+	set("part", int64(s.Part))
 	set("image", s.Image)
 	set("source", s.Source)
 	set("collection", s.Collection)
@@ -350,6 +360,9 @@ func (s sel) Query() template.URL {
 	}
 	if s.Tree {
 		q.Set("tree", "")
+	}
+	if s.Parts != "" {
+		q.Set("parts", s.Parts)
 	}
 	if s.View != "" {
 		q.Set("view", s.View)
@@ -377,7 +390,7 @@ func (s sel) Query() template.URL {
 			q.Set("chat", strconv.FormatInt(s.Chat, 10))
 		} else {
 			q.Set("chats", "")
-			set("about", s.About)
+			set("about", int64(s.About))
 			if s.Voice != "" {
 				q.Set("personality", s.Voice)
 			}
@@ -459,7 +472,9 @@ type view struct {
 	Recent        []store.Picture // offered as a source
 	Heard         []store.Picture // sounds, the same for a video
 	Into          int64           // the empty place it goes to, 0 = a new one
-	ImageRev      int             // the number of its revision
+	ImageRev      string          // the label of its revision
+	ImageElse     bool            // it is of another part than the active one
+	Parts         []partItem      // of the prompt, if there are more than one
 	Diff          *diffView
 
 	Set *settingsView // a page of Settings
@@ -545,7 +560,7 @@ type diffChoice struct {
 
 type alsoIn struct {
 	store.SameText
-	Here bool // in this prompt
+	Here bool // in this part
 	URL  template.URL
 }
 
@@ -562,7 +577,7 @@ func (s *Server) sameTexts(v *view) error {
 		return err
 	}
 	for _, t := range ts {
-		a := alsoIn{SameText: t, Here: t.Prompt.ID == v.Prompt.ID}
+		a := alsoIn{SameText: t, Here: t.Prompt.ID == v.Prompt.ID && t.InPart == v.Diff.InPart}
 		if a.Here {
 			a.URL = v.Sel.WithDiff(t.RevisionID).Query()
 		} else {
@@ -666,10 +681,10 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 		return v, err
 	}
 	if v.Sel.Prompt != 0 {
-		p, err := s.st.Prompt(v.Sel.Prompt)
+		p, err := s.selected(&v.Sel)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			v.Sel.Prompt, v.Sel.Image, v.Sel.Source, v.Sel.Diff, v.Sel.To = 0, 0, 0, 0, 0
+			v.Sel.Prompt, v.Sel.Part, v.Sel.Image, v.Sel.Source, v.Sel.Diff, v.Sel.To = 0, 0, 0, 0, 0, 0
 		case err != nil:
 			return v, err
 		default:
@@ -771,10 +786,27 @@ func (s *Server) fullView(r *http.Request) (view, error) {
 // placeWaiting gives each revision its images to come. The history is newest
 // first, so they go in the reverse of the order they are made in.
 func (v *view) placeWaiting() {
+	revs := make([]*revisionItem, 0, len(v.Revisions))
 	for i := range v.Revisions {
-		rev := &v.Revisions[i]
+		revs = append(revs, &v.Revisions[i])
+	}
+	for _, p := range v.Parts {
+		if !p.Active { // that shares its revisions with v
+			for i := range p.Revisions {
+				revs = append(revs, &p.Revisions[i])
+			}
+		}
+	}
+	for i := range v.Parts {
+		for _, j := range v.Queue.Prompt {
+			if j.Lane != store.LaneChat && j.Rev.PartID == v.Parts[i].ID {
+				v.Parts[i].Waiting++
+			}
+		}
+	}
+	for _, rev := range revs {
 		for _, j := range slices.Backward(v.Queue.Prompt) {
-			if j.Lane != store.LaneChat && j.Rev == rev.Number {
+			if j.Lane != store.LaneChat && j.Rev.ID == rev.ID {
 				rev.Waiting = append(rev.Waiting, j)
 			}
 		}
@@ -798,7 +830,7 @@ func (s *Server) promptView(v *view) error {
 		if p.Video() {
 			v.Sizes = gen.VideoSizes(s.cfg().SizeList())
 		}
-		if v.Seconds, err = s.st.LastSeconds(p.ID); err != nil {
+		if v.Seconds, err = s.st.LastSeconds(p.Part); err != nil {
 			return err
 		}
 		v.setSeconds(v.Seconds)
@@ -824,7 +856,7 @@ func (s *Server) promptView(v *view) error {
 			v.Inherited = s.cfg().DefaultName(p.Media)
 		}
 	}
-	revisions, err := s.st.Revisions(p.ID)
+	revisions, err := s.st.Revisions(p.Part)
 	if err != nil {
 		return err
 	}
@@ -839,15 +871,7 @@ func (s *Server) promptView(v *view) error {
 	for _, img := range images {
 		byRevision[img.RevisionID] = append(byRevision[img.RevisionID], img)
 	}
-	for i, rev := range revisions {
-		it := revisionItem{Revision: rev, Current: i == 0, Images: byRevision[rev.ID]}
-		if i+1 < len(revisions) {
-			prev, text := revisions[i+1].Text, rev.Text
-			it.WhitespaceOnly = prev != text && sameWords(prev, text)
-			it.OtherSources = rev.Known && revisions[i+1].Known && !rev.Uses.Same(revisions[i+1].Uses)
-		}
-		v.Revisions = append(v.Revisions, it)
-	}
+	v.Revisions = revisionItems(revisions, byRevision)
 	if len(revisions) > 0 {
 		v.Current = &revisions[0]
 		v.EditorText = revisions[0].Text
@@ -863,11 +887,12 @@ func (s *Server) promptView(v *view) error {
 	}
 	if v.Image == nil {
 		v.Sel.Image = 0
-		if len(images) > 0 { // the newest
-			v.Image = &images[0]
-		}
+		v.Image = s.newest(*p, images, v.Sel.Parts == partsStars)
 	}
-	if v.Sources, err = s.st.Sources(p.ID); err != nil {
+	if err := s.partItems(v, byRevision); err != nil {
+		return err
+	}
+	if v.Sources, err = s.st.Sources(p.Part); err != nil {
 		return err
 	}
 	if v.Starred, err = s.st.StarredSources(p.ID); err != nil {
@@ -915,7 +940,7 @@ func (s *Server) promptView(v *view) error {
 		if err != nil {
 			return err
 		}
-		v.ImageRev = rev.Number
+		v.ImageRev, v.ImageElse = rev.Label(), rev.PartID != p.Part
 	}
 	return s.aiView(v)
 }
@@ -1202,6 +1227,7 @@ var funcs = template.FuncMap{
 	"cutfrom":    cutFrom,
 	"args":       func(a ...any) []any { return a },
 	"promptname": promptName,
+	"rev":        store.RevLabel,
 	"label": func(p store.PromptSummary) string {
 		if p.Title != "" {
 			return p.Title

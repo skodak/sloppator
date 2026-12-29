@@ -1,4 +1,4 @@
-{{define "aibar"}}{{with .AI}}{{$id := $.Prompt.ID}}
+{{define "aibar"}}{{with .AI}}{{$id := $.Prompt.Part}}
 {{/* One line that is always there: the Ask field, or the question that waits (for as long as it
      takes), or that its answer is ready. Nothing else is held up by it. The answer itself (.aiprop)
      slides up from the line (.peek), or shows on the full page beside the text (app.css); while
@@ -7,7 +7,7 @@
      events would wipe what is being typed); a job adds queue and progress,
      and a look once a second: an instant answer (or error) may come before
      this bar is in the page to hear of it. */}}
-<div id="aibar" class="aibar" data-prompt="{{$id}}"{{if .Blank}} data-upload="/prompts/{{$id}}/ai/describe"{{end}} hx-get="/col/aibar" hx-swap="outerHTML"
+<div id="aibar" class="aibar" data-part="{{$id}}"{{if .Blank}} data-upload="/parts/{{$id}}/ai/describe"{{end}} hx-get="/col/aibar" hx-swap="outerHTML"
   hx-trigger="mig:ai from:body{{if .Job}}, mig:queue from:body, mig:job from:body, load delay:1s{{end}}">
 {{- if .Job}}
   <div class="aislot" data-started="{{.Job.Created}}"><div class="ailine"><span class="spark">✨</span><span class="q" title="{{.Job.AI.Request}}">{{.Title}}</span>
@@ -18,7 +18,7 @@
 {{- else if .Proposal}}{{with .Proposal}}
   <div class="aislot ready"><div class="ailine"><span class="spark">✨</span><span class="q" title="{{.Meta.Request}}">{{if eq .Meta.Task "describe"}}Description of {{.Meta.Source}}{{else}}{{$.AI.Title}}{{end}}</span>
     <span class="st">{{if $.AI.Same}}No changes{{else}}Answer ready{{end}}</span><button type="button" class="hbtn chev" data-aipeek aria-expanded="false" aria-label="The answer" title="A quick look at the answer">{{template "ico-up"}}</button></div>
-    <span class="actcol"><button type="button" class="aidrop" hx-post="/prompts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Discard this answer, to ask something else" aria-label="Discard this answer">×</button>
+    <span class="actcol"><button type="button" class="aidrop" hx-post="/parts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Discard this answer, to ask something else" aria-label="Discard this answer">×</button>
     <button type="button" class="askbtn go" data-review title="The answer beside your text, on the full page">Review</button></span></div>
   <div class="aiprop" role="region" aria-label="AI answer">
     <div class="aimain">
@@ -27,19 +27,19 @@
     <div class="difftext aidiff" tabindex="0">{{$.AI.Diff}}</div>
     </div>
     <div class="actcol">
-      {{if not $.AI.Same}}<button type="button" hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
+      {{if not $.AI.Same}}<button type="button" hx-post="/parts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
         title="Make it the next revision, in the editor; your own unsaved changes are saved as a revision first">Accept</button>{{end}}
-      <button type="button" data-retry hx-post="/prompts/{{$id}}/ai/retry?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Ask the same again for a new answer">Retry</button>
-      <button type="button" hx-post="/prompts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML">{{if $.AI.Same}}Close{{else}}Discard{{end}}</button>
-      {{if not (or $.AI.Same $.Prompt.Edits)}}<button type="button" data-discuss hx-post="/prompts/{{$id}}/ai/discuss" hx-include="#editor-{{$id}}" hx-swap="none"
+      <button type="button" data-retry hx-post="/parts/{{$id}}/ai/retry?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML" title="Ask the same again for a new answer">Retry</button>
+      <button type="button" hx-post="/parts/{{$id}}/ai/discard?{{$.Sel.Query}}" hx-target="#aibar" hx-swap="outerHTML">{{if $.AI.Same}}Close{{else}}Discard{{end}}</button>
+      {{if not (or $.AI.Same $.Prompt.Edits)}}<button type="button" data-discuss hx-post="/parts/{{$id}}/ai/discuss" hx-include="#editor-{{$id}}" hx-swap="none"
         title="A chat about your prompt and this answer, which stays here meanwhile">Let's discuss this</button>{{end}}
       <span class="sp"></span>
-      {{if not $.AI.Same}}<button type="button" class="go bigbtn" data-acceptgo hx-post="/prompts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
+      {{if not $.AI.Same}}<button type="button" class="go bigbtn" data-acceptgo hx-post="/parts/{{$id}}/ai/accept?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
         title="Make it the next revision and {{if $.Prompt.Edits}}request the edit{{else}}generate{{end}}, with the settings below">Accept and {{if $.Prompt.Edits}}request edit{{else}}generate{{end}}</button>{{end}}
     </div>
   </div>
 {{- end}}{{else}}
-  <form class="aiask"{{if .First}} data-first{{end}} hx-post="/prompts/{{$id}}/ai/ask?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML">
+  <form class="aiask"{{if .First}} data-first{{end}} hx-post="/parts/{{$id}}/ai/ask?{{$.Sel.Query}}" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML">
     <span class="spark">✨</span>
     <span class="askbox"><textarea name="request" class="aireq" rows="1" placeholder="Ask AI: {{if $.Prompt.Edits}}what to change; it sees your text and the images it is made from…{{else if $.Prompt.Music}}what the song is about, or what to change in the style or the lyrics…{{else}}an idea to write up, or what to change…{{end}}" aria-label="Ask AI" autocomplete="off"></textarea><button type="button" data-askclear aria-label="Clear the request" title="Clear">×</button></span>
     <span class="actcol">{{template "aimenu" $}}
@@ -59,11 +59,11 @@
 
 {{/* Ready-made requests: a click only fills the Ask field, or the editor of an edit
      (ask.js). */}}
-{{define "aimenu"}}{{$id := .Prompt.ID}}{{with .AI}}<button type="button" id="aimenu" class="kebab"{{if .Menu.OOB}} hx-swap-oob="true"{{end}} data-menu aria-haspopup="menu" aria-label="AI menu" title="{{if $.Prompt.Edits}}Ready-made edits{{else if $.Prompt.Music}}Ready-made requests{{else}}Ready-made requests, describe image{{end}}…">⋮<template>
+{{define "aimenu"}}{{$id := .Prompt.Part}}{{with .AI}}<button type="button" id="aimenu" class="kebab"{{if .Menu.OOB}} hx-swap-oob="true"{{end}} data-menu aria-haspopup="menu" aria-label="AI menu" title="{{if $.Prompt.Edits}}Ready-made edits{{else if $.Prompt.Music}}Ready-made requests{{else}}Ready-made requests, describe image{{end}}…">⋮<template>
       {{range .Menu.Builtin}}<button type="button" role="menuitem" {{if $.Prompt.Edits}}data-filledit="{{.Text}}"{{else}}data-fillask="{{.Text}}" data-needstext{{end}}>{{.Name}}</button>{{end}}
       {{if .Menu.Own}}<hr>{{range .Menu.Own}}<button type="button" role="menuitem" {{if $.Prompt.Edits}}data-filledit{{else}}data-fillask{{end}}="{{.Text}}">{{.Name}}</button>{{end}}{{end}}
       {{if .ImageID}}<hr>
-      <button type="button" role="menuitem" data-withsel hx-post="/prompts/{{$id}}/ai/describe" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
+      <button type="button" role="menuitem" data-withsel hx-post="/parts/{{$id}}/ai/describe" hx-include="#editor-{{$id}}" hx-target="#aibar" hx-swap="outerHTML"
         title="Describe the image shown: the answer shows here against the text, once you review it; Accept makes it the next revision">Describe image</button>{{end}}
       <hr>
       <button type="button" role="menuitem" data-href="/?settings=requests" title="Your own requests, on their page in Settings">My AI requests</button>

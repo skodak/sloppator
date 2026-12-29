@@ -52,6 +52,7 @@ type Ask struct {
 	FolderID int64
 	Title    string // the prompt's
 	Rev      int    // the revision made by Accept; 0 = none, or deleted
+	InPart   int    // the number of its part, 0 = the only one
 }
 
 // AddAsk records an answered (or failed) question.
@@ -111,7 +112,7 @@ const sameAsk = `(kind, request) = (SELECT kind, request FROM asks WHERE id = ?)
 // AskUses returns the times the question of ask id was asked, the latest first.
 func (s *Store) AskUses(id int64, limit int) ([]Ask, error) {
 	rows, err := s.DB.Query(`SELECT a.id, a.prompt_id, a.kind, a.task, a.request, a.base_text, a.answer, a.error,
-		ifnull(a.drip_id, 0), a.model, a.outcome, a.asked_at, a.answered_at, ifnull(p.folder_id, 0), ifnull(p.title, ''), ifnull(v.number, 0)
+		ifnull(a.drip_id, 0), a.model, a.outcome, a.asked_at, a.answered_at, ifnull(p.folder_id, 0), ifnull(p.title, ''), ifnull(v.number, 0), ifnull(`+revisionPart+`, 0)
 		FROM asks a LEFT JOIN prompts p ON p.id = a.prompt_id LEFT JOIN prompt_revisions v ON v.id = a.revision_id
 		WHERE (a.kind, a.request) = (SELECT kind, request FROM asks WHERE id = ?) ORDER BY a.id DESC LIMIT ?`, id, limit)
 	if err != nil {
@@ -122,7 +123,7 @@ func (s *Store) AskUses(id int64, limit int) ([]Ask, error) {
 	for rows.Next() {
 		var a Ask
 		if err := rows.Scan(&a.ID, &a.PromptID, &a.Kind, &a.Task, &a.Request, &a.BaseText, &a.Answer, &a.Error,
-			&a.ImageID, &a.Model, &a.Outcome, &a.Asked, &a.Answered, &a.FolderID, &a.Title, &a.Rev); err != nil {
+			&a.ImageID, &a.Model, &a.Outcome, &a.Asked, &a.Answered, &a.FolderID, &a.Title, &a.Rev, &a.InPart); err != nil {
 			return nil, err
 		}
 		a.Title = strings.TrimSpace(a.Title)

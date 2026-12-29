@@ -50,7 +50,7 @@
 {{/* A new chat begins with whom to talk to. The order is always the same, only the mark of the best one moves.
      A chat about a prompt is made by the click, any other by its first question. */}}
 {{define "chatcards"}}<div id="chatcards" class="chatcards" hx-get="/col/chatcards?{{.Sel.Query}}" hx-trigger="mig:mates from:body" hx-swap="outerHTML"><form hx-post="/chats" hx-swap="none" hx-disabled-elt="find .vcards button">
-  {{with .Chat.About}}{{if not .Empty}}<section class="cabout" aria-label="What to talk about"><input type="hidden" name="about" value="{{.Prompt.ID}}">
+  {{with .Chat.About}}{{if not .Empty}}<section class="cabout" aria-label="What to talk about"><input type="hidden" name="about" value="{{.Prompt.Part}}">
     <div class="cahead"><h2>About your prompt{{with .Prompt.Title}} “{{.}}”{{end}}</h2><a class="hbtn close" href="/?chats" hx-boost="true" title="Talk about something else" aria-label="Talk about something else">{{template "ico-close"}}</a></div>
     {{with .Text}}<div class="catext" tabindex="0" role="region" aria-label="Your text">{{.}}</div>{{end}}
     {{if .Answer.Text}}{{with .Answer.Meta.Request}}<h3>You asked</h3><div class="catext" tabindex="0" role="region" aria-label="What you asked">{{.}}</div>{{end}}

@@ -428,9 +428,9 @@ func (s *Store) ImageLabel(id int64) (string, error) { return imageLabel(s.DB, i
 func imageLabel(q querier, id int64) (string, error) {
 	var title, text string
 	var promptID int64
-	var number int
-	err := q.QueryRow(`SELECT p.id, p.title, v.text, v.number FROM drips i JOIN prompts p ON p.id = i.prompt_id
-		JOIN prompt_revisions v ON v.id = i.prompt_revision_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number)
+	var number, part int
+	err := q.QueryRow(`SELECT p.id, p.title, v.text, v.number, `+revisionPart+` FROM drips i JOIN prompts p ON p.id = i.prompt_id
+		JOIN prompt_revisions v ON v.id = i.prompt_revision_id WHERE i.id = ?`, id).Scan(&promptID, &title, &text, &number, &part)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	} else if err != nil {
@@ -447,7 +447,7 @@ func imageLabel(q querier, id int64) (string, error) {
 	if name == "" {
 		name = "#" + strconv.FormatInt(promptID, 10)
 	}
-	return name + " rev" + strconv.Itoa(number), nil
+	return name + " " + RevLabel(part, number), nil
 }
 
 // labelWords is how many characters of a revision's first line ImageLabel takes.

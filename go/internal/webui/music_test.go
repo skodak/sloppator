@@ -29,7 +29,7 @@ func TestMusic(t *testing.T) {
 		t.Fatalf("%+v", ps)
 	}
 	pid := itoa(ps[0].ID)
-	q, path := folder+"&prompt="+pid, "/prompts/"+pid
+	q, path := folder+"&prompt="+pid, "/parts/"+partOf(pid)
 	page := must(t, c.get("/"+q), 200, "Music:", `id="editor-`+pid, "ace (inherited)", `<option value="60" selected>60 s`, `<option value="600"`, "No songs yet.", "<option selected>1</option>")
 	if strings.Contains(page, ">sfx<") || strings.Contains(page, `name="steps"`) || strings.Contains(page, `<option value="5"`) {
 		t.Error("what only other models have")
@@ -69,7 +69,7 @@ func TestMusic(t *testing.T) {
 	if r := fake.sounds[1]; r.Lyrics != "" || !r.Instrumental {
 		t.Fatalf("%+v", r)
 	}
-	vs, _ := st.Revisions(ps[0].ID)
+	vs, _ := st.Revisions(ps[0].Part)
 	if len(vs) != 2 || vs[0].Text != style || vs[1].Text != whole {
 		t.Fatalf("%+v", vs)
 	}
@@ -124,7 +124,7 @@ func TestMusic(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []int64{p2.ID, p3.ID} {
-		if v, _ := st.LatestRevision(id); v.Text != whole {
+		if v, _ := st.LatestRevision(partID(id)); v.Text != whole {
 			t.Errorf("%+v", v)
 		}
 	}

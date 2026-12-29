@@ -234,7 +234,7 @@ func (d *DemoRun) prompt(title, media string, texts ...string) (id int64, revs [
 		return 0, nil, err
 	}
 	for _, text := range texts {
-		v, _, err := d.st.SaveText(p.ID, text, "edit", "")
+		v, _, err := d.st.SaveText(p.Part, text, "edit", "")
 		if err != nil {
 			return 0, nil, err
 		}
@@ -339,7 +339,11 @@ func (d *DemoRun) follow(ctx context.Context, changed func()) error {
 		made = append(made, id)
 		// All ready but the video: that is for the user, to press Generate and watch.
 		if img, ok := at(demoCaptain); ok {
-			if _, err := d.video("Final possum", demoFinal, img, 0); err != nil {
+			id, err := d.video("Final possum", demoFinal, img, 0)
+			if err == nil {
+				err = d.secondPart(id)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -453,11 +457,11 @@ func (d *DemoRun) edit(img store.Image) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	start, err := d.st.SourceFromImage(p.ID, img.ID, 0)
+	start, err := d.st.SourceFromImage(p.Part, img.ID, 0)
 	if err != nil {
 		return 0, err
 	}
-	v, _, err := d.st.SaveText(p.ID, "Put a big straw hat with a red ribbon on the possum's head. Keep everything else the same.", "edit", "")
+	v, _, err := d.st.SaveText(p.Part, "Put a big straw hat with a red ribbon on the possum's head. Keep everything else the same.", "edit", "")
 	if err != nil {
 		return 0, err
 	}
@@ -490,6 +494,12 @@ It holds the salute, very serious. Then it slowly lowers the paw and turns its h
 
 The camera stays still. Soft waves against the wood, a creak of the boat, one distant seagull, a ship's bell at the end.`
 
+const demoLeak = `A possum in a captain's hat stands at the back of a small rowing boat on a calm sea and salutes.
+
+It hears a gurgle, looks down between its feet and freezes. Then it looks up again and goes on saluting, much more worried than before, while the boat sinks a little lower.
+
+The camera stays still. A slow gurgle of water, soft waves, a ship's bell at the end.`
+
 const demoRoof = `A brushtail possum hisses and growls, then runs over a corrugated iron roof and knocks over a metal bucket. Night, close, no music.`
 
 const demoReport = `Good evening. This is the possum on duty. One roof was crossed, twice. One rubbish bin was inspected, and found to be excellent. The biscuits are gone. That is all.`
@@ -505,6 +515,29 @@ func (d *DemoRun) sounds(title, media, text string, n int) error {
 		jobs = append(jobs, d.job(id, gen.Spec{RevisionID: revs[0], PresetName: d.cfg.DefaultName(media)}))
 	}
 	_, err = d.st.Enqueue(store.LanePriority, jobs)
+	return err
+}
+
+// secondPart gives a video prompt one more part, from the same image. The first stays the one to begin with.
+func (d *DemoRun) secondPart(id int64) error {
+	p, err := d.st.Prompt(id)
+	if err != nil {
+		return err
+	}
+	if err := d.st.RenamePart(p.Part, "The salute"); err != nil {
+		return err
+	}
+	two, err := d.st.AddPart(p.Part, true)
+	if err != nil {
+		return err
+	}
+	if err := d.st.RenamePart(two, "The leak"); err != nil {
+		return err
+	}
+	if _, _, err := d.st.SaveText(two, demoLeak, "edit", ""); err != nil {
+		return err
+	}
+	_, _, err = d.st.SaveText(p.Part, demoFinal, "edit", "")
 	return err
 }
 
@@ -524,7 +557,7 @@ func (d *DemoRun) song(title, text string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	v, _, err := d.st.SaveText(p.ID, text, "edit", "")
+	v, _, err := d.st.SaveText(p.Part, text, "edit", "")
 	if err != nil {
 		return 0, err
 	}
@@ -540,7 +573,11 @@ func (d *DemoRun) video(title, text string, img store.Image, n int) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	start, err := d.st.SourceFromImage(id, img.ID, 0)
+	p, err := d.st.Prompt(id)
+	if err != nil {
+		return 0, err
+	}
+	start, err := d.st.SourceFromImage(p.Part, img.ID, 0)
 	if err != nil {
 		return 0, err
 	}

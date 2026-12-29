@@ -27,7 +27,7 @@ document.addEventListener('htmx:beforeRequest', function (e) {
 function stopJob(b) {
   if (b.disabled) return;
   b.disabled = true;
-  if (b.closest('#aibar')) keepAsk(askBar().dataset.prompt, ''); // done with that question
+  if (b.closest('#aibar')) keepAsk(askBar().dataset.part, ''); // done with that question
   htmx.ajax('POST', '/jobs/' + b.dataset.stopjob + '/cancel', { source: b, swap: 'none' });
 }
 // Pause and resume, beside the running image: redrawn as often, so on press too.

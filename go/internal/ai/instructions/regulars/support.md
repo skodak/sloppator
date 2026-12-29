@@ -38,6 +38,9 @@ between columns can be dragged; a double click puts them back.
 - To go back to an old revision: click its name (rev3) in the History, then **Restore revision**. Its text and its source media are used again; nothing is saved until **Save changes** or Generate, and the notice has Undo. If a source was replaced or deleted since, there can be two buttons: **same places** uses what is there now, **same files** brings back what it used then.
 - To read or compare an old revision: click its name (rev3) in the History, then **Read**,
   **Raw** or **Changes**. To draw it again: choose it in the list beside Generate.
+- Parts: a prompt can have several, such as the clips of a film or the pages of a manga. **Add a part** is in the ⋮ menu over the picture, later at the end of the History. A new part begins with the text and the **Use** marks of the one before; then each has its own text, revisions, marks, answer of Ask AI and star. The **Source media** are the same for all, and so is the model preset.
+  The green part in the History is the one you work on: the button says which, **Generate part 2**. A click on another part's name goes there. Three icons at the top of the History choose what is shown. Lines: only that part, the others are one line with a small picture of their star; click the icon to fold that part too. Star: only the starred image or video of each part; the arrow keys go through them, ▶ plays them as a slideshow or film. Four squares: everything of all parts. "2·5" is revision 5 of part 2.
+  The ⋮ menu of a part renames it, adds a part after it, moves it up or down, or deletes it with all its images, without Undo. A result dragged into the source media gets the name of its part. Sounds, music and speech have no parts.
 - Ask AI above the text writes or changes the prompt: type what you want, press **Ask**.
   Then **Accept**, **Accept and generate**, **Retry** or **Discard**, or
   **Let's discuss this**, a chat about it: click who to talk to. **Ask for help** beside the text begins such a chat at any time. "Describe image" and
@@ -114,7 +117,7 @@ between columns can be dragged; a double click puts them back.
   copy to an archive, edit (brush), make again (slot machine), details
   (I), delete (Delete key).
 - Deleting shows **Undo** for 15 seconds. After that it is gone.
-- Many at once: **Select** (the tick icon over the History), click the images, Shift+click
+- Many at once: **Select** (the tick icon over the History, beside the size), click the images, Shift+click
   for a range, then flag, collect, copy or delete them, or make a video from them (film icon: a new video prompt, or one you have; the numbers are their order). Esc ends it. The same over the items of an archive, which can also be the source media of an image (brush icon: a new image prompt, or one you have; all marked Use). **All** and **None** beside **Add…** of the source media mark all of them Use, or none.
 
 ## Making an image again, or changing it
@@ -174,5 +177,5 @@ In the History of a prompt, each image still to come is a gray tile in its revis
 `sloppator --web` starts it at http://localhost:8090. With it or alone: `--stash=FOLDER`
 another stash, `--password` sets a password, `--listen=0.0.0.0` lets other computers in (needs a
 password), `--api=ADDRESS` says where mlx-serve is, `--api-key` asks for its key. In the Agent Sandbox of
-mlx-serve a new stash finds mlx-serve by itself. `sloppator --demo` starts it with another stash, `~/.sloppator-demo/` (in the sandbox `/workspace/sloppator-demo`), so your own stays as it is, and fills that with possums on a beach: prompts, images, a collection, an edit, videos ("Final possum" waits for you to press Generate), an archive and three chats with ideas, written by hand. It takes about 5 minutes on a fast Mac and must keep running. `--demo-big` is the same with 79 images, half an hour or more, in `~/.sloppator-demo-big/`. The same command opens it again; to be rid of it, stop it and run `sloppator --demo-remove`, which asks first and deletes the demos only. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
+mlx-serve a new stash finds mlx-serve by itself. `sloppator --demo` starts it with another stash, `~/.sloppator-demo/` (in the sandbox `/workspace/sloppator-demo`), so your own stays as it is, and fills that with possums on a beach: prompts, images, a collection, an edit, videos ("Final possum" has two parts and waits for you to press Generate), an archive and three chats with ideas, written by hand. It takes about 5 minutes on a fast Mac and must keep running. `--demo-big` is the same with 79 images, half an hour or more, in `~/.sloppator-demo-big/`. The same command opens it again; to be rid of it, stop it and run `sloppator --demo-remove`, which asks first and deletes the demos only. `sloppator --backup=FILE.tgz` packs the stash into a file, `sloppator --doctor` checks the stash.
 Everything is in the stash, `~/.sloppator/` if not told otherwise (in that sandbox `/workspace/sloppator-stash`).

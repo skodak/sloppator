@@ -44,7 +44,8 @@ type Origin struct {
 	Prompt   int64  `json:"prompt"`
 	Revision int64  `json:"revision"`
 	Rev      int    `json:"rev"`
-	Made     string `json:"made"` // Image.Origin, or "start", the old name of a source
+	Part     PartID `json:"part,omitempty"` // of the prompt; its number would change
+	Made     string `json:"made"`           // Image.Origin, or "start", the old name of a source
 	Seed     int64  `json:"seed"`
 	At       int    `json:"at,omitempty"`  // of a source: Lineage.At, or of a video the frame that was used
 	As       string `json:"as,omitempty"`  // of a source video that was followed, but not as a picture: MediaVideo or MediaAudio
@@ -67,7 +68,7 @@ func (f ArchiveFile) Stitch() []StitchPart { return f.Lineage.Stitch }
 func originOf(q querier, img Image, deep int) (*Origin, error) {
 	o := &Origin{Drip: img.ID, UUID: img.UUID, Media: img.Media, Prompt: img.PromptID, Revision: img.RevisionID, Made: img.Origin,
 		Seed: img.Seed, With: img.Lineage.With}
-	if err := q.QueryRow(`SELECT number FROM prompt_revisions WHERE id = ?`, img.RevisionID).Scan(&o.Rev); err != nil {
+	if err := q.QueryRow(`SELECT number, part_id FROM prompt_revisions WHERE id = ?`, img.RevisionID).Scan(&o.Rev, &o.Part); err != nil {
 		return nil, err
 	}
 	var err error

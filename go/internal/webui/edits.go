@@ -110,11 +110,11 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 	var x store.Source
 	if r.PostFormValue("here") != "" {
 		var name string
-		if p, err = s.st.Prompt(img.PromptID); err == nil {
+		if p, err = s.activeFor(r, img); err == nil {
 			name, err = s.effectivePreset(p)
 		}
 		if err == nil {
-			x, err = s.st.ContinueHere(p.ID, img, !gen.TakesPictures(s.cfg().Presets[name]))
+			x, err = s.st.ContinueHere(p.Part, img, !gen.TakesPictures(s.cfg().Presets[name]))
 		}
 	} else {
 		preset := img.PresetName
@@ -125,7 +125,7 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(img.Settings, &d.Info)
 		if p, err = s.st.ContinueVideo(img, nil, d.Begin(), preset); err == nil {
 			var all store.Sources
-			if all, err = s.st.Sources(p.ID); all.First() != nil {
+			if all, err = s.st.Sources(p.Part); all.First() != nil {
 				x = *all.First()
 			}
 		}
@@ -135,7 +135,7 @@ func (s *Server) handleVideoContinue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID}.WithSource(x.ID))
+	navigate(w, selOf(p).WithSource(x.ID))
 }
 
 // frameOf checks a frame of a video that the browser sent as a picture.
@@ -217,7 +217,7 @@ func (s *Server) handleImageEdit(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if _, err = s.st.SourceFromImage(p.ID, id, 0); err == nil && !toVideo(r) && from.PresetName.Valid {
+	if _, err = s.st.SourceFromImage(p.Part, id, 0); err == nil && !toVideo(r) && from.PresetName.Valid {
 		err = s.st.SetPromptPreset(p.ID, from.PresetName.String)
 	}
 	if err != nil {
@@ -237,8 +237,12 @@ func (s *Server) handleImageBase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	img, err := s.st.Image(id)
+	var p store.Prompt
 	if err == nil {
-		_, err = s.st.EditNext(img.PromptID, id)
+		p, err = s.activeFor(r, img)
+	}
+	if err == nil {
+		_, err = s.st.EditNext(p.Part, id)
 	}
 	if err != nil {
 		fail(w, err)

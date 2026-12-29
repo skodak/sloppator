@@ -102,9 +102,9 @@ func both(t *testing.T, f *busyMLX) (s *Server, st *store.Store, c *client, pid,
 	p, _, _ := newPrompt(st, fo.ID, "A cat.")
 	pid = itoa(p.ID)
 	q = "?folder=" + itoa(fo.ID) + "&prompt=" + pid
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"1 2"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"1 2"}}), 200)
 	until(t, "an image runs", func() bool { return f.seen() != "" })
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"at night"}}), 200)
 	return
 }
 
@@ -257,11 +257,11 @@ func TestPause(t *testing.T) {
 	must(t, c.get("/?queue"), 200, "Resume images", "images are paused")
 
 	// More images wait too, a question does not.
-	rec := c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"3"}})
+	rec := c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"A cat."}, "seeds": {"3"}})
 	if must(t, rec, 200); !strings.Contains(rec.Header().Get("HX-Trigger"), "The queue is paused.") {
 		t.Error("the notice does not say so")
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"by day"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {"A cat."}, "request": {"by day"}}), 200)
 	f.hold["chat"] <- struct{}{}
 	until(t, "the second answer", func() bool { js, _ := st.RecentJobs(9); return len(js) == 3 })
 	if f.seen() != "image, chat, chat" {

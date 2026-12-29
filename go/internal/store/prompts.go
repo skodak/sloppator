@@ -4,10 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
+	"fmt"
 )
 
-// Prompt is an ordered item in a folder; its text lives in revisions.
+// Prompt is an ordered item in a folder; its text lives in the revisions of its parts. It is always read with one of them, the active one:
+// draft, proposal and marks are those of that part.
 type Prompt struct {
 	ID         int64
 	FolderID   int64
@@ -18,8 +19,21 @@ type Prompt struct {
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
 	// Media is what is made from it, MediaImage and so on; never changed.
-	Media           string
+	Media string
+	// The active part, its number and name, and how many there are.
+	Part            PartID
+	PartNumber      int
+	PartName        string
+	Parts           int
 	edits, remarked bool
+}
+
+// InPart is the number of the active part, or 0 when it is the only one, as RevLabel takes it.
+func (p Prompt) InPart() int {
+	if p.Parts < 2 {
+		return 0
+	}
+	return p.PartNumber
 }
 
 // Video tells that its text describes a video.
@@ -50,11 +64,13 @@ func (p Prompt) Remarked() bool { return p.remarked }
 // what to change. It is so when the prompt was read; the mark can change at any time.
 func (p Prompt) Edits() bool { return p.edits }
 
-// Revision is one immutable text of a prompt, with what is used of the source media.
+// Revision is one immutable text of a part, with what is used of the source media.
 type Revision struct {
 	ID       int64
 	PromptID int64
-	Number   int
+	PartID   PartID
+	InPart   int // the number of the part, 0 = there is only one
+	Number   int // counts in the part
 	Text     string
 	Source   string
 	Note     string
@@ -63,7 +79,10 @@ type Revision struct {
 	Known    bool // whether Uses is: a revision from before they were kept may have no results that tell
 }
 
-// PromptSummary is a prompt with what a listing shows. Latest.Number is 0
+// Label names it for people (RevLabel).
+func (v Revision) Label() string { return RevLabel(v.InPart, v.Number) }
+
+// PromptSummary is a prompt with what a listing shows, and with its first part; Dirty is of any. Latest.Number is 0
 // for a prompt with no saved text yet.
 type PromptSummary struct {
 	Prompt
@@ -84,40 +103,47 @@ type PromptSummary struct {
 	Asking bool
 }
 
-var promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, media,
-	media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = prompts.id AND json_extract(x.usejson, '$.as') = 'picture'), ` + promptRemarkedHere
+// promptCols are those of prompt p with part t, which promptFrom joins.
+const promptCols = `p.id, p.folder_id, p.position, p.title, t.draft_text, p.preset_name, t.proposal_text, p.media, ` + promptEdits + `, ` + promptRemarked + `,
+	t.id, t.position + 1, t.name, (SELECT count(*) FROM prompt_parts z WHERE z.prompt_id = p.id)`
 
-// promptRemarkedHere is promptRemarked of promptCols, promptRemarkedOf that for prompt p.
-var promptRemarkedHere, promptRemarkedOf = strings.ReplaceAll(promptRemarked, "%s", "prompts.id"), strings.ReplaceAll(promptRemarked, "%s", "p.id")
+const promptFrom = ` FROM prompts p JOIN prompt_parts t ON t.prompt_id = p.id`
+
+// firstPart is the condition for the first part.
+const firstPart = `t.id = (SELECT id FROM prompt_parts WHERE prompt_id = p.id ORDER BY position, id LIMIT 1)`
+
+// promptMark is what part t does with source x.
+const promptMark = `json_extract(t.usesjson, '$."' || x.slot || '".as')`
 
 // promptRemarked compares the marks with those of the current revision. What is gone is no change, nor another file in the same place.
-const promptRemarked = `EXISTS (SELECT 1 FROM (SELECT usesjson FROM prompt_revisions r WHERE r.prompt_id = %s ORDER BY number DESC LIMIT 1) v
-	JOIN sources x ON x.prompt_id = %s LEFT JOIN json_each(v.usesjson) u ON json_extract(u.value, '$.slot') = x.slot
-	WHERE v.usesjson IS NOT NULL AND (json_extract(u.value, '$.as') IS NOT json_extract(x.usejson, '$.as')
-		OR x.media = 'video' AND json_extract(x.usejson, '$.as') = 'picture' AND json_extract(u.value, '$.frame') IS NOT json_extract(x.usejson, '$.frame')))`
+const promptRemarked = `EXISTS (SELECT 1 FROM (SELECT usesjson FROM prompt_revisions r WHERE r.part_id = t.id ORDER BY number DESC LIMIT 1) v
+	JOIN sources x ON x.prompt_id = t.prompt_id LEFT JOIN json_each(v.usesjson) u ON json_extract(u.value, '$.slot') = x.slot
+	WHERE v.usesjson IS NOT NULL AND (json_extract(u.value, '$.as') IS NOT ` + promptMark + `
+		OR x.media = 'video' AND ` + promptMark + ` = 'picture' AND json_extract(u.value, '$.frame') IS NOT ifnull(json_extract(t.usesjson, '$."' || x.slot || '".frame'), x.frame)))`
 
-// promptEdits is the last of promptCols for prompt p.
-const promptEdits = `p.media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = p.id AND json_extract(x.usejson, '$.as') = 'picture')`
+const promptEdits = `p.media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = p.id AND ` + promptMark + ` = 'picture')`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits, &p.remarked)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits, &p.remarked,
+		&p.Part, &p.PartNumber, &p.PartName, &p.Parts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
 	return p, err
 }
 
-// promptThumb is the uuid of the picture on the tile of prompt p.
-const promptThumb = `coalesce((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1),
+// promptThumb is the uuid of the picture on the tile of prompt p: the first star, in the order of the parts, else the newest.
+const promptThumb = `coalesce((SELECT i.uuid FROM drips i JOIN prompt_revisions w ON w.id = i.prompt_revision_id JOIN prompt_parts z ON z.id = w.part_id
+				WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, iif(i.favorite, z.position, 0), i.id DESC LIMIT 1),
 				(SELECT uuid FROM sources x WHERE x.prompt_id = p.id AND uuid IS NOT NULL ORDER BY x.position, x.id LIMIT 1), '')`
 
-const revisionCols = `id, prompt_id, number, text, source, note, created_at, usesjson`
+var revisionCols = `id, prompt_id, part_id, ` + fmt.Sprintf(partNumber, "prompt_revisions") + `, number, text, source, note, created_at, usesjson`
 
 func scanRevision(r interface{ Scan(...any) error }) (Revision, error) {
 	var v Revision
 	var uses sql.NullString
-	err := r.Scan(&v.ID, &v.PromptID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &uses)
+	err := r.Scan(&v.ID, &v.PromptID, &v.PartID, &v.InPart, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &uses)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrNotFound
 	}
@@ -127,28 +153,38 @@ func scanRevision(r interface{ Scan(...any) error }) (Revision, error) {
 	return v, err
 }
 
-func (s *Store) Prompt(id int64) (Prompt, error) {
-	return scanPrompt(s.DB.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
+// Prompt is a prompt with the part worked on last.
+func (s *Store) Prompt(id int64) (Prompt, error) { return promptByID(s.DB, id) }
+
+func promptByID(q querier, id int64) (Prompt, error) {
+	return scanPrompt(q.QueryRow(`SELECT `+promptCols+promptFrom+` WHERE p.id = ? ORDER BY t.updated_at DESC, t.id DESC LIMIT 1`, id))
 }
 
-// LatestRevision returns the prompt's current (highest-numbered) revision.
-func (s *Store) LatestRevision(promptID int64) (Revision, error) {
-	return latestRevision(s.DB, promptID)
+// PromptOfPart is a prompt with this part.
+func (s *Store) PromptOfPart(id PartID) (Prompt, error) { return promptByPart(s.DB, id) }
+
+func promptByPart(q querier, id PartID) (Prompt, error) {
+	return scanPrompt(q.QueryRow(`SELECT `+promptCols+promptFrom+` WHERE t.id = ?`, id))
 }
 
-func latestRevision(q querier, promptID int64) (Revision, error) {
+// LatestRevision returns the part's current (highest-numbered) revision.
+func (s *Store) LatestRevision(part PartID) (Revision, error) {
+	return latestRevision(s.DB, part)
+}
+
+func latestRevision(q querier, part PartID) (Revision, error) {
 	return scanRevision(q.QueryRow(`SELECT `+revisionCols+` FROM prompt_revisions
-		WHERE prompt_id = ? ORDER BY number DESC LIMIT 1`, promptID))
+		WHERE part_id = ? ORDER BY number DESC LIMIT 1`, part))
 }
 
-// AddRevision appends a new revision to a prompt.
-func (s *Store) AddRevision(promptID int64, text, source, note string) (Revision, error) {
+// AddRevision appends a new revision to a part.
+func (s *Store) AddRevision(part PartID, text, source, note string) (Revision, error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return Revision{}, err
 	}
 	defer tx.Rollback()
-	v, err := addRevision(tx, promptID, text, source, note)
+	v, err := addRevision(tx, part, text, source, note)
 	if err != nil {
 		return Revision{}, err
 	}
@@ -156,19 +192,23 @@ func (s *Store) AddRevision(promptID int64, text, source, note string) (Revision
 }
 
 // addRevision takes the marks as they are now: what is to be used of the sources has to be there before.
-func addRevision(tx querier, promptID int64, text, source, note string) (Revision, error) {
-	var n int
-	if err := tx.QueryRow(`SELECT ifnull(max(number), 0) + 1 FROM prompt_revisions WHERE prompt_id = ?`,
-		promptID).Scan(&n); err != nil {
+func addRevision(tx querier, part PartID, text, source, note string) (Revision, error) {
+	p, err := promptByPart(tx, part)
+	if err != nil {
 		return Revision{}, err
 	}
-	all, err := sourcesOf(tx, promptID)
+	var n int
+	if err := tx.QueryRow(`SELECT ifnull(max(number), 0) + 1 FROM prompt_revisions WHERE part_id = ?`,
+		part).Scan(&n); err != nil {
+		return Revision{}, err
+	}
+	all, err := sourcesOf(tx, part)
 	if err != nil {
 		return Revision{}, err
 	}
 	t, uses := now(), all.Selection()
-	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at, usesjson)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, promptID, n, text, source, note, t, uses.json())
+	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, part_id, number, text, source, note, created_at, usesjson)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, p.ID, part, n, text, source, note, t, uses.json())
 	if err != nil {
 		return Revision{}, err
 	}
@@ -176,7 +216,10 @@ func addRevision(tx querier, promptID int64, text, source, note string) (Revisio
 	if err != nil {
 		return Revision{}, err
 	}
-	if _, err := tx.Exec(`UPDATE prompts SET updated_at = ? WHERE id = ?`, t, promptID); err != nil {
+	if _, err := tx.Exec(`UPDATE prompts SET updated_at = ? WHERE id = ?`, t, p.ID); err != nil {
+		return Revision{}, err
+	}
+	if err := touchPart(tx, part); err != nil {
 		return Revision{}, err
 	}
 	if err := indexSearch(tx, "revision", id, text); err != nil {
@@ -187,7 +230,7 @@ func addRevision(tx querier, promptID int64, text, source, note string) (Revisio
 			return Revision{}, err
 		}
 	}
-	return Revision{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t, Uses: uses, Known: true}, nil
+	return Revision{ID: id, PromptID: p.ID, PartID: part, InPart: p.InPart(), Number: n, Text: text, Source: source, Note: note, Created: t, Uses: uses, Known: true}, nil
 }
 
 // InheritedPreset returns the preset name that applies to a prompt: its
@@ -241,21 +284,22 @@ func (s *Store) LastPrompts(media string, limit int) ([]PromptSummary, error) {
 }
 
 func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.media, `+promptEdits+`, `+promptRemarkedOf+`,
+	rows, err := s.DB.Query(`SELECT `+promptCols+`,
+			EXISTS (SELECT 1 FROM prompt_parts t WHERE t.prompt_id = p.id AND (t.draft_text IS NOT NULL OR `+promptRemarked+`)),
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id),
 			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id),
 			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0),
 			ifnull((SELECT min(id) FROM drips i WHERE i.prompt_id = p.id AND i.seen = 0), 0),
 			`+promptThumb+`,
-			(SELECT json_group_array(json_object('UUID', uuid, 'Media', media, 'Use', json(usejson))) FROM
-				(SELECT uuid, media, usejson FROM sources x WHERE x.prompt_id = p.id AND uuid IS NOT NULL ORDER BY x.position, x.id)),
+			(SELECT json_group_array(json_object('UUID', uuid, 'Media', media, 'Use', json(ifnull(used, '{}')))) FROM
+				(SELECT uuid, media, json_extract(t.usesjson, '$."' || x.slot || '"') AS used FROM sources x WHERE x.prompt_id = p.id AND uuid IS NOT NULL ORDER BY x.position, x.id)),
 			ifnull(q.waiting, 0), ifnull(q.running, 0) > 0, ifnull(q.asking, 0) > 0
-		FROM prompts p
+		`+promptFrom+` AND `+firstPart+`
 		LEFT JOIN (SELECT prompt_id, sum(state = 'queued' AND lane <> 'chat') AS waiting, sum(state = 'running' AND lane <> 'chat') AS running,
 			sum(lane = 'chat') AS asking FROM jobs WHERE state IN ('queued','running') GROUP BY prompt_id) q ON q.prompt_id = p.id
-		LEFT JOIN prompt_revisions v ON v.prompt_id = p.id
-		  AND v.number = (SELECT max(number) FROM prompt_revisions WHERE prompt_id = p.id)
+		LEFT JOIN prompt_revisions v ON v.part_id = t.id
+		  AND v.number = (SELECT max(number) FROM prompt_revisions WHERE part_id = t.id)
 		WHERE `+cond+`
 		ORDER BY p.position, p.id`, arg)
 	if err != nil {
@@ -268,10 +312,11 @@ func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 		p, v := &ps.Prompt, &ps.Latest
 		var sources []byte
 		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits, &p.remarked,
+			&p.Part, &p.PartNumber, &p.PartName, &p.Parts, &p.remarked,
 			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Revisions, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &sources, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}
-		v.PromptID = p.ID
+		v.PromptID, v.PartID, v.InPart = p.ID, p.Part, p.InPart()
 		if err := json.Unmarshal(sources, &ps.Sources); err != nil {
 			return nil, err
 		}

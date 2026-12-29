@@ -175,7 +175,7 @@ func TestPromptFromChat(t *testing.T) {
 	if err != nil || len(ps) != 1 {
 		t.Fatalf("%+v %v", ps, err)
 	}
-	if v, _ := st.LatestRevision(ps[0].ID); v.Text != " A possum,\n\n  at night \n" || v.Source != "ai" || v.Number != 1 {
+	if v, _ := st.LatestRevision(ps[0].Part); v.Text != " A possum,\n\n  at night \n" || v.Source != "ai" || v.Number != 1 {
 		t.Errorf("%+v", v)
 	}
 	must(t, c.act("/prompts", url.Values{"folder": {id}, "text": {" \n"}}), 400, "no text")
@@ -240,9 +240,9 @@ func TestDiscuss(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "A possum.")
 	pid := itoa(p.ID)
-	path := "/prompts/" + pid + "/ai/discuss"
-	must(t, c.act("/prompts/999/ai/discuss", nil), 404)
-	must(t, c.act("/prompts/"+pid+"/ai/ask", url.Values{"text": {"A possum."}, "request": {"at night\nin a pub"}}), 200)
+	path := "/parts/" + partOf(pid) + "/ai/discuss"
+	must(t, c.act("/parts/999/ai/discuss", nil), 404)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask", url.Values{"text": {"A possum."}, "request": {"at night\nin a pub"}}), 200)
 	fake.answer = "A possum at night."
 	drain(s)
 	must(t, c.get("/col/aibar?prompt="+pid), 200, "Let's discuss this")
@@ -250,13 +250,13 @@ func TestDiscuss(t *testing.T) {
 		rec := c.act(path, url.Values{"text": {"A possum,\r\n with a hat."}})
 		must(t, rec, 204)
 		list, _ := st.Chats()
-		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "about="+pid+"&chats=") || len(list) != n {
+		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "about="+partOf(pid)+"&chats=") || len(list) != n {
 			t.Fatalf("%q %+v", q, list)
 		}
-		if body := must(t, c.get("/?chats&about="+pid), 200, "A possum,\n with a hat.</div>", "at night\nin a pub</div>", "A possum at night.</div>", `value="bloke" class="vcard best" autofocus`); strings.Count(body, "Best for this") != 1 {
+		if body := must(t, c.get("/?chats&about="+partOf(pid)), 200, "A possum,\n with a hat.</div>", "at night\nin a pub</div>", "A possum at night.</div>", `value="bloke" class="vcard best" autofocus`); strings.Count(body, "Best for this") != 1 {
 			t.Error("one is the best")
 		}
-		rec = c.act("/chats", url.Values{"about": {pid}, "personality": {"bloke"}})
+		rec = c.act("/chats", url.Values{"about": {partOf(pid)}, "personality": {"bloke"}})
 		must(t, rec, 204)
 		list, _ = st.Chats()
 		if q := rec.Header().Get("HX-Redirect"); !strings.HasSuffix(q, "chat="+itoa(list[0].ID)) || list[0].Personality != "bloke" || list[0].Title != "A possum," {
@@ -407,9 +407,9 @@ func TestChatSongs(t *testing.T) {
 	if strings.Contains(page, `id="helpbtn" hidden`) {
 		t.Error("no help for a song")
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/discuss", url.Values{"text": {song}}), 204)
-	must(t, c.get("/?chats&about="+pid), 200, `value="composer" class="vcard best" autofocus`)
-	a, err := s.talkAbout(ps[0].ID)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/discuss", url.Values{"text": {song}}), 204)
+	must(t, c.get("/?chats&about="+partOf(pid)), 200, `value="composer" class="vcard best" autofocus`)
+	a, err := s.talkAbout(ps[0].Part)
 	if err != nil || !strings.Contains(a.opening("composer"), "Your song:\n\n```song\n"+song+"\n```") {
 		t.Errorf("%v %+v", err, a)
 	}

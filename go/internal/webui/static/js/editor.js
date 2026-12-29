@@ -25,7 +25,7 @@ document.addEventListener('mig:settext', function () { setTimeout(syncProposal);
 function editor() { return document.querySelector('textarea.ed'); }
 document.addEventListener('mig:settext', function (e) {
   var ed = editor();
-  if (!ed || e.detail.prompt && ed.id !== 'editor-' + e.detail.prompt) return; // another prompt by now
+  if (!ed || e.detail.part && ed.id !== 'editor-' + e.detail.part) return; // another prompt or part by now
   closeAgain(); // "Unsaved changes" with its Revert: a hidden field takes no text
   putText(ed, e.detail.text);
 });
@@ -72,7 +72,7 @@ function saveTyped() {
   if (!typed) return;
   var body = new URLSearchParams({ text: typed.value }), id = typed.id.replace('editor-', '');
   typed = null;
-  fetch('/prompts/' + id + '/draft', {
+  fetch('/parts/' + id + '/draft', {
     method: 'POST', credentials: 'same-origin', body: body,
     keepalive: body.toString().length < 60000, // survives the page; browsers take only 64 KB so
     headers: { 'X-CSRF-Token': document.body.dataset.csrf }

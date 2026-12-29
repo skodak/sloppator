@@ -66,17 +66,17 @@ func TestEditAnImage(t *testing.T) {
 	if strings.Contains(body, "Like the image") || strings.Contains(body, `class="tsrc"`) {
 		t.Error("an edit before the image")
 	}
-	body = must(t, c.get("/prompts/"+pid+"/sources"), 200, `data-upload="/prompts/`+pid+`/sources"`, "only with their permission")
+	body = must(t, c.get("/parts/"+partOf(pid)+"/sources"), 200, `data-upload="/parts/`+partOf(pid)+`/sources"`, "only with their permission")
 	if strings.Contains(body, "Last viewed") {
 		t.Error("images that are not there")
 	}
-	must(t, c.act("/prompts/"+pid+"/sources", url.Values{}), 400, "Choose an image")
-	must(t, c.sendFile("/prompts/"+pid+"/sources", "x.txt", []byte("hello")), 400, "not an image")
-	rec := c.sendFile("/prompts/"+pid+"/sources", "my photo.png", sized(t, 4100, 1025))
+	must(t, c.act("/parts/"+partOf(pid)+"/sources", url.Values{}), 400, "Choose an image")
+	must(t, c.sendFile("/parts/"+partOf(pid)+"/sources", "x.txt", []byte("hello")), 400, "not an image")
+	rec := c.sendFile("/parts/"+partOf(pid)+"/sources", "my photo.png", sized(t, 4100, 1025))
 	if rec.Code != 204 || !strings.Contains(rec.Header().Get("HX-Redirect"), "prompt="+pid) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	all, _ := st.Sources(p.ID)
+	all, _ := st.Sources(p.Part)
 	start := all[0]
 	if start.Size() != "2048x512" || !start.Used() {
 		t.Errorf("stored %+v", start)
@@ -113,8 +113,8 @@ func TestEditAnImage(t *testing.T) {
 	must(t, c.get("/col/sources"+q+"&was=generate"), 200, `data-go="Request edit" hx-post`, "Like the image", `id="helpbtn" hx-swap-oob="true" hidden`, "Edit:")
 
 	// An edit: exactly what is sent.
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {" "}}), 400, "Write first what to change")
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Remove the hand."}, "seeds": {"7"}, "asap": {"1"}}), 200, "rev1 saved")
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {" "}}), 400, "Write first what to change")
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"Remove the hand."}, "seeds": {"7"}, "asap": {"1"}}), 200, "rev1 saved")
 	must(t, c.get("/?queue"), 200, "edit with default 2048x512 seed 7")
 	drain(s)
 	if len(fake.reqs) != 1 {
@@ -161,7 +161,7 @@ func TestEditAnImage(t *testing.T) {
 
 	// The next one from the result, in a size of its own.
 	must(t, c.act("/images/"+itoa(res.ID)+"/base"+q+"&image="+itoa(res.ID), nil), 200, "Edited next")
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Add a hat."}, "size": {"512x512"}}), 200, "rev2 saved")
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"Add a hat."}, "size": {"512x512"}}), 200, "rev2 saved")
 	drain(s)
 	if ims, _ = st.Images(p.ID); ims[0].Lineage.Origin.From.Drip != res.ID || ims[0].Size != "512x512" {
 		t.Errorf("%+v", ims[0])
@@ -176,7 +176,7 @@ func TestEditAnImage(t *testing.T) {
 	must(t, c.act("/sources/"+itoa(last.SourceID.Int64)+"/delete"+q, nil), 200, "Source deleted.")
 	must(t, c.act("/images/"+itoa(last.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"1"}}), 400, "is deleted")
 	must(t, c.act("/sources/"+itoa(start.ID)+"/use", url.Values{"use": {"picture"}, "on": {"1"}}), 204)
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Add a hat."}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"Add a hat."}}), 200)
 }
 
 // An edit from several images: their numbers, what is sent and recorded, and made again.
@@ -188,13 +188,13 @@ func TestEditFromSeveral(t *testing.T) {
 	pid := itoa(p.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + pid
 	for i := range 5 {
-		must(t, c.sendFile("/prompts/"+pid+"/sources", "p.png", sized(t, 64+32*i, 64)), 204)
+		must(t, c.sendFile("/parts/"+partOf(pid)+"/sources", "p.png", sized(t, 64+32*i, 64)), 204)
 	}
-	all, _ := st.Sources(p.ID)
+	all, _ := st.Sources(p.Part)
 	if len(all.Pictures()) != 5 {
 		t.Fatalf("%+v", all)
 	}
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"x"}, "preset": {"flux"}}), 400, "4 images at most")
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"x"}, "preset": {"flux"}}), 400, "4 images at most")
 	use := func(i int, on string) {
 		must(t, c.act("/sources/"+itoa(all[i].ID)+"/use", url.Values{"use": {"picture"}, "on": {on}}), 204)
 	}
@@ -221,7 +221,7 @@ func TestEditFromSeveral(t *testing.T) {
 		}
 		fake.reqs = nil
 	}
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"The hat from <Picture 2>."}, "preset": {"default"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"The hat from <Picture 2>."}, "preset": {"default"}}), 200)
 	sent("192x64")
 	ims, _ := st.Images(p.ID)
 	res := ims[0]
@@ -234,7 +234,7 @@ func TestEditFromSeveral(t *testing.T) {
 	sent("192x64")
 
 	// A copy of the result knows them all.
-	if x, err := st.EditNext(p.ID, res.ID); err != nil || len(x.Lineage.Origin.With) != 2 {
+	if x, err := st.EditNext(p.Part, res.ID); err != nil || len(x.Lineage.Origin.With) != 2 {
 		t.Errorf("%+v %v", x, err)
 	} else {
 		must(t, c.get("/sources/"+itoa(x.ID)+"/info"), 200, "Copy of", "Edited from", "and from")
@@ -247,7 +247,7 @@ func TestEditFromSeveral(t *testing.T) {
 
 	// Ask AI sees them with their names, or is told of them.
 	fake.answer = "Put the hat from <Picture 2> on the possum in <Picture 1>."
-	must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {""}, "request": {"hat on"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {""}, "request": {"hat on"}}), 200)
 	drain(s)
 	parts, ok := fake.chats[0].Messages[1].Content.([]mlx.ContentPart)
 	if !ok || len(parts) != 7 || parts[2].Text != "<Picture 2>:" || parts[3].ImageURL == nil || !strings.HasPrefix(parts[6].Text, "There are 3 pictures, <Picture 1> to <Picture 3>.") {
@@ -255,7 +255,7 @@ func TestEditFromSeveral(t *testing.T) {
 	}
 
 	// Without one of them it cannot be made again, and what waits for it goes.
-	must(t, c.act("/prompts/"+pid+"/generate"+q, url.Values{"text": {"Once more."}, "asap": {"0"}}), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/generate"+q, url.Values{"text": {"Once more."}, "asap": {"0"}}), 200)
 	must(t, c.act("/sources/"+itoa(all[3].ID)+"/delete"+q, nil), 200)
 	if js, _ := st.QueuedJobs(); len(js) != 0 {
 		t.Errorf("%d jobs wait for it", len(js))
@@ -286,11 +286,11 @@ func TestEditInNewPrompt(t *testing.T) {
 	}
 	// "Add…" offers what was looked at; the copies are not listed.
 	n, _ := st.CreateEmptyPrompt(f.ID)
-	body := must(t, c.get("/prompts/"+itoa(n.ID)+"/sources"), 200, "Last viewed", `{"image":"`+itoa(img.ID)+`"}`)
+	body := must(t, c.get("/parts/"+partOf(itoa(n.ID))+"/sources"), 200, "Last viewed", `{"image":"`+itoa(img.ID)+`"}`)
 	if strings.Count(body, "Take a copy of ") != 1 {
 		t.Error("more than the one image")
 	}
-	must(t, c.act("/prompts/"+itoa(n.ID)+"/sources", url.Values{"image": {itoa(img.ID)}}), 204)
+	must(t, c.act("/parts/"+partOf(itoa(n.ID))+"/sources", url.Values{"image": {itoa(img.ID)}}), 204)
 	if ps, _ := st.Prompts(f.ID); ps[len(ps)-1].Thumb == "" {
 		t.Error("no start image")
 	}
@@ -316,7 +316,7 @@ func TestAIForEdits(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
-	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.Part, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	pid := itoa(p.ID)
@@ -327,7 +327,7 @@ func TestAIForEdits(t *testing.T) {
 	ask := func(text, req string) []mlx.ChatRequest {
 		t.Helper()
 		fake.chats = nil
-		must(t, c.act("/prompts/"+pid+"/ai/ask"+q, url.Values{"text": {text}, "request": {req}}), 200)
+		must(t, c.act("/parts/"+partOf(pid)+"/ai/ask"+q, url.Values{"text": {text}, "request": {req}}), 200)
 		drain(s)
 		return fake.chats
 	}
@@ -342,12 +342,12 @@ func TestAIForEdits(t *testing.T) {
 	must(t, c.get("/col/aibar"+q), 200, "Remove the extra hand.", "Accept")
 	// Retry is the same question, still about an edit.
 	fake.chats = nil
-	must(t, c.act("/prompts/"+pid+"/ai/retry"+q, nil), 200)
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/retry"+q, nil), 200)
 	drain(s)
 	if len(fake.chats) != 1 || !strings.Contains(fake.chats[0].Messages[0].Content.(string), "image editing model") {
 		t.Fatalf("%+v", fake.chats)
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/accept"+q, url.Values{"text": {""}}), 200, "rev1 saved")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/accept"+q, url.Values{"text": {""}}), 200, "rev1 saved")
 	if body := c.get("/col/aibar" + q).Body.String(); strings.Contains(body, "data-first") {
 		t.Error("the shortcut after the first instruction")
 	}
@@ -359,16 +359,16 @@ func TestAIForEdits(t *testing.T) {
 	if text, ok := got[1].Messages[1].Content.(string); !ok || !strings.Contains(text, "Remove the hand.") || !strings.Contains(text, "both hands") {
 		t.Errorf("%+v", got[1].Messages[1])
 	}
-	must(t, c.act("/prompts/"+pid+"/ai/describe"+q, nil), 400, "describe the image in another one")
+	must(t, c.act("/parts/"+partOf(pid)+"/ai/describe"+q, nil), 400, "describe the image in another one")
 }
 
 func TestModelThatCannotEdit(t *testing.T) {
 	s, st, c, fake := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
-	st.AddSource(p.ID, pngBytes(t), "", 0, store.Lineage{})
+	st.AddSource(p.Part, pngBytes(t), "", 0, store.Lineage{})
 	fake.fail = mlx.ErrNoEdit
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"x"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate?prompt="+itoa(p.ID), url.Values{"text": {"x"}}), 200)
 	drain(s)
 	must(t, c.get("/?queue"), 200, "cannot edit images. Qwen-Image 2.1 and FLUX.2 klein can")
 }
@@ -389,7 +389,7 @@ func TestSizes(t *testing.T) {
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
 	generate := func(size, custom string) {
 		t.Helper()
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a fox"}, "size": {size}, "custom": {custom}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"a fox"}, "size": {size}, "custom": {custom}}), 200)
 		drain(s)
 	}
 	selected := func(size string) {
@@ -427,7 +427,7 @@ func TestAwaitedImage(t *testing.T) {
 	s, st, c, _ := aiServer(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
-	if _, err := st.AddSource(p.ID, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
+	if _, err := st.AddSource(p.Part, pngBytes(t), "a.png", 0, store.Lineage{}); err != nil {
 		t.Fatal(err)
 	}
 	pid := itoa(p.ID)
@@ -436,7 +436,7 @@ func TestAwaitedImage(t *testing.T) {
 	gen := func(v url.Values) string {
 		t.Helper()
 		v.Set("text", "Remove the hand.")
-		rec := c.act("/prompts/"+pid+"/generate"+q, v)
+		rec := c.act("/parts/"+partOf(pid)+"/generate"+q, v)
 		must(t, rec, 200)
 		return rec.Header().Get("HX-Trigger")
 	}
@@ -466,7 +466,7 @@ func TestAwaitedImage(t *testing.T) {
 
 	// The same for Generate.
 	g, _, _ := newPrompt(st, f.ID, "A cat.")
-	rec := c.act("/prompts/"+itoa(g.ID)+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(g.ID), url.Values{"text": {"A cat."}})
+	rec := c.act("/parts/"+partOf(itoa(g.ID))+"/generate?folder="+itoa(f.ID)+"&prompt="+itoa(g.ID), url.Values{"text": {"A cat."}})
 	if must(t, rec, 200); !strings.Contains(rec.Header().Get("HX-Trigger"), "mig:await") {
 		t.Error("Generate: " + rec.Header().Get("HX-Trigger"))
 	}
@@ -478,18 +478,18 @@ func TestReplaceSource(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	pid := itoa(p.ID)
-	c.sendFile("/prompts/"+pid+"/sources", "a.png", sized(t, 64, 64))
-	all, _ := st.Sources(p.ID)
+	c.sendFile("/parts/"+partOf(pid)+"/sources", "a.png", sized(t, 64, 64))
+	all, _ := st.Sources(p.Part)
 	old := itoa(all[0].ID)
 	rec := c.sendFile("/sources/"+old+"/replace?folder="+itoa(f.ID)+"&prompt="+pid+"&source="+old, "b.png", sized(t, 64, 64))
-	all, _ = st.Sources(p.ID)
+	all, _ = st.Sources(p.Part)
 	if rec.Code != 200 || len(all) != 1 || all[0].Name != "b.png" || !strings.Contains(rec.Body.String(), "Source replaced.") ||
 		!strings.Contains(rec.Header().Get("HX-Replace-Url"), "source="+itoa(all[0].ID)) {
 		t.Fatalf("%d %s %v %+v", rec.Code, rec.Body, rec.Header(), all)
 	}
 	undo := regexp.MustCompile(`/sources-undo/[^"/]+`).FindString(rec.Body.String())
 	must(t, c.act(undo, url.Values{}), 200)
-	if all, _ = st.Sources(p.ID); len(all) != 1 || itoa(all[0].ID) != old {
+	if all, _ = st.Sources(p.Part); len(all) != 1 || itoa(all[0].ID) != old {
 		t.Errorf("%+v", all)
 	}
 	must(t, c.act("/sources/"+old+"/replace", url.Values{}), 400, "Choose an image")

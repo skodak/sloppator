@@ -147,20 +147,20 @@ func TestPromptEditing(t *testing.T) {
 	}
 
 	// Draft: dirty until saved; equal text clears it.
-	if dirty, _ := st.SaveDraft(p.ID, "hello"); !dirty {
+	if dirty, _ := st.SaveDraft(p.Part, "hello"); !dirty {
 		t.Error("draft not dirty")
 	}
-	v1, created, err := st.SaveText(p.ID, "hello", "edit", "")
+	v1, created, err := st.SaveText(p.Part, "hello", "edit", "")
 	if err != nil || !created || v1.Number != 1 {
 		t.Fatalf("save: %+v %v %v", v1, created, err)
 	}
-	if _, created, _ := st.SaveText(p.ID, "hello", "edit", ""); created {
+	if _, created, _ := st.SaveText(p.Part, "hello", "edit", ""); created {
 		t.Error("same text made a revision")
 	}
-	if dirty, _ := st.SaveDraft(p.ID, "hello"); dirty {
+	if dirty, _ := st.SaveDraft(p.Part, "hello"); dirty {
 		t.Error("draft equal to current is dirty")
 	}
-	if _, created, _ := st.SaveText(p.ID, "hello ", "edit", ""); !created {
+	if _, created, _ := st.SaveText(p.Part, "hello ", "edit", ""); !created {
 		t.Error("whitespace change made no revision")
 	}
 	pp, _ := st.Prompt(p.ID)
@@ -194,7 +194,7 @@ func TestPromptEditing(t *testing.T) {
 		t.Errorf("after moves: %+v", list)
 	}
 
-	vs, _ := st.Revisions(p.ID)
+	vs, _ := st.Revisions(p.Part)
 	if len(vs) != 2 || vs[0].Number != 2 || vs[0].Created == "" {
 		t.Errorf("revisions %+v", vs)
 	}
@@ -323,22 +323,22 @@ func TestDeleteRevision(t *testing.T) {
 	// The only revision goes too: the prompt is empty, unsaved text stays.
 	for _, draft := range []string{"", "unsaved"} {
 		q, only, _ := newPrompt(st, f.ID, "only")
-		st.SaveDraft(q.ID, draft)
+		st.SaveDraft(q.Part, draft)
 		if _, err := st.DeleteRevision(only.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.LatestRevision(q.ID); !errors.Is(err, ErrNotFound) {
+		if _, err := st.LatestRevision(q.Part); !errors.Is(err, ErrNotFound) {
 			t.Errorf("still there: %v", err)
 		}
 		if pr, err := st.Prompt(q.ID); err != nil || pr.DraftText.String != draft || pr.DraftText.Valid != (draft != "") {
 			t.Errorf("draft %q: %+v %v", draft, pr.DraftText, err)
 		}
-		if v, _, err := st.SaveText(q.ID, "again", "edit", ""); err != nil || v.Number != 1 {
+		if v, _, err := st.SaveText(q.Part, "again", "edit", ""); err != nil || v.Number != 1 {
 			t.Errorf("next: %+v %v", v, err)
 		}
 	}
-	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
-	v3, _, _ := st.SaveText(p.ID, "three", "edit", "")
+	v2, _, _ := st.SaveText(p.Part, "two", "edit", "")
+	v3, _, _ := st.SaveText(p.Part, "three", "edit", "")
 	keep := addTestImage(t, st, p, v1)
 	gone := addTestImage(t, st, p, v3)
 	old, _ := st.Enqueue(LanePriority, []NewJob{{PromptID: p.ID, Params: map[string]int64{"revision_id": v3.ID}}})
@@ -347,11 +347,11 @@ func TestDeleteRevision(t *testing.T) {
 	if imgs, queued, _ := st.RevisionContents(v3.ID); imgs != 1 || queued != 1 {
 		t.Errorf("contents of v3: %d images, %d queued", imgs, queued)
 	}
-	st.SaveDraft(p.ID, "two")
+	st.SaveDraft(p.Part, "two")
 	if _, err := st.DeleteRevision(v3.ID); err != nil {
 		t.Fatal(err)
 	}
-	if cur, _ := st.LatestRevision(p.ID); cur.ID != v2.ID {
+	if cur, _ := st.LatestRevision(p.Part); cur.ID != v2.ID {
 		t.Errorf("current = v%d, want v2", cur.Number)
 	}
 	if js, _ := st.QueuedJobs(); len(js) != 1 {
@@ -375,7 +375,7 @@ func TestDeleteRevision(t *testing.T) {
 		t.Error("a draft equal to the new current revision should be cleared")
 	}
 	// Numbers are kept; a new save continues after the highest left.
-	if v, _, _ := st.SaveText(p.ID, "four", "edit", ""); v.Number != 3 {
+	if v, _, _ := st.SaveText(p.Part, "four", "edit", ""); v.Number != 3 {
 		t.Errorf("next number %d", v.Number)
 	}
 }
@@ -385,21 +385,21 @@ func TestProposals(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "a cat")
 	newPrompt(st, f.ID, "a dog")
-	if _, err := st.GetProposal(p.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := st.GetProposal(p.Part); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("none yet: %v", err)
 	}
 	meta := ProposalMeta{Task: "improve", Request: "at night", BaseText: "a cat"}
-	if err := st.SetProposal(p.ID, "a cat at night", meta); err != nil {
+	if err := st.SetProposal(p.Part, "a cat at night", meta); err != nil {
 		t.Fatal(err)
 	}
-	got, err := st.GetProposal(p.ID)
+	got, err := st.GetProposal(p.Part)
 	if err != nil || got.Text != "a cat at night" || got.Meta != meta {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if ps, _ := st.Prompts(f.ID); !ps[0].Proposal.Valid || ps[1].Proposal.Valid {
 		t.Errorf("list marks: %+v", ps)
 	}
-	st.ClearProposal(p.ID)
+	st.ClearProposal(p.Part)
 	if pr, _ := st.Prompt(p.ID); pr.Proposal.Valid {
 		t.Error("cleared")
 	}

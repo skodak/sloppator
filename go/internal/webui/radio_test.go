@@ -30,7 +30,7 @@ func TestRadio(t *testing.T) {
 	song := func(folder int64, text string) (store.Prompt, store.Image) {
 		p, _ := st.CreatePromptFor(folder, store.MediaMusic)
 		q := "?folder=" + itoa(folder) + "&prompt=" + itoa(p.ID)
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {text}, "seconds": {"90"}, "preset": {"ace"}, "language": {"cs"}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {text}, "seconds": {"90"}, "preset": {"ace"}, "language": {"cs"}}), 200)
 		drain(s)
 		imgs, _ := st.Images(p.ID)
 		if len(imgs) != 1 {
@@ -66,7 +66,7 @@ func TestRadio(t *testing.T) {
 	must(t, c.get("/?folder="+itoa(in.ID)+"&prompt="+itoa(p.ID)), 200, `data-radio="`+itoa(img.ID)+`"`)
 
 	// Sold: the same text by another model, also in an old revision.
-	if _, err := st.AddRevision(p.ID, "fast waltz", "edit", ""); err != nil {
+	if _, err := st.AddRevision(p.Part, "fast waltz", "edit", ""); err != nil {
 		t.Fatal(err)
 	}
 	sold := func(id int64) (sp gen.Spec) {

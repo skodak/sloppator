@@ -10,7 +10,7 @@ function syncGenRev() {
   if (!b) return;
   // Beside an answer the big button is "Accept and generate"; this one takes the own text.
   var label = genRev ? b.dataset.go + ' ' + s.selectedOptions[0].textContent :
-    !reviewing() ? b.dataset.go : b.hasAttribute('data-needtext') ? 'Generate my text' : 'Request my edit';
+    !reviewing() ? b.dataset.go + (b.dataset.part ? ' ' + b.dataset.part : '') : b.hasAttribute('data-needtext') ? 'Generate my text' : 'Request my edit';
   // Only when it differs: this runs after every swap, and a new text node under a press can lose the click.
   if (b.textContent !== label) b.textContent = label;
   b.classList.toggle('go', !reviewing());
@@ -46,18 +46,19 @@ function syncCount() {
 }
 document.addEventListener('input', function (e) { if (e.target.id === 'gseeds') { syncCount(); keepSeeds(); } });
 // Typed seeds stay with their prompt until the browser tab closes, as the Ask field does.
-var seeds = {}; // by prompt id
+var seeds = {}; // by the id of the part
 try { seeds = JSON.parse(sessionStorage.getItem('mig.seeds')) || {}; } catch (_) {}
-function seedPrompt() { var ed = editor(); return ed && ed.id.replace('editor-', ''); }
+// partNow is the part of the prompt in the editor, whose text and settings these are.
+function partNow() { var ed = editor(); return ed && ed.id.replace('editor-', ''); }
 function keepSeeds(id, text) {
-  if (id === undefined) { var f = document.getElementById('gseeds'); id = seedPrompt(); text = f && f.value.trim(); }
+  if (id === undefined) { var f = document.getElementById('gseeds'); id = partNow(); text = f && f.value.trim(); }
   if (!id) return;
   if (text) seeds[id] = text;
   else delete seeds[id];
   try { sessionStorage.setItem('mig.seeds', JSON.stringify(seeds)); } catch (_) {}
 }
 function refillSeeds() {
-  var f = document.getElementById('gseeds'), id = seedPrompt();
+  var f = document.getElementById('gseeds'), id = partNow();
   if (!f || f.value || !id || !seeds[id]) return;
   f.value = seeds[id];
   syncCount();
@@ -65,17 +66,17 @@ function refillSeeds() {
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSeeds); });
 refillSeeds();
 // The number of images beside Generate stays with its prompt too, until the tab closes.
-var counts = {}; // by prompt id
+var counts = {}; // by the id of the part
 try { counts = JSON.parse(sessionStorage.getItem('mig.count')) || {}; } catch (_) {}
 document.addEventListener('change', function (e) {
-  var id = seedPrompt();
+  var id = partNow();
   if (e.target.id !== 'gcount' || !id) return;
   if (e.target.value === e.target.dataset.own) delete counts[id];
   else counts[id] = e.target.value;
   try { sessionStorage.setItem('mig.count', JSON.stringify(counts)); } catch (_) {}
 });
 function refillCount() {
-  var c = document.getElementById('gcount'), id = seedPrompt();
+  var c = document.getElementById('gcount'), id = partNow();
   if (c && id) c.value = counts[id] || c.dataset.own;
 }
 ['htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillCount); });
@@ -130,7 +131,7 @@ document.addEventListener('click', function (e) {
     try { localStorage.setItem('mig.adv', advOpen() ? '1' : ''); } catch (_) {}
     syncAdv();
   } else if (e.target.closest('[data-advreset]')) {
-    var id = seedPrompt(), was = advs[id];
+    var id = partNow(), was = advs[id];
     advFields().forEach(function (i) { advPut(i, ''); });
     keepAdv();
     syncAdv();
@@ -151,21 +152,21 @@ document.addEventListener('change', function (e) {
 document.addEventListener('input', function (e) { if (e.target.closest('#advrow')) { keepAdv(); syncAdv(); } });
 // What is typed there stays with its prompt until the tab closes, as the seeds do, for
 // the model it was typed for: another one, or other LoRAs, have other fields.
-var advs = {}; // by prompt id: {fields, values}
+var advs = {}; // by the id of the part: {fields, values}
 try { advs = JSON.parse(sessionStorage.getItem('mig.adv')) || {}; } catch (_) {}
 function advKey() {
   return advFields().map(function (i) { return i.name; }).concat(Array.prototype.map.call(document.querySelectorAll('#advrow input[type=hidden]'), function (i) { return i.value; })).join('\n');
 }
 function keepAdv(id) {
-  if (id === undefined) id = seedPrompt();
+  if (id === undefined) id = partNow();
   if (!id) return;
-  var values = id === seedPrompt() ? advFields().map(advGet) : [];
+  var values = id === partNow() ? advFields().map(advGet) : [];
   if (values.some(function (v) { return v.trim(); })) advs[id] = { fields: advKey(), values: values };
   else delete advs[id];
   try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
 }
 function refillAdv() {
-  var id = seedPrompt(), a = id && advs[id], f = advFields();
+  var id = partNow(), a = id && advs[id], f = advFields();
   if (!a || !f.length || f.some(advGet)) return;
   if (a.set) { // from an image: by the names of the fields
     f.forEach(function (i) {
@@ -197,16 +198,16 @@ document.addEventListener('submit', function (e) {
   }).then(function (r) {
     if (!r.ok) return r.text().then(function (t) { b.disabled = false; toast(t.trim() || 'Request failed'); });
     return r.json().then(function (l) {
-      if (l.seed) keepSeeds(l.prompt, l.seed);
+      if (l.seed) keepSeeds(l.part, l.seed);
       else { // of a revision: with what is beside Generate now
-        var size = document.querySelector('#runcfg .gsize'), secs = document.querySelector('#runcfg .gsecs'), adv = advs[seedPrompt()];
-        if (size || secs) keepSize(l.prompt, !size ? '-' : size.value === 'custom' ? document.querySelector('#runcfg .gcustom').value.trim() : size.value, secs && secs.value);
-        if (adv) advs[l.prompt] = adv;
+        var size = document.querySelector('#runcfg .gsize'), secs = document.querySelector('#runcfg .gsecs'), adv = advs[partNow()];
+        if (size || secs) keepSize(l.part, !size ? '-' : size.value === 'custom' ? document.querySelector('#runcfg .gcustom').value.trim() : size.value, secs && secs.value);
+        if (adv) advs[l.part] = adv;
         try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
       }
-      if (l.size || l.seconds) keepSize(l.prompt, l.size || '-', l.seconds);
+      if (l.size || l.seconds) keepSize(l.part, l.size || '-', l.seconds);
       if (l.advanced || l.scales || l.switch) {
-        advs[l.prompt] = { set: Object.assign({ scales: l.scales || {}, lons: l.switch || {} }, l.advanced) };
+        advs[l.part] = { set: Object.assign({ scales: l.scales || {}, lons: l.switch || {} }, l.advanced) };
         try { sessionStorage.setItem('mig.adv', JSON.stringify(advs)); } catch (_) {}
       }
       if (l.say) try { sessionStorage.setItem('mig.say', l.say); } catch (_) {}
@@ -220,7 +221,7 @@ try { // said after the page changed
   if (said) document.addEventListener('DOMContentLoaded', function () { toast(said, 15000); });
 } catch (_) {}
 // The size of such a prompt (for a video with its seconds, "704x448 4", for a sound "- 10"), until another is chosen or it has images: then it is the last one used.
-var sizes = {}; // by prompt id
+var sizes = {}; // by the id of the part
 try { sizes = JSON.parse(sessionStorage.getItem('mig.size')) || {}; } catch (_) {}
 function keepSize(id, size, seconds) {
   if (size) sizes[id] = size + (seconds ? ' ' + seconds : '');
@@ -228,7 +229,9 @@ function keepSize(id, size, seconds) {
   try { sessionStorage.setItem('mig.size', JSON.stringify(sizes)); } catch (_) {}
 }
 function refillSize() {
-  var id = seedPrompt(), s = document.querySelector('#runcfg .gsize'), c = document.querySelector('#runcfg .gcustom');
+  var id = partNow(), s = document.querySelector('#runcfg .gsize'), c = document.querySelector('#runcfg .gcustom');
+  var kept0 = sizes['p' + promptNow()]; // from a chat
+  if (id && kept0) { delete sizes['p' + promptNow()]; keepSize(id, kept0); }
   if (!id || !sizes[id]) return;
   if (document.querySelector('#strip .thumb')) { keepSize(id); return; }
   var kept = sizes[id].split(' '), secs = document.querySelector('#runcfg .gsecs');
@@ -241,7 +244,7 @@ function refillSize() {
   c.value = listed ? '' : kept[0];
   c.hidden = listed;
 }
-document.addEventListener('input', function (e) { if (e.target.matches('.gsize, .gcustom, .gsecs')) keepSize(seedPrompt()); });
+document.addEventListener('input', function (e) { if (e.target.matches('.gsize, .gcustom, .gsecs')) keepSize(partNow()); });
 ['DOMContentLoaded', 'htmx:afterSettle', 'htmx:historyRestore'].forEach(function (type) { document.addEventListener(type, refillSize); });
 // Enter in a field of the generate bar (seeds, custom size) generates.
 document.addEventListener('keydown', function (e) {

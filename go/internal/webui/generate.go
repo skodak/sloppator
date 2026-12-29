@@ -146,12 +146,12 @@ func overrideFrom(form url.Values, preset config.Preset) (*gen.Override, error) 
 // (every image's revision is the exact text it was made from), then queues
 // one job per seed. With a revision it draws that one instead.
 func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := s.st.Prompt(id)
+	p, err := s.st.PromptOfPart(id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -161,7 +161,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	var v store.Revision
 	if old := r.PostForm.Get("revision"); old != "" {
 		n, _ := strconv.ParseInt(old, 10, 64)
-		if v, err = s.st.Revision(n); errors.Is(err, store.ErrNotFound) || err == nil && v.PromptID != id {
+		if v, err = s.st.Revision(n); errors.Is(err, store.ErrNotFound) || err == nil && v.PartID != id {
 			http.Error(w, "That revision is gone.", http.StatusNotFound)
 			return
 		} else if err != nil {
@@ -300,7 +300,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 	for _, seed := range seeds {
 		sp := spec
 		sp.RevisionID, sp.Seed = v.ID, &seed
-		jobs = append(jobs, store.NewJob{PromptID: id, Params: sp})
+		jobs = append(jobs, store.NewJob{PromptID: p.ID, Params: sp})
 	}
 	alone := false
 	if len(jobs) == 1 {
@@ -320,7 +320,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 			serverError(w, err)
 			return
 		}
-		b, _ := json.Marshal(aiNote{Prompt: id})
+		b, _ := json.Marshal(aiNote{Prompt: p.ID, Part: int64(id)})
 		s.hub.notify(event{Topic: evAI, Data: string(b)})
 	}
 	s.settle() // a new revision, if the text changed

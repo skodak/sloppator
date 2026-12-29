@@ -41,7 +41,7 @@ func (s *Server) handlePromptNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+	navigate(w, selOf(p))
 }
 
 // promptFromChat makes a prompt of a code block and opens it, or with "generate" makes its
@@ -110,13 +110,13 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 	if err == nil {
 		err = s.promptPreset(&p, preset)
 		if start := formID(r, "start"); err == nil && start != 0 && media == config.Video {
-			_, err = s.st.SourceFromImage(p.ID, start, 0)
+			_, err = s.st.SourceFromImage(p.Part, start, 0)
 		}
 		if err == nil && before.ID != 0 {
-			_, err = s.st.SourceFromFrame(p.ID, before, frame, at)
+			_, err = s.st.SourceFromFrame(p.Part, before, frame, at)
 		}
 		if err == nil { // the text is its first revision already
-			err = s.st.NoteSelection(p.ID)
+			err = s.st.NoteSelection(p.Part)
 		}
 		if err != nil {
 			_ = s.st.DeletePrompt(p.ID) // just made, for nothing
@@ -135,7 +135,7 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 	r.Form.Set("size", size)
 	r.PostForm.Set("asap", "1")
 	r.Form.Set("asap", "1")
-	r.SetPathValue("id", strconv.FormatInt(p.ID, 10))
+	r.SetPathValue("id", p.Part.String())
 	s.handlePromptGenerate(w, r)
 	s.hub.notify(event{Topic: evAI, Data: "{}"}) // the chat shows it now
 }
@@ -213,7 +213,7 @@ func (s *Server) handlePromptUpdate(w http.ResponseWriter, r *http.Request) {
 // handlePromptDraft autosaves the editor; it answers with the editor status
 // line only (never the textarea: its undo stack must survive).
 func (s *Server) handlePromptDraft(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -228,7 +228,7 @@ func (s *Server) handlePromptDraft(w http.ResponseWriter, r *http.Request) {
 // handlePromptDiscard drops the draft, text and marks; the page puts the current text into
 // the editor the undoable way (editor.js, mig:settext).
 func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -239,23 +239,24 @@ func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settle()
-	trigger(w, "mig:settext", map[string]string{"text": v.Text})
+	trigger(w, "mig:settext", map[string]string{"text": v.Text, "part": id.String()})
 	s.offerBack(w, b, "Changes reverted.")
 	s.section("edstatus")(w, r)
 }
 
 // changesView is the editor's text against the current revision.
 type changesView struct {
-	PromptID int64
-	Number   int
-	HTML     template.HTML // "" = the same text
-	Sources  []selTile     // changed marks
+	PartID  store.PartID
+	InPart  int
+	Number  int
+	HTML    template.HTML // "" = the same text
+	Sources []selTile     // changed marks
 }
 
 // handlePromptChanges compares the text as it is in the editor (the saved
 // draft can be a moment behind). Whitespace always shows: it counts.
 func (s *Server) handlePromptChanges(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -265,7 +266,7 @@ func (s *Server) handlePromptChanges(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	d := changesView{PromptID: id, Number: cur.Number}
+	d := changesView{PartID: id, InPart: cur.InPart, Number: cur.Number}
 	if text := formText(r); text != cur.Text {
 		d.HTML = diffHTML(cur.Text, text, true)
 	}
@@ -285,7 +286,7 @@ func (s *Server) handlePromptChanges(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePromptSave(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -313,7 +314,7 @@ func (s *Server) handlePromptMovePanel(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveText saves what is in the editor as a revision, if it is not the current one.
-func (s *Server) saveText(r *http.Request, id int64) (store.Revision, bool, error) {
+func (s *Server) saveText(r *http.Request, id store.PartID) (store.Revision, bool, error) {
 	return s.st.SaveText(id, formText(r), "edit", "")
 }
 
@@ -363,7 +364,7 @@ func (s *Server) handlePromptCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+	navigate(w, selOf(p))
 }
 
 func (s *Server) handlePromptDeleteDialog(w http.ResponseWriter, r *http.Request) {
@@ -406,7 +407,7 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	to := sel{Folder: p.FolderID}
 	if p.Edits() || p.Video() { // back to the image it was made from
-		if img, err := s.st.SourceOrigin(id); err == nil && img.PromptID != id {
+		if img, err := s.st.SourceOrigin(p.Part); err == nil && img.PromptID != id {
 			if from, err := s.st.Prompt(img.PromptID); err == nil {
 				to = sel{Folder: from.FolderID, Prompt: from.ID, Image: img.ID}
 			}
@@ -423,12 +424,12 @@ func (s *Server) handlePromptDelete(w http.ResponseWriter, r *http.Request) {
 
 // revisionDialog confirms deleting one revision of a prompt's text.
 type revisionDialog struct {
-	ID             int64
-	Number, Images int
-	Placed         int // images in collections
-	Jobs           int // waiting or running
-	Current, Only  bool
-	Draft          bool // the prompt has unsaved text
+	ID                     int64
+	Number, InPart, Images int
+	Placed                 int // images in collections
+	Jobs                   int // waiting or running
+	Current, Only          bool
+	Draft                  bool // the prompt has unsaved text
 }
 
 func (s *Server) handleRevisionDeleteDialog(w http.ResponseWriter, r *http.Request) {
@@ -442,17 +443,17 @@ func (s *Server) handleRevisionDeleteDialog(w http.ResponseWriter, r *http.Reque
 		fail(w, err)
 		return
 	}
-	revisions, _, err := s.st.PromptContents(rev.PromptID)
+	revisions, _, _, err := s.st.PartContents(rev.PartID)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	latest, err := s.st.LatestRevision(rev.PromptID)
+	latest, err := s.st.LatestRevision(rev.PartID)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	p, err := s.st.Prompt(rev.PromptID)
+	p, err := s.st.PromptOfPart(rev.PartID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -468,7 +469,7 @@ func (s *Server) handleRevisionDeleteDialog(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	v := s.baseView(r)
-	v.Dialog = revisionDialog{ID: id, Number: rev.Number, Images: images, Placed: placed, Jobs: jobs,
+	v.Dialog = revisionDialog{ID: id, Number: rev.Number, InPart: rev.InPart, Images: images, Placed: placed, Jobs: jobs,
 		Current: latest.ID == id, Only: revisions < 2, Draft: p.DraftText.Valid}
 	s.render(w, http.StatusOK, "revisiondialog", v)
 }
@@ -487,11 +488,11 @@ func (s *Server) handleRevisionDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.stopDeleted()
-	p, err := s.st.Prompt(rev.PromptID)
+	p, err := s.st.PromptOfPart(rev.PartID)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID})
+	navigate(w, selOf(p))
 }

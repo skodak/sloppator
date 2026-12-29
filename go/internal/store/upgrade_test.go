@@ -61,7 +61,7 @@ func scan[T any](t *testing.T, db *sql.DB, q string) (v T) {
 	return v
 }
 
-// structure describes tables and indexes independently of how the SQL that
+// structure describes tables, indexes, triggers and what is unique independently of how the SQL that
 // made them was written.
 func structure(t *testing.T, db *sql.DB) map[string][]string {
 	t.Helper()
@@ -71,6 +71,9 @@ func structure(t *testing.T, db *sql.DB) map[string][]string {
 			FROM sqlite_master m, pragma_table_xinfo(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'
 		UNION ALL SELECT m.name, 'ref ' || f."from" || ' ' || f."table" || ' ' || ifnull(f."to", '') || ' ' || f.on_delete
 			FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table'
+		UNION ALL SELECT tbl_name, 'trigger ' || name || ' ' || replace(sql, '"', '') FROM sqlite_master WHERE type = 'trigger'
+		UNION ALL SELECT m.name, 'unique ' || (SELECT group_concat(k.name) FROM pragma_index_info(u.name) k)
+			FROM sqlite_master m, pragma_index_list(m.name) u WHERE m.type = 'table' AND u."unique"
 		UNION ALL SELECT tbl_name, 'index ' || name || ' ' || ifnull(sql, '') FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL
 		ORDER BY 1, 2`)
 	if err != nil {
@@ -452,7 +455,7 @@ func TestUpgradeMarks(t *testing.T) {
 		15: "116 , 117 picture",
 		16: "118 sound, 119 ",
 	} {
-		all, err := st.Sources(n)
+		all, err := st.Sources(PartID(n))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -569,4 +572,25 @@ func TestUpgradeSelections(t *testing.T) {
 	if p, _ := st.Prompt(11); p.Dirty() {
 		t.Error("unsaved after the upgrade")
 	}
+	// Each prompt became one part, with everything.
+	if p, err := st.Prompt(10); err != nil || p.Part != 10 || p.Parts != 1 || p.DraftText.String != "unsaved" {
+		t.Errorf("%+v %v", p, err)
+	}
+	if l, err := st.Revisions(10); err != nil || len(l) != 4 || l[0].Label() != "rev4" {
+		t.Errorf("%+v %v", l, err)
+	}
+	if n := one(st, `SELECT count(*) FROM drips`); n != 5 {
+		t.Errorf("%d images left", n)
+	}
+	if v, err := st.AddRevision(11, "y", "edit", ""); err != nil || v.ID != 71 || v.Number != 2 {
+		t.Errorf("%+v %v", v, err)
+	}
+	if all, err := st.Sources(11); err != nil || len(all) != 2 || all[0].Use != (Use{As: AsPicture, Frame: 7}) || all[1].Use != (Use{Frame: 7}) {
+		t.Errorf("%+v %v", all, err)
+	}
+}
+
+func one(st *Store, query string) (n int) {
+	_ = st.DB.QueryRow(query).Scan(&n)
+	return n
 }

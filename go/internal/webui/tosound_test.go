@@ -31,7 +31,7 @@ func TestVideoToSound(t *testing.T) {
 		for _, p := range ps {
 			id = max(id, p.ID)
 		}
-		return "/prompts/" + itoa(id), folder + "&prompt=" + itoa(id), id
+		return "/parts/" + partOf(itoa(id)), folder + "&prompt=" + itoa(id), id
 	}
 	path, q, say := make("speech")
 	must(t, c.act(path+"/generate"+q, url.Values{"text": {"The biscuits are gone."}, "seeds": {"1"}}), 200)
@@ -42,7 +42,7 @@ func TestVideoToSound(t *testing.T) {
 	must(t, c.get("/"+q), 200, `<option value="4" selected>`, `<option value="one_stage" selected>`, `"was":"generate"`)
 	must(t, c.get(path+"/sources"), 200, "to speak, sing or move to", `"image":"`+itoa(said[0].ID)+`"`)
 	must(t, c.act(path+"/sources", url.Values{"image": {itoa(said[0].ID)}, "stay": {"1"}}), 204)
-	xs, _ := st.Sources(id)
+	xs, _ := st.Sources(partID(id))
 	if len(xs) != 1 || xs[0].Use.As != store.AsSound {
 		t.Fatalf("%+v", xs)
 	}
@@ -83,21 +83,21 @@ func TestVideoToSound(t *testing.T) {
 	}
 	must(t, c.get("/dlg/image/"+itoa(film.ID)+"/info"), 200, "Made to the sound of", "2-stage")
 	must(t, c.get("/?queue=1"), 200, "to a sound")
-	must(t, c.act(path+"/preset"+q, url.Values{"preset": {"other"}}), 200)
+	must(t, c.act("/prompts/"+itoa(id)+"/preset"+q, url.Values{"preset": {"other"}}), 200)
 	must(t, c.get("/"+q), 200, `"was":"generate"`)
 	must(t, c.act(path+"/generate"+q, url.Values{"text": {"He talks."}, "seconds": {"2"}, "preset": {"other"}}), 400, "cannot make a video to a sound")
-	must(t, c.act(path+"/preset"+q, url.Values{"preset": {""}}), 200)
+	must(t, c.act("/prompts/"+itoa(id)+"/preset"+q, url.Values{"preset": {""}}), 200)
 
 	// A video for its frame and its sound: it is there twice, and only one sound is taken.
 	for range 2 {
 		must(t, c.act(path+"/sources", url.Values{"image": {itoa(film.ID)}, "stay": {"1"}}), 204)
 	}
-	xs, _ = st.Sources(id)
+	xs, _ = st.Sources(partID(id))
 	v, heard := xs[1], xs[2]
 	if v.Use.As != store.AsPicture || xs[0].Use.As != store.AsSound || heard.Use.As != store.AsPicture {
 		t.Fatalf("%+v", xs)
 	}
-	if _, err := st.SetFrame(v.ID, 3, pngBytes(t)); err != nil {
+	if _, err := st.SetFrame(v.Part, v.ID, 3, pngBytes(t)); err != nil {
 		t.Fatal(err)
 	}
 	must(t, c.act("/sources/"+itoa(heard.ID)+"/use"+q, url.Values{"use": {"sound"}, "on": {"1"}}), 204)
@@ -117,7 +117,7 @@ func TestVideoToSound(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &like); err != nil || like.Advanced["mode"] != "two_stage" {
 		t.Error(err, rec.Body)
 	}
-	if fs, _ := st.Sources(like.Prompt); len(fs) != 2 || fs[0].Use != (store.Use{As: store.AsPicture, Frame: 3}) || fs[1].Use.As != store.AsSound {
+	if fs, _ := st.Sources(like.Part); len(fs) != 2 || fs[0].Use != (store.Use{As: store.AsPicture, Frame: 3}) || fs[1].Use.As != store.AsSound {
 		t.Errorf("fork %+v", fs)
 	}
 	// Deleting it and Undo.
@@ -125,7 +125,7 @@ func TestVideoToSound(t *testing.T) {
 	if err == nil {
 		err = st.UndoSource(d)
 	}
-	if xs, _ = st.Sources(id); err != nil || xs[2].Use.As != store.AsSound {
+	if xs, _ = st.Sources(partID(id)); err != nil || xs[2].Use.As != store.AsSound {
 		t.Errorf("%v %+v", err, xs)
 	}
 	if r, err := store.Examine(st.Dir, func(string) bool { return true }); err != nil || len(r.Problems) > 0 {

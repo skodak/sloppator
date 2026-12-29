@@ -106,7 +106,7 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 		name, err := s.effectivePreset(p)
 		var all store.Sources
 		if err == nil {
-			all, err = s.st.Sources(p.ID)
+			all, err = s.st.Sources(p.Part)
 		}
 		if err != nil {
 			serverError(w, err)
@@ -120,15 +120,15 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 	for i, x := range pics {
 		var one store.Source
 		if x.Field == "file" {
-			one, err = s.st.SourceFromItem(p.ID, x.ID, 0)
+			one, err = s.st.SourceFromItem(p.Part, x.ID, 0)
 		} else {
-			one, err = s.st.SourceFromImage(p.ID, x.ID, 0)
+			one, err = s.st.SourceFromImage(p.Part, x.ID, 0)
 		}
 		if i == 0 {
 			first = one
 		}
 		if err == nil && i >= most {
-			err = s.st.SetUse(one.ID, store.Use{Frame: one.Use.Frame})
+			err = s.st.SetUse(p.Part, one.ID, store.Use{Frame: one.Use.Frame})
 		}
 		if err != nil {
 			if old == 0 {
@@ -140,5 +140,5 @@ func (s *Server) handleStartVideo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.settle()
-	navigate(w, sel{Folder: p.FolderID, Prompt: p.ID}.WithSource(first.ID))
+	navigate(w, selOf(p).WithSource(first.ID))
 }

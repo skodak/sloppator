@@ -30,7 +30,8 @@ function stepImage(delta) {
   var thumbs = Array.prototype.slice.call(document.querySelectorAll('#strip .thumb'));
   if (!thumbs.length) return false;
   var i = thumbs.findIndex(function (t) { return t.classList.contains('on'); });
-  var next = thumbs[Math.max(0, Math.min(thumbs.length - 1, (i < 0 ? 0 : i + delta)))];
+  // With only the stars there, another image can be shown: from there to that of its part.
+  var next = i < 0 && document.querySelector('#strip[data-stars] .histpart.on .thumb') || thumbs[Math.max(0, Math.min(thumbs.length - 1, (i < 0 ? 0 : i + delta)))];
   if (!next || next.classList.contains('on')) return false;
   next.click();
   // Focus follows the selection: a clicked thumbnail keeps focus, and its

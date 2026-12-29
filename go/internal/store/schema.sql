@@ -42,31 +42,45 @@ CREATE TABLE prompts (
     position    INTEGER NOT NULL,
     title       TEXT    NOT NULL DEFAULT '',  -- '' = show the first words of the text
     media       TEXT    NOT NULL DEFAULT 'image',  -- set when it is made, never changed
-    draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest revision
     preset_name TEXT,                       -- NULL = inherit from folders
-    -- Pending AI proposal (at most one per prompt), shown as a diff against
-    -- proposal_base until accepted (-> new revision) or discarded (-> NULLs).
-    proposal_text    TEXT,
-    proposal_request TEXT,                  -- JSON: task, request, base text (store.ProposalMeta)
-    proposal_base    INTEGER REFERENCES prompt_revisions(id) ON DELETE SET NULL,
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
 CREATE INDEX prompts_folder ON prompts(folder_id, position);
 
--- Revisions: immutable. The current revision is the highest number. Save
+-- Parts: a clip of a film, a page of a manga. Every prompt has at least one. They are numbered by their
+-- place, so only the id says which one it is.
+CREATE TABLE prompt_parts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,           -- 0, 1, … without gaps
+    name        TEXT    NOT NULL DEFAULT '',
+    draft_text  TEXT,                       -- unsaved editor text; NULL = same as latest revision
+    usesjson    TEXT    NOT NULL DEFAULT '{}',  -- the marks: what the next results do with the sources, by their places (sources.slot): {"12": store.Use}
+    -- Pending AI proposal (at most one per part), shown as a diff against
+    -- proposal_base until accepted (-> new revision) or discarded (-> NULLs).
+    proposal_text    TEXT,
+    proposal_request TEXT,                  -- JSON: task, request, base text (store.ProposalMeta)
+    proposal_base    INTEGER REFERENCES prompt_revisions(id) ON DELETE SET NULL,
+    updated_at  TEXT    NOT NULL            -- the one worked on last is shown first
+);
+CREATE INDEX prompt_parts_prompt ON prompt_parts(prompt_id, position);
+
+-- Revisions: immutable. The current revision of a part is the highest number. Save
 -- and Accept append a new revision; nothing is ever rewritten.
 CREATE TABLE prompt_revisions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     prompt_id   INTEGER NOT NULL REFERENCES prompts(id) ON DELETE CASCADE,
-    number      INTEGER NOT NULL,           -- rev1, rev2, … per prompt
+    part_id     INTEGER NOT NULL REFERENCES prompt_parts(id) ON DELETE CASCADE,  -- one of that prompt
+    number      INTEGER NOT NULL,           -- rev1, rev2, … per part
     text        TEXT    NOT NULL,           -- exactly as typed; of music the style, then the lyrics (gen.SplitSong)
     source      TEXT    NOT NULL,           -- edit | ai | describe | copy
     note        TEXT    NOT NULL DEFAULT '',-- what the AI was asked, …
     created_at  TEXT    NOT NULL,
     usesjson    TEXT,                       -- its selection of the source media (store.Selected), NULL = not known. Follows when one is replaced while it is current
-    UNIQUE (prompt_id, number)
+    UNIQUE (part_id, number)
 );
+CREATE INDEX prompt_revisions_prompt ON prompt_revisions(prompt_id);
 
 -- Drips: what the models made, images and videos, later also sounds (media). Each
 -- belongs to one prompt and to the revision it was made from.
@@ -109,7 +123,7 @@ CREATE TABLE drips (
     -- parts of it for search and display.
     request           TEXT    NOT NULL CHECK (json_valid(request)),
     duration_ms       INTEGER NOT NULL DEFAULT 0,      -- how long it took to make
-    favorite          INTEGER NOT NULL DEFAULT 0,  -- starred: the prompt's tile, at most one per prompt
+    favorite          INTEGER NOT NULL DEFAULT 0,  -- starred: the prompt's tile, at most one per part
     seen              INTEGER NOT NULL DEFAULT 0,
     viewed_at         TEXT,                 -- when it was last shown on the stage
     lineagejson       TEXT    NOT NULL DEFAULT '{}', -- what it was made from, and that in turn, only ids, uuids and numbers (origins.go): stays when that is deleted
@@ -134,11 +148,11 @@ CREATE TABLE sources (
     height      INTEGER NOT NULL DEFAULT 0,
     length_ms   INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL,
-    usejson     TEXT    NOT NULL DEFAULT '{}',  -- what the next results do with it (store.Use)
     lineagejson TEXT    NOT NULL DEFAULT '{}',  -- as that of drips
     settingsjson TEXT   NOT NULL DEFAULT '{}',  -- as that of drips: frames of a video
     label       TEXT    NOT NULL DEFAULT '',    -- what the user calls it, "" = name
-    slot        INTEGER NOT NULL DEFAULT 0      -- its place, which stays when another one replaces it: the id of the first one there
+    slot        INTEGER NOT NULL DEFAULT 0,     -- its place, which stays when another one replaces it: the id of the first one there
+    frame       INTEGER NOT NULL DEFAULT 0      -- of a video: the one chosen last in any part, which its thumbnail shows
 );
 CREATE INDEX sources_prompt ON sources(prompt_id, position);
 

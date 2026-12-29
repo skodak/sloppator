@@ -28,6 +28,7 @@ import (
 // aiNote is the ai event's data: what became of an AI job.
 type aiNote struct {
 	Prompt int64  `json:"prompt"`
+	Part   int64  `json:"part,omitempty"`
 	Chat   int64  `json:"chat,omitempty"` // an answer of a chat
 	Folder int64  `json:"folder,omitempty"`
 	Error  string `json:"error,omitempty"`
@@ -73,7 +74,7 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 	r.mu.Lock()
 	stopped := r.stopped
 	r.mu.Unlock()
-	note := aiNote{Prompt: job.PromptID.Int64}
+	note := aiNote{Prompt: job.PromptID.Int64, Part: sp.PartID}
 	switch {
 	case stopped:
 		if ferr := r.s.st.StoppedJob(job.ID); ferr != nil {
@@ -91,7 +92,7 @@ func (r *runner) runChat(ctx, jctx context.Context, job store.Job, sp ai.Spec) {
 		}
 		if err != nil {
 			fmt.Fprintf(term, "sloppator: job #%d: %v\n", job.ID, err)
-			note.Prompt, note.Error = job.PromptID.Int64, err.Error()
+			note.Prompt, note.Part, note.Error = job.PromptID.Int64, sp.PartID, err.Error()
 		}
 		if ferr := r.s.st.FinishJob(job.ID, err); ferr != nil {
 			fmt.Fprintln(term, "sloppator: finish job:", ferr)
@@ -274,6 +275,9 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 		for _, id := range ids {
 			x, err := r.s.st.Source(id)
 			var data []byte
+			if n := sp.Frames[id]; n != 0 {
+				x.Use.Frame = n
+			}
 			if err == nil {
 				data, err = os.ReadFile(filepath.Join(r.s.st.Dir, filepath.FromSlash(x.PNG())))
 			}
@@ -325,17 +329,18 @@ func (r *runner) chat(ctx context.Context, sp ai.Spec) (string, error) {
 // against the editor text, Accept makes it the next revision.
 func (s *Server) deliverAI(job store.Job, sp ai.Spec, text string) (aiNote, error) {
 	promptID := job.PromptID.Int64
-	note := aiNote{Prompt: promptID}
-	p, err := s.st.Prompt(promptID)
+	note := aiNote{Prompt: promptID, Part: sp.PartID}
+	p, err := s.askingPart(promptID, sp)
 	if err != nil {
 		return note, err
 	}
+	note.Part = int64(p.Part)
 	note.Folder = p.FolderID
 	meta := store.ProposalMeta{Task: sp.Task, Request: sp.Request, BaseText: sp.BaseText, ImageID: sp.ImageID}
 	if sp.Task == ai.Describe {
 		meta.Source = describedFrom(s.st, sp)
 	}
-	if old, err := s.st.GetProposal(promptID); err == nil { // asked in two windows
+	if old, err := s.st.GetProposal(p.Part); err == nil { // asked in two windows
 		s.askOutcome(old, store.AskDiscarded)
 	}
 	a := s.askOf(job, sp)
@@ -343,7 +348,15 @@ func (s *Server) deliverAI(job store.Job, sp ai.Spec, text string) (aiNote, erro
 	if meta.AskID, err = s.st.AddAsk(a); err != nil {
 		return note, err
 	}
-	return note, s.st.SetProposal(promptID, text, meta)
+	return note, s.st.SetProposal(p.Part, text, meta)
+}
+
+// askingPart is the prompt with the part that a job of Ask AI is for.
+func (s *Server) askingPart(promptID int64, sp ai.Spec) (store.Prompt, error) {
+	if sp.PartID == 0 {
+		return s.st.Prompt(promptID)
+	}
+	return s.st.PromptOfPart(store.PartID(sp.PartID))
 }
 
 // blankPrompt tells whether a prompt is new: no revision, no draft text
@@ -352,12 +365,12 @@ func (s *Server) blankPrompt(p store.Prompt) (bool, error) {
 	if strings.TrimSpace(p.DraftText.String) != "" {
 		return false, nil
 	}
-	if _, err := s.st.LatestRevision(p.ID); err == nil {
+	if _, err := s.st.LatestRevision(p.Part); err == nil {
 		return false, nil
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return false, err
 	}
-	if all, err := s.st.Sources(p.ID); err != nil || len(all) > 0 {
+	if all, err := s.st.Sources(p.Part); err != nil || len(all) > 0 {
 		return false, err
 	}
 	ims, err := s.st.Images(p.ID)
@@ -365,11 +378,17 @@ func (s *Server) blankPrompt(p store.Prompt) (bool, error) {
 }
 
 // editSource lets the AI see the images that the next edit is made from.
-func (s *Server) editSource(sp *ai.Spec, promptID int64) error {
-	all, err := s.st.Sources(promptID)
+func (s *Server) editSource(sp *ai.Spec, part store.PartID) error {
+	all, err := s.st.Sources(part)
 	for _, x := range all.Pictures() {
 		if !x.Empty() {
 			sp.Pictures = append(sp.Pictures, x.ID)
+			if x.Video() {
+				if sp.Frames == nil {
+					sp.Frames = map[int64]int{}
+				}
+				sp.Frames[x.ID] = x.Use.Frame
+			}
 		}
 	}
 	return err
@@ -479,11 +498,11 @@ func (s *Server) aiView(v *view) error {
 	}
 	a.Blank = blank && !v.Prompt.Music()
 	if v.Prompt.Edits() { // it has an image, but no instruction yet
-		_, err := s.st.LatestRevision(v.Prompt.ID)
+		_, err := s.st.LatestRevision(v.Prompt.Part)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-		all, serr := s.st.Sources(v.Prompt.ID)
+		all, serr := s.st.Sources(v.Prompt.Part)
 		if serr != nil {
 			return serr
 		}
@@ -496,7 +515,10 @@ func (s *Server) aiView(v *view) error {
 	var chat []store.Job
 	for _, j := range jobs {
 		if j.Lane == store.LaneChat && (j.State == store.JobQueued || j.State == store.JobRunning) {
-			chat = append(chat, j)
+			var sp ai.Spec
+			if _ = json.Unmarshal(j.Params, &sp); sp.PartID == 0 || sp.PartID == int64(v.Prompt.Part) {
+				chat = append(chat, j)
+			}
 		}
 	}
 	if len(chat) > 0 {
@@ -509,14 +531,14 @@ func (s *Server) aiView(v *view) error {
 			a.Title = it.What()
 		}
 	}
-	if p, err := s.st.GetProposal(v.Prompt.ID); err == nil {
+	if p, err := s.st.GetProposal(v.Prompt.Part); err == nil {
 		a.Proposal, a.Title = &p, firstWords(ai.Title(p.Meta.Request), 80)
 		// Clean trims the answer, so that is no change of the model's.
 		a.Same = strings.TrimSpace(p.Text) == strings.TrimSpace(p.Meta.BaseText)
 		// Against the text as it is now, also when that changed since.
 		text := v.Prompt.DraftText.String
 		if !v.Prompt.DraftText.Valid {
-			if lv, err := s.st.LatestRevision(v.Prompt.ID); err == nil {
+			if lv, err := s.st.LatestRevision(v.Prompt.Part); err == nil {
 				text = lv.Text
 			} else if !errors.Is(err, store.ErrNotFound) {
 				return err
@@ -542,7 +564,7 @@ func (s *Server) aiSection(w http.ResponseWriter, r *http.Request) {
 func (s *Server) aiBarView(r *http.Request) (view, error) {
 	v := s.baseView(r)
 	if v.Sel.Prompt != 0 {
-		p, err := s.st.Prompt(v.Sel.Prompt)
+		p, err := s.selected(&v.Sel)
 		if err != nil {
 			return v, err
 		}
@@ -553,8 +575,8 @@ func (s *Server) aiBarView(r *http.Request) (view, error) {
 			}
 		}
 		if v.Image == nil {
-			if ims, err := s.st.Images(p.ID); err == nil && len(ims) > 0 {
-				v.Image = &ims[0]
+			if ims, err := s.st.Images(p.ID); err == nil {
+				v.Image = s.newest(p, ims, v.Sel.Parts == partsStars)
 			}
 		}
 	}
@@ -573,11 +595,12 @@ func (s *Server) renderAI(w http.ResponseWriter, r *http.Request, errMsg string)
 	s.render(w, http.StatusOK, "aibar", v)
 }
 
-func (s *Server) enqueueAI(promptID int64, sp ai.Spec) error {
+func (s *Server) enqueueAI(p store.Prompt, sp ai.Spec) error {
+	sp.PartID = int64(p.Part)
 	if err := sp.Valid(); err != nil {
 		return err
 	}
-	if _, err := s.st.Enqueue(store.LaneChat, []store.NewJob{{PromptID: promptID, Params: sp}}); err != nil {
+	if _, err := s.st.Enqueue(store.LaneChat, []store.NewJob{{PromptID: p.ID, Params: sp}}); err != nil {
 		return err
 	}
 	s.poke()
@@ -600,12 +623,12 @@ func (s *Server) songFamily(p store.Prompt) string {
 // handleAIAsk: with text in the editor the AI changes it as asked; with
 // none it writes a prompt from the idea typed.
 func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := s.st.Prompt(id)
+	p, err := s.st.PromptOfPart(id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -623,7 +646,7 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.enqueueAI(id, sp); err != nil {
+	if err := s.enqueueAI(p, sp); err != nil {
 		s.renderAI(w, r, capitalize(err.Error())+".")
 		return
 	}
@@ -633,12 +656,12 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 // handleAIDescribe describes an uploaded file (multipart "file") or else
 // the image shown (?image=, else the prompt's newest).
 func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := s.st.Prompt(id)
+	p, err := s.st.PromptOfPart(id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -678,13 +701,15 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 	} else {
 		sel := parseSel(r.URL.Query())
 		if sel.Image != 0 {
-			if im, err := s.st.Image(sel.Image); err == nil && im.PromptID == id {
+			if im, err := s.st.Image(sel.Image); err == nil && im.PromptID == p.ID {
 				sp.ImageID = im.ID
 			}
 		}
 		if sp.ImageID == 0 {
-			if ims, err := s.st.Images(id); err == nil && len(ims) > 0 {
-				sp.ImageID = ims[0].ID
+			if ims, err := s.st.Images(p.ID); err == nil {
+				if im := s.newest(p, ims, sel.Parts == partsStars); im != nil {
+					sp.ImageID = im.ID
+				}
 			}
 		}
 		if sp.ImageID == 0 {
@@ -692,7 +717,7 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.enqueueAI(id, sp); err != nil {
+	if err := s.enqueueAI(p, sp); err != nil {
 		if sp.Upload != "" {
 			os.Remove(filepath.Join(s.uploadsDir(), sp.Upload))
 		}
@@ -706,7 +731,7 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 // the editor (an undoable edit). Edits not saved yet become a revision before
 // it.
 func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -732,12 +757,12 @@ func (s *Server) handleAIAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	v.OOB = true
 	s.droppedAI(w, id, p, "Accepted.")
-	w.Header().Set("HX-Trigger-After-Swap", headerJSON(map[string]any{"mig:settext": map[string]string{"text": p.Text}}))
+	w.Header().Set("HX-Trigger-After-Swap", headerJSON(map[string]any{"mig:settext": map[string]string{"text": p.Text, "part": id.String()}}))
 	s.render(w, http.StatusOK, "aiaccepted", v)
 }
 
 func (s *Server) handleAIDiscard(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -751,7 +776,7 @@ func (s *Server) handleAIDiscard(w http.ResponseWriter, r *http.Request) {
 }
 
 // dropAI takes the prompt's answer away, if there is one; outcome says why (store.Ask).
-func (s *Server) dropAI(w http.ResponseWriter, id int64, outcome, say string) error {
+func (s *Server) dropAI(w http.ResponseWriter, id store.PartID, outcome, say string) error {
 	p, err := s.st.GetProposal(id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -767,14 +792,14 @@ func (s *Server) dropAI(w http.ResponseWriter, id int64, outcome, say string) er
 }
 
 // droppedAI keeps an answer that went for the Undo of the notice, which ask.js shows.
-func (s *Server) droppedAI(w http.ResponseWriter, id int64, p store.Proposal, say string) {
+func (s *Server) droppedAI(w http.ResponseWriter, id store.PartID, p store.Proposal, say string) {
 	s.aiUndo.Store(id, p)
-	triggerAlso(w, "mig:aidropped", map[string]any{"prompt": id, "say": say})
+	triggerAlso(w, "mig:aidropped", map[string]any{"part": id, "say": say})
 }
 
 // handleAIRestore is that Undo.
 func (s *Server) handleAIRestore(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -793,41 +818,41 @@ func (s *Server) handleAIRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.askOutcome(p.(store.Proposal), store.AskWaiting)
-	b, _ := json.Marshal(aiNote{Prompt: id})
+	b, _ := json.Marshal(aiNote{Part: int64(id)})
 	s.hub.notify(event{Topic: evAI, Data: string(b)})
 	s.settle()
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
+	id, ok := pathPart(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	p, err := s.st.GetProposal(id)
+	old, err := s.st.GetProposal(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	sp := ai.Spec{Task: p.Meta.Task, Request: p.Meta.Request, BaseText: p.Meta.BaseText, ImageID: p.Meta.ImageID}
+	sp := ai.Spec{Task: old.Meta.Task, Request: old.Meta.Request, BaseText: old.Meta.BaseText, ImageID: old.Meta.ImageID}
 	if sp.Task == ai.Describe && sp.ImageID == 0 {
 		http.Error(w, "The uploaded image is gone: drop it onto the AI bar again.", http.StatusBadRequest)
 		return
 	}
-	if pr, err := s.st.Prompt(id); err != nil {
+	p, err := s.st.PromptOfPart(id)
+	if err != nil {
 		fail(w, err)
 		return
-	} else {
-		sp.Edit, sp.Song, sp.Family = pr.Edits(), pr.Music(), s.songFamily(pr)
 	}
+	sp.Edit, sp.Song, sp.Family = p.Edits(), p.Music(), s.songFamily(p)
 	if sp.Edit {
 		if err := s.editSource(&sp, id); err != nil {
 			fail(w, err)
 			return
 		}
 	}
-	if err := s.enqueueAI(id, sp); err != nil {
+	if err := s.enqueueAI(p, sp); err != nil {
 		fail(w, err)
 		return
 	}
@@ -835,7 +860,7 @@ func (s *Server) handleAIRetry(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	s.askOutcome(p, store.AskRetried)
+	s.askOutcome(old, store.AskRetried)
 	s.settle()
 	s.renderAI(w, r, "")
 }

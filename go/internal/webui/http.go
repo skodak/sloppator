@@ -28,6 +28,12 @@ func pathID(r *http.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
+// pathPart is the part of a prompt that a request about its text, marks or results is for.
+func pathPart(r *http.Request) (store.PartID, bool) {
+	id, ok := pathID(r)
+	return store.PartID(id), ok
+}
+
 func formID(r *http.Request, key string) int64 {
 	id, _ := strconv.ParseInt(r.PostFormValue(key), 10, 64)
 	return max(id, 0)

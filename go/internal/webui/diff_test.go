@@ -35,10 +35,10 @@ func TestSameTexts(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _, _ := newPrompt(st, f.ID, "a possum")
 	for _, text := range []string{"a wet possum", "a possum", "a wet possum", "a possum\n"} {
-		must(t, c.act("/prompts/"+itoa(p.ID)+"/save", url.Values{"text": {text}}), 200)
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/save", url.Values{"text": {text}}), 200)
 	}
 	other, _, _ := newPrompt(st, f.ID, "a wet possum")
-	revs, _ := st.Revisions(p.ID) // newest first
+	revs, _ := st.Revisions(p.Part) // newest first
 	page := func(n int) string {
 		return must(t, c.get("/col/diff?folder="+itoa(f.ID)+"&prompt="+itoa(p.ID)+"&diff="+itoa(revs[len(revs)-n].ID)), 200)
 	}

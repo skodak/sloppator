@@ -80,6 +80,9 @@ func (s *Server) searchView(v *view) error {
 	var prompts, folders, colls, arcs []searchItem
 	for _, h := range res.Prompts {
 		it := searchItem{SearchHit: h, URL: revisionURL(h.FolderID, h.ID, h.RevisionID, h.ImageID), Thumb: thumb("/img/", h.Thumb)}
+		if h.RevisionID == 0 && h.PartID != 0 { // found by the name of the part
+			it.URL = sel{Folder: h.FolderID, Prompt: h.ID, Part: h.PartID}.URL()
+		}
 		for _, o := range h.Others {
 			it.Others = append(it.Others, searchRev{o, revisionURL(h.FolderID, h.ID, o.RevisionID, o.ImageID)})
 		}

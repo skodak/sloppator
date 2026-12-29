@@ -179,12 +179,14 @@ func (s *Store) LastVoice(promptID int64, voices []string) (voice string, err er
 	return voice, err
 }
 
-// LastSeconds is the length chosen last for a video of the prompt; 0 = none yet.
-func (s *Store) LastSeconds(promptID int64) (n int, err error) {
+// LastSeconds is the length chosen last for a video of the part, else for another part of its prompt; 0 = none yet.
+func (s *Store) LastSeconds(part PartID) (n int, err error) {
 	err = s.DB.QueryRow(`SELECT n FROM (
-			SELECT created_at, json_extract(params, '$.seconds') AS n FROM jobs WHERE prompt_id = ?1 AND lane <> 'chat'
-			UNION ALL SELECT created_at, (length_ms + 500) / 1000 FROM drips WHERE prompt_id = ?1 AND job_id IS NULL)
-		WHERE n > 0 ORDER BY created_at DESC LIMIT 1`, promptID).Scan(&n)
+			SELECT created_at, json_extract(params, '$.seconds') AS n, json_extract(params, '$.revision_id') AS revision FROM jobs
+				WHERE prompt_id = (SELECT prompt_id FROM prompt_parts WHERE id = ?1) AND lane <> 'chat'
+			UNION ALL SELECT created_at, (length_ms + 500) / 1000, prompt_revision_id FROM drips
+				WHERE prompt_id = (SELECT prompt_id FROM prompt_parts WHERE id = ?1) AND job_id IS NULL)
+		WHERE n > 0 ORDER BY revision IN (SELECT id FROM prompt_revisions WHERE part_id = ?1) DESC, created_at DESC LIMIT 1`, part).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

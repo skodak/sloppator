@@ -9,7 +9,7 @@ function peeking() { var bar = askBar(); return !!bar && bar.classList.contains(
 function syncPeek() {
   var bar = askBar();
   if (!bar) return;
-  var on = !!peeks[bar.dataset.prompt] && !!bar.querySelector('.aiprop, .aidraft');
+  var on = !!peeks[bar.dataset.part] && !!bar.querySelector('.aiprop, .aidraft');
   if (on) {
     var line = bar.querySelector('.aislot').getBoundingClientRect(), area = document.querySelector('#stage .stagearea');
     var above = line.top - (area || document.getElementById('main')).getBoundingClientRect().top;
@@ -29,7 +29,7 @@ function slidePeek(bar) {
 }
 function setPeek(on) {
   var bar = askBar();
-  if (on) peeks[bar.dataset.prompt] = true; else delete peeks[bar.dataset.prompt];
+  if (on) peeks[bar.dataset.part] = true; else delete peeks[bar.dataset.part];
   slidePeek(bar);
   syncPeek();
   var d = bar.querySelector('.aidraft .aidiff');
@@ -37,15 +37,15 @@ function setPeek(on) {
 }
 document.addEventListener('htmx:beforeSwap', function (e) {
   var bar = e.detail.target && e.detail.target.id === 'aibar' && e.detail.target, d = bar && bar.querySelector('.aidraft .aidiff');
-  barWas = bar && { prompt: bar.dataset.prompt, asked: !!bar.querySelector('.aislot[data-started]'), form: !!bar.querySelector('.aiask'), peek: peeking() };
+  barWas = bar && { part: bar.dataset.part, asked: !!bar.querySelector('.aislot[data-started]'), form: !!bar.querySelector('.aiask'), peek: peeking() };
   peekAt = d && { top: d.scrollTop, end: d.scrollHeight - d.scrollTop - d.clientHeight < 30 };
 });
 document.addEventListener('htmx:afterSwap', function () {
   var bar = askBar(), was = barWas;
   barWas = null;
-  if (bar && was && was.prompt === bar.dataset.prompt) { // a new question, a retry, or an answer back by Undo
-    if (bar.querySelector('.aislot[data-started]') ? !was.asked : was.form && proposal()) peeks[was.prompt] = true;
-    else if (bar.querySelector('.aiask')) delete peeks[was.prompt];
+  if (bar && was && was.part === bar.dataset.part) { // a new question, a retry, or an answer back by Undo
+    if (bar.querySelector('.aislot[data-started]') ? !was.asked : was.form && proposal()) peeks[was.part] = true;
+    else if (bar.querySelector('.aiask')) delete peeks[was.part];
   }
   syncPeek();
   if (was && !was.peek && peeking()) slidePeek(bar);
@@ -78,10 +78,10 @@ document.addEventListener('htmx:beforeRequest', function (e) {
   clearInterval(genWait);
   if (editor()) beforeAccept = editor().value;
   if (!el.matches('[data-acceptgo]')) return;
-  var tries = 0, id = askBar().dataset.prompt;
+  var tries = 0, id = askBar().dataset.part;
   genWait = setInterval(function () {
     var b = document.getElementById('genbtn'), ed = editor(), bar = askBar();
-    if (++tries > 300 || !bar || bar.dataset.prompt !== id) { clearInterval(genWait); return; }
+    if (++tries > 300 || !bar || bar.dataset.part !== id) { clearInterval(genWait); return; }
     if (!b || b.disabled || !ed || !ed.value.trim() || document.querySelector('.htmx-request') || proposal()) return;
     clearInterval(genWait);
     b.click();
@@ -103,12 +103,12 @@ document.addEventListener('input', function (e) {
 // An answer that went, by Accept too, comes back with Undo; Accept also gives back the text.
 document.addEventListener('mig:aidropped', function (e) {
   var d = e.detail, text = beforeAccept;
-  keepAsk(d.prompt, ''); // done with that question
+  keepAsk(d.part, ''); // done with that question
   setTimeout(function () { // over the notice of the queue
     toastUndo(d.say, function () {
-      post('/prompts/' + d.prompt + '/ai/restore', {}).then(function () {
+      post('/parts/' + d.part + '/ai/restore', {}).then(function () {
         var bar = askBar();
-        if (d.say === 'Accepted.' && bar && bar.dataset.prompt === String(d.prompt)) htmx.trigger(document.body, 'mig:settext', { text: text });
+        if (d.say === 'Accepted.' && bar && bar.dataset.part === String(d.part)) htmx.trigger(document.body, 'mig:settext', { text: text, part: d.part });
       });
     });
   });
@@ -172,7 +172,7 @@ function closeSug() {
 function suggest(f) {
   var q = f.value;
   sugFor = q;
-  fetch('/prompts/' + askBar().dataset.prompt + '/ai/suggest?q=' + encodeURIComponent(q), { credentials: 'same-origin' }).then(function (r) {
+  fetch('/parts/' + askBar().dataset.part + '/ai/suggest?q=' + encodeURIComponent(q), { credentials: 'same-origin' }).then(function (r) {
     return r.ok ? r.text() : '';
   }).then(function (t) {
     if (f !== askField() || sugFor !== q || f.value !== q || document.activeElement !== f) return;
@@ -227,7 +227,7 @@ document.addEventListener('click', function (e) {
   if (!f) return;
   f.focus();
   f.select();
-  if (!document.execCommand('delete')) { f.value = ''; keepAsk(askBar().dataset.prompt, ''); } // undoable, as above
+  if (!document.execCommand('delete')) { f.value = ''; keepAsk(askBar().dataset.part, ''); } // undoable, as above
   growAsk(f);
 });
 // What stands in the Ask field is kept for each prompt until this browser tab closes: it
@@ -243,16 +243,16 @@ function keepAsk(id, text, sent) {
 function askBar() { return document.getElementById('aibar'); }
 function askField() { var bar = askBar(); return bar && bar.querySelector('.aireq'); }
 function refillAsk() {
-  var f = askField(), id = f && askBar().dataset.prompt;
+  var f = askField(), id = f && askBar().dataset.part;
   if (!f || f.value || !asks[id]) return;
   fillAsk(f, asks[id].text);
   keepAsk(id, f.value);
 }
 document.addEventListener('input', function (e) {
-  if (e.target === askField()) keepAsk(askBar().dataset.prompt, e.target.value);
+  if (e.target === askField()) keepAsk(askBar().dataset.part, e.target.value);
 });
 document.addEventListener('htmx:beforeRequest', function (e) {
-  if (e.target.matches && e.target.matches('.aiask')) keepAsk(askBar().dataset.prompt, askField().value, true);
+  if (e.target.matches && e.target.matches('.aiask')) keepAsk(askBar().dataset.part, askField().value, true);
 });
 // A new prompt can get the number of a deleted one, but not its text.
 document.addEventListener('htmx:beforeOnLoad', function (e) {
@@ -266,18 +266,18 @@ document.addEventListener('submit', function (e) {
 var askTyped = null;
 document.addEventListener('htmx:beforeSwap', function () {
   var f = askField();
-  askTyped = f && { prompt: askBar().dataset.prompt, field: f, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
+  askTyped = f && { part: askBar().dataset.part, field: f, focus: document.activeElement === f, from: f.selectionStart, to: f.selectionEnd };
 });
 document.addEventListener('htmx:afterSwap', function (e) {
   var info = e.detail.requestConfig, bar = askBar(), f = askField(), was = askTyped;
   askTyped = null;
   if (!bar) return;
-  var id = bar.dataset.prompt;
+  var id = bar.dataset.part;
   if (info && /\/ai\/discard/.test(info.path)) keepAsk(id, '');
   if (info && /\/ai\/accept/.test(info.path) && !proposal() && asks[id] && asks[id].sent) keepAsk(id, '');
   if (!f || was && was.field === f) return;
   refillAsk();
-  if (was && was.prompt === id && was.focus) { f.focus(); f.setSelectionRange(was.from, was.to); }
+  if (was && was.part === id && was.focus) { f.focus(); f.setSelectionRange(was.from, was.to); }
 });
 document.addEventListener('htmx:historyRestore', refillAsk);
 refillAsk();
@@ -288,6 +288,6 @@ document.body.addEventListener('mig:ai', function (e) {
   var n;
   try { n = JSON.parse(e.detail.data || '{}'); } catch (_) { return; }
   var bar = document.getElementById('aibar');
-  if (!bar || String(n.prompt) !== bar.dataset.prompt) return;
+  if (!bar || String(n.part) !== bar.dataset.part) return;
   if (n.error) { toast('AI: ' + n.error, 15000); return; }
 });

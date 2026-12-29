@@ -266,7 +266,7 @@ type source struct {
 
 type sourceImage struct {
 	store.Image
-	Rev int
+	Rev string
 	In  bool // in the collection already
 }
 
@@ -295,25 +295,30 @@ func (s *Server) loadSource(v *view) error {
 	for _, page := range v.Pages {
 		in[page.ID] = true
 	}
-	revisions, err := s.st.Revisions(p.ID)
+	parts, err := s.st.Parts(p.ID)
 	if err != nil {
 		return err
 	}
-	text := ""
-	if len(revisions) > 0 {
-		text = revisions[0].Text
+	text, label := "", map[int64]string{}
+	for i, part := range parts {
+		revisions, err := s.st.Revisions(part.ID)
+		if err != nil {
+			return err
+		}
+		if i == 0 && len(revisions) > 0 {
+			text = revisions[0].Text
+		}
+		for _, rev := range revisions {
+			label[rev.ID] = rev.Label()
+		}
 	}
 	src.Name = cmp.Or(p.Title, strings.TrimSpace(text), "#"+strconv.FormatInt(p.ID, 10))
-	number := map[int64]int{}
-	for _, rev := range revisions {
-		number[rev.ID] = rev.Number
-	}
 	images, err := s.st.Images(p.ID)
 	if err != nil {
 		return err
 	}
 	for _, img := range images {
-		src.Images = append(src.Images, sourceImage{img, number[img.RevisionID], in[img.ID]})
+		src.Images = append(src.Images, sourceImage{img, label[img.RevisionID], in[img.ID]})
 	}
 	v.Source = src
 	return nil

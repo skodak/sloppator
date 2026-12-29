@@ -65,6 +65,7 @@ func (s *Store) deleteItems(cte string, arg any, rows ...string) error {
 				(SELECT id FROM prompt_revisions WHERE prompt_id IN gonep)`,
 			cte + ` DELETE FROM search WHERE kind = 'source' AND ref_id IN (SELECT id FROM sources WHERE prompt_id IN gonep)`,
 			cte + ` DELETE FROM search WHERE kind = 'title' AND ref_id IN gonep`,
+			cte + ` DELETE FROM search WHERE kind = 'part' AND ref_id IN (SELECT id FROM prompt_parts WHERE prompt_id IN gonep)`,
 			cte + ` DELETE FROM search WHERE kind = 'collection' AND ref_id IN gonec`,
 			cte + ` DELETE FROM search WHERE kind = 'archive' AND ref_id IN gonea`,
 			cte + ` DELETE FROM search WHERE kind = 'archivefile' AND ref_id IN

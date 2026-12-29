@@ -30,10 +30,10 @@ func TestAsks(t *testing.T) {
 	add(AskPrompt, "a dog", AskDiscarded)
 	last := add(AskPrompt, "at night", AskDiscarded)
 
-	if err := st.SetProposal(p.ID, "A cat at night.", ProposalMeta{AskID: first}); err != nil {
+	if err := st.SetProposal(p.Part, "A cat at night.", ProposalMeta{AskID: first}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.AcceptProposal(p.ID, "A cat.", "A cat at night.", "ai", "at night"); err != nil {
+	if err := st.AcceptProposal(p.Part, "A cat.", "A cat at night.", "ai", "at night"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := st.AskedList(10)

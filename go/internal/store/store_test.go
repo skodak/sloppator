@@ -22,6 +22,10 @@ func openTest(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	// The ids of parts are no ids of prompts, so that a mix-up is seen.
+	if _, err := st.DB.Exec(`INSERT INTO sqlite_sequence (name, seq) VALUES ('prompt_parts', 1000)`); err != nil {
+		t.Fatal(err)
+	}
 	return st
 }
 
@@ -98,11 +102,11 @@ func TestPromptsAndRevisions(t *testing.T) {
 	if _, _, err := newPrompt(st, f.ID, strings.TrimSpace(text)); err != nil {
 		t.Fatal(err)
 	}
-	v2, err := st.AddRevision(p.ID, "A lighthouse at dusk.", "edit", "")
+	v2, err := st.AddRevision(p.Part, "A lighthouse at dusk.", "edit", "")
 	if err != nil || v2.Number != 2 {
 		t.Fatalf("AddRevision: %v %v", v2, err)
 	}
-	latest, err := st.LatestRevision(p.ID)
+	latest, err := st.LatestRevision(p.Part)
 	if err != nil || latest.ID != v2.ID {
 		t.Fatalf("LatestRevision: %v %v", latest, err)
 	}
@@ -234,7 +238,7 @@ func newPrompt(st *Store, folderID int64, text string) (Prompt, Revision, error)
 	if err != nil {
 		return p, Revision{}, err
 	}
-	v, err := st.AddRevision(p.ID, text, "edit", "")
+	v, err := st.AddRevision(p.Part, text, "edit", "")
 	return p, v, err
 }
 

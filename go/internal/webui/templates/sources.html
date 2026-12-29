@@ -7,13 +7,13 @@
 {{define "sourcebox"}}<div class="srcbox"><div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-srcsplit aria-label="Height of the source media"
   title="Drag for more rows (double-click: one row)"></div>{{template "sources" .}}</div>{{end}}
 
-{{define "sources"}}<section id="sources" class="sources" aria-label="Source media" hx-get="/col/sources" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{if .Prompt}} hx-vals='{"was":"{{.Does}}"}' data-sources="{{.Prompt.ID}}" data-hint="{{template "edhint" .}}"{{with .FitSize}} data-fit="{{.}}"{{end}}{{with .FitSecs}} data-fitsecs="{{.}}"{{end}}{{end}}>
+{{define "sources"}}<section id="sources" class="sources" aria-label="Source media" hx-get="/col/sources" hx-trigger="mig:prompts from:body, mig:images from:body" hx-swap="outerHTML"{{if .Prompt}} hx-vals='{"was":"{{.Does}}"}' data-sources="{{.Prompt.Part}}" data-hint="{{template "edhint" .}}"{{with .FitSize}} data-fit="{{.}}"{{end}}{{with .FitSecs}} data-fitsecs="{{.}}"{{end}}{{end}}>
 {{if .Prompt}}{{$p := .Prompt}}
   <div class="srchead"><span class="v">Source media</span><span class="sp"></span>
     {{- if and .MarksMany (gt (len .Sources) 1)}}{{$n := len .Sources.Used}}
-    <button type="button" hx-post="/prompts/{{$p.ID}}/sources/use" hx-vals='{"on":"1"}' hx-swap="none" title="Use all of them"{{if eq $n (len .Sources)}} disabled{{end}}>All</button>
-    <button type="button" hx-post="/prompts/{{$p.ID}}/sources/use" hx-vals='{"on":"0"}' hx-swap="none" title="Use none of them: they stay here"{{if eq $n 0}} disabled{{end}}>None</button>{{end}}
-    <button type="button" hx-get="/prompts/{{$p.ID}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Music}}A song of yours, to make a cover of it with ACE-Step. You can also drag one here from the history or the slop pit{{else}}{{if $p.Speech}}A recording or another sound of yours, or a video, to copy the voice in it. You can also drag one here from the history or the slop pit{{else}}{{if $p.Video}}Images for the next videos to begin or end with, or a sound to make them to{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer{{end}}{{end}}">Add…</button></div>
+    <button type="button" hx-post="/parts/{{$p.Part}}/sources/use" hx-vals='{"on":"1"}' hx-swap="none" title="Use all of them"{{if eq $n (len .Sources)}} disabled{{end}}>All</button>
+    <button type="button" hx-post="/parts/{{$p.Part}}/sources/use" hx-vals='{"on":"0"}' hx-swap="none" title="Use none of them: they stay here"{{if eq $n 0}} disabled{{end}}>None</button>{{end}}
+    <button type="button" hx-get="/parts/{{$p.Part}}/sources" hx-target="#side" hx-swap="innerHTML" title="{{if $p.Music}}A song of yours, to make a cover of it with ACE-Step. You can also drag one here from the history or the slop pit{{else}}{{if $p.Speech}}A recording or another sound of yours, or a video, to copy the voice in it. You can also drag one here from the history or the slop pit{{else}}{{if $p.Video}}Images for the next videos to begin or end with, or a sound to make them to{{else}}Images to change or to put together, as the text says{{end}}: a file, or one you have. You can also drag them here from the history, the slop pit or a folder on your computer{{end}}{{end}}">Add…</button></div>
   {{if .Sources}}<div class="shots srctiles">
     {{range .Sources}}{{$to := ($.Sel.WithSource .ID).Query}}<a class="thumb srctile{{if $.Src}}{{if eq .ID $.Src.ID}} on{{end}}{{end}}" href="/?{{$to}}" draggable="true" data-kind="source" data-id="{{.ID}}" data-image="s{{.ID}}"{{if .Empty}} data-empty{{end}}{{if .Audio}} data-sound{{end}}{{if $.NoFrame .}} data-needframe="{{.Use.Frame}}" data-clip="/vid/{{.UUID}}" data-fps="{{.Clip.FPS}}"{{end}}
       hx-get="/col/stage?{{$to}}" hx-target="#stage" hx-swap="outerHTML" hx-sync="#stage:replace" hx-push-url="/?{{$to}}"{{if .Empty}} title="An empty place: drop on it what is to be there"{{else}}{{with .Title}} title="{{.}}"{{end}}{{end}}>
@@ -45,7 +45,7 @@
 {{/* One of them on the stage. */}}
 {{define "sourcestage"}}{{with .Src}}<div class="stagearea">
   <div class="stagetools">
-    {{if .Empty}}<button type="button" class="dl" hx-get="/prompts/{{.PromptID}}/sources?into={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Fill this place…" aria-label="Fill this place">{{template "ico-plus"}}</button>{{else}}
+    {{if .Empty}}<button type="button" class="dl" hx-get="/parts/{{$.Prompt.Part}}/sources?into={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Fill this place…" aria-label="Fill this place">{{template "ico-plus"}}</button>{{else}}
     <button type="button" class="dl" hx-get="/archive-copy?{{$.Sel.Query}}&amp;src={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Copy this {{mediaword .Media}} to an archive…" aria-label="Copy this {{mediaword .Media}} to an archive">{{template "ico-archive"}}</button>
     <button type="button" class="dl" data-infostage aria-expanded="false" title="Details of this {{mediaword .Media}} (I)" aria-label="Details of this {{mediaword .Media}}">{{template "ico-info"}}</button>{{end}}
     <span class="sp"></span>
@@ -55,10 +55,10 @@
   </div>
   {{else if and .Video $.Prompt.Listens}}<div class="stage"><video id="clip-{{.UUID}}" class="film" hx-preserve="true" src="/vid/{{.UUID}}" controls controlslist="nodownload" playsinline preload="metadata" tabindex="-1" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>
-  {{else if .Video}}<div class="stage"><video id="clip-{{.UUID}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video>{{template "bigclose"}}</div>
+  {{else if .Video}}<div class="stage"><video id="clip-{{.UUID}}-{{.Part}}" class="film srcfilm" hx-preserve="true" src="/vid/{{.UUID}}" playsinline preload="auto" tabindex="-1" data-id="{{.ID}}" data-fps="{{.Clip.FPS}}" data-frames="{{.Clip.Frames}}" data-frame="{{.Use.Frame}}" aria-label="Source video"></video>{{template "bigclose"}}</div>
   </div>
   {{/* The id keeps it through a refresh, while it is moved. */}}
-  <div id="pick-{{.UUID}}" class="framepick srcpick" hx-preserve="true"><button type="button" class="hbtn" data-clipplay title="Play and pause (Space). Where it is paused is the frame" aria-label="Play and pause">{{template "playicon"}}</button><input type="range" step="any" min="1" max="{{.Clip.Frames}}" value="{{.Use.Frame}}" autocomplete="off" aria-label="Frame"> <output></output></div>
+  <div id="pick-{{.UUID}}-{{.Part}}" class="framepick srcpick" hx-preserve="true"><button type="button" class="hbtn" data-clipplay title="Play and pause (Space). Where it is paused is the frame" aria-label="Play and pause">{{template "playicon"}}</button><input type="range" step="any" min="1" max="{{.Clip.Frames}}" value="{{.Use.Frame}}" autocomplete="off" aria-label="Frame"> <output></output></div>
   {{else if .Audio}}<div class="stage">{{template "sound" (args .UUID (printf "/img/%s" .UUID) "Source sound")}}</div>
   </div>
   {{else}}<div class="stage"><a href="/img/{{.UUID}}" target="_blank" rel="noopener"><img class="full" src="/img/{{.UUID}}" alt="source image {{.UUID}}"></a></div>
@@ -69,13 +69,13 @@
     {{- if not .Empty}}<span>{{if .Audio}}{{plays .Length}}{{else}}{{.Size}}{{end}}</span><span>{{when .CreatedAt}}</span>{{end}}</div>{{end}}{{end}}
 
 {{/* Sounds and videos to take a copy of. */}}
-{{define "heard"}}<div class="recent">{{range index . 1}}<button type="button" hx-post="/prompts/{{index $ 0}}/sources{{with index $ 2}}?into={{.}}{{end}}" hx-vals='{"{{if .Archive}}file{{else}}image{{end}}":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of {{with .Name}}{{.}}{{else}}this {{mediaword .Media}}{{end}}"><img src="/{{if .Archive}}arc{{else}}img{{end}}/{{.UUID}}.thumb" alt="{{mediaword .Media}} #{{.ID}}" loading="lazy"><i class="playmark">{{if eq .Media "video"}}{{template "playicon"}}{{else}}{{template "soundicon"}}{{end}} {{plays .Length}}</i><span class="pname fcut"><span class="head">{{or .Stem "no name"}}</span>{{with .Rev}}<span class="tail">{{.}}</span>{{end}}</span></button>{{end}}</div>{{end}}
+{{define "heard"}}<div class="recent">{{range index . 1}}<button type="button" hx-post="/parts/{{index $ 0}}/sources{{with index $ 2}}?into={{.}}{{end}}" hx-vals='{"{{if .Archive}}file{{else}}image{{end}}":"{{.ID}}"}' hx-swap="none" hx-disabled-elt="#startpick button" title="Take a copy of {{with .Name}}{{.}}{{else}}this {{mediaword .Media}}{{end}}"><img src="/{{if .Archive}}arc{{else}}img{{end}}/{{.UUID}}.thumb" alt="{{mediaword .Media}} #{{.ID}}" loading="lazy"><i class="playmark">{{if eq .Media "video"}}{{template "playicon"}}{{else}}{{template "soundicon"}}{{end}} {{plays .Length}}</i><span class="pname fcut"><span class="head">{{or .Stem "no name"}}</span>{{with .Rev}}<span class="tail">{{.}}</span>{{end}}</span></button>{{end}}</div>{{end}}
 
 {{/* A voice to copy: only from what was made here. */}}
 {{define "voicepick"}}<div id="startpick" class="startpick voicepick">
   <p>{{if .Prompt.Music}}The next songs are covers of it, by ACE-Step: the same band and much of the tune, as long as it is, with the style and the lyrics of your text.{{else}}The voice is copied from the first 20 seconds, best with nothing but the voice in it. A recording with one of Kokoro's voices works well, or a video in which somebody speaks.{{end}}</p>
   {{if .Recent}}<h3>Yours, those looked at last first</h3>
-  {{template "heard" (args .Prompt.ID .Recent .Into)}}
+  {{template "heard" (args .Prompt.Part .Recent .Into)}}
   {{else}}<p class="hint">There is nothing to {{if .Prompt.Music}}cover{{else}}copy a voice from{{end}} yet.</p>{{end}}
 </div>{{end}}
 

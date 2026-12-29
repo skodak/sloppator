@@ -56,6 +56,7 @@ var upgrades = []string{
 	ALTER TABLE prompt_revisions DROP COLUMN lyrics`,
 	marksStep,
 	selectionsStep,
+	partsStep,
 }
 
 //go:embed upgrades/v7-sources.sql
@@ -66,6 +67,9 @@ var marksStep string
 
 //go:embed upgrades/v12-selections.sql
 var selectionsStep string
+
+//go:embed upgrades/v13-parts.sql
+var partsStep string
 
 // SchemaVersion is the version of schema.sql, kept in PRAGMA user_version.
 var SchemaVersion = firstVersion + len(upgrades)

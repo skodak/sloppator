@@ -18,6 +18,24 @@ import (
 	"github.com/skodak/sloppator/go/internal/store"
 )
 
+// partOf is the part of a prompt of a test, where each has one.
+func partOf(prompt string) string {
+	n, _ := strconv.ParseInt(prompt, 10, 64)
+	return itoa(n + 1000)
+}
+
+func partID(prompt int64) store.PartID { return store.PartID(prompt + 1000) }
+
+func promptOf(part store.PartID) int64 { return int64(part) - 1000 }
+
+// otherParts gives parts ids that are none of prompts, so that a mix-up is seen (partOf).
+func otherParts(t *testing.T, st *store.Store) {
+	t.Helper()
+	if _, err := st.DB.Exec(`INSERT INTO sqlite_sequence (name, seq) VALUES ('prompt_parts', 1000)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newTestServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	dir := t.TempDir()
@@ -25,6 +43,7 @@ func newTestServer(t *testing.T) (*Server, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherParts(t, st)
 	t.Cleanup(func() { st.Close() })
 	pw := filepath.Join(dir, "password")
 	if err := SetPassword(pw, "secret"); err != nil {
@@ -399,7 +418,7 @@ func newPrompt(st *store.Store, folderID int64, text string) (store.Prompt, stor
 	if err != nil {
 		return p, store.Revision{}, err
 	}
-	v, err := st.AddRevision(p.ID, text, "edit", "")
+	v, err := st.AddRevision(p.Part, text, "edit", "")
 	return p, v, err
 }
 

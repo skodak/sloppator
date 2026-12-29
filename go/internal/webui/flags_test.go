@@ -25,7 +25,7 @@ func TestFlagged(t *testing.T) {
 	f, _ := st.CreateFolder(0, "f")
 	p, _, _ := newPrompt(st, f.ID, "a cook")
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.act("/prompts/"+itoa(p.ID)+"/generate"+q, url.Values{"text": {"a cook"}, "preset": {"draft"}, "seeds": {"7, 8, 9"}, "size": {"512x384"}}), 200)
+	must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, url.Values{"text": {"a cook"}, "preset": {"draft"}, "seeds": {"7, 8, 9"}, "size": {"512x384"}}), 200)
 	drain(s)
 	imgs, _ := st.Images(p.ID)
 	a, b, x := imgs[2], imgs[1], imgs[0]
