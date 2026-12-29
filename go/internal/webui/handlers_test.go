@@ -224,7 +224,11 @@ func TestBrowseAndEdit(t *testing.T) {
 	}
 
 	// Delete prompt and folder with their confirmations.
-	must(t, c.get("/dlg/prompt/"+pid+"/delete"), 200, "2 revisions", "1 image ")
+	if body := must(t, c.get("/dlg/prompt/"+pid+"/delete"), 200, "2 revisions", "1 image "); strings.Contains(body, "autofocus") {
+		t.Error("Delete has the focus, with an image")
+	}
+	empty, _ := st.CreateEmptyPrompt(ch1.ID)
+	must(t, c.get("/dlg/prompt/"+itoa(empty.ID)+"/delete"), 200, "0 images", `<button class="danger" autofocus>Delete</button>`)
 	rec = c.act("/prompts/"+pid+"/delete", nil)
 	if rec.Code != 204 || rec.Header().Get("HX-Redirect") != "/?folder="+itoa(ch1.ID) {
 		t.Fatalf("delete prompt: %d %v", rec.Code, rec.Header())
@@ -257,7 +261,7 @@ func TestDeleteRevision(t *testing.T) {
 	c.login(t)
 	f, _ := st.CreateFolder(0, "f")
 	p, v1, _ := newPrompt(st, f.ID, "one")
-	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "The prompt stays and is empty then.")
+	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "The prompt stays and is empty then.", `<button class="danger" autofocus>Delete rev1</button>`)
 	if rec := c.act("/revisions/"+itoa(v1.ID)+"/delete", nil); rec.Code != 204 {
 		t.Errorf("deleting the only revision: %d", rec.Code)
 	}

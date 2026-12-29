@@ -8,7 +8,7 @@
   </ul>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
-    <button class="danger">Delete</button>
+    <button class="danger"{{if and (eq .Kind "prompt") (not .Images)}} autofocus{{end}}>Delete</button>
   </div>
 </form>
 {{end}}{{end}}
@@ -42,7 +42,7 @@
   <p>{{if not .Only}}The other revisions keep their numbers.{{else if .Draft}}It is the only revision. The {{if .InPart}}part{{else}}prompt{{end}} stays, with your unsaved text in the editor.{{else}}It is the only revision. The {{if .InPart}}part{{else}}prompt{{end}} stays and is empty then.{{end}}</p>
   <div class="btns"><span class="sp"></span>
     <button type="button" data-dlgclose>Cancel</button>
-    <button class="danger">Delete {{rev .InPart .Number}}</button>
+    <button class="danger"{{if not (or .Images .Jobs)}} autofocus{{end}}>Delete {{rev .InPart .Number}}</button>
   </div>
 </form>
 {{end}}{{end}}
