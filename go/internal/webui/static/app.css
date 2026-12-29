@@ -296,8 +296,8 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 
 /* drag and drop */
 .dragging{opacity:.4}
-.drop-before:not(.ctile,.thumb,#folderpage *){box-shadow:inset 0 2px 0 var(--acc)}
-.drop-after:not(.ctile,.thumb,#folderpage *){box-shadow:inset 0 -2px 0 var(--acc)}
+.drop-before:not(.ctile,.thumb,.histpart,#folderpage *){box-shadow:inset 0 2px 0 var(--acc)}
+.drop-after:not(.ctile,.thumb,.histpart,#folderpage *){box-shadow:inset 0 -2px 0 var(--acc)}
 .drop-into{outline:2px solid var(--acc);outline-offset:-2px}
 
 /* prompt bar */
@@ -511,6 +511,7 @@ del{background:var(--del);border-radius:3px}
 .partgo{flex:1 1 60px;display:flex;align-items:center;gap:8px;min-width:0;padding:5px 0;border-radius:6px;color:var(--ink)}.partgo:hover{background:var(--hov);text-decoration:none}.partgo .pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modes{flex:none;display:flex;gap:2px;margin:0 4px;padding:2px;border-radius:9px;background:var(--ctl)}.modes .hbtn.hbtn{width:36px;height:36px}.modes .hbtn.hbtn[aria-current]{background:var(--input);color:var(--acc);box-shadow:0 1px 2px rgb(0 0 0/.25)}
 .pstar{flex:none;width:40px;height:40px}.pstar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:5px}.partgo:has(.pstar){padding:0}
+.pgrip{flex:none;display:grid;place-items:center;width:28px;height:36px;margin-left:auto;border-radius:6px;color:var(--ink3);cursor:grab}.pgrip:hover{background:var(--hov);color:var(--ink)}.pgrip .ico{width:20px;height:20px;stroke-width:3;stroke-linecap:round}.pgrip+.kebab{margin-left:0}
 .parthead .src{flex:none;font-size:11px;color:var(--ink3)}.psplash{flex:none}
 .addpart{border-top:2px solid var(--sep);padding-left:14px}.addpart .ico{flex:none;width:22px;height:22px;align-self:center}
 /* --thumb: the slider in the heading. Small ones are cut square, big ones show all of the image. */
@@ -960,6 +961,13 @@ dialog:has(.rotext){width:min(860px,94vw)}
 :is(.thumb,.ctile,#folderpage .pitem).drop-v:is(.drop-before,.drop-after)::before{left:0;right:0;top:auto;bottom:auto;width:auto;height:6px}
 :is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-before::before{top:-28px}:is(.thumb,.ctile,#folderpage .pitem).drop-v.drop-after::before{bottom:-28px}
 @media(prefers-reduced-motion:reduce){:is(.thumb,.ctile,#folderpage .pitem){transition:none}}
+/* Parts lie close together, so all below makes room. */
+.histpart,.addpart{transition:translate .12s}
+.histpart.drop-before,.histpart.drop-before~*,.histpart.drop-after~*{translate:0 8px}
+.histpart:is(.drop-before,.drop-after){position:relative}
+.histpart:is(.drop-before,.drop-after)::before{content:"";position:absolute;left:0;right:0;height:4px;border-radius:2px;background:var(--acc)}
+.histpart.drop-before::before{top:-8px}.histpart.drop-after::before{bottom:-6px}
+@media(prefers-reduced-motion:reduce){.histpart,.addpart{transition:none}}
 .srctile.drop-into::after{content:"Replace";position:absolute;inset:0 0 28px;display:grid;place-items:center;border-radius:5px 5px 0 0;background:rgb(16 20 10/.72);color:#fff;font-weight:600}.srctile[data-empty].drop-into::after{content:"Fill"}
 .mstrip,.mdot,.swatch:not(.none){background:var(--mc)}
 .mpill{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--mc) 28%,transparent)}

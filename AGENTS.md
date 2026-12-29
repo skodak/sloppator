@@ -83,24 +83,25 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   stashes do not replace each other.
 - **Folder**: nested to any depth, ordered by hand. Only the model preset is inherited, one for each `media`
   (`folder_presets`, nearest set one wins). Names are unique among siblings, without `/`, 64 characters at most.
-- **Prompt**: an item in a folder, addressed by id; the title is only for show. Has revisions, images, a
-  draft and optionally its own model preset. `media` is set when it is made and never changes.
+- **Prompt**: an item in a folder, addressed by id; the title is only for show. Has one part or more, source
+  media, images and optionally its own model preset. `media` is set when it is made and never changes.
+- **Part** (`store.Part`, `PartID`): a clip or page of a prompt, with its text, draft, marks and revisions. A prompt with one shows nothing of it. See Parts.
 - **Sound prompt** (`media` `audio`), **music prompt** (`music`) and **speech prompt** (`speech`): everything made from one is a **sound**, a **song** or a **recording**, the words for people
   (`MediaWord`); also a row of `drips`. `Audio()` is any of them, `Music()` is a song, `Plays()` is these and videos. See Sounds.
 - **Source media** (`store.Source`, table `sources`, `sources/<prompt id>/`): what the results of a prompt are made from. See below.
-- **Edit**: an image prompt with images marked "Use" in its source media (`Prompt.Edits`), or an image made so (`origin`
+- **Edit**: an image prompt with images in use in its source media (`Prompt.Edits`), or an image made so (`origin`
   `edit`). Its text says what to change and does not describe the picture, so edits are left
   out where that is needed (redraw, another model preset, chats). No kind of prompt: the mark goes on and off at any time,
   and what is around the text follows (`sourcesdoes`). What an image is, only the image itself says.
 - **Video prompt** (`media` `video`): everything made from it is a video, a row of `drips` like an image
   (`Image` in Go, `Video()` tells). It can have any number of source media, also none. See Videos.
-- **Revision** ("rev7"; "version" is only for the program and the database): immutable text with a source
-  (`edit`, `ai`, `describe`, `copy`) and a note. Made by Save changes, by Generate when the text differs
-  and by Accept. Typing only autosaves the draft.
+- **Revision** ("rev7", or "2·7" in part 2; "version" is only for the program and the database): immutable text and selection (what it
+  uses of the source media, and as what), with a source (`edit`, `ai`, `describe`, `copy`) and a note. Made by Save changes, by Generate
+  when one of them differs and by Accept. Typing only autosaves the draft. See Selections.
 - **Image**: belongs to one prompt and one revision. Its files are named by a UUIDv7,
   `prompts/<prompt id>/<uuid>.png` and `.thumb.jpg`; a video has `.mp4` and its first frame as `.png`,
   a sound `.flac` and its waveform as `.png`.
-  Whatever moves or deletes one takes all of them (`allFiles`). One star per prompt picks its tile.
+  Whatever moves or deletes one takes all of them (`allFiles`). One star per part; the first one picks the tile of the prompt.
 - **Drip**: slang for anything a model made; **fresh**: nobody looked at it yet, **flagged**: see Flag. For
   talk, slogans and the slop pit; buttons, menus, Settings and the Go code say "image", as they must be
   clear at once. In the database it is the plain name (`drips`, `drip_id`).
@@ -177,7 +178,7 @@ the text, model preset, settings and seed of a result filled in, so that Generat
 The panel offers what goes along into the source media (`store.Take`): ticked is what the result was made from, in the order of its numbers and
 used as it was then, whatever the marks say now; then the other source media, and the history. A video ticked there is what the next
 one begins with. A deleted source is found again by its lineage. It is also on the page of a revision, where nothing may be made yet:
-with its text, the source media in use now, and what stands beside Generate.
+with its text, the source media it uses, and what stands beside Generate.
 
 **Making an image again.** The new images belong to the image's revision, however old. Both kinds refuse
 what would only repeat the picture. An edit is made again as the same change of the same image, while that
@@ -192,23 +193,62 @@ is there.
 
 **Source media.** (`store/sources.go`, `webui/sources.go`, `sources.js`) Copies with files of their own, below the history, so
 that nothing they came from has to stay. All ways in (dropped from the history, the slop pit or the computer, "Add…", the brush, the
-film icon, "Edit this one next", "Continue this video") end in `AddSource`, and the same image is not copied twice (a video is, for another frame). What lies there and
-what the next result does with it (`Use`) are two things; the marks stay when the model changes. Their order is the user's, and
+film icon, "Edit this one next", "Continue this video") end in `AddSource`. The same thing can be there more than once, and has to be when it is needed twice (a loop,
+picture and sound of one clip); only "Edit this one next" takes the copy that is there. What lies there and what the next result does with it are two things.
+**There is one set of marks for all models** (`Use.As`, for each part): unused, picture (of a clip one frame), video, sound. A model changes neither them nor what can be chosen, only what they are
+called (`gen.CallNames`): `<Picture n>`, or "Start" and "End" with **FLV** models, which take a first and a last picture (LTX, FL2VA), unlike **REF** models, which follow them (`TakesPictures`: REF2VA, FastH3). What the model does not like Generate refuses and says why (`gen.CheckSources`): **nothing is left out silently**.
+What is added is used at once, a clip as a picture, for speech and music as a sound. Their order is the user's, and
 the only one: the names `<Picture n>` follow it, also in old texts. Requests name them as `{"source_id": N}`; `{"drip_id": N}` in older ones can be a source too,
 as start images were drips of a revision 0 and kept their ids. For the same reason a lineage calls a source `made: "start"`.
 Deleting one drops the waiting jobs that need it, and Undo brings them back.
+An **empty place** (a row with `uuid` NULL) has marks like any other and is filled by a drop, or from "Add…". With FLV models an empty first picture means no start, so that the second is an end alone;
+everywhere else a used empty place is refused, as a model cannot skip a number.
+A **label** (`Source.Label`) is what the user calls one, and stays when a place is filled; without it the name shows that it has by itself (a file, or prompt and revision). A name given in an archive
+comes along as one (`ownName`), and that of its part with a result. Never sent to a model, never in a lineage.
+Dropped beside a source a result is added, **on the middle of one it replaces that** (`ReplaceSource`), and the tile says so before the drop, while beside one the others move aside (as all tiles do when one is dragged between them), so that the two are never mixed up: place, mark and label stay, the file is a new source, the old one is deleted like any.
+Undo takes the new one away again, but only unmarks it when something was made from it meanwhile. The **★** on a source says that the result it is a copy of is starred now: looked up by the lineage, never stored, and it does nothing else.
+**Selections.** (`store/selection.go`, `webui/selection.go`) The marks are those of the draft of a part (`prompt_parts.usesjson`); a revision keeps its own (`usesjson`), each with its place, file, frame and lineage.
+Changed marks are unsaved like changed text (`promptRemarked`), so the current revision of every part follows a source that is replaced or fills a place (`followSlot`), older ones never. A **place**
+(`Source.Slot`) is the id of the first source there and goes over to what replaces it. A deleted source is no unsaved change, as Revert could never end it, but the next Generate makes a new
+revision without it. In revisions from before this it can be **unknown** (NULL): then the marks of now are used. More results of an older revision use its own selection, and are refused when something of it is gone.
+Whoever makes a revision has the sources there first (`addRevision` reads the marks), or calls `NoteSelection` after.
+**Restore revision** puts text and selection into the draft. When something was replaced or deleted and can be copied again from its original (`OriginalOf`), there are two buttons: "same places" uses what is there now,
+"same files" makes the copy beside it, or in its old place if that is free. Another copy of the same thing counts as the same file (`Selected.Is`). Cmd+Z brings no marks back, so Restore and Revert have an Undo (`Before`).
+
 A video there is a whole copy, but most models can only use one frame of it, as a picture (`Use.Frame`, counted from 1). The browser makes the PNG of the
 frame (`saveFrame`, `<uuid>.f<n>.png`), also for a clip just added (`data-needframe`). A job and a result name the frame they use, and its
-PNG stays when another one is chosen (`SetFrame`). For a model that follows all kinds the user chooses "Video", "Frame" or "Audio" (`Use.As`, `UsedAs`); who wants two of them adds the clip twice.
+PNG stays when another one is chosen (`SetFrame`), as does that of a revision.
 
-**Editing.** Generate with `mode: "edit"` and all images marked "Use", in their order (`Marked`): the first is `<Picture 1>` and gives the
+**Parts.** (`store/parts.go`, `webui/parts.go`, table `prompt_parts`) For films of several clips and for manga, so that nothing has to be copied between
+prompts: a prompt has ordered parts, a clip or a page each. Every prompt has one, and one with a single part looks as if there were none: everything about parts shows from the second.
+Text, draft, marks, revisions, answer of Ask AI, star, seeds, length and an optional name belong to the **part**; title, folder, model preset and source media to the **prompt**: clips
+must match to be stitched. Sounds have no parts (`AddPart` refuses). A new part begins with a copy of the text and marks of the one it is made from.
+
+- `PartID` is a type of its own, as ids of parts and prompts are easily mixed up; the first part of prompts from before has the id of its prompt, so a mix-up works there and nowhere else.
+  The tests give parts other ids (`otherParts`). What is done with text or marks is `/parts/{id}/…`, what with the whole prompt `/prompts/{id}/…`.
+- **The active part** is in the URL (`part`), never in the database, so that two tabs can work in two of them. Without it: that of the revision or image shown, else the one worked on
+  last (`selected`). A request about a source names the part too, or is refused (`sourceIn`): a mark in the wrong part would not be noticed.
+  An image of another part can be looked at without leaving the active one.
+- "2·5" is part 2, rev5 (`RevLabel`), also "1·5" as soon as there are two. Parts are numbered by place, so a move or delete renumbers them: **store the id of a part, never its number**, in
+  lineage too. Revisions start at 1 in each and keep their gaps.
+- The starred results in the order of the parts are the finished thing; the first of them is the tile.
+- **The history has three modes** (`parts` in the URL, `sel.Parts`), which stay when another part is opened. Small: the active part in full, the others are rows with a little picture of the star,
+  empty without one; its button folds the active one too (`fold`), to go to another. There each has a handle to drag it to another place, which opens nothing. Stars: the starred one of each part and nothing else, so the finished thing: in the order of the parts, not the newest first
+  (`forward`), for the keys, Select, the slideshow and the film (`filmDir`); going to one opens its part, so that text and picture fit. All: everything in full, where a click on an image leaves the active part.
+  Except with the stars the slideshow, the film and "All" of Select stay in one part.
+  The modes are first in the heading and Select is beside the size, so that neither jumps when the buttons between them change.
+- The fields of the editor and beside Generate, and what the browser keeps for them, go by the id of the part (`editor-<id>`), else a text is saved into the wrong one. A link into another
+  part loads the whole page for the same reason.
+- A frame of a clip is chosen for each part; `sources.frame` is only the one chosen last, for thumbnails where no part is meant.
+
+**Editing.** Generate with `mode: "edit"` and all pictures in use, in their order (`Sources.Pictures`): the first is `<Picture 1>` and gives the
 size. The names are the same for all models, so that a text goes on working with another one. "Edit this one next" takes the marks from the others. Uploads are turned upright, into sRGB
 (`pic/color.go`) and shrunk to 2048 pixels, the most a model makes. HEIC is read by the browser (only Safari
 can), as Go has no decoder for it. Ask AI has its own instructions for edits (`edit.md`) and gets the image; a model
 that cannot see is asked again without it.
 
 **Lineage.** (`store/origins.go`, `lineagejson` of images and archive items) What a thing was made from, and
-that in turn (`Origin`, and `With` for the others of an edit from several): ids, uuids, revision, seed, frame, the parts of a stitched video. **Whatever makes a copy, or a
+that in turn (`Origin`, and `With` for the others of an edit from several and for what a video ends with, `End`): ids, uuids, revision, seed, frame, the parts of a stitched video. **Whatever makes a copy, or a
 new thing from an old one, takes the lineage along and adds to it**: files have no metadata, so it is the
 only way from a bad part of a film back to its video and seed. It stays when the original is deleted.
 **Never a name or a text in it**: they come from prompts, and who deletes one wants it gone. What is still
@@ -238,8 +278,8 @@ the file, without ffmpeg: H.264 Constrained Baseline with every frame whole (it 
 are made in parallel), lossless FLAC (each frame names its rate, else QuickTime is silent). Patents on so old
 a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg where it is installed.
 
-- There is one kind of video prompt; its source media decide what it does. "Begin" and "End" under one say
-  what the next videos do with it (`Use`), both on one make a loop. Each video records in its request
+- There is one kind of video prompt; its source media decide what it does. The first picture in use is
+  the start, the second the end, for models that do not follow them. Each video records in its request
   the ids it was made from, so changing the marks changes no history.
 - mlx-serve cuts the image to the shape of the video, so the nearest shape is chosen (`VideoSizeLike`).
   Sizes are multiples of 64, and 768 MB of raw picture is the most it sends (`CheckVideo`).
@@ -251,14 +291,14 @@ a part of H.264 are gone or nearly; never H.265. The tests compare with ffmpeg w
   goes on (`watchCut`). So a history with the bad tries deleted is a film.
 - Mode (`Preset.Mode`, `setMode`): 1-stage is the distilled model; "2-stage" makes it at half the size with the full one, then enlarges and
   refines it. Only the mode is offered, with the values of "Quality" and "Super Quality" of mlx-serve's app behind it.
-- **To a sound** (`Use.Sound`, `soundtrack`): one of the sources, a sound or a video for its sound, is what LTX makes the video to: who is seen speaks or
+- **To a sound** (`Sources.Sound`, `soundtrack`): the source used as a sound, also a video, is what LTX makes the video to: who is seen speaks or
   sings it, and it plays in the video as it is. The length follows the sound (`FitSecs`), one chosen longer is filled with silence. 1-stage cannot do it, so there it
-  is made with 2-stage, and the page says so (`ModeWithSound`). One clip can give the picture to begin with and the sound, each noted in the lineage.
+  is made with 2-stage, and the page says so (`ModeWithSound`). A clip that is there twice can give the picture to begin with and the sound, each noted in the lineage.
 - LoRAs work as for images, from the model preset and above Generate; steps, guidance and negative prompt are not offered.
 - MiniMax-H3 is supported from reading the source of mlx-serve, never tried: its license forbids the use in the EU, UK, USA and
   South Korea. So it is never chosen by itself (`setup.go`), only with "+ Use". Its lengths are 17n+5 frames, its sound 32 kHz.
-  REF2VA and FastH3 have no first and last picture, but follow all source media that are not switched off (`TakesPictures`): in the corner of
-  each is its name in the text, `<Picture n>` (`Preset.Detail`: how big the model sees them). n is its place in the list, as the model counts without gaps; the text is never changed for it.
+  REF2VA and FastH3 have no first and last picture, but follow all source media in use (`TakesPictures`): in the corner of
+  each is its name in the text, `<Picture n>` (`Preset.Detail`: how big the model sees them). n is its place among the pictures in use, as the model counts without gaps; the text is never changed for it.
   Whole videos are `<Video n>`, counted on their own (`gen/follow.go`). They are sent as single pictures, 24 in a second,
   from the beginning and no longer than the new video. The decoder for that (`clip/decode.go`) reads only what our encoder writes: no videos from elsewhere.
   Their sound is never sent along: mlx-serve would number it as `<Audio n>`, and these are for sources used as audio, else the numbers jump.
@@ -281,7 +321,7 @@ as for images. The picture is square, as tiles are, and stretched on the stage a
 - One chosen by hand or with the keys plays at once, as there is nothing to see, and a click on the one shown stops it or goes on. One that comes to the stage by itself never plays.
 - **Speech** (`gen/speech.go`): the text is only what is said. The voice stands where the size of an image does: one of the model (`Voices`: Kokoro has 54, Ming 3),
   or **copied** from what is marked "Use" in the source media, one at a time: a recording, another sound, or a video for its sound. Sent are its first 20 seconds, as mono of
-  24 kHz (`clip.Mono`), the least all models take. Kokoro cannot copy, so there the mark waits; Qwen3-TTS has no voices of its own to choose, and makes up one without a mark.
+  24 kHz (`clip.Mono`), the least all models take. Kokoro cannot copy, so there Generate refuses the mark; Qwen3-TTS has no voices of its own to choose, and makes up one without a mark.
   The models tell the language from the text; the voices of Kokoro are each for one.
 - A voice comes only from what was made in Sloppator: no files from outside, so nobody's voice is taken by accident.
 - Sound effects are made from the text alone: no source media. A **cover** (`gen/cover.go`, only ACE-Step, `Limits.Covers`) is a song with an old one marked "Use" there
@@ -385,7 +425,10 @@ only, desktop browser first.
 - Buttons say what they do ("Delete prompt") and hide when they have nothing to do. Beside the text they are
   words in one column (`.actcol`), beside the picture big icons (`templates/icons.html`, one line width,
   filled where a state is on).
-- Nothing moves under the pointer: what opens at the bottom opens upward.
+- Nothing moves under the pointer: what opens at the bottom opens upward. A button that is there only in some modes
+  leaves its place empty, and the history keeps room for its scrollbar.
+- A name is edited in place only where a click on it cannot be meant to select the thing. Where it can, as in the headings
+  of parts, "Rename…" is in the ⋮ menu.
 - Deleting images and archive items has Undo in a notice (`#toast`), and deletes while it shows join it. What
   has no Undo (a folder, prompt, archive, chat) asks first, in a dialog.
 - Panels and lists that ask for a folder begin with those visited last. The first choice has the focus, so
@@ -401,7 +444,7 @@ only, desktop browser first.
   for the browser's Back.
 - Select: picks are numbered in the order of the clicks, which is the order a collection, an archive or
   a video or image prompt gets them in (`startvideo.go`; videos are left out for a video; an image, from an archive only, takes them
-  too, all marked "Use"). On the page of a
+  too, all in use; of several images for an FLV model only the first is, as a second would be the end). On the page of a
   folder (`folderpage.js`, `store/items.go`) they have a tick only, as what is moved keeps its order.
 - Images in the slideshow are numbered by age, so that a number stays when new ones come. History is newest
   first, collections and archives read forward.
@@ -486,6 +529,13 @@ Instructions for small chat models:
   time), counts, checks each answer, asks again when it is wrong and remembers what is done. Each result goes where a person can see, change or delete it.
 - What must not come back in the answer is not shown at all, not even one line as an example of something else.
 
+## Parts: what is left
+
+Built: parts with their tables, see How it works. Still to come, when the user says so: **the reorder mode** of the source media. Reordering the
+pool gets a mode of its own, which warns, naming the parts, only where the numbers of used pictures change.
+
+Ideas, not agreed: join prompts as parts, move a part to a prompt of its own, parts for speech and music.
+
 ## Plan
 
 1. Fresh starts, before it is shown to anybody: a new user with only the README, from the download to the first
@@ -494,6 +544,7 @@ Instructions for small chat models:
 3. Sounds from files as source media, which need the same warning about permission as "Add…" of images, more so for a voice. Making a finished edit bigger.
 4. Archives: moving many items at once, trimming images.
 5. Video: a storyboard, what is still refused there.
+6. The reorder mode of parts, see above; parts may be the storyboard.
 
 Maybe later: mixing sounds in archives, a tool beside Stitch: speech, music and effects on top of each other, how loud each is and when it begins, also under
 a video; captions in collections, two pages of them at once, dragging images onto a collection; filter and

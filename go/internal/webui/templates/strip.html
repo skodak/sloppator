@@ -28,6 +28,7 @@
     {{else if eq $.Sel.Parts "fold"}}{{$q := ($.Sel.WithParts "").Query}}<a class="partgo" href="/?{{$q}}" hx-get="/col/strip?{{$q}}" hx-target="#strip" hx-swap="outerHTML" hx-push-url="/?{{$q}}" aria-current="true" title="You work on this part: a click unfolds it"><b class="pnum">{{.Number}}</b>{{if $rows}}<span class="pstar">{{range .Star}}<img src="/img/{{.UUID}}.thumb" alt="starred" draggable="false">{{end}}</span>{{end}}<b class="pname">{{$name}}</b></a>
     {{else}}<b class="pnum">{{.Number}}</b><b class="partname">{{$name}}</b>{{end}}
     {{if or (eq $.Sel.Parts "fold") (eq $.Sel.Parts "stars") (not .Active)}}{{if .Fresh}}<a class="psplash" href="/?{{.Oldest.Query}}" hx-boost="true">{{template "splash" .Fresh}}</a>{{end}}<span class="src">{{.Images}} {{mediaword $.Prompt.Media}}{{if ne .Images 1}}s{{end}}{{with .Waiting}}, {{.}} to come{{end}}</span>{{end}}
+    {{if $rows}}<span class="pgrip" draggable="true" data-partgrip="{{.ID}}" title="Drag it to change the order of the parts">{{template "ico-grip"}}</span>{{end}}
     <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Menu of part {{.Number}}" title="More…">⋮<template>
       <button type="button" role="menuitem" hx-get="/dlg/part/{{.ID}}/rename" hx-target="#dlgbody" hx-swap="innerHTML">Rename…</button>
       <button type="button" role="menuitem" hx-post="/parts/{{.ID}}/add?{{$.Sel.Query}}" hx-swap="none" title="With the text and what is used of the source media in this one, to be changed">Add a part after it</button>

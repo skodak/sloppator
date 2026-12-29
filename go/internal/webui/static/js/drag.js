@@ -5,6 +5,7 @@
 // those of the prompt beside it (simage): among them. The pictures of an archive
 // (aimage), at the right: on each other. The source media of a prompt (source): on each other, and the images of
 // its history and of the slop pit (himage) among them, as copies, or on the middle of one, to replace it, or to fill an empty place.
+// A part (part) goes by its handle, among the parts.
 // The server is told the new parent and the index among the
 // new siblings; the event stream refreshes the columns.
 var drag = null;
@@ -37,6 +38,7 @@ function inMiddle(e, t) {
 }
 function zone(e, target, kind) {
   var r = target.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+  if (kind === 'part') return y < 0.5 ? 'before' : 'after';
   if (target.id === 'collection' || target.id === 'sources') return 'into'; // the first one
   if (kind === 'himage' && inMiddle(e, target)) return 'into'; // the word on it says what happens (.drop-into)
   if (isPage(kind) && oneColumn()) return y < 0.5 ? 'before' : 'after';
@@ -50,6 +52,7 @@ function zone(e, target, kind) {
 function dropTarget(e) {
   if (!drag) return null;
   if (isPage(drag.kind)) return pageTarget(e);
+  if (drag.kind === 'part') return partTarget(e);
   var t = e.target.closest('[data-kind], [data-drop]'), page = !t && isItem(drag.kind) && e.target.closest('#folderpage .plist');
   if (page) t = nearest(Array.prototype.slice.call(page.querySelectorAll('.pitem')), e);
   if (!t || t === drag.el) return null;
@@ -59,6 +62,12 @@ function dropTarget(e) {
   if (isItem(drag.kind) && t.closest('.shelf')) t = t.closest('.row'); // into that folder
   if (isItem(drag.kind) && t.dataset.drop === 'top') return null;
   return t;
+}
+// partTarget: the part under the pointer, below them the last. The dragged one is known by its id, as the history may be new meanwhile.
+function partTarget(e) {
+  if (!e.target.closest('#strip')) return null;
+  var t = nearest(Array.prototype.slice.call(document.querySelectorAll('#strip .histpart')), e);
+  return !t || t.dataset.part === drag.id ? null : t;
 }
 // oneColumn: the images of the collection are under each other, so they are dropped
 // above or below one, not beside it.
@@ -99,8 +108,15 @@ document.addEventListener('dragstart', function (e) {
   var pic = !el && e.target.closest && e.target.closest('#strip .thumb[data-image], #sloppit .newtile');
   if (pic && to) el = pic;
   else if (pic && pic.matches('.newtile')) e.preventDefault(); // a click that slips
+  var grip = e.target.closest && e.target.closest('[data-partgrip]');
+  if (grip) {
+    el = grip.closest('.histpart');
+    var head = el.querySelector('.parthead'), hr = head.getBoundingClientRect();
+    e.dataTransfer.setDragImage(head, e.clientX - hr.left, e.clientY - hr.top);
+  }
   if (!el) return;
-  if (el === pic) drag = { el: el, kind: 'himage', id: el.dataset.image || el.dataset.new };
+  if (grip) drag = { el: el, kind: 'part', id: el.dataset.part };
+  else if (el === pic) drag = { el: el, kind: 'himage', id: el.dataset.image || el.dataset.new };
   else drag = { el: el, kind: el.dataset.kind, id: el.dataset.id };
   e.dataTransfer.effectAllowed = drag.kind === 'simage' || drag.kind === 'himage' ? 'copy' : 'move';
   e.dataTransfer.setData('text/plain', drag.kind + ':' + drag.id);
@@ -143,6 +159,11 @@ document.addEventListener('drop', function (e) {
     }
     if (String(parent) === d.id) return;
     post('/folders/' + d.id + '/move', { parent: parent, index: index });
+  } else if (d.kind === 'part') {
+    var ids = Array.prototype.map.call(document.querySelectorAll('#strip .histpart'), function (x) { return x.dataset.part; }), was = ids.indexOf(d.id);
+    ids = ids.filter(function (x) { return x !== d.id; });
+    var to = ids.indexOf(t.dataset.part) + (z === 'after' ? 1 : 0);
+    if (to !== was) post('/parts/' + d.id + '/move', { index: to });
   } else if (d.kind === 'fimage') {
     post('/flags/move', { image: d.id, index: siblingIndex('#flagged .ctile', t) + (z === 'after' ? 1 : 0) });
   } else if (d.kind === 'aimage') {

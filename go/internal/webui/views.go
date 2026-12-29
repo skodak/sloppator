@@ -1146,8 +1146,11 @@ func (s *Server) section(name string) http.HandlerFunc {
 	}
 }
 
-// Does names what the next image of the prompt is: a change of another one, or not. For a video made to a sound also how long that is.
-func (v view) Does() string {
+// Does names what the next image of the prompt is: a change of another one, or not. For a video made to a sound also how long that is,
+// and the number of the part, which changes when parts are moved.
+func (v view) Does() string { return v.does() + v.PartLabel() }
+
+func (v view) does() string {
 	if v.Prompt.Edits() {
 		return "edit"
 	}

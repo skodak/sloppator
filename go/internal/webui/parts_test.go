@@ -111,6 +111,14 @@ func TestPartPages(t *testing.T) {
 	must(t, c.act("/parts/"+two+"/move"+q2, url.Values{"by": {"-1"}}), 204)
 	must(t, c.get("/"+q2), 200, "Request edit part 1")
 	must(t, c.act("/parts/"+two+"/move"+q2, url.Values{"by": {"x"}}), 400)
+	// Dragged, the page stays with the part it shows.
+	must(t, c.get("/col/strip"+q2), 200, `data-partgrip="`+two+`"`)
+	if rec = c.act("/parts/"+two+"/move", url.Values{"index": {"1"}}); rec.Code != 204 || rec.Header().Get("HX-Redirect") != "" {
+		t.Error(rec.Code, rec.Header())
+	}
+	must(t, c.get("/"+q2), 200, "Request edit part 2")
+	must(t, c.act("/parts/"+two+"/move"+q2, url.Values{"index": {"x"}}), 400)
+	must(t, c.act("/parts/"+two+"/move"+q2, url.Values{"index": {"0"}}), 204)
 
 	// Fork makes a prompt of one part, with the text of the part.
 	rec = c.act("/images/"+img+"/like", url.Values{})

@@ -4,6 +4,7 @@ package webui
 // the marks of the source media is done in it. Which one is in the URL, so that two tabs can work in two of them.
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"slices"
@@ -246,19 +247,30 @@ func (s *Server) handlePartRename(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handlePartMove moves a part one place up or down ("by"): the others are numbered anew.
+// handlePartMove moves a part one place up or down ("by") and opens it, or, dragged, to a place ("index"), where the page stays as it is.
+// The others are numbered anew.
 func (s *Server) handlePartMove(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathPart(r)
 	p, err := s.st.PromptOfPart(id)
-	by, nerr := strconv.Atoi(r.PostFormValue("by"))
+	dragged := r.PostFormValue("index") != ""
+	index, nerr := strconv.Atoi(cmp.Or(r.PostFormValue("index"), r.PostFormValue("by")))
 	if err == nil && nerr != nil {
 		err = errors.New("where to?")
 	}
+	if !dragged {
+		index += p.PartNumber - 1
+	}
 	if err == nil {
-		err = s.st.MovePart(id, p.PartNumber-1+by)
+		err = s.st.MovePart(id, index)
 	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if dragged {
+		s.settle()
+		s.hub.notify(event{Topic: evImages}) // their revisions have other numbers
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	s.openPart(w, r, id)
