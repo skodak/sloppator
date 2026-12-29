@@ -189,6 +189,12 @@ func TestPromptLikeRevision(t *testing.T) {
 		}
 		keys = append(keys, "s"+itoa(x.ID))
 	}
+	if page := must(t, c.get(path), 200, `value="`+keys[0]+`"`); strings.Contains(page, keys[0]+`" checked`) {
+		t.Error("ticked what the revision does not use")
+	}
+	if _, err := st.DB.Exec(`UPDATE prompt_revisions SET usesjson = NULL WHERE id = ?`, old.ID); err != nil { // not known: the marks of now
+		t.Fatal(err)
+	}
 	must(t, c.get(path), 200, `value="`+keys[0]+`" checked`, `value="`+keys[1]+`" checked`, `value="`+keys[2]+`" auto`, ">Start<", ">End<")
 	if _, all := like(keys...); len(all) != 3 || all.First().Name != "file 0" || all.Last().Name != "file 1" || all[2].Used() {
 		t.Errorf("%+v", all)

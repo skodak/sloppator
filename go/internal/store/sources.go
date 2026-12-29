@@ -45,6 +45,7 @@ const Overlap = 5
 type Source struct {
 	ID            int64
 	PromptID      int64
+	Slot          int64 // its place, which it takes over from what it replaces: the id of the first one there
 	Position      int
 	Media         string
 	UUID          string
@@ -139,13 +140,13 @@ const (
 
 func sourceDir(promptID int64) string { return "sources/" + strconv.FormatInt(promptID, 10) + "/" }
 
-const sourceCols = `id, prompt_id, position, media, ifnull(uuid, ''), file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson, label`
+const sourceCols = `id, prompt_id, position, media, ifnull(uuid, ''), file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson, label, slot`
 
 func scanSource(r interface{ Scan(...any) error }) (Source, error) {
 	var s Source
 	var created, use, lineage, settings string
 	var ms int64
-	err := r.Scan(&s.ID, &s.PromptID, &s.Position, &s.Media, &s.UUID, &s.File, &s.Name, &s.Width, &s.Height, &created, &use, &lineage, &ms, &settings, &s.Label)
+	err := r.Scan(&s.ID, &s.PromptID, &s.Position, &s.Media, &s.UUID, &s.File, &s.Name, &s.Width, &s.Height, &created, &use, &lineage, &ms, &settings, &s.Label, &s.Slot)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, ErrNotFound
 	} else if err != nil {
@@ -290,6 +291,7 @@ func (s *Store) AddEmpty(promptID int64) (Source, error) {
 		}
 		if x.Position, err = nextSourcePlace(tx, promptID); err == nil {
 			x.ID, err = insertSource(tx, x)
+			x.Slot = x.ID
 		}
 		return err
 	})
@@ -342,6 +344,7 @@ func (s *Store) addSource(tx querier, x Source, pngData, played []byte) (out Sou
 		err = fillPlace(tx, &out, media)
 	} else if out.Position, err = nextSourcePlace(tx, x.PromptID); err == nil {
 		out.ID, err = insertSource(tx, out)
+		out.Slot = out.ID
 	}
 	if err != nil {
 		return out, undo, err
@@ -368,11 +371,13 @@ func fillPlace(tx querier, x *Source, media string) error {
 	if x.Position = was.Position; !was.Used() || x.Can(was.Use.As, media) {
 		x.Use.As = was.Use.As
 	}
-	x.Label = cmp.Or(was.Label, x.Label)
+	x.Label, x.Slot = cmp.Or(was.Label, x.Label), was.Slot
 	if err := deleteSourceRow(tx, x.ID); err != nil {
 		return err
 	}
-	_, err = insertSource(tx, *x)
+	if _, err = insertSource(tx, *x); err == nil {
+		_, err = followSlot(tx, *x, x.Use.Frame)
+	}
 	return err
 }
 
@@ -425,13 +430,16 @@ func insertSource(tx querier, x Source) (int64, error) {
 	if x.Plays() {
 		settings, _ = json.Marshal(x.Clip)
 	}
-	res, err := tx.Exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson, label)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullID(x.ID), x.PromptID, x.Position, x.Media, nullString(x.UUID), x.File, x.Name, x.Width, x.Height,
-		x.CreatedAt.UTC().Format(time.RFC3339Nano), string(use), x.Lineage.json(), x.Length.Milliseconds(), string(settings), x.Label)
+	res, err := tx.Exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, name, width, height, created_at, usejson, lineagejson, length_ms, settingsjson, label, slot)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullID(x.ID), x.PromptID, x.Position, x.Media, nullString(x.UUID), x.File, x.Name, x.Width, x.Height,
+		x.CreatedAt.UTC().Format(time.RFC3339Nano), string(use), x.Lineage.json(), x.Length.Milliseconds(), string(settings), x.Label, x.Slot)
 	if err != nil {
 		return 0, err
 	}
 	id, err := res.LastInsertId()
+	if err == nil && x.Slot == 0 {
+		_, err = tx.Exec(`UPDATE sources SET slot = id WHERE id = ?`, id)
+	}
 	if err != nil || x.Title() == "" {
 		return id, err
 	}
@@ -640,12 +648,13 @@ func (s *Store) SetFrame(id int64, n int, frame []byte) (Source, error) {
 	return x, nil
 }
 
-// frameUsed tells whether an image or video, or a job, was made from a frame.
+// frameUsed tells whether an image or video, or a job, was made from a frame, or a revision names it.
 func (s *Store) frameUsed(x Source, n int) (used bool, err error) {
 	id := itoa(x.ID)
 	err = s.DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM drips WHERE prompt_id = ?1 AND instr(request, ?2) > 0)
-		OR EXISTS (SELECT 1 FROM jobs WHERE prompt_id = ?1 AND state <> 'done' AND json_extract(params, ?3) = ?4)`,
-		x.PromptID, `"source_id":`+id+`,"frame":`+strconv.Itoa(n)+`}`, `$.frames."`+id+`"`, n).Scan(&used)
+		OR EXISTS (SELECT 1 FROM jobs WHERE prompt_id = ?1 AND state <> 'done' AND json_extract(params, ?3) = ?4)
+		OR EXISTS (SELECT 1 FROM prompt_revisions v, json_each(v.usesjson) u WHERE v.prompt_id = ?1 AND json_extract(u.value, '$.uuid') = ?5 AND json_extract(u.value, '$.frame') = ?4)`,
+		x.PromptID, `"source_id":`+id+`,"frame":`+strconv.Itoa(n)+`}`, `$.frames."`+id+`"`, n, x.UUID).Scan(&used)
 	return used, err
 }
 
@@ -655,9 +664,10 @@ func (s *Store) HasFrame(x Source) bool {
 	return err == nil || !x.Video()
 }
 
-// copySources gives prompt to those of prompt from; undo removes their files.
-func (s *Store) copySources(tx querier, from, to int64) (undo func(), err error) {
+// copySources gives prompt to those of prompt from, by the places they are copies of; undo removes their files.
+func (s *Store) copySources(tx querier, from, to int64) (copies map[int64]Source, undo func(), err error) {
 	var undos []func()
+	copies = map[int64]Source{}
 	undo = func() {
 		for _, u := range undos {
 			u()
@@ -665,27 +675,29 @@ func (s *Store) copySources(tx querier, from, to int64) (undo func(), err error)
 	}
 	all, err := sourcesOf(tx, from)
 	if err != nil {
-		return undo, err
+		return copies, undo, err
 	}
 	for _, x := range all {
-		u, err := s.copySource(tx, x, to, x.Use)
+		n, u, err := s.copySource(tx, x, to, x.Use)
 		undos = append(undos, u)
 		if err != nil {
-			return undo, err
+			return copies, undo, err
 		}
+		copies[x.Slot] = n
 	}
-	return undo, nil
+	return copies, undo, nil
 }
 
 // copySource gives prompt to a copy of a source, last and used as use says; undo removes its files.
-func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func(), err error) {
+func (s *Store) copySource(tx querier, x Source, to int64, use Use) (n Source, undo func(), err error) {
 	undo = func() {}
 	if x.Empty() {
-		n := Source{PromptID: to, Media: x.Media, CreatedAt: time.Now(), Use: use, Label: x.Label}
+		n = Source{PromptID: to, Media: x.Media, CreatedAt: time.Now(), Use: use, Label: x.Label}
 		if n.Position, err = nextSourcePlace(tx, to); err == nil {
-			_, err = insertSource(tx, n)
+			n.ID, err = insertSource(tx, n)
+			n.Slot = n.ID
 		}
-		return undo, err
+		return n, undo, err
 	}
 	data, err := os.ReadFile(s.path(StillFile(x.File)))
 	var played, frame []byte
@@ -699,9 +711,9 @@ func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func()
 		played, err = os.ReadFile(s.path(x.File))
 	}
 	if err != nil {
-		return undo, err
+		return n, undo, err
 	}
-	n, undo, err := s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Label: x.Label, Length: x.Length, Clip: x.Clip, Use: use,
+	n, undo, err = s.addSource(tx, Source{PromptID: to, Media: x.Media, Name: x.Name, Label: x.Label, Length: x.Length, Clip: x.Clip, Use: use,
 		Lineage: Lineage{Origin: x.OriginOf(), Item: x.Lineage.Item, ItemUUID: x.Lineage.ItemUUID}}, data, played)
 	if err == nil && frame != nil {
 		var thumb []byte
@@ -709,7 +721,7 @@ func (s *Store) copySource(tx querier, x Source, to int64, use Use) (undo func()
 			err = errors.Join(safefile.Write(s.path(n.PNG()), frame), safefile.Write(ThumbFile(s.path(n.File)), thumb))
 		}
 	}
-	return undo, err
+	return n, undo, err
 }
 
 func writeUse(tx querier, id int64, use Use) error {
@@ -728,14 +740,16 @@ type Take struct {
 func (s *Store) take(tx querier, t Take, to int64) (undo func(), err error) {
 	undo = func() {}
 	if t.Source == 0 && t.Image == 0 {
-		return s.copySource(tx, Source{Media: MediaImage}, to, t.Use)
+		_, undo, err = s.copySource(tx, Source{Media: MediaImage}, to, t.Use)
+		return undo, err
 	}
 	if t.Source != 0 {
 		x, err := sourceByID(tx, t.Source)
 		if err != nil {
 			return undo, err
 		}
-		return s.copySource(tx, x, to, t.Use)
+		_, undo, err = s.copySource(tx, x, to, t.Use)
+		return undo, err
 	}
 	img, err := scanImage(tx.QueryRow(`SELECT `+imageCols+` FROM drips WHERE id = ?`, t.Image))
 	if err != nil {
@@ -787,6 +801,7 @@ type DeletedSource struct {
 	Results []int64 // made from it
 	Waiting []Job
 	By      int64 // what replaced it, 0 = nothing (ReplaceSource)
+	Frame   int   // that of the current revision then, if replaced
 }
 
 // ReplaceSource puts what add adds to a prompt into the place of a source: it is used as that was, if it can be, and has its label.
@@ -804,6 +819,7 @@ func (s *Store) ReplaceSource(id int64, add func(promptID int64) (Source, error)
 	if err != nil {
 		return x, nil, err
 	}
+	frame := 0
 	err = s.editSources(was.PromptID, func(tx querier, p Prompt) error {
 		if heard := all.Sound(); p.Listens() && heard != nil && heard.ID != id { // the new one took its mark
 			if err := writeUse(tx, heard.ID, heard.Use); err != nil {
@@ -817,7 +833,12 @@ func (s *Store) ReplaceSource(id int64, add func(promptID int64) (Source, error)
 			return err
 		}
 		x.Position, x.Label = was.Position, cmp.Or(was.Label, x.Label)
-		if _, err := tx.Exec(`UPDATE sources SET position = ?, label = ? WHERE id = ?`, x.Position, x.Label, x.ID); err != nil {
+		x.Slot = was.Slot
+		if _, err := tx.Exec(`UPDATE sources SET position = ?, label = ?, slot = ? WHERE id = ?`, x.Position, x.Label, x.Slot, x.ID); err != nil {
+			return err
+		}
+		var err error
+		if frame, err = followSlot(tx, x, x.Use.Frame); err != nil {
 			return err
 		}
 		return reindexSearch(tx, "source", x.ID, x.searched())
@@ -829,7 +850,7 @@ func (s *Store) ReplaceSource(id int64, add func(promptID int64) (Source, error)
 	if err != nil {
 		return x, nil, err
 	}
-	d.By, d.Use = x.ID, was.Use
+	d.By, d.Use, d.Frame = x.ID, was.Use, frame
 	return x, d, nil
 }
 
@@ -848,6 +869,9 @@ func (s *Store) takeBack(id int64) error {
 		return err
 	}
 	if needed {
+		if _, err := s.DB.Exec(`UPDATE sources SET slot = id WHERE id = ?`, id); err != nil {
+			return err
+		}
 		x.Use.As = ""
 		return s.SetUse(id, x.Use)
 	}
@@ -951,6 +975,11 @@ func (s *Store) UndoSource(d *DeletedSource) error {
 		}
 		if _, err := insertSource(tx, x); err != nil {
 			return err
+		}
+		if d.By != 0 {
+			if _, err := followSlot(tx, x, d.Frame); err != nil {
+				return err
+			}
 		}
 		for _, id := range d.Results {
 			if _, err := tx.Exec(`UPDATE drips SET source_id = ? WHERE id = ? AND source_id IS NULL`, d.ID, id); err != nil {

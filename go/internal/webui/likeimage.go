@@ -283,7 +283,7 @@ func (s *Server) addLike(d *likePanel, all store.Sources, seen map[string]bool) 
 	return nil
 }
 
-// likeRevision is the same for the text of a revision: ticked are the source media in use now.
+// likeRevision is the same for the text of a revision: ticked are the source media it uses, those in use now if that is not known.
 func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err error) {
 	if rev, err = s.st.Revision(id); err != nil {
 		return d, rev, err
@@ -304,11 +304,27 @@ func (s *Server) likeRevision(id int64) (d likePanel, rev store.Revision, err er
 	v := view{Prompt: &p, Sources: all, Preset: s.cfg().Presets[name]}
 	d.Begins, d.Names, d.Voice, d.Cover = p.Video() && !v.Names(), v.Names(), p.Speech(), p.Music()
 	seen := map[string]bool{}
-	names := gen.CallNames(v.Preset, p.Media, all)
-	for _, x := range all.Used() {
+	uses, names, used := all, map[int64]string{}, store.Selection(nil)
+	if rev.Known {
+		uses, used = rev.Uses.In(all)
+	}
+	if len(used) == 0 {
+		names = gen.CallNames(v.Preset, p.Media, uses)
+	}
+	for _, x := range uses.Used() {
 		it := sourceItem(x)
 		it.Mark, it.Ticked, it.take.Use = names[x.ID], true, x.Use
 		it.end = it.Mark == "End"
+		seen[it.Key] = true
+		d.Used = append(d.Used, it)
+	}
+	for _, e := range used { // gone, or another one is in its place
+		it, _, ok := s.stillThere(&store.Origin{Made: "start", Drip: e.Source, UUID: e.UUID, At: e.Lineage.At, From: e.Lineage.Origin})
+		if !ok || seen[it.Key] {
+			d.Gone++
+			continue
+		}
+		it.Ticked, it.take.Use = true, store.Use{As: e.As, Frame: cmp.Or(e.Frame, it.take.Use.Frame)}
 		seen[it.Key] = true
 		d.Used = append(d.Used, it)
 	}

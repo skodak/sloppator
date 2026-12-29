@@ -534,6 +534,7 @@ func (s *Server) handlePurgeHistory(w http.ResponseWriter, r *http.Request) {
 	s.arcUndo.forgetAll()
 	s.srcUndo.forgetAll()
 	s.mateUndo.forgetAll()
+	s.draftUndo.forgetAll()
 	if err := s.st.PurgeUndo(); err != nil {
 		serverError(w, err)
 		return

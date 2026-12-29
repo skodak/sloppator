@@ -57,9 +57,9 @@
            so that an autosave cannot swap them away under a click. */}}
       <div class="edtools actcol">
         <button type="button" id="savebtn" hx-post="/prompts/{{.Prompt.ID}}/save?{{.Sel.Query}}"
-          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text as a new revision (Ctrl/Cmd+S). {{if or .Prompt.Video .Prompt.Audio}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
+          hx-include="#editor-{{.Prompt.ID}}" hx-target="#edstatus" hx-swap="outerHTML" title="Keep this text and what is used of the source media as a new revision (Ctrl/Cmd+S). {{if or .Prompt.Video .Prompt.Audio}}Generate does it too.{{else}}Generate and Request edit do it too.{{end}}">Save changes</button>
         <button type="button" id="showbtn" hx-post="/prompts/{{.Prompt.ID}}/changes?{{.Sel.Query}}" hx-include="#editor-{{.Prompt.ID}}"
-          hx-target="#again" hx-swap="innerHTML" title="Compare with the saved text, or go back to it">Show changes</button>
+          hx-target="#again" hx-swap="innerHTML" title="Compare with the current revision, or go back to it">Show changes</button>
         <span class="sp"></span>
         {{template "helpbtn" .}}
         <button type="button" data-fullpage aria-pressed="false" title="The text over everything but the history (Esc goes back)">Full page</button>

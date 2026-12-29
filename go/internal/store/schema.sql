@@ -64,6 +64,7 @@ CREATE TABLE prompt_revisions (
     source      TEXT    NOT NULL,           -- edit | ai | describe | copy
     note        TEXT    NOT NULL DEFAULT '',-- what the AI was asked, …
     created_at  TEXT    NOT NULL,
+    usesjson    TEXT,                       -- its selection of the source media (store.Selected), NULL = not known. Follows when one is replaced while it is current
     UNIQUE (prompt_id, number)
 );
 
@@ -136,7 +137,8 @@ CREATE TABLE sources (
     usejson     TEXT    NOT NULL DEFAULT '{}',  -- what the next results do with it (store.Use)
     lineagejson TEXT    NOT NULL DEFAULT '{}',  -- as that of drips
     settingsjson TEXT   NOT NULL DEFAULT '{}',  -- as that of drips: frames of a video
-    label       TEXT    NOT NULL DEFAULT ''     -- what the user calls it, "" = name
+    label       TEXT    NOT NULL DEFAULT '',    -- what the user calls it, "" = name
+    slot        INTEGER NOT NULL DEFAULT 0      -- its place, which stays when another one replaces it: the id of the first one there
 );
 CREATE INDEX sources_prompt ON sources(prompt_id, position);
 

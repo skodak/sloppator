@@ -67,6 +67,8 @@ func (s *Server) Handler() http.Handler {
 	p("POST /sources/{id}/frame", s.handleSourceFrame)
 	p("GET /sources/{id}/info", s.handleSourceInfo)
 	p("POST /sources-undo/{token}", s.handleSourceUndo)
+	p("POST /draft-undo/{token}", s.handleDraftUndo)
+	p("POST /revisions/{id}/restore", s.handleRevisionRestore)
 	p("POST /sources-undo/{token}/forget", handleUndoForget(&s.srcUndo))
 	p("GET /images/{id}/continue", s.handleContinuePanel)
 	p("POST /images/{id}/continue", s.handleVideoContinue)
@@ -514,6 +516,7 @@ type revisionItem struct {
 	store.Revision
 	Current        bool
 	WhitespaceOnly bool // differs from the revision before only in whitespace
+	OtherSources   bool // uses others than the revision before
 	Images         []store.Image
 	Waiting        []jobItem // its images to come, running or queued: tiles before Images
 }
@@ -528,6 +531,9 @@ type diffView struct {
 	OnlySpaces bool            // viewChanges: only whitespace differs, so it is marked anyway
 	Choices    []diffChoice    // to compare with
 	Also       []alsoIn        // where else exactly this text is
+	Sources    []selTile       // what it uses
+	TwoWays    bool            // some of them are gone or replaced, and can be copied again: Restore revision asks which way
+	Changed    []selTile       // viewChanges: what else is used
 }
 
 // diffChoice is a revision to compare with. Who goes back and forth between texts has the same one more than once.
@@ -838,6 +844,7 @@ func (s *Server) promptView(v *view) error {
 		if i+1 < len(revisions) {
 			prev, text := revisions[i+1].Text, rev.Text
 			it.WhitespaceOnly = prev != text && sameWords(prev, text)
+			it.OtherSources = rev.Known && revisions[i+1].Known && !rev.Uses.Same(revisions[i+1].Uses)
 		}
 		v.Revisions = append(v.Revisions, it)
 	}
@@ -876,6 +883,9 @@ func (s *Server) promptView(v *view) error {
 		v.Sel.Source = 0
 	}
 	v.revisionPage()
+	if err := s.revisionSources(v); err != nil {
+		return err
+	}
 	if err := s.sameTexts(v); err != nil {
 		return err
 	}
@@ -1097,9 +1107,14 @@ func (s *Server) section(name string) http.HandlerFunc {
 		}
 		// A mark changed what the text is for, so what is around it changes too.
 		if was := r.FormValue("was"); name == "sources" && was != "" && v.Prompt != nil && was != v.Does() {
-			v.RunOOB = true
+			v.RunOOB, v.OOB = true, true
 			trigger2(w, "mig:ai")
 			s.render(w, http.StatusOK, "sourcesdoes", v)
+			return
+		}
+		if name == "sources" && v.Prompt != nil { // a mark can be what is unsaved
+			v.OOB = true
+			s.render(w, http.StatusOK, "sourcesagain", v)
 			return
 		}
 		s.render(w, http.StatusOK, name, v)

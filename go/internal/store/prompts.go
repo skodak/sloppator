@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // Prompt is an ordered item in a folder; its text lives in revisions.
@@ -17,8 +18,8 @@ type Prompt struct {
 	// Proposal is the pending AI answer (Valid: one is waiting).
 	Proposal sql.NullString
 	// Media is what is made from it, MediaImage and so on; never changed.
-	Media string
-	edits bool
+	Media           string
+	edits, remarked bool
 }
 
 // Video tells that its text describes a video.
@@ -40,13 +41,16 @@ func (p Prompt) Speech() bool { return p.Media == MediaSpeech }
 func (p Prompt) Listens() bool { return p.Speech() || p.Music() }
 
 // Dirty tells that something is not saved as a revision yet.
-func (p Prompt) Dirty() bool { return p.DraftText.Valid }
+func (p Prompt) Dirty() bool { return p.DraftText.Valid || p.remarked }
+
+// Remarked tells that the source media are used in another way than the current revision says.
+func (p Prompt) Remarked() bool { return p.remarked }
 
 // Edits tells that the next image is made by changing its sources, those that are used: then the text says
 // what to change. It is so when the prompt was read; the mark can change at any time.
 func (p Prompt) Edits() bool { return p.edits }
 
-// Revision is one immutable text of a prompt.
+// Revision is one immutable text of a prompt, with what is used of the source media.
 type Revision struct {
 	ID       int64
 	PromptID int64
@@ -55,6 +59,8 @@ type Revision struct {
 	Source   string
 	Note     string
 	Created  string // RFC 3339 UTC
+	Uses     Selection
+	Known    bool // whether Uses is: a revision from before they were kept may have no results that tell
 }
 
 // PromptSummary is a prompt with what a listing shows. Latest.Number is 0
@@ -78,15 +84,24 @@ type PromptSummary struct {
 	Asking bool
 }
 
-const promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, media,
-	media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = prompts.id AND json_extract(x.usejson, '$.as') = 'picture')`
+var promptCols = `id, folder_id, position, title, draft_text, preset_name, proposal_text, media,
+	media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = prompts.id AND json_extract(x.usejson, '$.as') = 'picture'), ` + promptRemarkedHere
+
+// promptRemarkedHere is promptRemarked of promptCols, promptRemarkedOf that for prompt p.
+var promptRemarkedHere, promptRemarkedOf = strings.ReplaceAll(promptRemarked, "%s", "prompts.id"), strings.ReplaceAll(promptRemarked, "%s", "p.id")
+
+// promptRemarked compares the marks with those of the current revision. What is gone is no change, nor another file in the same place.
+const promptRemarked = `EXISTS (SELECT 1 FROM (SELECT usesjson FROM prompt_revisions r WHERE r.prompt_id = %s ORDER BY number DESC LIMIT 1) v
+	JOIN sources x ON x.prompt_id = %s LEFT JOIN json_each(v.usesjson) u ON json_extract(u.value, '$.slot') = x.slot
+	WHERE v.usesjson IS NOT NULL AND (json_extract(u.value, '$.as') IS NOT json_extract(x.usejson, '$.as')
+		OR x.media = 'video' AND json_extract(x.usejson, '$.as') = 'picture' AND json_extract(u.value, '$.frame') IS NOT json_extract(x.usejson, '$.frame')))`
 
 // promptEdits is the last of promptCols for prompt p.
 const promptEdits = `p.media = 'image' AND EXISTS (SELECT 1 FROM sources x WHERE x.prompt_id = p.id AND json_extract(x.usejson, '$.as') = 'picture')`
 
 func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 	var p Prompt
-	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits)
+	err := r.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits, &p.remarked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -97,13 +112,17 @@ func scanPrompt(r interface{ Scan(...any) error }) (Prompt, error) {
 const promptThumb = `coalesce((SELECT uuid FROM drips i WHERE i.prompt_id = p.id ORDER BY i.favorite DESC, i.id DESC LIMIT 1),
 				(SELECT uuid FROM sources x WHERE x.prompt_id = p.id AND uuid IS NOT NULL ORDER BY x.position, x.id LIMIT 1), '')`
 
-const revisionCols = `id, prompt_id, number, text, source, note, created_at`
+const revisionCols = `id, prompt_id, number, text, source, note, created_at, usesjson`
 
 func scanRevision(r interface{ Scan(...any) error }) (Revision, error) {
 	var v Revision
-	err := r.Scan(&v.ID, &v.PromptID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created)
+	var uses sql.NullString
+	err := r.Scan(&v.ID, &v.PromptID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &uses)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrNotFound
+	}
+	if v.Known = uses.Valid; v.Known && err == nil {
+		err = json.Unmarshal([]byte(uses.String), &v.Uses)
 	}
 	return v, err
 }
@@ -136,15 +155,20 @@ func (s *Store) AddRevision(promptID int64, text, source, note string) (Revision
 	return v, tx.Commit()
 }
 
+// addRevision takes the marks as they are now: what is to be used of the sources has to be there before.
 func addRevision(tx querier, promptID int64, text, source, note string) (Revision, error) {
 	var n int
 	if err := tx.QueryRow(`SELECT ifnull(max(number), 0) + 1 FROM prompt_revisions WHERE prompt_id = ?`,
 		promptID).Scan(&n); err != nil {
 		return Revision{}, err
 	}
-	t := now()
-	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, promptID, n, text, source, note, t)
+	all, err := sourcesOf(tx, promptID)
+	if err != nil {
+		return Revision{}, err
+	}
+	t, uses := now(), all.Selection()
+	res, err := tx.Exec(`INSERT INTO prompt_revisions (prompt_id, number, text, source, note, created_at, usesjson)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, promptID, n, text, source, note, t, uses.json())
 	if err != nil {
 		return Revision{}, err
 	}
@@ -163,7 +187,7 @@ func addRevision(tx querier, promptID int64, text, source, note string) (Revisio
 			return Revision{}, err
 		}
 	}
-	return Revision{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t}, nil
+	return Revision{ID: id, PromptID: promptID, Number: n, Text: text, Source: source, Note: note, Created: t, Uses: uses, Known: true}, nil
 }
 
 // InheritedPreset returns the preset name that applies to a prompt: its
@@ -217,7 +241,7 @@ func (s *Store) LastPrompts(media string, limit int) ([]PromptSummary, error) {
 }
 
 func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
-	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.media, `+promptEdits+`,
+	rows, err := s.DB.Query(`SELECT p.id, p.folder_id, p.position, p.title, p.draft_text, p.preset_name, p.proposal_text, p.media, `+promptEdits+`, `+promptRemarkedOf+`,
 			ifnull(v.id, 0), ifnull(v.number, 0), ifnull(v.text, ''), ifnull(v.source, ''), ifnull(v.note, ''), ifnull(v.created_at, ''),
 			(SELECT count(*) FROM prompt_revisions r WHERE r.prompt_id = p.id),
 			(SELECT count(*) FROM drips i WHERE i.prompt_id = p.id),
@@ -243,7 +267,7 @@ func (s *Store) promptsWhere(cond string, arg any) ([]PromptSummary, error) {
 		var ps PromptSummary
 		p, v := &ps.Prompt, &ps.Latest
 		var sources []byte
-		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits,
+		if err := rows.Scan(&p.ID, &p.FolderID, &p.Position, &p.Title, &p.DraftText, &p.PresetName, &p.Proposal, &p.Media, &p.edits, &p.remarked,
 			&v.ID, &v.Number, &v.Text, &v.Source, &v.Note, &v.Created, &ps.Revisions, &ps.Images, &ps.Unseen, &ps.FirstNew, &ps.Thumb, &sources, &ps.Waiting, &ps.Making, &ps.Asking); err != nil {
 			return nil, err
 		}

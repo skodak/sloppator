@@ -88,11 +88,12 @@
 {{define "changes"}}{{with .Dialog}}<div class="diffhead">
   <h2>Unsaved changes <small>since rev{{.Number}}</small></h2>
   <span class="sp"></span>
-  {{if .HTML}}<button type="button" hx-post="/prompts/{{.PromptID}}/discard?{{$.Sel.Query}}" hx-target="#edstatus" hx-swap="outerHTML"
-    title="Put back rev{{.Number}}'s text (Ctrl/Cmd+Z in the editor brings your changes back)">Revert changes</button>{{end}}
+  {{if or .HTML .Sources}}<button type="button" hx-post="/prompts/{{.PromptID}}/discard?{{$.Sel.Query}}" hx-target="#edstatus" hx-swap="outerHTML"
+    title="Put back the text of rev{{.Number}} and what it uses of the source media; the notice has Undo">Revert changes</button>{{end}}
   <button type="button" class="hbtn close" data-againclose title="Close (Esc, or a click on an image)" aria-label="Close">{{template "ico-close"}}</button>
 </div>
-<div class="difftext" data-unsaved tabindex="0" autofocus role="region" aria-label="Changes since rev{{.Number}}">{{if .HTML}}{{.HTML}}{{else}}<span class="hint">No changes.</span>{{end}}</div>
+{{with .Sources}}{{template "seltiles" (args "Source media" .)}}{{end}}
+<div class="difftext" data-unsaved tabindex="0" autofocus role="region" aria-label="Changes since rev{{.Number}}">{{if .HTML}}{{.HTML}}{{else}}<span class="hint">{{if .Sources}}Same text.{{else}}No changes.{{end}}</span>{{end}}</div>
 {{end}}{{end}}
 
 {{define "reqhelp"}}<p>They show in the ⋮ menu beside the Ask field. Those under "# Prompts" fill that field, to have the AI change your prompt. Those under "# Edits" are for editing images and go straight into the editor. Those under "# Songs" are for music prompts. Each is a line with ## and a name, and below it the text. A part in [brackets] is selected, to type over it.</p>

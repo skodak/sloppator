@@ -25,9 +25,22 @@ document.addEventListener('mig:settext', function () { setTimeout(syncProposal);
 function editor() { return document.querySelector('textarea.ed'); }
 document.addEventListener('mig:settext', function (e) {
   var ed = editor();
-  if (!ed) return;
+  if (!ed || e.detail.prompt && ed.id !== 'editor-' + e.detail.prompt) return; // another prompt by now
   closeAgain(); // "Unsaved changes" with its Revert: a hidden field takes no text
   putText(ed, e.detail.text);
+});
+// Revert and Restore revision change marks too, which Cmd+Z does not bring back.
+document.addEventListener('mig:draftgone', function (e) {
+  fire('images');
+  toastUndo(e.detail.say, function () {
+    fetch('/draft-undo/' + e.detail.undo, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': document.body.dataset.csrf } }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { toast(t.trim() || 'Request failed'); });
+      return r.json().then(function (d) {
+        htmx.trigger(document.body, 'mig:settext', d);
+        fire('images');
+      });
+    }).catch(function () { toast('sloppator is not reachable.'); });
+  });
 });
 function putText(ed, text) {
   if (ed.value === text) return;

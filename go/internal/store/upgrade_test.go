@@ -495,3 +495,78 @@ func TestUpgradeMarks(t *testing.T) {
 		t.Errorf("%+v %v", r, err)
 	}
 }
+
+// The marks of now are those of the current revision or of the unsaved text; older revisions have what their last result was made from.
+func TestUpgradeSelections(t *testing.T) {
+	db, path := oldest(t)
+	if err := initSchema(db, path, schema, upgrades[:5]); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	drip := func(id, revision int, origin, request, lineage string) {
+		t.Helper()
+		exec(`INSERT INTO drips (id, uuid, prompt_id, prompt_revision_id, origin, created_at, file, media, preset_name, endpoint, model, prompt, size, seed, request, lineagejson)
+			VALUES (?1, 'u' || ?1, 10, ?2, ?3, 'x', '', 'image', '', '', '', '', '8x8', 5, ?4, ?5)`, id, revision, origin, request, lineage)
+	}
+	for i, draft := range []any{"unsaved", nil} {
+		exec(`INSERT INTO prompts (id, folder_id, position, media, draft_text, created_at, updated_at) VALUES (?, 1, 0, 'image', ?, 'x', 'x')`, 10+i, draft)
+	}
+	for n := 1; n <= 4; n++ {
+		exec(`INSERT INTO prompt_revisions (id, prompt_id, number, text, source, created_at) VALUES (?, 10, ?, 'x', 'edit', 'x')`, 60+n, n)
+	}
+	exec(`INSERT INTO prompt_revisions (id, prompt_id, number, text, source, created_at) VALUES (70, 11, 1, 'x', 'edit', 'x')`)
+	for id, use := range map[int]string{100: `{"as":"picture"}`, 101: `{}`, 102: `{"as":"picture","frame":7}`, 103: `{"frame":7}`} {
+		media := "image"
+		if id > 101 {
+			media = "video"
+		}
+		exec(`INSERT INTO sources (id, prompt_id, position, media, uuid, file, created_at, usejson, lineagejson) VALUES (?1, iif(?1 > 101, 11, 10), ?1, ?2, 's' || ?1, '', 'x', ?3, '{"at":4}')`, id, media, use)
+	}
+	const gone = `{"origin":{"drip":101,"uuid":"s101","media":"image","made":"start"},"with":[{"drip":90,"uuid":"s90","media":"video","made":"start","at":3,"from":{"drip":1,"uuid":"o","made":"generate"}}]}`
+	drip(1, 61, "edit", `{"image":{"source_id":100}}`, `{}`)
+	drip(2, 61, "edit", `{"image":{"source_id":101},"ref_images":[{"source_id":90,"frame":3},{"source_id":91}]}`, gone)
+	drip(3, 61, "redraw", `{"image":{"drip_id":2}}`, `{}`)
+	drip(4, 62, "generate", `{"prompt":"x"}`, `{}`)
+	drip(5, 63, "redraw", `{"image":{"drip_id":2}}`, `{}`)
+	db.Close()
+
+	st, err := Open(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for id, want := range map[int64]string{61: "101 s101 picture 0 4, 90 s90 picture 3 0 from 1, 91 gone picture 0 0", 62: "", 63: "?", 64: "?", 70: "102 s102 picture 7 4"} {
+		v, err := st.Revision(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range v.Uses {
+			s := fmt.Sprint(e.Slot, " ", e.UUID, " ", e.As, " ", e.Frame, " ", e.Lineage.At)
+			if o := e.Lineage.Origin; o != nil {
+				s += fmt.Sprint(" from ", o.Drip)
+			}
+			if got = append(got, s); e.Source != e.Slot {
+				t.Errorf("%+v", e)
+			}
+		}
+		s := strings.Join(got, ", ")
+		if !v.Known {
+			s = "?"
+		}
+		if s != want {
+			t.Errorf("%d: %s\nwant %s", id, s, want)
+		}
+	}
+	if x, err := st.Source(103); err != nil || x.Slot != 103 {
+		t.Error(x, err)
+	}
+	if p, _ := st.Prompt(11); p.Dirty() {
+		t.Error("unsaved after the upgrade")
+	}
+}

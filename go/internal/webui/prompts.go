@@ -115,6 +115,9 @@ func (s *Server) promptFromChat(w http.ResponseWriter, r *http.Request, text str
 		if err == nil && before.ID != 0 {
 			_, err = s.st.SourceFromFrame(p.ID, before, frame, at)
 		}
+		if err == nil { // the text is its first revision already
+			err = s.st.NoteSelection(p.ID)
+		}
 		if err != nil {
 			_ = s.st.DeletePrompt(p.ID) // just made, for nothing
 		}
@@ -222,7 +225,7 @@ func (s *Server) handlePromptDraft(w http.ResponseWriter, r *http.Request) {
 	s.section("edstatus")(w, r)
 }
 
-// handlePromptDiscard drops the draft; the page puts the current text into
+// handlePromptDiscard drops the draft, text and marks; the page puts the current text into
 // the editor the undoable way (editor.js, mig:settext).
 func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -230,12 +233,14 @@ func (s *Server) handlePromptDiscard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	v, err := s.st.DiscardDraft(id)
+	v, b, err := s.st.Revert(id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	s.settle()
 	trigger(w, "mig:settext", map[string]string{"text": v.Text})
+	s.offerBack(w, b, "Changes reverted.")
 	s.section("edstatus")(w, r)
 }
 
@@ -244,6 +249,7 @@ type changesView struct {
 	PromptID int64
 	Number   int
 	HTML     template.HTML // "" = the same text
+	Sources  []selTile     // changed marks
 }
 
 // handlePromptChanges compares the text as it is in the editor (the saved
@@ -262,6 +268,16 @@ func (s *Server) handlePromptChanges(w http.ResponseWriter, r *http.Request) {
 	d := changesView{PromptID: id, Number: cur.Number}
 	if text := formText(r); text != cur.Text {
 		d.HTML = diffHTML(cur.Text, text, true)
+	}
+	if cur.Known {
+		all, err := s.st.Sources(id)
+		if err == nil {
+			d.Sources, err = s.selChanges(here(cur.Uses, all), all.Selection(), all)
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
 	}
 	v := s.baseView(r)
 	v.Dialog = d

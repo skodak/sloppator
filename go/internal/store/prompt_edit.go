@@ -78,23 +78,6 @@ func (s *Store) SaveDraft(promptID int64, text string) (dirty bool, err error) {
 	return dirty, nil
 }
 
-// DiscardDraft drops a prompt's draft and returns the current revision, which the editor goes back to; empty
-// when there is none.
-func (s *Store) DiscardDraft(promptID int64) (Revision, error) {
-	latest, err := latestRevision(s.DB, promptID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return latest, err
-	}
-	res, err := s.DB.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?`, promptID)
-	if err != nil {
-		return latest, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return latest, ErrNotFound
-	}
-	return latest, nil
-}
-
 func nullStringIf(s string, valid bool) any {
 	if !valid {
 		return nil
@@ -102,7 +85,7 @@ func nullStringIf(s string, valid bool) any {
 	return s
 }
 
-// SaveText makes text the prompt's new revision (unless it is the current one
+// SaveText makes text and marks the prompt's new revision (unless they are those of the current one
 // already) and clears the draft. created reports whether a revision was added.
 func (s *Store) SaveText(promptID int64, text, source, note string) (v Revision, created bool, err error) {
 	tx, err := s.DB.Begin()
@@ -121,8 +104,18 @@ func saveText(tx querier, promptID int64, text, source, note string) (v Revision
 		return Revision{}, false, err
 	}
 	cur, err := latestRevision(tx, promptID)
+	all, serr := sourcesOf(tx, promptID)
+	if serr != nil {
+		return Revision{}, false, serr
+	}
 	switch {
-	case err == nil && cur.Text == text:
+	case err == nil && cur.Text == text && !cur.Known:
+		cur.Uses, cur.Known = all.Selection(), true // nothing was made of it that says otherwise
+		if err := setSelection(tx, cur.ID, cur.Uses); err != nil {
+			return Revision{}, false, err
+		}
+		v = cur
+	case err == nil && cur.Text == text && cur.Uses.Same(all.Selection()):
 		v = cur
 	case err == nil || errors.Is(err, ErrNotFound):
 		if v, err = addRevision(tx, promptID, text, source, note); err != nil {
@@ -216,7 +209,7 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 			return Prompt{}, err
 		}
 	}
-	undo, err := s.copySources(tx, id, nid)
+	copies, undo, err := s.copySources(tx, id, nid)
 	defer func() {
 		if err != nil || np.ID == 0 {
 			undo()
@@ -227,7 +220,17 @@ func (s *Store) CopyPrompt(id int64) (np Prompt, err error) {
 	}
 	cur, err := latestRevision(tx, id)
 	if err == nil {
-		if _, err := addRevision(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number))); err != nil {
+		v, err := addRevision(tx, nid, cur.Text, "copy", "copy of #"+itoa(id)+" rev"+itoa(int64(cur.Number)))
+		if err == nil && p.Remarked() { // unsaved marks stay unsaved
+			var l Selection
+			for _, e := range cur.Uses {
+				if x, ok := copies[e.Slot]; ok {
+					l = append(l, Selected{Slot: x.Slot, Source: x.ID, UUID: x.UUID, Media: x.Media, As: e.As, Frame: e.Frame, Lineage: x.Lineage})
+				}
+			}
+			err = setSelection(tx, v.ID, l)
+		}
+		if err != nil {
 			return Prompt{}, err
 		}
 	} else if !errors.Is(err, ErrNotFound) {
@@ -341,9 +344,6 @@ func (s *Store) promptLike(promptID, revisionID int64, text, how, preset string,
 	if err != nil {
 		return Prompt{}, err
 	}
-	if _, err := addRevision(tx, id, text, "copy", how+" #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
-		return Prompt{}, err
-	}
 	if err := placeAfter(tx, from.FolderID, id, from.ID); err != nil {
 		return Prompt{}, err
 	}
@@ -353,6 +353,9 @@ func (s *Store) promptLike(promptID, revisionID int64, text, how, preset string,
 		if err != nil {
 			return Prompt{}, err
 		}
+	}
+	if _, err := addRevision(tx, id, text, "copy", how+" #"+itoa(from.ID)+" rev"+itoa(number)); err != nil {
+		return Prompt{}, err
 	}
 	p, err = scanPrompt(tx.QueryRow(`SELECT `+promptCols+` FROM prompts WHERE id = ?`, id))
 	if err != nil {
@@ -483,14 +486,23 @@ func (s *Store) RevisionContents(id int64) (images, jobs int, err error) {
 // DeleteRevision deletes one revision of a prompt's text with its images
 // (the files too) and its jobs, so waiting ones never run. The
 // other revisions keep their numbers; the newest left becomes the current
-// one. Without its only revision a prompt is empty, like a new one. Unsaved text
+// one, with its marks if none were changed. Without its only revision a prompt is empty, like a new one. Unsaved text
 // stays a draft.
 func (s *Store) DeleteRevision(id int64) (Revision, error) {
 	v, err := s.Revision(id)
 	if err != nil {
 		return Revision{}, err
 	}
-	return v, s.deleteWithImages(`SELECT file FROM drips WHERE prompt_revision_id = ?`, id, func(tx querier) error {
+	p, err := s.Prompt(v.PromptID)
+	if err != nil {
+		return v, err
+	}
+	was, err := s.LatestRevision(v.PromptID)
+	if err != nil {
+		return v, err
+	}
+	var framed Sources
+	err = s.deleteWithImages(`SELECT file FROM drips WHERE prompt_revision_id = ?`, id, func(tx querier) error {
 		// Its jobs go too, whatever their state. Without its row a running one
 		// cannot save its image; the caller stops it.
 		if _, err := tx.Exec(`DELETE FROM jobs WHERE `+revisionJobs, id); err != nil {
@@ -509,6 +521,21 @@ func (s *Store) DeleteRevision(id int64) (Revision, error) {
 		// A draft that matches the new current revision is no draft.
 		_, err := tx.Exec(`UPDATE prompts SET draft_text = NULL WHERE id = ?1 AND draft_text =
 			ifnull((SELECT text FROM prompt_revisions WHERE prompt_id = ?1 ORDER BY number DESC LIMIT 1), '')`, v.PromptID)
+		if err != nil || was.ID != id || p.Dirty() {
+			return err
+		}
+		now, err := latestRevision(tx, p.ID)
+		if err != nil || !now.Known {
+			if errors.Is(err, ErrNotFound) {
+				err = nil
+			}
+			return err
+		}
+		framed, _, err = mark(tx, p, now.Uses)
 		return err
 	})
+	if err != nil {
+		return v, err
+	}
+	return v, s.showFrames(framed)
 }

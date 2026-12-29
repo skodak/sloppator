@@ -217,6 +217,14 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	edits := p.Edits()
+	if v.ID != 0 {
+		if all, err = sourcesOf(v, all); err != nil {
+			http.Error(w, capitalize(err.Error())+".", http.StatusConflict)
+			return
+		}
+		edits = p.Media == store.MediaImage && len(all.Pictures()) > 0
+	}
 	if p.Audio() {
 		spec.Size = ""
 		if spec.Seconds, _ = strconv.Atoi(r.PostForm.Get("seconds")); spec.Seconds == 0 {
@@ -263,7 +271,7 @@ func (s *Server) handlePromptGenerate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, capitalize(err.Error())+".", http.StatusBadRequest)
 		return
 	}
-	if p.Edits() {
+	if edits {
 		if spec.SourceID == 0 { // unmarked this moment
 			http.Error(w, "Choose the image to edit first.", http.StatusBadRequest)
 			return

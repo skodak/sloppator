@@ -79,7 +79,11 @@ func (s *Store) AcceptProposal(promptID int64, editor, text, source, note string
 		return err
 	}
 	defer tx.Rollback()
-	if strings.TrimSpace(editor) != "" {
+	cur, err := latestRevision(tx, promptID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if strings.TrimSpace(editor) != "" && editor != cur.Text { // changed marks go into the next one
 		if _, _, err := saveText(tx, promptID, editor, "edit", ""); err != nil {
 			return err
 		}

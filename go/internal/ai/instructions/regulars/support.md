@@ -34,7 +34,8 @@ between columns can be dragged; a double click puts them back.
   changes** puts them back, **Save as model preset…** keeps them. For videos it has only the Mode and the LoRAs.
   Mode: 1-stage is fast; 2-stage and 2-stage HQ are slower and need the complete LTX download.
 - Typing is saved by itself as a draft. **Save changes** or Generate makes a new revision
-  (rev1, rev2…). Old revisions are never changed.
+  (rev1, rev2…). Old revisions are never changed. A revision also keeps which **Source media** it uses, so changing **Use** counts as a change too.
+- To go back to an old revision: click its name (rev3) in the History, then **Restore revision**. Its text and its source media are used again; nothing is saved until **Save changes** or Generate, and the notice has Undo. If a source was replaced or deleted since, there can be two buttons: **same places** uses what is there now, **same files** brings back what it used then.
 - To read or compare an old revision: click its name (rev3) in the History, then **Read**,
   **Raw** or **Changes**. To draw it again: choose it in the list beside Generate.
 - Ask AI above the text writes or changes the prompt: type what you want, press **Ask**.

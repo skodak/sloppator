@@ -1,6 +1,8 @@
 {{/* The source media of a prompt, between the history and the slop pit: what the next results are made from, in
      the user's order (sources.js, drag.js). The divider is outside of the region, which is replaced at any moment. */}}
-{{define "sourcesdoes"}}{{template "sources" .}}{{template "namelabel" .}}{{template "runcfg" .}}{{if .Prompt.Video}}{{template "runadv" .}}{{end}}{{template "helpbtn" .}}{{template "genbtn" .}}{{end}}
+{{define "sourcesagain"}}{{template "sources" .}}{{template "edstatus" .}}{{end}}
+
+{{define "sourcesdoes"}}{{template "sources" .}}{{template "edstatus" .}}{{template "namelabel" .}}{{template "runcfg" .}}{{if .Prompt.Video}}{{template "runadv" .}}{{end}}{{template "helpbtn" .}}{{template "genbtn" .}}{{end}}
 
 {{define "sourcebox"}}<div class="srcbox"><div class="split" role="separator" aria-orientation="horizontal" tabindex="0" data-srcsplit aria-label="Height of the source media"
   title="Drag for more rows (double-click: one row)"></div>{{template "sources" .}}</div>{{end}}

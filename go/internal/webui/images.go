@@ -30,8 +30,14 @@ func (s *Server) handleImageFile(w http.ResponseWriter, r *http.Request) {
 		var x store.Source
 		x, err = s.st.SourceByUUID(id)
 		if name = x.PNG(); x.Video() {
-			cache = "private, no-cache" // the user can choose another frame
-			if !s.st.HasFrame(x) || thumb {
+			cache = "private, no-cache"                                                      // the user can choose another frame
+			if n, _ := strconv.Atoi(r.URL.Query().Get("frame")); n > 0 && n != x.Use.Frame { // of an older revision
+				if x.Use.Frame = n; s.st.HasFrame(x) {
+					name, thumb = x.PNG(), false
+				} else {
+					name = store.StillFile(x.File)
+				}
+			} else if !s.st.HasFrame(x) || thumb {
 				name = store.StillFile(x.File)
 			}
 		}

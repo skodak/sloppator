@@ -25,7 +25,7 @@
   <div class="revwrap" data-revision="{{.ID}}">
   <div class="rev{{if .Current}} cur{{end}}{{if eq .ID $.Sel.Diff}} on{{end}}"
     hx-get="/col/diff?{{($.Sel.WithDiff .ID).Query}}" hx-target="#diff" hx-swap="outerHTML" title="Open this revision: {{if .Current}}its text{{else}}its changes up to the current one, or its text{{end}}">
-    <div class="h"><span class="v">rev{{.Number}}</span><span class="src">{{made .Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
+    <div class="h"><span class="v">rev{{.Number}}</span><span class="src">{{made .Source}}</span>{{if .WhitespaceOnly}}<span class="src">whitespace only</span>{{end}}{{if .OtherSources}}<span class="src" title="It uses other source media than the revision before, or uses them in another way">other sources</span>{{end}}<span class="sp"></span><span class="src">{{since .Created}}</span></div>
     {{with .Note}}<div class="why">{{.}}</div>{{end}}
   </div>
   {{/* A sibling, not inside .rev: a click on it must not also open the diff. */}}
@@ -63,12 +63,19 @@
     </div>
     <span class="sp"></span>
     <button type="button" hx-get="/revisions/{{.ID}}/like" hx-target="#side" hx-swap="innerHTML" title="A new prompt with the text of rev{{.Number}} and the source media you choose" class="icoword">{{template "ico-fork"}}<span>Fork prompt…</span></button>
+    {{if not .Current}}{{if .TwoWays}}<button type="button" class="icoword" hx-post="/revisions/{{.ID}}/restore?{{$.Sel.Query}}" hx-target="#diff" hx-swap="outerHTML" title="Put its text into the editor, and use what is in its places in the source media now">{{template "ico-restore"}}<span>Restore, same places</span></button>
+    <button type="button" class="icoword" hx-post="/revisions/{{.ID}}/restore?{{$.Sel.Query}}" hx-vals='{"files":"1"}' hx-target="#diff" hx-swap="outerHTML" title="Put its text into the editor, and use the files it used then: what is not there any more is copied again from what it was a copy of, beside what is there now">{{template "ico-restore"}}<span>Restore, same files</span></button>
+    {{else}}<button type="button" class="icoword" hx-post="/revisions/{{.ID}}/restore?{{$.Sel.Query}}" hx-target="#diff" hx-swap="outerHTML" title="Put its text into the editor and use the same source media. Nothing is saved before you generate or save">{{template "ico-restore"}}<span>Restore revision</span></button>{{end}}{{end}}
     <button type="button" data-copytext title="Copy rev{{.Number}}'s text, to paste into this or a new prompt" class="icoword">{{template "ico-copy"}}<span>Copy to clipboard</span></button>
     <a href="/?{{($.Sel.WithDiff 0).Query}}" hx-get="/col/diff?{{($.Sel.WithDiff 0).Query}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{($.Sel.WithDiff 0).Query}}" class="hbtn close" title="Close (Esc, or a click on an image)" aria-label="Close">{{template "ico-close"}}</a>
   </div>
   <div class="revmade">{{made .Source}} {{since .Created}}{{with len .Images}} · {{.}} {{mediaword $.Prompt.Media}}{{if ne . 1}}s{{end}}{{end}}{{with .Note}} · <span class="revnote">{{.}}</span>{{end}}</div>
+  {{if .Sources}}{{template "seltiles" (args "Source media" .Sources)}}{{end}}{{if eq .View "changes"}}{{with .Changed}}{{template "seltiles" (args "Changed" .)}}{{end}}{{end}}
   <div class="copytext" hidden>{{.Text}}</div>
   <div class="difftext{{if eq .View "read"}} md{{end}}" tabindex="0" data-rev="{{.ID}}" data-view="{{.View}}">{{if eq .View "raw"}}{{.Text}}{{else if .Same}}<span class="hint">Same text.</span>{{else}}{{.HTML}}{{end}}</div>
   {{with .Also}}<div class="revsame"><b>Same text also in</b>{{range .}}<a href="/?{{.URL}}"{{if .Here}} hx-get="/col/diff?{{.URL}}" hx-target="#diff" hx-swap="outerHTML" hx-push-url="/?{{.URL}}"{{end}}>{{with .Thumb}}<img src="/img/{{.}}.thumb" alt="">{{end}}<span>rev{{.Number}}{{if .Here}} here{{else}} of {{promptname .Prompt}}{{end}}</span></a>{{end}}</div>{{end}}
 {{end -}}
 </div>{{end}}
+
+{{/* Source media as a revision uses them, or how that changed. */}}
+{{define "seltiles"}}<div class="seltiles"><b>{{index . 0}}</b>{{range index . 1}}<span class="seltile{{if .Gone}} gone{{end}}"{{if .Gone}} title="{{if eq .Gone "replaced"}}Another one is in its place now{{else}}It is not in the source media any more{{end}}{{if .Back}}. It can be copied again{{end}}"{{end}}>{{if .Thumb}}<img src="{{.Thumb}}" alt="">{{else}}<i class="noimg">{{if .Sound}}{{template "soundicon"}}{{else}}?{{end}}</i>{{end}}<span><b>{{.What}}</b>{{with .Name}}<span>{{.}}</span>{{end}}{{with .Gone}}<em>{{.}}</em>{{end}}</span></span>{{end}}</div>{{end}}

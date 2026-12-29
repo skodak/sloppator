@@ -265,7 +265,7 @@ func TestDeleteRevision(t *testing.T) {
 	v1, _, _ = st.SaveText(p.ID, "one", "edit", "")
 	_, _ = st.SaveDraft(p.ID, "unsaved")
 	must(t, c.get("/dlg/revision/"+itoa(v1.ID)+"/delete"), 200, "with your unsaved text in the editor")
-	_, _ = st.DiscardDraft(p.ID)
+	_, _, _ = st.Revert(p.ID)
 	v2, _, _ := st.SaveText(p.ID, "two", "edit", "")
 	img := &store.Image{PromptID: p.ID, RevisionID: v2.ID, Prompt: "x", Request: []byte(`{}`), PresetName: "default", Size: "16x16", Seed: 1}
 	if err := st.AddImage(img, pngBytes(t)); err != nil {
