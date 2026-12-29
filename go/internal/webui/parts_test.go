@@ -23,21 +23,26 @@ func TestPartPages(t *testing.T) {
 	must(t, c.act("/parts/"+one+"/generate"+base, url.Values{"text": {"A possum."}}), 200)
 	drain(s)
 
-	// With one part nothing tells of parts but the menu.
-	body := must(t, c.get("/"+base), 200, "Add a part")
-	for _, w := range []string{"histpart", "&amp;part=", "Generate part"} {
+	// With one part nothing tells of parts; a new one is made on the page of a revision.
+	body := must(t, c.get("/"+base), 200)
+	for _, w := range []string{"histpart", "&amp;part=", "Generate part", "Add a part"} {
 		if strings.Contains(body, w) {
 			t.Error("parts are shown:", w)
 		}
 	}
-	rec := c.act("/parts/"+one+"/add"+base, nil)
+	first, _ := st.LatestRevision(p.Part)
+	must(t, c.get("/col/diff"+base+"&diff="+itoa(first.ID)), 200, `hx-post="/revisions/`+itoa(first.ID)+`/part`, "Create new part")
+	rec := c.act("/revisions/"+itoa(first.ID)+"/part"+base, nil)
 	parts, _ := st.Parts(p.ID)
 	if len(parts) != 2 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	two := parts[1].ID.String()
 	q1, q2 := base+"&part="+one, base+"&part="+two
-	must(t, c.get("/"+q2), 200, "Generate part 2", `id="editor-`+two+`"`, "\nA possum.</textarea>", `class="histpart on" data-part="`+two+`"`, "Add a part")
+	// A part opens with no image on the stage, but the history keeps its buttons.
+	if body := must(t, c.get("/"+q2), 200, "Generate part 2", `id="editor-`+two+`"`, "\nA possum.</textarea>", `class="histpart on" data-part="`+two+`"`, `data-parts="stars"`, `<a class="partgo" href="/?folder=`+itoa(f.ID)+`&amp;part=`+two+`&amp;prompt=`+pid+`" hx-boost="true" aria-current="true"`, `id="partlabel" hx-get="/col/partlabel" hx-trigger="mig:prompts from:body" hx-target="this" hx-swap="outerHTML">Part 2</span>`); strings.Contains(body, `class="full"`) {
+		t.Error("an image on the stage")
+	}
 	must(t, c.get("/"+q1), 200, "Generate part 1", `id="editor-`+one+`"`)
 	must(t, c.get("/"+base), 200, "Generate part 2") // worked on last
 
@@ -50,7 +55,7 @@ func TestPartPages(t *testing.T) {
 		t.Error("the text of the other")
 	}
 	must(t, c.act("/parts/"+two+"/generate"+q2, url.Values{"text": {"It sits."}}), 200)
-	must(t, c.get("/?queue=1"), 200, "<b>2·1</b>", "&amp;part="+two)
+	must(t, c.get("/?queue=1"), 200, "<b>2·2</b>", "&amp;part="+two)
 	must(t, c.get("/col/strip"+q1), 200, "1 to come")
 	drain(s)
 	ims, _ := st.Images(p.ID)
@@ -83,8 +88,10 @@ func TestPartPages(t *testing.T) {
 	if body := must(t, c.get("/col/strip"+q1+"&parts=stars"), 200, thumb, "data-stars", "part="+two+"&amp;parts=stars", `data-show="1"`); strings.Contains(body, `class="rev`) || strings.Count(body, `class="thumb`) != 1 {
 		t.Error("more than the stars")
 	}
-	must(t, c.get("/"+q2+"&parts=stars"), 200, `class="thumb on"`)
-	if body := must(t, c.get("/col/strip"+q1+"&parts=fold"), 200, `<img src="/img/`+ims[0].UUID+`.thumb"`); strings.Count(body, `class="pstar"`) != 2 || strings.Count(body, ".thumb\"") != 1 {
+	if body := must(t, c.get("/"+q2+"&parts=stars"), 200); strings.Contains(body, `class="thumb on"`) || strings.Contains(body, `class="full"`) {
+		t.Error("a part opened with its star")
+	}
+	if body := must(t, c.get("/col/strip"+q1+"&parts=fold"), 200, `<img src="/img/`+ims[0].UUID+`.thumb"`, `&amp;image=`+itoa(ims[0].ID)+`&amp;part=`+two+`&amp;prompt=`+pid+`" hx-boost="true" draggable="false" title="Show the starred`); strings.Count(body, `class="pstar"`) != 2 || strings.Count(body, ".thumb\"") != 1 {
 		t.Error("folded: a place for each star, and one star")
 	}
 
@@ -106,8 +113,9 @@ func TestPartPages(t *testing.T) {
 	must(t, c.get("/dlg/part/"+two+"/rename"), 200, "Rename part 2", `placeholder="Part 2"`)
 	must(t, c.act("/parts/"+two+"/rename", url.Values{"name": {"The <burrow>"}}), 204)
 	must(t, c.get("/col/strip"+q1), 200, "The &lt;burrow&gt;")
+	must(t, c.get("/col/partlabel"+q2), 200, ">Part 2: The &lt;burrow&gt;</span>")
 	must(t, c.get("/?search=burrow"), 200, "&amp;part="+two, "<mark>burrow</mark>")
-	must(t, c.get("/?search=tree"), 200, "2·2", "diff=")
+	must(t, c.get("/?search=tree"), 200, "2·3", "diff=")
 	must(t, c.act("/parts/"+two+"/move"+q2, url.Values{"by": {"-1"}}), 204)
 	must(t, c.get("/"+q2), 200, "Request edit part 1")
 	must(t, c.act("/parts/"+two+"/move"+q2, url.Values{"by": {"x"}}), 400)

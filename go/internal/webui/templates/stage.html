@@ -14,9 +14,7 @@
     <button type="button" class="dl" hx-get="/archive-copy?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#side" hx-swap="innerHTML" title="Copy this {{mediaword .Media}} to an archive, to keep it when the prompt goes…" aria-label="Copy this {{mediaword .Media}} to an archive">{{template "ico-archive"}}</button>
     {{if .Music}}<button type="button" class="dl" data-radio="{{.ID}}" title="Play this song on the radio" aria-label="Play this song on the radio">{{template "ico-radio"}}</button>{{end}}
     {{if .Video}}<button type="button" class="dl" hx-get="/images/{{.ID}}/continue?{{$.Sel.Query}}" hx-target="#side" hx-swap="innerHTML" title="Continue this video: the next one begins with a frame near its end…" aria-label="Continue this video">{{template "ico-continue"}}</button>{{end}}
-    {{if .Plays}}{{template "forkbtn" .}}{{end}}
     {{if and $.CanVideo (not .Plays)}}<button type="button" class="dl" hx-get="/images/{{.ID}}/video" hx-target="#side" hx-swap="innerHTML" title="Make a video from this image…" aria-label="Make a video from this image">{{template "ico-film"}}</button>{{end}}
-    {{if not .Plays}}{{template "forkbtn" .}}{{end}}
     <button type="button" class="dl" data-infostage aria-expanded="false" title="Details of this {{mediaword .Media}} (I)" aria-label="Details of this {{mediaword .Media}}">{{template "ico-info"}}</button>
     <span class="sp"></span>
     <button type="button" class="del" hx-get="/dlg/images/delete?{{$.Sel.Query}}&amp;id={{.ID}}" hx-target="#dlgbody" hx-swap="innerHTML" title="Delete this {{mediaword .Media}}… (Delete key)">{{template "ico-bin"}}</button>
@@ -54,4 +52,3 @@
 {{define "sound"}}{{$id := index . 0}}<div class="wave" data-wave="{{$id}}"><img src="{{index . 1}}" alt="" draggable="false"><i class="wavepos" aria-hidden="true"></i></div>
   <audio id="film-{{$id}}" class="film sound" hx-preserve="true" src="/aud/{{$id}}" controls controlslist="nodownload" preload="auto" tabindex="-1" aria-label="{{index . 2}}"></audio>{{template "bigclose"}}{{end}}
 
-{{define "forkbtn"}}{{if .Prompt}}<button type="button" class="dl" hx-get="/images/{{.ID}}/like" hx-target="#side" hx-swap="innerHTML" title="Fork prompt: a new one with this text and these settings, and the source media you choose…" aria-label="Fork prompt">{{template "ico-fork"}}</button>{{end}}{{end}}

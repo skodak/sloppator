@@ -39,7 +39,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /stop", s.handleStop)
 	p("GET /events", s.handleEvents)
 	p("GET /{$}", s.handleHome)
-	for _, name := range []string{"folders", "prompts", "folderpage", "strip", "sources", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen"} {
+	for _, name := range []string{"folders", "prompts", "folderpage", "strip", "sources", "stage", "diff", "genrev", "collection", "collhead", "source", "arcstage", "arcstrip", "unseen", "partlabel"} {
 		p("GET /col/"+name, s.section(name))
 	}
 	p("GET /img/{uuid}", s.handleImageFile)
@@ -59,7 +59,7 @@ func (s *Server) Handler() http.Handler {
 	p("GET /parts/{id}/sources", s.handleSourcePick)
 	p("POST /prompts/{id}/sources", s.handleSourceAdd)
 	p("POST /parts/{id}/sources", s.handleSourceAdd)
-	p("POST /parts/{id}/add", s.handlePartAdd)
+	p("POST /revisions/{id}/part", s.handlePartFromRevision)
 	p("POST /parts/{id}/rename", s.handlePartRename)
 	p("POST /parts/{id}/move", s.handlePartMove)
 	p("GET /dlg/part/{id}/rename", s.handlePartRenameDialog)
@@ -887,7 +887,7 @@ func (s *Server) promptView(v *view) error {
 	}
 	if v.Image == nil {
 		v.Sel.Image = 0
-		v.Image = s.newest(*p, images, v.Sel.Parts == partsStars)
+		v.Image = newest(*p, images)
 	}
 	if err := s.partItems(v, byRevision); err != nil {
 		return err
@@ -899,8 +899,8 @@ func (s *Server) promptView(v *view) error {
 		return err
 	}
 	v.hasFrame = s.st.HasFrame
-	for i := range v.Sources { // the first one only while there is nothing else
-		if x := &v.Sources[i]; x.ID == v.Sel.Source || i == 0 && v.Image == nil {
+	for i := range v.Sources { // only the one clicked
+		if x := &v.Sources[i]; x.ID == v.Sel.Source {
 			v.Src = x
 		}
 	}

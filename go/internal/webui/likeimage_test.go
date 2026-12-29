@@ -239,7 +239,10 @@ func TestPromptLikeVideo(t *testing.T) {
 		return l, all
 	}
 	film := generate(url.Values{"mode": {"two_stage"}})
-	must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200, `hx-get="/images/`+itoa(film.ID)+`/like"`)
+	if strings.Contains(must(t, c.get("/"+q+"&image="+itoa(film.ID)), 200), `hx-get="/images/`+itoa(film.ID)+`/like"`) {
+		t.Error("a fork icon on the stage")
+	}
+	must(t, c.get("/dlg/image/"+itoa(film.ID)+"/info"), 200, `hx-get="/images/`+itoa(film.ID)+`/like"`)
 	must(t, c.get("/images/"+itoa(film.ID)+"/like"), 200, `value="s`+itoa(pic.ID)+`" checked`, ">Start<", "This one", "To go on from a video")
 	l, all := like(film, "s"+itoa(pic.ID))
 	if l.Seconds != 3 || l.Advanced["mode"] != "two_stage" || l.Say != "" || len(all) != 1 || !all[0].Used() {

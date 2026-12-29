@@ -173,7 +173,7 @@ was the one image in the queue and the user has done nothing since (`mig:await`)
 is not interrupted, and listening to a song counts: what plays stays on the stage (`filmPlays`). What was really queued is seen
 to go: a shadow of the button flies to the queue (`flyToQueue`).
 
-**Fork prompt.** (`likeimage.go`) The way to go on in a new prompt, for images, edits and videos: right after the old one, with
+**Fork prompt.** (`likeimage.go`, in the details of a result, never an icon of its own) The way to go on in a new prompt, for images, edits and videos: right after the old one, with
 the text, model preset, settings and seed of a result filled in, so that Generate gives that very one again, and it says what cannot be kept.
 The panel offers what goes along into the source media (`store.Take`): ticked is what the result was made from, in the order of its numbers and
 used as it was then, whatever the marks say now; then the other source media, and the history. A video ticked there is what the next
@@ -222,13 +222,13 @@ PNG stays when another one is chosen (`SetFrame`), as does that of a revision.
 **Parts.** (`store/parts.go`, `webui/parts.go`, table `prompt_parts`) For films of several clips and for manga, so that nothing has to be copied between
 prompts: a prompt has ordered parts, a clip or a page each. Every prompt has one, and one with a single part looks as if there were none: everything about parts shows from the second.
 Text, draft, marks, revisions, answer of Ask AI, star, seeds, length and an optional name belong to the **part**; title, folder, model preset and source media to the **prompt**: clips
-must match to be stitched. Sounds have no parts (`AddPart` refuses). A new part begins with a copy of the text and marks of the one it is made from.
+must match to be stitched. Sounds have no parts (`PartFromRevision` refuses). A new part is made on the page of a revision ("Create new part", beside "Fork prompt…", `PartFromRevision`): at the end, with its text as rev1 (`copy`) and its selection; the draft there stays. Nowhere else, so that it is not taken for a fork.
 
 - `PartID` is a type of its own, as ids of parts and prompts are easily mixed up; the first part of prompts from before has the id of its prompt, so a mix-up works there and nowhere else.
   The tests give parts other ids (`otherParts`). What is done with text or marks is `/parts/{id}/…`, what with the whole prompt `/prompts/{id}/…`.
 - **The active part** is in the URL (`part`), never in the database, so that two tabs can work in two of them. Without it: that of the revision or image shown, else the one worked on
   last (`selected`). A request about a source names the part too, or is refused (`sourceIn`): a mark in the wrong part would not be noticed.
-  An image of another part can be looked at without leaving the active one.
+  An image of another part can be looked at without leaving the active one. A part opens with its editor and no image on the stage, also with the stars, and a source shows there only when clicked.
 - "2·5" is part 2, rev5 (`RevLabel`), also "1·5" as soon as there are two. Parts are numbered by place, so a move or delete renumbers them: **store the id of a part, never its number**, in
   lineage too. Revisions start at 1 in each and keep their gaps.
 - The starred results in the order of the parts are the finished thing; the first of them is the tile.

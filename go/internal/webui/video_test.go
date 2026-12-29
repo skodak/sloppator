@@ -248,7 +248,7 @@ func TestVideoFromImage(t *testing.T) {
 	}
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(id)
 	// A square picture gets a square video.
-	must(t, c.get("/"+q), 200, `<option value="640x640" selected>`, "Source image", "What happens from this picture on")
+	must(t, c.get("/"+q), 200, `<option value="640x640" selected>`, "What happens from this picture on")
 	if d, err := st.DeleteImage(src.ID); err != nil {
 		t.Fatal(err)
 	} else {

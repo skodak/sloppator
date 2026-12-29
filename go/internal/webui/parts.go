@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/skodak/sloppator/go/internal/store"
@@ -111,27 +110,11 @@ func (s sel) WithPart(id store.PartID) sel {
 // WithParts shows the parts in another way.
 func (s sel) WithParts(mode string) sel { s.Parts = mode; return s }
 
-// newest is the image to show when none is chosen: the newest of the active part, or its star where only these are shown, else the newest of the prompt. ims are those of the prompt, newest first.
-func (s *Server) newest(p store.Prompt, ims []store.Image, stars bool) *store.Image {
-	if len(ims) == 0 {
+// newest is the image to show when none is chosen: the newest of the prompt, none with parts, as a part opens with its editor,
+// not with a picture of before. ims are those of the prompt, newest first.
+func newest(p store.Prompt, ims []store.Image) *store.Image {
+	if len(ims) == 0 || p.Parts > 1 {
 		return nil
-	}
-	if p.Parts > 1 {
-		if revs, err := s.st.Revisions(p.Part); err == nil {
-			in := func(img store.Image) bool {
-				return slices.ContainsFunc(revs, func(v store.Revision) bool { return v.ID == img.RevisionID })
-			}
-			i := -1
-			if stars {
-				i = slices.IndexFunc(ims, func(img store.Image) bool { return img.Favorite && in(img) })
-			}
-			if i < 0 {
-				i = slices.IndexFunc(ims, in)
-			}
-			if i >= 0 {
-				return &ims[i]
-			}
-		}
 	}
 	return &ims[0]
 }
@@ -198,10 +181,10 @@ func (v view) PartLabel() string {
 	return "part " + strconv.Itoa(v.Prompt.InPart())
 }
 
-// handlePartAdd adds a part with the text and the marks of this one, after it or as the last, and opens it.
-func (s *Server) handlePartAdd(w http.ResponseWriter, r *http.Request) {
-	id, _ := pathPart(r)
-	part, err := s.st.AddPart(id, r.PostFormValue("last") == "1")
+// handlePartFromRevision adds a part with the text and the selection of a revision, at the end, and opens it.
+func (s *Server) handlePartFromRevision(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	part, err := s.st.PartFromRevision(id)
 	if err != nil {
 		fail(w, err)
 		return

@@ -1,14 +1,17 @@
 {{define "promptbar"}}<form class="top" id="promptbar" hx-post="/prompts/{{.Prompt.ID}}?{{.Sel.Query}}" hx-trigger="change, submit" hx-target="this" hx-swap="outerHTML">
   {{template "namelabel" .}}
   <input class="title" id="ptitle" name="title" value="{{.Prompt.Title}}" placeholder="type its name here" maxlength="200" autocomplete="off">
+  {{template "partlabel" .}}
   <span class="sp"></span>
   <button type="button" class="kebab" data-menu aria-haspopup="menu" aria-label="Prompt menu" title="More…">⋮<template>
     <button type="button" role="menuitem" hx-get="/prompts/{{.Prompt.ID}}/move" hx-target="#side" hx-swap="innerHTML">Move to folder…</button>
-    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="The same text in a new prompt, without the {{mediaword .Prompt.Media}}s{{if or .Prompt.Listens (not .Prompt.Audio)}} but with the source media{{end}}">Copy to new prompt</button>
-    {{if not .Prompt.Audio}}<button type="button" role="menuitem" hx-post="/parts/{{.Prompt.Part}}/add?{{.Sel.Query}}" hx-vals='{"last":"1"}' hx-swap="none" title="One more {{if .Prompt.Video}}clip{{else}}page{{end}} here, with a text and {{mediaword .Prompt.Media}}s of its own and the same source media. It begins with the text and what is used now">Add a part</button>{{end}}
+    <button type="button" role="menuitem" hx-post="/prompts/{{.Prompt.ID}}/copy" hx-swap="none" title="A new prompt right after this one, with all its parts, their texts and drafts{{if or .Prompt.Listens (not .Prompt.Audio)}} and the source media{{end}}, without the {{mediaword .Prompt.Media}}s">Duplicate prompt</button>
   </template></button>
   <button type="button" class="icoword" hx-get="/dlg/prompt/{{.Prompt.ID}}/delete" hx-target="#dlgbody" hx-swap="innerHTML">{{template "ico-bin"}}<span>Delete prompt</span></button>
 </form>{{end}}
+
+{{/* The part worked on, with more than one: a region of its own, as a rename changes it. */}}
+{{define "partlabel"}}<span class="partlabel" id="partlabel" hx-get="/col/partlabel" hx-trigger="mig:prompts from:body" hx-target="this" hx-swap="outerHTML">{{if and .Prompt (gt .Prompt.Parts 1)}}Part {{.Prompt.PartNumber}}{{with .Prompt.PartName}}: {{.}}{{end}}{{end}}</span>{{end}}
 
 {{define "namelabel"}}<label class="namelabel" id="namelabel"{{if .RunOOB}} hx-swap-oob="true"{{end}} for="ptitle" title="Prompt #{{.Prompt.ID}}">{{if .Prompt.Edits}}Edit:{{else if .Prompt.Video}}Video:{{else if .Prompt.Music}}Music:{{else if .Prompt.Speech}}Speech:{{else if .Prompt.Audio}}Sound:{{else}}Prompt:{{end}}</label>{{end}}
 

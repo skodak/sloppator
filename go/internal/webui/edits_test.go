@@ -81,7 +81,7 @@ func TestEditAnImage(t *testing.T) {
 	if start.Size() != "2048x512" || !start.Used() {
 		t.Errorf("stored %+v", start)
 	}
-	body = must(t, c.get("/"+q), 200, "Source image", "my photo.png", `data-go="Request edit"`, "No text yet", "Like the image", `aria-checked="true" title="The next image is made from this one as the text says`, "&lt;Picture 1&gt;</span>", "Edit:", `class="tsrc"><i><img src="/img/`+start.UUID+`.thumb"`, `0 <span class="w">edits</span>`)
+	body = must(t, c.get("/"+q), 200, "my photo.png", `data-go="Request edit"`, "No text yet", "Like the image", `aria-checked="true" title="The next image is made from this one as the text says`, "&lt;Picture 1&gt;</span>", "Edit:", `class="tsrc"><i><img src="/img/`+start.UUID+`.thumb"`, `0 <span class="w">edits</span>`)
 	for _, no := range []string{`class="vdel"`, `id="grev"`, "/redraw", "rev0", "describe", "seed 0"} {
 		if strings.Contains(body, no) {
 			t.Errorf("the page has %q", no)

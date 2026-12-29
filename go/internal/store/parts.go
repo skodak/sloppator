@@ -142,6 +142,59 @@ func (s *Store) AddPart(from PartID, last bool) (PartID, error) {
 	return id, tx.Commit()
 }
 
+// PartFromRevision adds a part at the end, from a revision: with its text as rev1 and what it used of the source media. The draft
+// of the part it is in stays as it is. In a revision whose selection is not known the new part has the marks of that part now.
+func (s *Store) PartFromRevision(revID int64) (PartID, error) {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	v, err := revisionByID(tx, revID)
+	if err != nil {
+		return 0, err
+	}
+	p, err := promptByPart(tx, v.PartID)
+	if err != nil {
+		return 0, err
+	}
+	if p.Audio() {
+		return 0, errors.New("only prompts for images and videos have parts")
+	}
+	m, err := marksOf(tx, v.PartID)
+	if err != nil {
+		return 0, err
+	}
+	ids, err := partIDs(tx, p.ID, 0)
+	if err != nil {
+		return 0, err
+	}
+	id, err := insertPart(tx, p.ID, len(ids), "", sql.NullString{}, m)
+	if err != nil {
+		return 0, err
+	}
+	if err := placeParts(tx, append(ids, id)); err != nil {
+		return 0, err
+	}
+	var framed Sources
+	if v.Known {
+		np, err := promptByPart(tx, id)
+		if err != nil {
+			return 0, err
+		}
+		if framed, _, err = mark(tx, np, v.Uses); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := addRevision(tx, id, v.Text, "copy", "copy of "+v.Label()); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, s.showFrames(framed)
+}
+
 func touchPrompt(tx querier, id int64) error {
 	_, err := tx.Exec(`UPDATE prompts SET updated_at = ? WHERE id = ?`, now(), id)
 	return err

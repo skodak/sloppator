@@ -576,7 +576,7 @@ func (s *Server) aiBarView(r *http.Request) (view, error) {
 		}
 		if v.Image == nil {
 			if ims, err := s.st.Images(p.ID); err == nil {
-				v.Image = s.newest(p, ims, v.Sel.Parts == partsStars)
+				v.Image = newest(p, ims)
 			}
 		}
 	}
@@ -707,7 +707,7 @@ func (s *Server) handleAIDescribe(w http.ResponseWriter, r *http.Request) {
 		}
 		if sp.ImageID == 0 {
 			if ims, err := s.st.Images(p.ID); err == nil {
-				if im := s.newest(p, ims, sel.Parts == partsStars); im != nil {
+				if im := newest(p, ims); im != nil {
 					sp.ImageID = im.ID
 				}
 			}

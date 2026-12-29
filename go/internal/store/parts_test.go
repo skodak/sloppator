@@ -212,3 +212,55 @@ func TestNoPartsForSounds(t *testing.T) {
 		}
 	}
 }
+
+// A part made from an old revision has its text and what it used, at the end; the draft there stays.
+func TestPartFromRevision(t *testing.T) {
+	st := openTest(t)
+	f, _ := st.CreateFolder(0, "f")
+	p, _ := st.CreatePromptFor(f.ID, MediaVideo)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	one := p.Part
+	a, err := st.AddSource(one, grayPNG(t, 8, 8, 1), "a", 0, Lineage{})
+	must(err)
+	v1, err := st.AddRevision(one, "a possum climbs", "edit", "")
+	must(err)
+	must(st.SetUse(one, a.ID, Use{}))
+	_, _, err = st.SaveText(one, "a possum sleeps", "edit", "")
+	must(err)
+	_, err = st.SaveDraft(one, "a possum dreams")
+	must(err)
+	last, err := st.AddPart(one, true)
+	must(err)
+
+	two, err := st.PartFromRevision(v1.ID)
+	must(err)
+	parts, err := st.Parts(p.ID)
+	must(err)
+	if len(parts) != 3 || parts[1].ID != last || parts[2].ID != two {
+		t.Fatalf("%+v", parts)
+	}
+	v, err := st.LatestRevision(two)
+	must(err)
+	if v.Number != 1 || v.Text != "a possum climbs" || v.Source != "copy" || v.Note != "copy of 1·1" || len(v.Uses) != 1 || v.Uses[0].As != AsPicture {
+		t.Errorf("%+v", v)
+	}
+	all, err := st.Sources(two)
+	must(err)
+	if all[0].Use.As != AsPicture {
+		t.Errorf("marks: %+v", all[0].Use)
+	}
+	if q, _ := st.PromptOfPart(two); q.Dirty() {
+		t.Error("the new part has a draft")
+	}
+	if q, _ := st.PromptOfPart(one); q.DraftText.String != "a possum dreams" {
+		t.Errorf("draft: %+v", q.DraftText)
+	}
+	if all, _ := st.Sources(one); all[0].Use.As != "" {
+		t.Error("the marks of the first part changed")
+	}
+}
