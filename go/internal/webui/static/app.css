@@ -427,7 +427,7 @@ a.siderow{border-radius:6px}.siderow.on{background:var(--sel);color:var(--ink)}
 .editor{padding:2px 18px 12px;display:flex;flex-direction:column;gap:8px;flex:0 1 min(var(--edh,400px),calc(100% - 220px));min-height:260px}
 /* No images yet: all the room is the editor's. */
 #main:has(.stage.empty) :is(.stagewrap,.split){display:none}
-#main:has(.stage.empty) .editor{flex:1 0 260px;padding-top:12px}
+#main:has(.stage.empty) .editor{flex:1 0 260px;padding-top:12px;max-height:none}
 /* Ask AI, the text and Generate: a box each, and its buttons at its right, all in one column
    of the same width, so that the boxes line up too. */
 .actcol{flex:none;width:118px;display:flex;flex-direction:column;gap:6px}
