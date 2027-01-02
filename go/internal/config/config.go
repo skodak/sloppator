@@ -84,6 +84,10 @@ type Preset struct {
 	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
 	LoRAs          []LoRA   `json:"loras,omitempty"`
+	// CondGain and CondWeights are the conditioning rebalance of mlx-serve: how strongly the text
+	// steers, in all and by layer of the text encoder, as many as CondLayers; nil = 1.
+	CondGain    *float64  `json:"cond_gain,omitempty"`
+	CondWeights []float64 `json:"cond_weights,omitempty"`
 	// Mode is how LTX makes a video, one of VideoModes; "" = OneStage.
 	Mode string `json:"mode,omitempty"`
 	// Detail is how big MiniMax sees the source images it follows: DetailMax, or "" = DetailMatch.

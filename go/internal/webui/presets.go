@@ -36,6 +36,7 @@ type presetForm struct {
 	Guess                     bool // another model was chosen in the form: its family comes along
 	Models                    []modelOption
 	Steps, Guidance, Negative string
+	Gain, Weights             string // of the conditioning, for models with CondLayers
 	Mode                      string // of a video, one of config.VideoModes
 	Detail                    string // of the source images of a video
 	Language                  string // of the lyrics of music
@@ -53,6 +54,15 @@ type presetForm struct {
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
+// nums are numbers as typed in a field: "1, 0.8, 1".
+func nums(fs []float64) string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = num(f)
+	}
+	return strings.Join(out, ", ")
+}
+
 func formOf(p config.Preset) presetForm {
 	d := presetForm{media: p.Media, Model: p.Model, Family: p.WorksLike(), Negative: p.NegativePrompt, Mode: p.VideoMode(), Detail: p.Detail, Language: p.Language, Color: p.Color}
 	if p.Steps > 0 {
@@ -61,6 +71,10 @@ func formOf(p config.Preset) presetForm {
 	if p.GuidanceScale != nil {
 		d.Guidance = num(*p.GuidanceScale)
 	}
+	if p.CondGain != nil {
+		d.Gain = num(*p.CondGain)
+	}
+	d.Weights = nums(p.CondWeights)
 	for _, l := range p.LoRAs {
 		d.LoRAs = append(d.LoRAs, loraRow{l.Path, num(l.Scale), l.Note, l.Optional})
 	}
@@ -215,7 +229,7 @@ func loraUsedBy(c *config.Config, id string) []string {
 
 // advance puts in what the settings beside Generate change.
 func (d *presetForm) advance(q url.Values) {
-	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "negative": &d.Negative, "mode": &d.Mode, "detail": &d.Detail, "language": &d.Language} {
+	for k, to := range map[string]*string{"steps": &d.Steps, "guidance": &d.Guidance, "gain": &d.Gain, "weights": &d.Weights, "negative": &d.Negative, "mode": &d.Mode, "detail": &d.Detail, "language": &d.Language} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			*to = v
 		}
@@ -267,7 +281,7 @@ func (s *Server) renderPresetNew(w http.ResponseWriter, r *http.Request, d newPr
 		if d.Name == "" {
 			d.Name = setup.Free(d.Copy+" copy", c.Presets)
 		}
-		for _, k := range []string{"size", "custom", "steps", "guidance", "negative", "mode", "detail", "lora", "scale", "lonset", "lon"} {
+		for _, k := range []string{"size", "custom", "steps", "guidance", "gain", "weights", "negative", "mode", "detail", "lora", "scale", "lonset", "lon"} {
 			for _, v := range q[k] {
 				d.Carry = append(d.Carry, struct{ Key, Value string }{k, strings.TrimSpace(v)})
 			}
@@ -433,6 +447,38 @@ func parseGuidance(s string) (*float64, error) {
 	return &g, nil
 }
 
+// parseGain reads the global gain of the conditioning; "" = the model's own.
+func parseGain(s string) (*float64, error) {
+	if s == "" {
+		return nil, nil
+	}
+	g, err := number(s)
+	if err != nil || g < 0 || g > 10 {
+		return nil, errors.New("the global gain must be a number from 0 to 10, or empty")
+	}
+	return &g, nil
+}
+
+// parseWeights reads the layer weights of the conditioning, n of them (any number for 0); "" = the model's own.
+func parseWeights(s string, n int) ([]float64, error) {
+	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	if n > 0 && len(fields) != n {
+		return nil, fmt.Errorf("layer weights: this model takes %d numbers, not %d", n, len(fields))
+	}
+	out := make([]float64, len(fields))
+	for i, f := range fields {
+		w, err := number(f)
+		if err != nil {
+			return nil, fmt.Errorf("layer weights: %q is not a number", f)
+		}
+		out[i] = w
+	}
+	return out, nil
+}
+
 func parseTemperature(s string) (*float64, error) {
 	if s == "" {
 		return nil, nil
@@ -467,6 +513,13 @@ func (d presetForm) preset() (config.Preset, error) {
 		return p, err
 	}
 	if p.GuidanceScale, err = parseGuidance(d.Guidance); err != nil {
+		return p, err
+	}
+	// Kept also for a model without them, as the mode is, for when it is one with them again.
+	if p.CondGain, err = parseGain(d.Gain); err != nil {
+		return p, err
+	}
+	if p.CondWeights, err = parseWeights(d.Weights, p.CondLayers()); err != nil {
 		return p, err
 	}
 	if d.Mode != "" && d.Mode != config.OneStage && d.media == config.Video {
@@ -517,10 +570,14 @@ func (s *Server) handlePresetSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
-	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Family: f("family"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Mode: f("mode"), Detail: f("detail"), Language: f("language"), Color: f("color")}
+	d := presetForm{Old: r.PostForm.Get("old"), Name: f("name"), Model: f("model"), Family: f("family"), Steps: f("steps"), Guidance: f("guidance"), Negative: f("negative"), Gain: f("gain"), Weights: f("weights"), Mode: f("mode"), Detail: f("detail"), Language: f("language"), Color: f("color")}
 	d.media = s.cfg().Presets[d.Old].Media
 	if !r.PostForm.Has("mode") { // not offered for its model: kept for when it is one that has them
 		d.Mode = s.cfg().Presets[d.Old].Mode
+	}
+	if !r.PostForm.Has("gain") {
+		old := formOf(s.cfg().Presets[d.Old])
+		d.Gain, d.Weights = old.Gain, old.Weights
 	}
 	if !r.PostForm.Has("language") {
 		d.Language = s.cfg().Presets[d.Old].Language

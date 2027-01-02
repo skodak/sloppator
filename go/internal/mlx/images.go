@@ -32,6 +32,10 @@ type ImageRequest struct {
 	NegativePrompt string    `json:"negative_prompt,omitempty"`
 	LoRAPaths      []string  `json:"lora_paths,omitempty"`
 	LoRAScales     []float64 `json:"lora_scales,omitempty"`
+	// The conditioning rebalance of Krea and FLUX.2: how strongly the text steers, in all and by
+	// layer of the text encoder. nil = 1.
+	CondGain    *float64  `json:"cond_gain,omitempty"`
+	CondWeights []float64 `json:"cond_weights,omitempty"`
 	// Image-to-image ("variation"): the source PNG as plain base64, and how
 	// far to move away from it (0.1–1). An edit has no strength.
 	Image    string   `json:"image,omitempty"`

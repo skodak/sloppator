@@ -125,6 +125,13 @@ func infoGuidance(g *float64) string {
 	return num(*g)
 }
 
+func infoWeights(w []float64) string {
+	if w == nil {
+		return "model's own"
+	}
+	return nums(w)
+}
+
 func infoLoRAs(ls []config.LoRA) string {
 	var out []string
 	for _, l := range ls {
@@ -259,6 +266,11 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 	if !img.Audio() { // which has nothing else
 		compare("Guidance", infoGuidance(img.GuidanceScale), infoGuidance(now.GuidanceScale))
 		compare("Negative prompt", orNone(img.NegativePrompt), orNone(now.NegativePrompt))
+		if !img.Video() && (now.CondLayers() > 0 || req.CondGain != nil || req.CondWeights != nil) {
+			g, w := gen.Cond(now)
+			compare("Global gain", infoGuidance(req.CondGain), infoGuidance(g))
+			compare("Layer weights", infoWeights(req.CondWeights), infoWeights(w))
+		}
 		compare("LoRAs", infoLoRAs(loras), infoLoRAs(now.Used()))
 		// The same names and strengths, but other files.
 		if i := len(d.Rows) - 1; known && d.Rows[i].Now == "" && !slices.Equal(loras, now.Used()) {
@@ -315,7 +327,7 @@ func (s *Server) imageInfo(img store.Image) (infoDialog, error) {
 }
 
 // infoCompared are the lines worth comparing between two images.
-var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Mode", "Source detail", "Seed", "Steps", "Guidance", "Negative prompt", "LoRAs", "Made from"}
+var infoCompared = []string{"Model preset", "Model", "Size", "Length", "Mode", "Source detail", "Seed", "Steps", "Guidance", "Negative prompt", "Global gain", "Layer weights", "LoRAs", "Made from"}
 
 // compareInfo fills in Shown: what the image on the stage has where it differs.
 func compareInfo(d, shown *infoDialog) {

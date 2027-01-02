@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -13,12 +14,14 @@ import (
 // Override is what the settings beside Generate change in a preset, for some images only. Zero
 // values leave the preset's own.
 type Override struct {
-	Steps          int      `json:"steps,omitempty"`
-	GuidanceScale  *float64 `json:"guidance_scale,omitempty"`
-	NegativePrompt string   `json:"negative_prompt,omitempty"`
-	Mode           string   `json:"mode,omitempty"` // of a video; also OneStage is said
-	Detail         string   `json:"reference_detail,omitempty"`
-	Language       string   `json:"language,omitempty"` // of lyrics
+	Steps          int       `json:"steps,omitempty"`
+	GuidanceScale  *float64  `json:"guidance_scale,omitempty"`
+	NegativePrompt string    `json:"negative_prompt,omitempty"`
+	CondGain       *float64  `json:"cond_gain,omitempty"`
+	CondWeights    []float64 `json:"cond_weights,omitempty"`
+	Mode           string    `json:"mode,omitempty"` // of a video; also OneStage is said
+	Detail         string    `json:"reference_detail,omitempty"`
+	Language       string    `json:"language,omitempty"` // of lyrics
 	// LoRAs are other strengths for LoRAs of the preset, found by their path.
 	LoRAs []config.LoRA `json:"loras,omitempty"`
 	// On are optional LoRAs of the preset to use, Off others to leave out, by their paths.
@@ -28,7 +31,7 @@ type Override struct {
 
 // Empty tells that it changes nothing.
 func (o *Override) Empty() bool {
-	return o == nil || o.Steps == 0 && o.GuidanceScale == nil && o.NegativePrompt == "" && o.Mode == "" && o.Detail == "" && o.Language == "" && len(o.LoRAs) == 0 && len(o.On) == 0 && len(o.Off) == 0
+	return o == nil || o.Steps == 0 && o.GuidanceScale == nil && o.NegativePrompt == "" && o.CondGain == nil && o.CondWeights == nil && o.Mode == "" && o.Detail == "" && o.Language == "" && len(o.LoRAs) == 0 && len(o.On) == 0 && len(o.Off) == 0
 }
 
 // Apply returns p with the changes; p itself stays as it is.
@@ -44,6 +47,24 @@ func (o *Override) Apply(p config.Preset) (config.Preset, error) {
 	}
 	if o.NegativePrompt != "" {
 		p.NegativePrompt = o.NegativePrompt
+	}
+	if (o.GuidanceScale != nil || o.NegativePrompt != "") && !p.TakesGuidance() && p.Makes() == config.Image {
+		return p, ErrNoGuidance
+	}
+	if o.CondGain != nil || o.CondWeights != nil {
+		n := p.CondLayers()
+		if n == 0 {
+			return p, errors.New("this model has no global gain or layer weights")
+		}
+		if o.CondWeights != nil && len(o.CondWeights) != n {
+			return p, fmt.Errorf("this model takes %d layer weights", n)
+		}
+		if o.CondGain != nil {
+			p.CondGain = o.CondGain
+		}
+		if o.CondWeights != nil {
+			p.CondWeights = o.CondWeights
+		}
 	}
 	if o.Mode != "" {
 		p.Mode = o.Mode
@@ -100,6 +121,12 @@ func (o *Override) String() string {
 	}
 	if o.NegativePrompt != "" {
 		out = append(out, "negative prompt")
+	}
+	if o.CondGain != nil {
+		out = append(out, "gain "+num(*o.CondGain))
+	}
+	if o.CondWeights != nil {
+		out = append(out, "layer weights")
 	}
 	for _, l := range o.LoRAs {
 		out = append(out, "LoRA ×"+num(l.Scale))

@@ -7,7 +7,7 @@ func TestFamily(t *testing.T) {
 		{"", "ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-4bit", QwenImage},
 		{Image, "mlx-community/flux2-klein-9b-4bit", Flux2},
 		{Image, "Runpod/FLUX.2-klein-4B-mflux-4bit", Flux2},
-		{Image, "ddalcu/Krea-2-Turbo-MLX-Serve-mixed-4-8", GeneralImage},
+		{Image, "ddalcu/Krea-2-Turbo-MLX-Serve-mixed-4-8", Krea},
 		{Image, "x/MiniMax-H3-Image", GeneralImage}, // makes images
 		{Video, "ddalcu/LTX-2.5-MLX-Serve-4bit", LTX},
 		{Video, "somebody/new-video", LTX},

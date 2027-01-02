@@ -111,13 +111,14 @@ function syncAdv() {
     var v = i.value.trim(), neg = i.name === 'negative', own = neg ? i.dataset.own : i.placeholder;
     var row = i.closest('.advlr'), lora = row && row.querySelector('.advlora'), use = row && row.querySelector('[name=lon]');
     if (use && !use.checked && !use.defaultChecked) return;
+    if (!v && i.hasAttribute('data-noown')) return; // the placeholder says what to type, not what is used
     var other = v && v !== own, now = v || own;
     if (!now || now === 'auto') return;
     if (list.childNodes.length) list.append(' · ');
     var t = document.createElement(other || use && advGet(use) ? 'b' : 'span');
-    t.textContent = lora ? (use.checked ? lora.textContent + ' ×' + now : 'without ' + lora.textContent) : neg ? 'negative: ' + (now.length > 40 ? now.slice(0, 40) + '…' : now) : i.name === 'steps' ? now + ' steps' : i.name + ' ' + now;
+    t.textContent = lora ? (use.checked ? lora.textContent + ' ×' + now : 'without ' + lora.textContent) : neg ? 'negative: ' + (now.length > 40 ? now.slice(0, 40) + '…' : now) : i.name === 'steps' ? now + ' steps' : i.name === 'weights' ? 'layer weights ' + (now.length > 24 ? now.slice(0, 24) + '…' : now) : i.name + ' ' + now;
     list.append(t);
-    if (other && !neg && !(use && !use.checked)) list.append(' (' + own + ')');
+    if (other && !neg && !(use && !use.checked) && !i.hasAttribute('data-noown')) list.append(' (' + own + ')');
   });
   if (!list.childNodes.length) list.textContent = "The model preset's own settings";
   list.title = list.textContent;

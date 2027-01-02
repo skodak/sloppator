@@ -262,14 +262,46 @@ func SizeLike(size string) string {
 // usePreset sets everything a preset decides, in the request and the record.
 func (j *Job) usePreset(name string, p config.Preset) {
 	r, img := &j.Req, &j.Image
+	if !p.TakesGuidance() { // typed for another model of the preset, or before this was known
+		p.GuidanceScale, p.NegativePrompt = nil, ""
+	}
 	r.Model, r.Steps, r.GuidanceScale, r.NegativePrompt = p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
 	img.PresetName, img.Model, img.Steps, img.GuidanceScale, img.NegativePrompt = name, p.Model, p.Steps, p.GuidanceScale, p.NegativePrompt
+	r.CondGain, r.CondWeights = Cond(p)
 	r.LoRAPaths, r.LoRAScales, img.LoRAs = nil, nil, nil
 	for _, l := range p.Used() {
 		r.LoRAPaths = append(r.LoRAPaths, l.Path)
 		r.LoRAScales = append(r.LoRAScales, l.Scale)
 		img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 	}
+}
+
+// ErrNoGuidance is returned for a guidance or a negative prompt for a model that takes neither.
+var ErrNoGuidance = errors.New("this model takes no guidance, and so no negative prompt: leave them empty")
+
+// MadeBy is what is known of the model an image is made again with: the preset to, else its own model
+// with the family its preset says, else the one its id tells.
+func MadeBy(cfg *config.Config, model, preset, to string) config.Preset {
+	if p, ok := cfg.Presets[to]; ok && to != "" {
+		return p
+	}
+	p := config.Preset{Model: model}
+	if x, ok := cfg.Presets[preset]; ok && x.Model == model {
+		p.Family = x.Family
+	}
+	return p
+}
+
+// Cond is the conditioning rebalance of a preset as it is sent: only what its model takes.
+func Cond(p config.Preset) (gain *float64, weights []float64) {
+	n := p.CondLayers()
+	if n == 0 {
+		return nil, nil
+	}
+	if len(p.CondWeights) == n {
+		weights = p.CondWeights
+	}
+	return p.CondGain, weights
 }
 
 // prepareFromImage resends a stored request: as is with maybe another seed
@@ -326,6 +358,7 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 				img.LoRAs = append(img.LoRAs, store.LoRA{Path: l.Path, Scale: l.Scale})
 			}
 		}
+		given := sp.Settings != nil
 		if sp.PresetName != "" { // made again with another model preset: its model, and its
 			// settings unless others are given; the image's text, seed and size
 			p, err := cfg.Preset(config.Image, sp.PresetName)
@@ -333,11 +366,19 @@ func prepareFromImage(cfg *config.Config, st *store.Store, sp Spec) (*Job, error
 				return nil, err
 			}
 			req.Model, img.Model, img.PresetName = p.Model, p.Model, sp.PresetName
+			req.CondGain, req.CondWeights = Cond(p)
 			if sp.Settings == nil {
 				sp.Settings = &Settings{Steps: p.Steps, GuidanceScale: p.GuidanceScale, NegativePrompt: p.NegativePrompt}
 			}
 		}
 		if o := sp.Settings; o != nil {
+			if (o.GuidanceScale != nil || o.NegativePrompt != "") && !MadeBy(cfg, req.Model, img.PresetName, "").TakesGuidance() {
+				if !given {
+					o.GuidanceScale, o.NegativePrompt = nil, ""
+				} else {
+					return nil, ErrNoGuidance
+				}
+			}
 			req.Steps, req.GuidanceScale, req.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
 			img.Steps, img.GuidanceScale, img.NegativePrompt = o.Steps, o.GuidanceScale, o.NegativePrompt
 		}

@@ -58,6 +58,7 @@ func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 			l.Advanced["negative"] = n
 		}
 	}
+	lost = append(lost, condOf(img, p, l.Advanced)...)
 	own := imageLoRAs(img)
 	if at, ok := inOrder(own, p.LoRAs); !ok {
 		lost = append(lost, "the LoRAs")
@@ -81,6 +82,38 @@ func settingsOf(img store.Image, p config.Preset) (l likeImage) {
 		l.Say = "Its model preset is different now. Not kept: " + strings.Join(lost, ", ") + "."
 	}
 	return l
+}
+
+// condOf puts the global gain and the layer weights of the image into the fields where they are not the
+// preset's, and tells what cannot be. Empty, they are the preset's, so 1 is typed for the model's own.
+func condOf(img store.Image, p config.Preset, fields map[string]string) (lost []string) {
+	req, _, _, err := mlx.ParseStored(img.Request)
+	if err != nil {
+		return nil
+	}
+	n := p.CondLayers()
+	gain, weights := gen.Cond(p)
+	if g := req.CondGain; !(g == nil && gain == nil || g != nil && gain != nil && *g == *gain) {
+		switch {
+		case n == 0:
+			lost = append(lost, "the global gain")
+		case g == nil:
+			fields["gain"] = "1"
+		default:
+			fields["gain"] = num(*g)
+		}
+	}
+	if w := req.CondWeights; !slices.Equal(w, weights) {
+		switch {
+		case n == 0 || w != nil && len(w) != n:
+			lost = append(lost, "the layer weights")
+		case w == nil:
+			fields["weights"] = strings.TrimSuffix(strings.Repeat("1, ", n), ", ")
+		default:
+			fields["weights"] = nums(w)
+		}
+	}
+	return lost
 }
 
 // maxLikeHistory is how much of the history the panel offers, the newest.

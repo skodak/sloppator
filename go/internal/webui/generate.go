@@ -96,6 +96,14 @@ func overrideFrom(form url.Values, preset config.Preset) (*gen.Override, error) 
 	if o.GuidanceScale, err = parseGuidance(f("guidance")); err != nil {
 		return nil, err
 	}
+	if n := preset.CondLayers(); n > 0 {
+		if o.CondGain, err = parseGain(f("gain")); err != nil {
+			return nil, err
+		}
+		if o.CondWeights, err = parseWeights(f("weights"), n); err != nil {
+			return nil, err
+		}
+	}
 	if m := f("mode"); m != "" && m != preset.VideoMode() && preset.Makes() == config.Video {
 		if o.Mode, err = parseMode(m); err != nil {
 			return nil, err

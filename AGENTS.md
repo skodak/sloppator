@@ -116,7 +116,7 @@ What Esc closes, and in which order, is one list, `closable` in `keys.js`: a new
   at most once. No videos or sounds: images are read at one's own pace.
 - **Archive**: copies of its own, to keep and to finish things. See Archives.
 - **Model preset** (`Preset`): a model with its settings under a name, in `presets` of `config.json`:
-  model, LoRAs, steps, guidance, negative prompt, colour. A LoRA in it is on, or **optional** (listed, to be
+  model, LoRAs, steps, guidance, negative prompt, colour; for Krea and FLUX.2 also the conditioning rebalance of mlx-serve (`cond_gain`, `cond_weights`, `CondLayers`). A LoRA in it is on, or **optional** (listed, to be
   switched on for a prompt). `media` says what it makes; a prompt offers only those for its own
   (`Config.PresetsFor`), `defaults` has one for each. "Image model" means only a model of mlx-serve.
 
@@ -145,7 +145,7 @@ server: it shows the last answer and asks from the browser when that is old.
 model of `setup.go` that is there, the first in that list being the default. mlx-serve does not tell its
 names for people, so `setup.Label` makes them from the ids of known families: a new model is a line there
 and one in its test. What a model takes (marks, names, limits, modes, lengths) depends on its **family** (`config/family.go`), guessed from its id and set in the
-model preset where that is wrong: ask `WorksLike`, never the id. So an LTX that says it is a MiniMax shows all of that UI. An API key is never sent to another address than its own. LoRAs are full paths on the
+model preset where that is wrong: ask `WorksLike`, never the id. So an LTX that says it is a MiniMax shows all of that UI. Krea 2 Turbo takes no guidance, nor so a negative prompt (mlx-serve refuses the one); only the Raw does, told by `raw` in its id (`TakesGuidance`). An API key is never sent to another address than its own. LoRAs are full paths on the
 machine of mlx-serve, or aliases of a proxy such as mpd-llm, which lists them at `/v1/loras`; so only their
 form is checked. Notes and trigger words of LoRAs are only shown, never put into a prompt. Renaming a model
 preset renames it in folders, prompts and waiting jobs; images keep the old name. Sizes are one list for
@@ -500,6 +500,11 @@ Tested in December 2026. Qwen-Image 2.1 Turbo:
   "image 2" just the same, seed for seed. FLUX.2 klein mixes two hats when told only the number, but takes the right one when told how it looks.
   An image that the text does not need leaks into the result: a hat on a hat. Some seeds leave out the new place. Best: only the
   images needed, and say both, "the green hat from <Picture 2>".
+
+Krea 2 Turbo, January 2027:
+
+- Each number of steps (6, 7, 8) gives the same picture with other small details, such as the pattern on clothes; more steps
+  are not better. So the steps are a way to vary a good seed.
 
 LTX 2.5:
 

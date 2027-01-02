@@ -12,6 +12,7 @@ type Family struct{ ID, Media, Name string }
 const (
 	QwenImage     = "qwen-image"
 	Flux2         = "flux2"
+	Krea          = "krea"
 	GeneralImage  = "general"
 	LTX           = "ltx"
 	MiniMaxFrames = "minimax-fl2va"
@@ -34,6 +35,7 @@ const (
 var Families = []Family{
 	{QwenImage, Image, "Qwen-Image"},
 	{Flux2, Image, "FLUX.2"},
+	{Krea, Image, "Krea"},
 	{GeneralImage, Image, "General"},
 	{LTX, Video, "LTX"},
 	{MiniMaxFrames, Video, "MiniMax-H3 FL2VA"},
@@ -59,6 +61,7 @@ var familyIDs = []struct {
 }{
 	{QwenImage, regexp.MustCompile(`(?i)qwen-?image[^/]*$`)},
 	{Flux2, regexp.MustCompile(`(?i)flux\.?-?2[^/]*$`)},
+	{Krea, regexp.MustCompile(`(?i)(?:^|/)krea[^/]*$`)},
 	{FastH3, regexp.MustCompile(`(?i)(?:^|/)fast-?h3[^/]*$`)},
 	{MiniMaxRefs, regexp.MustCompile(`(?i)(?:^|/)minimax-?h3-?ref[^/]*$`)},
 	{AceStep, regexp.MustCompile(`(?i)(?:^|/)ace-?step[^/]*$`)},
@@ -103,4 +106,25 @@ func (p Preset) WorksLike() string {
 		return p.Family
 	}
 	return FamilyOf(p.Makes(), p.Model)
+}
+
+// CondLayers is how many layers of its text encoder the model takes, each with a weight of its
+// own in the conditioning rebalance of mlx-serve ("cond_weights"); 0 = it has none.
+func (p Preset) CondLayers() int {
+	switch p.WorksLike() {
+	case Krea:
+		return 12
+	case Flux2:
+		return 3
+	}
+	return 0
+}
+
+// kreaRaw tells Krea 2 Raw from the Turbo, which mlx-serve does not tell either.
+var kreaRaw = regexp.MustCompile(`(?i)raw[^/]*$`)
+
+// TakesGuidance tells whether the model takes a guidance scale, and so a negative prompt, which acts only
+// under it. Of those mlx-serve knows only Krea 2 Turbo takes none; others are not known.
+func (p Preset) TakesGuidance() bool {
+	return p.Makes() == Image && (p.WorksLike() != Krea || kreaRaw.MatchString(p.Model))
 }

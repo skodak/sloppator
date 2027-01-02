@@ -219,10 +219,14 @@
   <label title="What kind of model it is: decides what Sloppator offers and sends. Set by itself from the name; change it if that is wrong">Family {{template "setfamily" .}}</label>
   {{with $.Set.Offline}}<p class="hint">mlx-serve does not list its models now: {{.}}</p>{{end}}
   {{if and .Audio (nosteps .Kind)}}{{else if not .Video}}<div class="setline">
-    <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>{{if .Audio}}</div>{{else}}
-    <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>
+    <label>Steps <input name="steps" value="{{.Steps}}" size="11" inputmode="numeric" autocomplete="off" placeholder="model's own"></label>{{if .Audio}}</div>{{else}}{{if .Kind.TakesGuidance}}
+    <label>Guidance <input name="guidance" value="{{.Guidance}}" size="11" inputmode="decimal" autocomplete="off" placeholder="model's own"></label>{{end}}
   </div>
-  <label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{end}}{{else if hasmodes .Kind}}{{$m := .Mode}}
+  {{if .Kind.TakesGuidance}}<label>Negative prompt <input name="negative" value="{{.Negative}}" autocomplete="off" placeholder="works only with guidance above 1"></label>{{end}}
+  {{with .Kind.CondLayers}}<div class="setline" title="How strongly the text steers the picture: all of it, and each of the {{.}} layers of the text encoder that the model takes">
+    <label>Global gain <input name="gain" value="{{$.Set.Preset.Gain}}" size="11" inputmode="decimal" autocomplete="off" placeholder="1"></label>
+    <label>Layer weights <input name="weights" value="{{$.Set.Preset.Weights}}" autocomplete="off" placeholder="{{.}} numbers, 1 each"></label>
+  </div>{{end}}{{end}}{{else if hasmodes .Kind}}{{$m := .Mode}}
   <label>Mode <select name="mode">{{range videomodes}}<option value="{{.ID}}"{{if eq .ID $m}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{else if hasdetail .Kind}}
   <label>Source images <select name="detail"><option value="match"{{if ne .Detail "max"}} selected{{end}}>Normal detail</option><option value="max"{{if eq .Detail "max"}} selected{{end}}>Maximum detail</option></select></label>{{end}}
   {{if .Kind.HasLanguage}}{{$l := .Language}}<label>Language of the lyrics <select name="language">{{range languages}}<option value="{{.ID}}"{{if eq .ID $l}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}

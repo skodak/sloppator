@@ -141,7 +141,10 @@ func againModels(cfg *config.Config, img store.Image) []againModel {
 	}
 	for _, name := range cfg.PresetsFor(config.Image) {
 		p := cfg.Presets[name]
-		m := againModel{Name: name, Label: name, Guidance: numPtr(p.GuidanceScale), Negative: p.NegativePrompt, LoRAs: loraRows(againLoRAs(cfg, img, name))}
+		m := againModel{Name: name, Label: name, LoRAs: loraRows(againLoRAs(cfg, img, name))}
+		if p.TakesGuidance() {
+			m.Guidance, m.Negative = numPtr(p.GuidanceScale), p.NegativePrompt
+		}
 		if p.Steps > 0 {
 			m.Steps = strconv.Itoa(p.Steps)
 		}
@@ -276,6 +279,11 @@ func generateSpecs(r *http.Request, img store.Image, cfg *config.Config) ([]gen.
 		}
 		if _, err := cfg.Preset(config.Image, name); err != nil {
 			return nil, errors.New("There is no model preset " + name + " any more.")
+		}
+	}
+	if set.GuidanceScale != nil || set.NegativePrompt != "" {
+		if !gen.MadeBy(cfg, img.Model, img.PresetName, name).TakesGuidance() {
+			return nil, gen.ErrNoGuidance
 		}
 	}
 	settings := &set

@@ -1299,6 +1299,7 @@ var funcs = template.FuncMap{
 	"json":   func(v any) (string, error) { b, err := json.Marshal(v); return string(b), err },
 	"inc":    func(i int) int { return i + 1 },
 	"deref":  func(f *float64) float64 { return *f },
+	"nums":   nums,
 	"derefi": func(n *int64) int64 { return *n },
 	"pct": func(step, total int) int {
 		if total <= 0 {

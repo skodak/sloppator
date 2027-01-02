@@ -155,3 +155,126 @@ func TestOptionalLoRAs(t *testing.T) {
 		t.Error("the preset itself changed")
 	}
 }
+
+// The global gain and layer weights of Krea and FLUX.2, in the model preset and beside Generate.
+func TestCondRebalance(t *testing.T) {
+	s, st := newTestServer(t)
+	gain := 1.5
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Presets = map[string]config.Preset{"krea": {Model: "ddalcu/Krea-2-Turbo", CondGain: &gain}, "qwen": {Model: "qwen"}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	generate := func(code int, more url.Values) {
+		t.Helper()
+		form := url.Values{"asap": {"1"}, "text": {"a possum"}, "seeds": {"7"}, "preset": {"krea"}}
+		for k, v := range more {
+			form[k] = v
+		}
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, form), code)
+	}
+	generate(200, nil)
+	must(t, c.get("/"+q), 200, `name="gain" size="6" inputmode="decimal" autocomplete="off" placeholder="1.5"`, `placeholder="12 numbers, 1 each" data-noown`)
+	twelve := "1 1 1 1 1 1 1 1 1 1 1,0.5"
+	generate(200, url.Values{"gain": {"2"}, "weights": {twelve}})
+	must(t, c.get("/col/strip"+q), 200, "gain 2, layer weights")
+	for _, bad := range []url.Values{{"weights": {"1 1 1"}}, {"gain": {"-1"}}, {"weights": {strings.Replace(twelve, "0.5", "x", 1)}}} {
+		generate(400, bad)
+	}
+	generate(200, url.Values{"preset": {"qwen"}, "gain": {"2"}}) // no such field for it
+	drain(s)
+	if len(fake.reqs) != 3 {
+		t.Fatalf("%d requests", len(fake.reqs))
+	}
+	if r := fake.reqs[0]; *r.CondGain != 1.5 || r.CondWeights != nil {
+		t.Errorf("the preset's: %+v", r)
+	}
+	if r := fake.reqs[1]; *r.CondGain != 2 || fmt.Sprint(r.CondWeights) != "[1 1 1 1 1 1 1 1 1 1 1 0.5]" {
+		t.Errorf("changed: %+v", r)
+	}
+	if r := fake.reqs[2]; r.CondGain != nil || r.CondWeights != nil {
+		t.Errorf("another model: %+v", r)
+	}
+
+	imgs, _ := st.Images(p.ID) // newest first
+	img := imgs[1]
+	must(t, c.get("/dlg/image/"+itoa(img.ID)+"/info"), 200, "Global gain", "1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5")
+	// "Fork prompt" types them in; where the preset has none, 1 is the model's own.
+	if l := settingsOf(img, s.cfg().Presets["krea"]); l.Say != "" || l.Advanced["gain"] != "2" || l.Advanced["weights"] != "1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5" {
+		t.Errorf("%+v", l)
+	}
+	if l := settingsOf(imgs[2], config.Preset{Model: "ddalcu/Krea-2-Turbo"}); l.Advanced["gain"] != "1.5" {
+		t.Errorf("%+v", l)
+	}
+	if l := settingsOf(img, s.cfg().Presets["qwen"]); !strings.Contains(l.Say, "the global gain, the layer weights") {
+		t.Errorf("%+v", l)
+	}
+
+	// As a new model preset, and in Settings.
+	must(t, c.get("/dlg/preset/new?copy=krea&gain=2&weights="+url.QueryEscape(twelve)), 200, `name="gain" value="2"`, `value="`+twelve+`"`)
+	must(t, c.act("/settings/preset/new", url.Values{"copy": {"krea"}, "name": {"bold"}, "gain": {"2"}, "weights": {twelve}}), 204)
+	s.cfg().Web.Listen = ""
+	if g := s.cfg().Presets["bold"]; *g.CondGain != 2 || len(g.CondWeights) != 12 {
+		t.Errorf("%+v", g)
+	}
+	must(t, c.get("/?settings=preset&preset=bold"), 200, `name="gain" value="2"`, `name="weights" value="1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5"`)
+	must(t, c.act("/settings/preset", url.Values{"old": {"bold"}, "name": {"bold"}, "model": {"ddalcu/Krea-2-Turbo"}, "gain": {""}, "weights": {"1 2 3"}}), 200, "this model takes 12 numbers, not 3")
+}
+
+// Krea 2 Turbo takes no guidance, and so no negative prompt: mlx-serve refuses the one, the other does nothing.
+func TestNoGuidance(t *testing.T) {
+	s, st := newTestServer(t)
+	g := 4.0
+	s.cfg().Endpoint = "http://mlx"
+	s.cfg().Presets = map[string]config.Preset{"turbo": {Model: "ddalcu/Krea-2-Turbo", GuidanceScale: &g, NegativePrompt: "blurry"}, "raw": {Model: "ddalcu/Krea-2-Raw"}}
+	fake := &fakeMLX{t: t, png: pngBytes(t)}
+	s.SetClient(fake)
+	c := newClient(t, s.Handler())
+	c.login(t)
+	f, _ := st.CreateFolder(0, "F")
+	p, _ := st.CreateEmptyPrompt(f.ID)
+	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
+	generate := func(code int, form url.Values) {
+		t.Helper()
+		form.Set("asap", "1")
+		form.Set("text", "a possum")
+		form.Set("seeds", "7")
+		must(t, c.act("/parts/"+partOf(itoa(p.ID))+"/generate"+q, form), code)
+	}
+	generate(200, url.Values{"preset": {"turbo"}})
+	if rec := c.get("/" + q); strings.Contains(rec.Body.String(), `name="guidance"`) || strings.Contains(rec.Body.String(), `name="negative"`) {
+		t.Error("offered for the Turbo")
+	}
+	generate(400, url.Values{"preset": {"turbo"}, "guidance": {"3"}})
+	generate(200, url.Values{"preset": {"raw"}, "guidance": {"3"}})
+	must(t, c.get("/"+q), 200, `name="guidance"`, `name="negative"`)
+	must(t, c.get("/?settings=preset&preset=turbo"), 200, `name="gain"`)
+	if rec := c.get("/?settings=preset&preset=turbo"); strings.Contains(rec.Body.String(), `name="guidance"`) {
+		t.Error("offered in Settings")
+	}
+	drain(s)
+	if len(fake.reqs) != 2 || fake.reqs[0].GuidanceScale != nil || fake.reqs[0].NegativePrompt != "" || *fake.reqs[1].GuidanceScale != 3 {
+		t.Fatalf("%+v", fake.reqs)
+	}
+	imgs, _ := st.Images(p.ID)
+	turbo := imgs[1]
+	if turbo.GuidanceScale != nil || turbo.NegativePrompt != "" {
+		t.Errorf("recorded %+v", turbo)
+	}
+	again := url.Values{"how": {"regenerate"}, "rcount": {"1"}, "steps": {"6"}, "guidance": {"3"}}
+	must(t, c.act("/images/"+itoa(turbo.ID)+"/again", again), 400, "takes no guidance")
+	again.Del("guidance")
+	must(t, c.act("/images/"+itoa(turbo.ID)+"/again", again), 204)
+	// To the Turbo from the Raw: without the guidance of the Raw's image.
+	raw := imgs[0]
+	must(t, c.act("/images/"+itoa(raw.ID)+"/again", url.Values{"how": {"regenerate"}, "rcount": {"1"}, "rpreset": {"turbo"}}), 204)
+	fake.reqs = nil
+	drain(s)
+	if len(fake.reqs) != 2 || fake.reqs[1].GuidanceScale != nil || fake.reqs[1].Steps != 0 {
+		t.Errorf("%+v", fake.reqs)
+	}
+}
