@@ -138,7 +138,8 @@
   <p>Copies of what Sloppator showed or sent may also be kept elsewhere, out of its reach; Purge history does not touch them:</p>
   <ul class="kept"><li>the cache and history of the browser, unless in a private window</li>
     <li>AI assistants that read the screen or the browser's pages</li>
-    <li>mlx-serve, if it keeps logs or caches of requests</li>
+    <li>mlx-serve on its Mac: its logs, and saved prompt states, which are made from the texts: <code>~/.mlx-serve/kv-cache</code> (with its disk cache on) and <code>~/.sushi/kv-cache</code> (Sushi models)</li>
+    <li>proxies between them, such as mpd-llm with <code>--debug</code></li>
     <li>screen caches of remote desktop clients (RDP, VNC)</li>
     <li>clipboard managers and clipboard sync (as Universal Clipboard), after Copy to clipboard</li>
     <li>Time Machine and other backups or snapshots of the disk</li>
