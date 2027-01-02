@@ -749,10 +749,18 @@ dialog:has(.requests,.settings){width:min(680px,94vw)}
 .advsum{flex:none;display:flex;gap:6px;align-items:center;height:26px;font-size:12px}
 .advlist{flex:0 1 auto;min-width:0;padding:0;background:none;color:var(--ink2);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.advlist:hover{color:var(--acc);filter:none}
 .advlist b{color:var(--ink)}
-.advsum .chev{height:30px}
+.advsum .chev{height:30px}.advsum .hbtn:not(.chev){height:30px;width:30px}
 /* A LoRA has a line of its own, with its note. */
-.advlr{flex:1 0 100%;display:flex;gap:6px 10px;align-items:center;min-width:0}.advlora{max-width:18em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.advlr{flex:0 1 auto;display:flex;gap:6px;align-items:center;min-width:0}.advlora{max-width:18em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .loranote{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text;color:var(--ink2);font-size:12px}
+.loramark{flex:none;display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;background:none;color:var(--ink2)}.loramark .ico{width:16px;height:16px}.loramark:hover{background:var(--hov);color:var(--ink)}
+/* The help of the settings above Generate (advhelp.html) */
+.advhelp .ahmodel{margin:10px 0 0;color:var(--ink);overflow-wrap:anywhere}
+.advhelp .ahtopic p,.advhelp .ahlora p{margin:4px 0 8px}
+.advhelp .ahlora{padding:2px 0 6px;border-top:1px solid var(--sep)}.advhelp .ahlora:focus{outline:none}.advhelp .ahlora[autofocus] h3{color:var(--acc)}
+.advhelp .ahpath{display:block;font-size:12px;overflow-wrap:anywhere;user-select:all;color:var(--ink2)}
+.advhelp .ahnote{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.ahtriggers{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ahword{padding:3px 10px;border-radius:12px;background:var(--ctl);color:var(--ink);font-size:13px}.ahword:hover{background:var(--hov)}
 :is(.advlr,.rlr):not(:has(:checked)) input:not([type=checkbox]){opacity:.6}
 .advmodel{flex:1 0 100%;overflow-wrap:anywhere}.advmodel span{color:var(--ink);user-select:text;margin-left:6px}
 .advneg,.advweights{flex:1 1 16em;white-space:nowrap}:is(.advneg,.advweights) input{flex:1;min-width:0}

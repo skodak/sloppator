@@ -126,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	p("POST /parts/{id}/ai/discuss", s.handleAIDiscuss)
 	p("POST /parts/{id}/ai/restore", s.handleAIRestore)
 	p("GET /prompts/{id}/move", s.handlePromptMovePanel)
+	p("GET /prompts/{id}/advhelp", s.handleAdvHelp)
 	p("POST /prompts/{id}/move", s.handlePromptMove)
 	p("POST /prompts/{id}/copy", s.handlePromptCopy)
 	p("GET /dlg/prompt/{id}/delete", s.handlePromptDeleteDialog)
@@ -483,23 +484,25 @@ type view struct {
 	hasFrame func(store.Source) bool // store.HasFrame
 	Undo     string
 
-	Queue      *queueView
-	Found      *searchView   // the search page
-	Chat       *chatView     // the chat page
-	AI         *aiView       // the AI bar
-	Sizes      []string      // size presets
-	Preset     config.Preset // the prompt's config
-	PresetName string
-	Size       string // the size selected: a preset or "custom"
-	CustomSize string
-	Seconds    int    // of a video or sound
-	CanVideo   bool   // there is a model preset for videos
-	CanAudio   bool   // and one for sound effects
-	CanMusic   bool   // and for music
-	CanSpeech  bool   // and for speech
-	Voice      string // of the next recording
-	RunOOB     bool   // the model and size fields come along with a dialog
-	AdvOOB     bool   // the settings of the next images come along with those
+	Queue  *queueView
+	Found  *searchView   // the search page
+	Chat   *chatView     // the chat page
+	AI     *aiView       // the AI bar
+	Sizes  []string      // size presets
+	Preset config.Preset // the prompt's config
+	// serverLoRAs are those the server named when it was asked last, for LoRAHelps.
+	serverLoRAs []mlx.LoRA
+	PresetName  string
+	Size        string // the size selected: a preset or "custom"
+	CustomSize  string
+	Seconds     int    // of a video or sound
+	CanVideo    bool   // there is a model preset for videos
+	CanAudio    bool   // and one for sound effects
+	CanMusic    bool   // and for music
+	CanSpeech   bool   // and for speech
+	Voice       string // of the next recording
+	RunOOB      bool   // the model and size fields come along with a dialog
+	AdvOOB      bool   // the settings of the next images come along with those
 }
 
 // folderRow is one line of the flattened folder tree.
@@ -659,6 +662,8 @@ func (v *view) revisionPage() {
 func (s *Server) baseView(r *http.Request) view {
 	v := view{Version: s.version, Epoch: s.epoch, CSRF: csrfToken(r), Open: s.noPassword(), Ads: !s.cfg().HideAds, Sel: parseSel(r.URL.Query()), Sizes: s.cfg().SizeList()}
 	v.Colors = map[string]string{}
+	info, _, _ := s.lastInfo()
+	v.serverLoRAs = info.LoRAs
 	v.Presets = s.cfg().PresetsFor(config.Image) // to choose from; promptView has others for a video
 	v.CanVideo = len(s.cfg().PresetsFor(config.Video)) > 0
 	v.CanAudio = len(s.cfg().PresetsFor(config.Audio)) > 0

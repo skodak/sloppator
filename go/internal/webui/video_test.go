@@ -896,7 +896,7 @@ func TestVideoLoRAs(t *testing.T) {
 	c.act("/prompts", url.Values{"folder": {itoa(f.ID)}, "media": {"video"}})
 	ps, _ := st.Prompts(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(ps[0].ID)
-	page := must(t, c.get("/"+q), 200, `id="advrow"`, "Settings of the next videos", `value="/l/dolly.safetensors" checked`, "possums")
+	page := must(t, c.get("/"+q), 200, `id="advrow"`, "Settings of the next videos", `value="/l/dolly.safetensors" checked`, `class="loramark"`)
 	for _, no := range []string{`name="steps"`, `name="guidance"`, `name="negative"`} {
 		if strings.Contains(page, no) {
 			t.Errorf("a video prompt has %s", no)

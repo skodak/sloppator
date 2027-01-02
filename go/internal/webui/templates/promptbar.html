@@ -60,12 +60,13 @@
     {{with .Preset.LoRAs}}<input type="hidden" name="lonset" value="1">{{range .}}<div class="advlr">
       <label title="{{.Path}}"><input type="checkbox" name="lon" value="{{.Path}}"{{if not .Optional}} checked{{end}} autocomplete="off"> <span class="advlora">{{base .Path}}</span></label>
       <input type="hidden" name="lora" value="{{.Path}}"><input name="scale" size="4" inputmode="decimal" autocomplete="off" placeholder="{{.Scale}}" title="Strength of this LoRA" aria-label="Strength of {{base .Path}}">
-      {{with .Note}}<span class="loranote">{{.}}</span>{{end}}</div>{{end}}{{end}}
+      {{if $.LoRAHelps .}}<button type="button" class="loramark" hx-get="/prompts/{{$.Prompt.ID}}/advhelp?lora={{.Path}}" hx-include="#runcfg .gpreset" hx-target="#side" hx-swap="innerHTML" title="Its note and trigger words" aria-label="About {{base .Path}}">{{template "ico-info"}}</button>{{end}}</div>{{end}}{{end}}
     <button type="button" data-advsave disabled hx-get="/dlg/preset/new?copy={{.PresetName}}" hx-include="#advrow, #runcfg" hx-target="#dlgbody" hx-swap="innerHTML" title="Keep these settings as a new model preset">Save as model preset…</button>
     <button type="button" data-advreset disabled>Reset changes</button>
   </div>
   <div class="advsum"><button type="button" class="advlist" data-advopen></button>
     <span class="sp"></span>
+    <button type="button" class="hbtn" data-advhelpfor="{{.Prompt.ID}}" hx-get="/prompts/{{.Prompt.ID}}/advhelp" hx-include="#runcfg .gpreset" hx-target="#side" hx-swap="innerHTML" aria-label="About these settings" title="What these settings do, and the notes and trigger words of the LoRAs">{{template "ico-info"}}</button>
     <button type="button" class="hbtn chev" data-advopen aria-controls="advrow" aria-expanded="false" aria-label="Settings of the next {{mediaword .Prompt.Media}}s" title="{{if .Prompt.Video}}{{if hasdetail .Preset}}Detail of source images{{else}}Mode{{end}} and LoRAs{{else if .Preset.HasLanguage}}Language{{if not .Limits.NoSteps}} and steps{{end}}{{else if .Prompt.Audio}}Steps{{else}}Steps, guidance, negative prompt and LoRAs{{end}} of the next {{mediaword .Prompt.Media}}s">{{template "ico-up"}}</button></div>{{end}}
 </div>{{end}}
 

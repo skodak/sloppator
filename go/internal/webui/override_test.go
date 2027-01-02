@@ -88,7 +88,7 @@ func TestOptionalLoRAs(t *testing.T) {
 	f, _ := st.CreateFolder(0, "F")
 	p, _ := st.CreateEmptyPrompt(f.ID)
 	q := "?folder=" + itoa(f.ID) + "&prompt=" + itoa(p.ID)
-	must(t, c.get("/"+q), 200, `name="lon" value="/l/a.safetensors" checked`, `name="lon" value="/l/b.safetensors" autocomplete`, `<span class="loranote">trigger: bbb</span>`)
+	must(t, c.get("/"+q), 200, `name="lon" value="/l/a.safetensors" checked`, `name="lon" value="/l/b.safetensors" autocomplete`, `aria-label="About b.safetensors"`)
 	sent := func() string {
 		t.Helper()
 		fake.reqs = nil

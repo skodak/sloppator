@@ -1,0 +1,18 @@
+{{/* The help of the settings above Generate, in the side panel (advhelp.go). advhelp.js refetches it
+     when another model preset is chosen. Trigger words are copied on a click, never put into the text. */}}
+{{define "advhelp"}}{{with .Dialog}}<div class="sidebody advhelp" data-advhelp="{{.PromptID}}" data-preset="{{.Chosen}}">
+  <div class="diffhead"><h2>About these settings</h2><span class="sp"></span>
+    <button type="button" class="hbtn close" data-sideclose title="Close (Esc)" aria-label="Close">{{template "ico-close"}}</button></div>
+  <div class="sidemain">
+    <p class="ahmodel"><b>{{.PresetName}}</b>: {{.Model}}{{with .Family}} <span class="hint">({{.}} family)</span>{{end}}</p>
+    {{range .Topics}}<section class="ahtopic"><h3>{{.Title}}</h3>{{range .Text}}{{.}}{{end}}</section>{{end}}
+    {{with .LoRAs}}<div class="ahloras">{{range .}}<section class="ahlora"{{if .Focus}} tabindex="-1" autofocus{{end}}>
+      <h3>{{.Name}}{{if .Optional}} <span class="hint">optional</span>{{end}}{{if eq .Fit "no"}} <span class="err">not for this model</span>{{end}}</h3>
+      <code class="ahpath">{{.Path}}</code>
+      <p>Strength {{.Scale}}{{with .Recommended}} · recommended {{.}}{{end}}{{with .Range}} · works from {{.}}{{end}}</p>
+      {{with .Note}}<p class="ahnote">{{.}}</p>{{end}}
+      {{with .Triggers}}<p class="ahtriggers">Trigger words: {{range .}}<button type="button" class="ahword" data-copyword="{{.}}" title="Copy, to paste into the text">{{.}}</button>{{end}}</p>{{end}}
+    </section>{{end}}</div>
+    {{if $.Dialog.Offline}}<p class="hint">mlx-serve has not been asked yet, so what it says of these LoRAs is not shown.</p>{{end}}{{end}}
+  </div>
+</div>{{end}}{{end}}

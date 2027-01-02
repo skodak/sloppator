@@ -31,7 +31,8 @@ between columns can be dragged; a double click puts them back.
 - ASAP ticked goes before the rest of the queue, unticked waits behind it.
 - The arrow above Generate opens the settings of the next images: steps, guidance, negative
   prompt, for Krea and FLUX.2 the global gain and layer weights, and the LoRAs of the model preset with a checkbox and a strength. **Reset
-  changes** puts them back, **Save as model preset…** keeps them. For videos it has only the Mode and the LoRAs.
+  changes** puts them back, **Save as model preset…** keeps them. The ⓘ beside the arrow explains them for the
+  model, with the notes and trigger words of the LoRAs: a click on a trigger word copies it. For videos it has only the Mode and the LoRAs.
   Mode: 1-stage is fast; 2-stage and 2-stage HQ are slower and need the complete LTX download.
 - Typing is saved by itself as a draft. **Save changes** or Generate makes a new revision
   (rev1, rev2…). Old revisions are never changed. A revision also keeps which **Source media** it uses, so changing **Use** counts as a change too.

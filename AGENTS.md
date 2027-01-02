@@ -147,7 +147,7 @@ names for people, so `setup.Label` makes them from the ids of known families: a 
 and one in its test. What a model takes (marks, names, limits, modes, lengths) depends on its **family** (`config/family.go`), guessed from its id and set in the
 model preset where that is wrong: ask `WorksLike`, never the id. So an LTX that says it is a MiniMax shows all of that UI. Krea 2 Turbo takes no guidance, nor so a negative prompt (mlx-serve refuses the one); only the Raw does, told by `raw` in its id (`TakesGuidance`). An API key is never sent to another address than its own. LoRAs are full paths on the
 machine of mlx-serve, or aliases of a proxy such as mpd-llm, which lists them at `/v1/loras`; so only their
-form is checked. Notes and trigger words of LoRAs are only shown, never put into a prompt. Renaming a model
+form is checked. Notes and trigger words of LoRAs are only shown, never put into a prompt: the ⓘ beside the settings above Generate (`advhelp.go`) shows them in the side panel, with what each setting does for the model (`advhelp.md`), and a click copies a trigger word. Renaming a model
 preset renames it in folders, prompts and waiting jobs; images keep the old name. Sizes are one list for
 all presets (`sizes`), never changed by an upgrade.
 
